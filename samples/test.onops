@@ -1,0 +1,106 @@
+{
+  "name": "Untitled",
+  "version": "0.1.0",
+  "topology": {
+    "nodes": [
+      {
+        "node_id": "92cc626b-b2d1-453e-9931-2710fb7b0ea2",
+        "name": "Router1",
+        "kind": "router",
+        "node_type": "router",
+        "x": 402,
+        "y": 211,
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": ""
+        }
+      },
+      {
+        "node_id": "618d559e-12c7-41a0-9074-8b927dcf3947",
+        "name": "Router2",
+        "kind": "router",
+        "node_type": "router",
+        "x": 243.5,
+        "y": 368,
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": ""
+        }
+      },
+      {
+        "node_id": "6691ed38-6215-4c11-bf97-86b3a3359096",
+        "name": "Router3",
+        "kind": "router",
+        "node_type": "router",
+        "x": 344,
+        "y": 368.5,
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": ""
+        }
+      },
+      {
+        "node_id": "3fdcc602-2e66-4393-b42b-c96170e7e8aa",
+        "name": "Router4",
+        "kind": "router",
+        "node_type": "router",
+        "x": 450.5,
+        "y": 372,
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": ""
+        }
+      },
+      {
+        "node_id": "e916e829-48f2-482d-86e1-e29bd5f51752",
+        "name": "Router5",
+        "kind": "router",
+        "node_type": "router",
+        "x": 543,
+        "y": 373,
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": ""
+        }
+      }
+    ],
+    "links": [
+      {
+        "link_id": "b9779f85-809a-4ea8-b0a3-945596beccad",
+        "source": "92cc626b-b2d1-453e-9931-2710fb7b0ea2",
+        "target": "3fdcc602-2e66-4393-b42b-c96170e7e8aa",
+        "source_handle": "b",
+        "target_handle": "t",
+        "source_interface": "eth0",
+        "target_interface": "eth0"
+      },
+      {
+        "link_id": "7d54bbea-7d92-4c6a-ba7f-4dea6deea48f",
+        "source": "92cc626b-b2d1-453e-9931-2710fb7b0ea2",
+        "target": "6691ed38-6215-4c11-bf97-86b3a3359096",
+        "source_handle": "b",
+        "target_handle": "t",
+        "source_interface": "eth1",
+        "target_interface": "eth0"
+      },
+      {
+        "link_id": "030e341b-f507-4119-9f19-371040df12fa",
+        "source": "92cc626b-b2d1-453e-9931-2710fb7b0ea2",
+        "target": "618d559e-12c7-41a0-9074-8b927dcf3947",
+        "source_handle": "b",
+        "target_handle": "t",
+        "source_interface": "eth2",
+        "target_interface": "eth0"
+      },
+      {
+        "link_id": "92c3503b-b43d-44d7-93ed-135fa7e6857d",
+        "source": "e916e829-48f2-482d-86e1-e29bd5f51752",
+        "target": "92cc626b-b2d1-453e-9931-2710fb7b0ea2",
+        "source_handle": "t",
+        "target_handle": "b",
+        "source_interface": "eth0",
+        "target_interface": "eth3"
+      }
+    ]
+  }
+}

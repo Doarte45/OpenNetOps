@@ -1,0 +1,57 @@
+{
+  "name": "Setup",
+  "version": "0.1.0",
+  "topology": {
+    "nodes": [
+      {
+        "name": "HQ",
+        "node_type": "router",
+        "x": 0,
+        "y": 0,
+        "symbol": ":/symbols/affinity/circle/blue/router.svg",
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": "10.0.0.1",
+          "tags": ["core", "hq"]
+        }
+      },
+      {
+        "name": "Branch1",
+        "node_type": "router",
+        "x": -200,
+        "y": 200,
+        "symbol": ":/symbols/affinity/circle/blue/router.svg",
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": "10.0.1.1",
+          "tags": ["branch"]
+        }
+      },
+      {
+        "name": "Branch2",
+        "node_type": "router",
+        "x": 200,
+        "y": 200,
+        "symbol": ":/symbols/affinity/circle/blue/router.svg",
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": "10.0.2.1",
+          "tags": ["branch"]
+        }
+      },
+      {
+        "name": "Switch1",
+        "node_type": "ethernet_switch",
+        "x": -350,
+        "y": 350,
+        "symbol": ":/symbols/ethernet_switch.svg",
+        "netops": {
+          "vendor": "fake",
+          "mgmt_ip": "10.0.1.2",
+          "tags": ["access"]
+        }
+      }
+    ],
+    "links": []
+  }
+}

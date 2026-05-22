@@ -2,7 +2,7 @@ import { memo } from "react";
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
+  getStraightPath,
   type EdgeProps,
 } from "reactflow";
 
@@ -20,26 +20,17 @@ export interface DeviceEdgeData {
   sourceNodeLinkCount?: number;
   /** Total links where this is the target node, across ALL handles. */
   targetNodeLinkCount?: number;
-  /** Handle id strings ("t"/"b"/"l"/"r") so the edge can spread sibling
-   *  labels along the handle's perpendicular axis. */
+  /** Retained for back-compat with stored topologies; unused for routing
+   *  now that all edges anchor at device-center. */
   sourceHandleId?: string;
   targetHandleId?: string;
 }
 
-/** Unit vector along the axis perpendicular to a handle.
- *  Top/Bottom handles use the horizontal axis; Left/Right use vertical. */
-function handlePerpendicular(handleId: string | undefined): { x: number; y: number } {
-  if (handleId === "l" || handleId === "r") return { x: 0, y: 1 };
-  return { x: 1, y: 0 };
-}
-
 /**
- * Custom edge that anchors interface labels near each endpoint rather than at
- * the midpoint, so closely-packed nodes don't cause the label to overlap the
- * other device. Falls back to no label if the field is empty.
- *
- * The offset is computed along the bezier-tangent direction at each endpoint
- * so the label sits "outside" the node along the edge's natural exit.
+ * Custom edge: straight line between device centers, with interface labels
+ * anchored near each endpoint (not at the midpoint) so closely-packed nodes
+ * don't cause labels to overlap the other device. Sibling labels sharing an
+ * endpoint spread along the edge's perpendicular.
  */
 function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
   const {
@@ -48,22 +39,13 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
     sourceY,
     targetX,
     targetY,
-    sourcePosition,
-    targetPosition,
     style,
     markerEnd,
     selected,
     data,
   } = props;
 
-  const [edgePath] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
+  const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
 
   // Edge direction (used by anchor, label projection, and sibling offsets).
   const dx = targetX - sourceX;
@@ -79,7 +61,13 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
   //   projected = W*|ux| + H*|uy|
   // Labels still show when the edge is selected so the user can verify
   // wiring on dense topologies.
-  const labelGap = 20;
+  // Endpoints now sit at device CENTER (single hidden center handle), so the
+  // label anchor has to first clear the icon's silhouette before applying
+  // the visible gap. nodeRadius is the half-extent of the device symbol
+  // along the edge direction; labelGap is the extra breathing room past it.
+  const nodeRadius = 30; // device symbol is ~56px → ~28 radius + 2 slack
+  const labelGap = 8;
+  const endpointOffset = nodeRadius + labelGap;
   const charWidth = 6.2;
   const labelChromePx = 14; // padding (5*2) + border (1*2) + 2px slack
   const labelHeight = 16;
@@ -91,7 +79,7 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
   const requiredLength =
     projectedSize(data?.sourceInterface) +
     projectedSize(data?.targetInterface) +
-    2 * labelGap +
+    2 * endpointOffset +
     8;
 
   const endpointDistance = len;
@@ -120,24 +108,20 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
   const srcLabel = showSrc ? data?.sourceInterface : undefined;
   const tgtLabel = showTgt ? data?.targetInterface : undefined;
 
-  // Sibling offset: when multiple links share the same handle on a node,
-  // spread their labels along the HANDLE'S perpendicular axis (always
-  // horizontal for top/bottom handles, vertical for left/right). Using the
-  // handle-perpendicular instead of the edge-perpendicular keeps the
-  // spacing consistent regardless of how the edges fan out, and means
-  // sibling indices sorted by target position visually line up with the
-  // labels' left-to-right (or top-to-bottom) order.
+  // Sibling offset: when multiple links share an endpoint, spread their
+  // labels along the edge's perpendicular (-uy, ux). Step size combines
+  // label height + a width-aware bump so steeper-horizontal edges (whose
+  // labels span more horizontal pixels) don't overlap.
+  const perpX = -uy;
+  const perpY = ux;
   const labelStepBase = labelHeight + 4;
-  const srcPerp = handlePerpendicular(data?.sourceHandleId);
-  const tgtPerp = handlePerpendicular(data?.targetHandleId);
-  // For horizontal spreading, use a larger step that accommodates the label
-  // width; for vertical spreading the label-height-based step is fine.
-  const srcStep = srcPerp.x !== 0
-    ? Math.max(labelStepBase, (data?.sourceInterface?.length ?? 0) * charWidth + labelChromePx + 4)
-    : labelStepBase;
-  const tgtStep = tgtPerp.x !== 0
-    ? Math.max(labelStepBase, (data?.targetInterface?.length ?? 0) * charWidth + labelChromePx + 4)
-    : labelStepBase;
+  const stepFor = (text: string | undefined) => {
+    const widthStep = (text?.length ?? 0) * charWidth + labelChromePx + 4;
+    // Blend by perpendicular orientation: horizontal perp → width-driven.
+    return Math.max(labelStepBase, widthStep * Math.abs(perpX) + labelStepBase * Math.abs(perpY));
+  };
+  const srcStep = stepFor(data?.sourceInterface);
+  const tgtStep = stepFor(data?.targetInterface);
   const srcSibOffset =
     ((data?.sourceSiblingIndex ?? 0) - ((data?.sourceSiblingCount ?? 1) - 1) / 2) *
     srcStep;
@@ -145,10 +129,10 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
     ((data?.targetSiblingIndex ?? 0) - ((data?.targetSiblingCount ?? 1) - 1) / 2) *
     tgtStep;
 
-  const srcLabelX = sourceX + ux * labelGap + srcPerp.x * srcSibOffset;
-  const srcLabelY = sourceY + uy * labelGap + srcPerp.y * srcSibOffset;
-  const tgtLabelX = targetX - ux * labelGap + tgtPerp.x * tgtSibOffset;
-  const tgtLabelY = targetY - uy * labelGap + tgtPerp.y * tgtSibOffset;
+  const srcLabelX = sourceX + ux * endpointOffset + perpX * srcSibOffset;
+  const srcLabelY = sourceY + uy * endpointOffset + perpY * srcSibOffset;
+  const tgtLabelX = targetX - ux * endpointOffset + perpX * tgtSibOffset;
+  const tgtLabelY = targetY - uy * endpointOffset + perpY * tgtSibOffset;
 
   // Anchor labels so they grow AWAY from their device, not over it. For the
   // source label, that means anchoring on the side facing the source: when

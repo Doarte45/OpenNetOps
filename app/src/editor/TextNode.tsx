@@ -1,0 +1,85 @@
+import { memo, useEffect, useRef, useState } from "react";
+import { type NodeProps } from "reactflow";
+import { NodeResizer } from "@reactflow/node-resizer";
+import { useTopology, type OnopsShape } from "./topologyStore";
+
+export interface TextNodeData {
+  id: string;
+  shape: OnopsShape;
+}
+
+function TextNodeImpl({ id, data, selected }: NodeProps<TextNodeData>) {
+  const updateShape = useTopology((s) => s.updateShape);
+  const updateNode = useTopology((s) => s.updateNode);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(data.shape.text ?? "");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setDraft(data.shape.text ?? "");
+  }, [data.shape.text]);
+
+  useEffect(() => {
+    if (editing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [editing]);
+
+  function commit() {
+    setEditing(false);
+    if (draft !== (data.shape.text ?? "")) {
+      updateShape(id, { text: draft });
+    }
+  }
+
+  return (
+    <div
+      className={`text-node ${selected ? "selected" : ""}`}
+      style={{
+        minWidth: data.shape.width,
+        minHeight: data.shape.height,
+        fontSize: data.shape.fontSize ?? 16,
+        color: data.shape.color ?? "#e6e6e6",
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        setEditing(true);
+      }}
+    >
+      <NodeResizer
+        isVisible={selected && !editing}
+        minWidth={40}
+        minHeight={20}
+        onResize={(_e, params) => {
+          updateShape(id, { width: params.width, height: params.height });
+          updateNode(id, { x: params.x, y: params.y });
+        }}
+      />
+      {editing ? (
+        <input
+          ref={inputRef}
+          className="text-node-input"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            if (e.key === "Escape") {
+              setDraft(data.shape.text ?? "");
+              setEditing(false);
+            }
+          }}
+          style={{
+            fontSize: data.shape.fontSize ?? 16,
+            color: data.shape.color ?? "#e6e6e6",
+          }}
+        />
+      ) : (
+        <span>{data.shape.text || "Text"}</span>
+      )}
+    </div>
+  );
+}
+
+export const TextNode = memo(TextNodeImpl);

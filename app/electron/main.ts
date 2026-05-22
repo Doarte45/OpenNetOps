@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, Menu, dialog, ipcMain } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -186,6 +186,7 @@ ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
 // ---------------- lifecycle ----------------
 
 app.whenReady().then(() => {
+  Menu.setApplicationMenu(null);
   // Kick the sidecar off early so it's warm by the time the renderer asks.
   startSidecar().catch((e) => console.error("[main] sidecar start failed:", e));
   createWindow();

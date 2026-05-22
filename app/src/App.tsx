@@ -8,6 +8,8 @@ import { createAgent } from "./agent/agent";
 import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/tools";
 import { NodePalette } from "./editor/NodePalette";
 import { Canvas } from "./editor/Canvas";
+import { CanvasToolbar } from "./editor/CanvasToolbar";
+import { FileMenu } from "./editor/FileMenu";
 import { Inspector } from "./editor/Inspector";
 import { useTopology } from "./editor/topologyStore";
 
@@ -195,12 +197,21 @@ export function App() {
     return { kind: "ok" as const, text: `${filePart}${dirtyMark} · ${credPart}` };
   }, [sidecarErr, sidecar, tFilePath, tDirty, unlocked, credentialRefs.length]);
 
-  // Keyboard shortcut: Ctrl/Cmd+S to save.
+  // Keyboard shortcuts: Ctrl/Cmd+S Save, Ctrl/Cmd+Shift+S Save As, Ctrl/Cmd+O Open, Ctrl/Cmd+N New.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "s") {
         e.preventDefault();
-        void onSave();
+        if (e.shiftKey) void onSaveAs();
+        else void onSave();
+      } else if (key === "o") {
+        e.preventDefault();
+        void onOpen();
+      } else if (key === "n") {
+        e.preventDefault();
+        onNew();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -211,12 +222,13 @@ export function App() {
     <div className="app">
       <div className="toolbar">
         <strong>OpenNetOps</strong>
-        <button onClick={onNew}>New</button>
-        <button onClick={onOpen}>Open…</button>
-        <button onClick={() => void onSave()} disabled={!tDirty && !!tFilePath}>
-          Save
-        </button>
-        <button onClick={onSaveAs}>Save As…</button>
+        <FileMenu
+          canSave={tDirty || !tFilePath}
+          onNew={onNew}
+          onOpen={() => void onOpen()}
+          onSave={() => void onSave()}
+          onSaveAs={() => void onSaveAs()}
+        />
         <label className="toggle" title="Show interface labels at each end of every link">
           <input
             type="checkbox"
@@ -230,6 +242,7 @@ export function App() {
         </label>
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
+      <CanvasToolbar />
 
       {sidecar && !unlocked && (
         <UnlockModal

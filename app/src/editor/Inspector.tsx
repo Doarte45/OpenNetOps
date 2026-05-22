@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTopology, type OnopsLink, type OnopsNode } from "./topologyStore";
+import { useTopology, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
 import { parseInterfaceName } from "./interfaces";
 
 interface Props {
@@ -9,24 +9,47 @@ interface Props {
 
 export function Inspector({ vendors, credentialRefs }: Props) {
   const selection = useTopology((s) => s.selection);
-  const node = useTopology((s) =>
-    selection?.kind === "node" ? s.nodes.find((n) => n.id === selection.id) ?? null : null,
-  );
-  const edge = useTopology((s) =>
-    selection?.kind === "edge" ? s.links.find((l) => l.id === selection.id) ?? null : null,
-  );
+  const nodes = useTopology((s) => s.nodes);
+  const links = useTopology((s) => s.links);
+  const removeSelected = useTopology((s) => s.removeSelected);
 
-  if (node) {
+  if (selection.length === 0) {
+    return (
+      <div className="inspector empty">
+        Select a node or link on the canvas to edit its properties.
+      </div>
+    );
+  }
+
+  if (selection.length > 1) {
+    const nodeCount = selection.filter((s) => s.kind === "node").length;
+    const edgeCount = selection.filter((s) => s.kind === "edge").length;
+    return (
+      <div className="inspector">
+        <div className="inspector-header">
+          <span className="kind-tag">multi</span>
+          <button className="reject small" onClick={() => removeSelected()}>
+            Delete all
+          </button>
+        </div>
+        <div className="hint">
+          {nodeCount} node{nodeCount === 1 ? "" : "s"}, {edgeCount} link{edgeCount === 1 ? "" : "s"} selected.
+          Drag any selected node to move them as a group.
+        </div>
+      </div>
+    );
+  }
+
+  const sel = selection[0];
+  if (sel.kind === "node") {
+    const node = nodes.find((n) => n.id === sel.id);
+    if (!node) return null;
+    if (node.shape) return <ShapeInspector node={node} />;
     return <NodeInspector node={node} vendors={vendors} credentialRefs={credentialRefs} />;
   }
-  if (edge) {
-    return <EdgeInspector edge={edge} />;
-  }
-  return (
-    <div className="inspector empty">
-      Select a node or link on the canvas to edit its properties.
-    </div>
-  );
+  const edge = links.find((l) => l.id === sel.id);
+  if (!edge) return null;
+  return <EdgeInspector edge={edge} />;
 }
 
 function NodeInspector({
@@ -142,6 +165,159 @@ function NodeInspector({
   );
 }
 
+function ShapeInspector({ node }: { node: OnopsNode }) {
+  const updateShape = useTopology((s) => s.updateShape);
+  const removeNode = useTopology((s) => s.removeNode);
+  const reorderNode = useTopology((s) => s.reorderNode);
+  const shape = node.shape as OnopsShape;
+  const isText = shape.kind === "text";
+
+  return (
+    <div className="inspector">
+      <div className="inspector-header">
+        <span className="kind-tag">{shape.kind}</span>
+        <button className="reject small" onClick={() => removeNode(node.id)}>
+          Delete
+        </button>
+      </div>
+
+      {isText ? (
+        <>
+          <label>Text</label>
+          <input
+            value={shape.text ?? ""}
+            onChange={(e) => updateShape(node.id, { text: e.target.value })}
+          />
+          <label>Font size</label>
+          <input
+            type="number"
+            min={8}
+            max={96}
+            value={shape.fontSize ?? 16}
+            onChange={(e) => updateShape(node.id, { fontSize: Number(e.target.value) || 16 })}
+          />
+          <label>Color</label>
+          <input
+            type="color"
+            value={normalizeColor(shape.color ?? "#e6e6e6")}
+            onChange={(e) => updateShape(node.id, { color: e.target.value })}
+          />
+        </>
+      ) : (
+        <>
+          <label>Label (optional)</label>
+          <input
+            value={shape.text ?? ""}
+            onChange={(e) => updateShape(node.id, { text: e.target.value })}
+            placeholder="e.g. DMZ"
+          />
+          <div className="dim-grid">
+            <label htmlFor={`w-${node.id}`}>Width</label>
+            <label htmlFor={`h-${node.id}`}>Height</label>
+            <input
+              id={`w-${node.id}`}
+              type="number"
+              min={20}
+              value={Math.round(shape.width)}
+              onChange={(e) => updateShape(node.id, { width: Number(e.target.value) || shape.width })}
+            />
+            <input
+              id={`h-${node.id}`}
+              type="number"
+              min={20}
+              value={Math.round(shape.height)}
+              onChange={(e) => updateShape(node.id, { height: Number(e.target.value) || shape.height })}
+            />
+          </div>
+          <label>Fill</label>
+          <div className="color-row">
+            <input
+              type="color"
+              value={normalizeColor(shape.fill ?? "#1f6feb")}
+              onChange={(e) => updateShape(node.id, { fill: e.target.value })}
+            />
+            <OpacitySlider
+              value={shape.fillOpacity ?? 0.12}
+              onChange={(v) => updateShape(node.id, { fillOpacity: v })}
+            />
+          </div>
+          <label>Stroke</label>
+          <div className="color-row">
+            <input
+              type="color"
+              value={normalizeColor(shape.stroke ?? "#1f6feb")}
+              onChange={(e) => updateShape(node.id, { stroke: e.target.value })}
+            />
+            <OpacitySlider
+              value={shape.strokeOpacity ?? 1}
+              onChange={(v) => updateShape(node.id, { strokeOpacity: v })}
+            />
+          </div>
+          <label>Stroke width</label>
+          <input
+            type="number"
+            min={0}
+            max={20}
+            step={0.5}
+            value={shape.strokeWidth ?? 1.5}
+            onChange={(e) =>
+              updateShape(node.id, { strokeWidth: Number(e.target.value) || 0 })
+            }
+          />
+        </>
+      )}
+
+      <label>Arrange</label>
+      <div className="arrange-row">
+        <button onClick={() => reorderNode(node.id, "back")} title="Send to back">
+          ⤓ Back
+        </button>
+        <button onClick={() => reorderNode(node.id, "backward")} title="Send backward">
+          ↓
+        </button>
+        <button onClick={() => reorderNode(node.id, "forward")} title="Bring forward">
+          ↑
+        </button>
+        <button onClick={() => reorderNode(node.id, "front")} title="Bring to front">
+          ⤒ Front
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OpacitySlider({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange(v: number): void;
+}) {
+  return (
+    <div className="opacity-slider">
+      <input
+        type="range"
+        min={0}
+        max={1}
+        step={0.01}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <span className="opacity-readout">{Math.round(value * 100)}%</span>
+    </div>
+  );
+}
+
+// <input type="color"> requires #rrggbb. Strip any rgba()/named values down to a hex
+// it can render; the underlying field still stores whatever the user picks.
+function normalizeColor(c: string): string {
+  if (/^#[0-9a-fA-F]{6}$/.test(c)) return c;
+  if (/^#[0-9a-fA-F]{3}$/.test(c)) {
+    return "#" + c.slice(1).split("").map((ch) => ch + ch).join("");
+  }
+  return "#1f6feb";
+}
+
 function EdgeInspector({ edge }: { edge: OnopsLink }) {
   const sourceName = useTopology(
     (s) => s.nodes.find((n) => n.id === edge.source)?.name ?? "(unknown)",
@@ -182,12 +358,6 @@ function EdgeInspector({ edge }: { edge: OnopsLink }) {
   );
 }
 
-/**
- * Structured interface input — splits the current value into a static prefix
- * (e.g. "GigabitEthernet0/") and a numeric suffix the user can change.
- * Falls back to a single free-text input when the existing value doesn't end
- * in a number.
- */
 function InterfaceField({
   label,
   value,

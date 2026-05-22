@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "reactflow";
 import { symbolByKind } from "./symbols";
+import { useTopology } from "./topologyStore";
 
 export interface DeviceNodeData {
   name: string;
@@ -8,22 +9,44 @@ export interface DeviceNodeData {
   configured: boolean; // has netops vendor + (mgmt_ip OR vendor=fake)
 }
 
-function DeviceNodeImpl({ data, selected }: NodeProps<DeviceNodeData>) {
+function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   const sym = symbolByKind(data.kind);
   const size = sym?.size ?? 56;
+  const isLinkSource = useTopology((s) => s.linkSourceId === id);
   return (
     <div
-      className={`device-node ${selected ? "selected" : ""} ${data.configured ? "" : "unconfigured"}`}
+      className={[
+        "device-node",
+        selected ? "selected" : "",
+        data.configured ? "" : "unconfigured",
+        isLinkSource ? "linking-source" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       style={{ width: size, height: size + 22 }}
       title={data.configured ? "" : "Click to set vendor and management IP"}
     >
-      {/* Handles on all four sides. With ReactFlow connectionMode="loose"
-          each handle can act as both source and target, so the user can
-          drag from any side of one node to any side of another. */}
-      <Handle type="source" position={Position.Top}    id="t" />
-      <Handle type="source" position={Position.Bottom} id="b" />
-      <Handle type="source" position={Position.Right}  id="r" />
-      <Handle type="source" position={Position.Left}   id="l" />
+      {/* Single hidden handle anchored at the icon center. Edges always
+          render from device-center to device-center. The handle isn't
+          interactive — links are created via the toolbar's Link tool. */}
+      <Handle
+        type="source"
+        position={Position.Top}
+        id="c"
+        style={{
+          top: "50%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          width: 1,
+          height: 1,
+          minWidth: 0,
+          minHeight: 0,
+          opacity: 0,
+          pointerEvents: "none",
+          border: 0,
+          background: "transparent",
+        }}
+      />
 
       <div className="device-symbol" style={{ width: size, height: size }}>
         {sym ? (

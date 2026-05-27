@@ -271,10 +271,22 @@ body, html, #root {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  height: 40px; /* 2px taller than titleBarOverlay.height so the overlay clears the divider */
+  padding: 0 12px;
   background: #161b22;
-  border-bottom: 1px solid #2a2f36;
   font-size: 13px;
+  -webkit-app-region: drag; /* lets the user drag the window by the bar */
+  /* No border-bottom here: the Windows caption-button overlay covers the
+     right portion of this row, clipping the line. The divider lives on
+     .canvas-toolbar's border-top instead, which sits below the overlay. */
+}
+
+/* interactive controls must opt out of the drag region to stay clickable */
+.toolbar button,
+.toolbar input,
+.toolbar label,
+.toolbar .file-menu {
+  -webkit-app-region: no-drag;
 }
 
 .toolbar button {
@@ -288,7 +300,13 @@ body, html, #root {
 }
 .toolbar button:hover { background: #2a313a; }
 .toolbar button:disabled { opacity: 0.5; cursor: not-allowed; }
-.toolbar .status { margin-left: auto; opacity: 0.7; font-size: 11px; }
+.toolbar .status {
+  margin-left: auto;
+  opacity: 0.7;
+  font-size: 11px;
+  /* keep status clear of the native min/restore/close overlay on the right */
+  padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 140px)));
+}
 .status.ok { color: #4cd07d; }
 .status.err { color: #ff6b6b; }
 
@@ -341,6 +359,52 @@ body, html, #root {
   margin-left: 16px;
 }
 
+/* canvas right-click context menu ---- */
+.canvas-context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 200px;
+  background: #161b22;
+  border: 1px solid #353b44;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+.canvas-context-menu-group {
+  display: flex;
+  flex-direction: column;
+}
+.canvas-context-menu-sep {
+  height: 1px;
+  background: #2a2f36;
+  margin: 4px 2px;
+}
+.canvas-context-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  color: #e6e6e6;
+  border: 0;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.canvas-context-menu button:hover:not(:disabled) { background: #1f6feb; color: #fff; }
+.canvas-context-menu button:disabled { opacity: 0.4; cursor: not-allowed; }
+.canvas-context-menu .kbd {
+  font-family: ui-monospace, "SF Mono", Consolas, monospace;
+  font-size: 10.5px;
+  opacity: 0.55;
+  margin-left: 16px;
+}
+.canvas-context-menu button:hover:not(:disabled) .kbd { opacity: 0.85; color: #fff; }
+
 /* canvas toolbar ---- */
 .canvas-toolbar {
   display: flex;
@@ -348,6 +412,11 @@ body, html, #root {
   gap: 4px;
   padding: 4px 10px;
   background: #161b22;
+  /* Divider below the title-bar row. Uses inset box-shadow instead of a
+     border-top because a 1px border vanishes at fractional display scaling
+     (e.g. 150%) when the window sits on a half-device-pixel boundary;
+     box-shadow stays visible across monitors/scaling. */
+  box-shadow: inset 0 1px 0 0 #2a2f36;
   border-bottom: 1px solid #2a2f36;
   min-height: 36px;
   user-select: none;

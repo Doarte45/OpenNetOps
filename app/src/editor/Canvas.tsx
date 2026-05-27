@@ -30,6 +30,7 @@ import {
   type OnopsNode,
   type SelectionItem,
 } from "./topologyStore";
+import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 
 const nodeTypes = {
   device: DeviceNode,
@@ -72,6 +73,31 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
   const linkSourceId = useTopology((s) => s.linkSourceId);
   const setLinkSource = useTopology((s) => s.setLinkSource);
   const clearLinkSource = useTopology((s) => s.clearLinkSource);
+  const copySelection = useTopology((s) => s.copySelection);
+  const cutSelection = useTopology((s) => s.cutSelection);
+  const pasteClipboard = useTopology((s) => s.pasteClipboard);
+  const duplicateSelection = useTopology((s) => s.duplicateSelection);
+  const reorderNode = useTopology((s) => s.reorderNode);
+  const hasClipboard = useTopology((s) => s.clipboard !== null);
+  const undo = useTopology((s) => s.undo);
+  const redo = useTopology((s) => s.redo);
+  const selectAll = useTopology((s) => s.selectAll);
+  const nudgeSelection = useTopology((s) => s.nudgeSelection);
+  const beginHistoryEntry = useTopology((s) => s.beginHistoryEntry);
+
+  // Right-click context menu. Coordinates: x/y are in screen (viewport) space
+  // for absolute positioning; flowX/flowY are in flow space for "paste here".
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    flowX: number;
+    flowY: number;
+    target: ContextMenuTarget;
+  } | null>(null);
+
+  // Last known cursor position in flow space. Updated whenever the mouse
+  // moves over the canvas wrapper, so Ctrl+V can paste near the cursor.
+  const lastCursorFlow = useRef<{ x: number; y: number } | null>(null);
 
   // Live cursor position in flow coordinates, used to render the rubber-band
   // preview while link mode waits for the second click.
@@ -472,7 +498,93 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
     [rf, addNode],
   );
 
-  // Keyboard: Delete removes all selected nodes/edges. Escape cancels link mode.
+  // Right-click on a node opens the context menu. If the node isn't already
+  // in the selection, replace selection with just it (standard editor UX).
+  const onNodeContextMenu = useCallback(
+    (e: React.MouseEvent, node: Node) => {
+      e.preventDefault();
+      const state = useTopology.getState();
+      const inSel = state.selection.some(
+        (s) => s.kind === "node" && s.id === node.id,
+      );
+      if (!inSel) state.setSelection([{ kind: "node", id: node.id }]);
+      const flow = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      setContextMenu({
+        x: e.clientX,
+        y: e.clientY,
+        flowX: flow.x,
+        flowY: flow.y,
+        target: "item",
+      });
+    },
+    [rf],
+  );
+
+  const onPaneContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      const flow = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      setContextMenu({
+        x: e.clientX,
+        y: e.clientY,
+        flowX: flow.x,
+        flowY: flow.y,
+        target: "pane",
+      });
+    },
+    [rf],
+  );
+
+  const runContextAction = useCallback(
+    (action: ContextMenuAction, at: { x: number; y: number } | null) => {
+      const state = useTopology.getState();
+      const selectedIds = state.selection
+        .filter((s) => s.kind === "node")
+        .map((s) => s.id);
+      switch (action) {
+        case "copy":
+          copySelection();
+          return;
+        case "cut":
+          cutSelection();
+          return;
+        case "paste":
+          pasteClipboard(at);
+          return;
+        case "duplicate":
+          duplicateSelection();
+          return;
+        case "delete":
+          removeSelected();
+          return;
+        case "front":
+        case "forward":
+        case "backward":
+        case "back": {
+          if (selectedIds.length === 0) return;
+          // Preserve relative stacking order: when sending forward/to-front,
+          // iterate from lowest current index up so higher items stay above.
+          // When sending backward/to-back, iterate from highest down so the
+          // originally-lower item ends up on the bottom.
+          const indexed = selectedIds.map((id) => ({
+            id,
+            idx: state.nodes.findIndex((n) => n.id === id),
+          }));
+          indexed.sort((a, b) =>
+            action === "front" || action === "forward"
+              ? a.idx - b.idx
+              : b.idx - a.idx,
+          );
+          for (const { id } of indexed) reorderNode(id, action);
+          return;
+        }
+      }
+    },
+    [copySelection, cutSelection, pasteClipboard, duplicateSelection, removeSelected, reorderNode],
+  );
+
+  // Keyboard: Delete removes all selected nodes/edges. Escape cancels link
+  // mode. Ctrl/Cmd+C/X/V/D mirror the context-menu actions.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
@@ -486,6 +598,66 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
         }
         return;
       }
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey) {
+        const key = e.key.toLowerCase();
+        // Undo: Ctrl/Cmd+Z. Redo: Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y.
+        if (key === "z") {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (key === "y" && !e.shiftKey) {
+          e.preventDefault();
+          redo();
+          return;
+        }
+        if (key === "a" && !e.shiftKey) {
+          e.preventDefault();
+          selectAll();
+          return;
+        }
+        if (!e.shiftKey && (key === "c" || key === "x" || key === "d")) {
+          if (useTopology.getState().selection.length === 0) return;
+          e.preventDefault();
+          if (key === "c") copySelection();
+          else if (key === "x") cutSelection();
+          else duplicateSelection();
+          return;
+        }
+        if (key === "v" && !e.shiftKey) {
+          if (!useTopology.getState().clipboard) return;
+          e.preventDefault();
+          pasteClipboard(lastCursorFlow.current);
+          return;
+        }
+      }
+      // Arrow-key nudge for the current node selection. Shift = 10px step.
+      if (
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        (e.key === "ArrowUp" ||
+          e.key === "ArrowDown" ||
+          e.key === "ArrowLeft" ||
+          e.key === "ArrowRight")
+      ) {
+        const hasNodeSel = useTopology
+          .getState()
+          .selection.some((s) => s.kind === "node");
+        if (!hasNodeSel) return;
+        const step = e.shiftKey ? 10 : 1;
+        let dx = 0;
+        let dy = 0;
+        if (e.key === "ArrowUp") dy = -step;
+        else if (e.key === "ArrowDown") dy = step;
+        else if (e.key === "ArrowLeft") dx = -step;
+        else dx = step;
+        e.preventDefault();
+        nudgeSelection(dx, dy);
+        return;
+      }
       if (e.key !== "Delete" && e.key !== "Backspace") return;
       if (useTopology.getState().selection.length === 0) return;
       e.preventDefault();
@@ -493,7 +665,26 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [removeSelected]);
+  }, [removeSelected, copySelection, cutSelection, pasteClipboard, duplicateSelection, undo, redo, selectAll, nudgeSelection]);
+
+  // Track the cursor in flow space whenever the mouse moves over the canvas,
+  // so Ctrl+V can paste near where the user is looking.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    function onMove(ev: MouseEvent) {
+      lastCursorFlow.current = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
+    }
+    function onLeave() {
+      lastCursorFlow.current = null;
+    }
+    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mouseleave", onLeave);
+    return () => {
+      el.removeEventListener("mousemove", onMove);
+      el.removeEventListener("mouseleave", onLeave);
+    };
+  }, [rf]);
 
   // Track cursor in flow space while a link-source is pending, so the
   // rubber-band line follows the mouse. We attach to the wrapper rather
@@ -535,6 +726,11 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
         onConnect={onConnect}
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
+        onNodeContextMenu={onNodeContextMenu}
+        onPaneContextMenu={onPaneContextMenu}
+        onNodeDragStart={beginHistoryEntry}
+        onSelectionDragStart={beginHistoryEntry}
+        deleteKeyCode={null}
         panOnDrag={panOnDrag}
         selectionOnDrag={selectionOnDrag}
         selectionMode={SelectionMode.Partial}
@@ -554,6 +750,18 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
           <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />
         )}
       </ReactFlow>
+      {contextMenu && (
+        <CanvasContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          target={contextMenu.target}
+          hasClipboard={hasClipboard}
+          onAction={(action) =>
+            runContextAction(action, { x: contextMenu.flowX, y: contextMenu.flowY })
+          }
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 }

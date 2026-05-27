@@ -2,6 +2,15 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { Static, TSchema } from "typebox";
 import { Type } from "typebox";
 import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
+import {
+  genId,
+  type OnopsLink,
+  type OnopsNode,
+  type TopologyState,
+} from "../editor/topologyStore";
+import { SYMBOLS, symbolByKind } from "../editor/symbols";
+import { centroidOf, layoutNodes, type LayoutDirection } from "../editor/autoLayout";
+import { nextInterfaceName } from "../editor/interfaces";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -33,6 +42,8 @@ export interface TopologyView {
 interface BuildToolsOptions {
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
+  /** Access the editor's Zustand store. Each call reads fresh state. */
+  getStore: () => TopologyState;
   requestApproval: ApprovalHandler;
 }
 
@@ -63,6 +74,168 @@ const runCommandsParams = Type.Object({
 
 const listDevicesParams = Type.Object({});
 
+const kindSchema = Type.Union(
+  [
+    Type.Literal("router"),
+    Type.Literal("switch"),
+    Type.Literal("multilayer_switch"),
+    Type.Literal("firewall"),
+    Type.Literal("asa"),
+    Type.Literal("cloud"),
+    Type.Literal("nat"),
+    Type.Literal("computer"),
+    Type.Literal("vpcs"),
+    Type.Literal("hub"),
+  ],
+  { description: "Device kind. One of: " + SYMBOLS.map((s) => s.kind).join(", ") },
+);
+
+const nodeSpecSchema = Type.Object({
+  name: Type.String({ description: "Unique node name (e.g. 'spine-1', 'core-r1')" }),
+  kind: kindSchema,
+  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'cisco_ios', 'arista_eos', 'fake'). Defaults from kind." })),
+  mgmt_ip: Type.Optional(Type.String()),
+  tags: Type.Optional(Type.Array(Type.String())),
+});
+
+const linkSpecSchema = Type.Object({
+  source: Type.String({ description: "Source node name" }),
+  target: Type.String({ description: "Target node name" }),
+  source_interface: Type.Optional(Type.String()),
+  target_interface: Type.Optional(Type.String()),
+});
+
+const layoutDirSchema = Type.Optional(
+  Type.Union([Type.Literal("LR"), Type.Literal("TB")], {
+    description: "Layout direction: LR (left-to-right) or TB (top-to-bottom). Default LR.",
+  }),
+);
+
+const generateTopologyParams = Type.Object({
+  name: Type.Optional(Type.String({ description: "Project name. If omitted, keeps the current name." })),
+  nodes: Type.Array(nodeSpecSchema, { minItems: 1 }),
+  links: Type.Array(linkSpecSchema),
+  layout: layoutDirSchema,
+});
+
+const addNodesParams = Type.Object({
+  nodes: Type.Array(nodeSpecSchema, { minItems: 1 }),
+  links: Type.Optional(Type.Array(linkSpecSchema)),
+  layout: layoutDirSchema,
+});
+
+const addLinksParams = Type.Object({
+  links: Type.Array(linkSpecSchema, { minItems: 1 }),
+});
+
+const removeItemsParams = Type.Object({
+  nodes: Type.Optional(Type.Array(Type.String(), { description: "Node names to remove. Incident links are removed too." })),
+  links: Type.Optional(
+    Type.Array(
+      Type.Object({ source: Type.String(), target: Type.String() }),
+      { description: "Links to remove, identified by endpoint names (order-insensitive)." },
+    ),
+  ),
+});
+
+const updateNodeParams = Type.Object({
+  name: Type.String({ description: "Current node name" }),
+  patch: Type.Object({
+    new_name: Type.Optional(Type.String()),
+    vendor: Type.Optional(Type.String()),
+    mgmt_ip: Type.Optional(Type.String()),
+    tags: Type.Optional(Type.Array(Type.String())),
+  }),
+});
+
+const relayoutParams = Type.Object({ direction: layoutDirSchema });
+
+type NodeSpec = Static<typeof nodeSpecSchema>;
+type LinkSpec = Static<typeof linkSpecSchema>;
+
+function buildNode(spec: NodeSpec): OnopsNode {
+  const sym = symbolByKind(spec.kind);
+  const nodeType = sym?.nodeType ?? "router";
+  const vendor = spec.vendor ?? sym?.defaultVendor ?? "fake";
+  return {
+    id: genId(),
+    name: spec.name,
+    kind: spec.kind,
+    node_type: nodeType,
+    x: 0,
+    y: 0,
+    netops: {
+      vendor,
+      mgmt_ip: spec.mgmt_ip ?? "",
+      ...(spec.tags ? { tags: spec.tags } : {}),
+    },
+  };
+}
+
+function findNodeIdByName(nodes: OnopsNode[], name: string): string | null {
+  // Case-insensitive fallback so the LLM's casing doesn't matter.
+  const exact = nodes.find((n) => n.name === name);
+  if (exact) return exact.id;
+  const ci = nodes.find((n) => n.name.toLowerCase() === name.toLowerCase());
+  return ci?.id ?? null;
+}
+
+/** Build OnopsLink for a spec against a known set of nodes. Auto-assigns
+ *  interface names per vendor convention when the caller didn't supply them. */
+function buildLink(
+  spec: LinkSpec,
+  nodes: OnopsNode[],
+  takenIfacesByNode: Map<string, string[]>,
+): { link: OnopsLink | null; error: string | null } {
+  const sId = findNodeIdByName(nodes, spec.source);
+  const tId = findNodeIdByName(nodes, spec.target);
+  if (!sId) return { link: null, error: `unknown source node: ${spec.source}` };
+  if (!tId) return { link: null, error: `unknown target node: ${spec.target}` };
+  if (sId === tId) return { link: null, error: `self-loop not allowed on ${spec.source}` };
+
+  const sNode = nodes.find((n) => n.id === sId)!;
+  const tNode = nodes.find((n) => n.id === tId)!;
+  const sVendor = sNode.netops?.vendor ?? "fake";
+  const tVendor = tNode.netops?.vendor ?? "fake";
+
+  const sTaken = takenIfacesByNode.get(sId) ?? [];
+  const tTaken = takenIfacesByNode.get(tId) ?? [];
+  const sIface = spec.source_interface ?? nextInterfaceName(sVendor, sTaken);
+  const tIface = spec.target_interface ?? nextInterfaceName(tVendor, tTaken);
+  takenIfacesByNode.set(sId, [...sTaken, sIface]);
+  takenIfacesByNode.set(tId, [...tTaken, tIface]);
+
+  return {
+    link: {
+      id: genId(),
+      source: sId,
+      target: tId,
+      source_interface: sIface,
+      target_interface: tIface,
+    },
+    error: null,
+  };
+}
+
+function takenIfacesFor(nodes: OnopsNode[], links: OnopsLink[]): Map<string, string[]> {
+  const m = new Map<string, string[]>();
+  for (const l of links) {
+    if (l.source_interface) {
+      const arr = m.get(l.source) ?? [];
+      arr.push(l.source_interface);
+      m.set(l.source, arr);
+    }
+    if (l.target_interface) {
+      const arr = m.get(l.target) ?? [];
+      arr.push(l.target_interface);
+      m.set(l.target, arr);
+    }
+  }
+  // Make sure every node has an entry (even empty) so callers can read freely.
+  for (const n of nodes) if (!m.has(n.id)) m.set(n.id, []);
+  return m;
+}
+
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
   const runCommands: AgentTool<typeof runCommandsParams> = {
     name: "run_commands",
@@ -80,7 +253,6 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       if (needsApproval) {
         const decision = await opts.requestApproval({ batches });
         if (decision === "reject") {
-          // Per Pi's docs: throw on failure rather than encoding errors in content.
           throw new Error("User rejected the config batch. No commands were executed.");
         }
       }
@@ -126,5 +298,217 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     },
   };
 
-  return [runCommands as AgentTool<TSchema>, listDevices as AgentTool<TSchema>];
+  const generateTopology: AgentTool<typeof generateTopologyParams> = {
+    name: "generate_topology",
+    label: "Generate a topology",
+    description:
+      "Replace the current topology with a freshly generated one. Use when the user asks for a topology " +
+      "from scratch (e.g. 'build a 2-spine 4-leaf fabric'). Reference nodes by name, never by id. " +
+      "Do NOT supply coordinates — node positions are computed automatically. " +
+      "Interface names are auto-assigned per the target node's vendor convention if you omit them.",
+    parameters: generateTopologyParams,
+    execute: async (_id, params: Static<typeof generateTopologyParams>) => {
+      const store = opts.getStore();
+      const names = new Set<string>();
+      for (const ns of params.nodes) {
+        if (names.has(ns.name)) {
+          throw new Error(`duplicate node name in request: ${ns.name}`);
+        }
+        names.add(ns.name);
+      }
+      const newNodes = params.nodes.map(buildNode);
+      const taken = takenIfacesFor(newNodes, []);
+      const newLinks: OnopsLink[] = [];
+      const errors: string[] = [];
+      for (const ls of params.links) {
+        const { link, error } = buildLink(ls, newNodes, taken);
+        if (link) newLinks.push(link);
+        else if (error) errors.push(error);
+      }
+      const laidOut = layoutNodes(newNodes, newLinks, { direction: params.layout ?? "LR" });
+      store.replaceTopology(laidOut, newLinks, params.name);
+      const summary =
+        `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` +
+        (errors.length ? `\nSkipped links:\n- ${errors.join("\n- ")}` : "");
+      return { content: [{ type: "text", text: summary }], details: null };
+    },
+  };
+
+  const addNodes: AgentTool<typeof addNodesParams> = {
+    name: "add_nodes",
+    label: "Add nodes (and optional links) to the topology",
+    description:
+      "Add new nodes to the existing topology, optionally with new links. Existing nodes do NOT move. " +
+      "Newly added nodes are laid out automatically and anchored near the existing topology's centroid. " +
+      "Reference link endpoints by node name (new or existing).",
+    parameters: addNodesParams,
+    execute: async (_id, params: Static<typeof addNodesParams>) => {
+      const store = opts.getStore();
+      const existing = store.nodes;
+      for (const ns of params.nodes) {
+        if (findNodeIdByName(existing, ns.name)) {
+          throw new Error(`node name already exists: ${ns.name}`);
+        }
+      }
+      const newNodes = params.nodes.map(buildNode);
+      const allNodes = [...existing, ...newNodes];
+
+      const linksIn = params.links ?? [];
+      const taken = takenIfacesFor(allNodes, store.links);
+      const newLinks: OnopsLink[] = [];
+      const errors: string[] = [];
+      for (const ls of linksIn) {
+        const { link, error } = buildLink(ls, allNodes, taken);
+        if (link) newLinks.push(link);
+        else if (error) errors.push(error);
+      }
+
+      // Lay out: keep existing fixed, place new nodes near existing centroid.
+      const anchor = centroidOf(existing) ?? { x: 0, y: 0 };
+      const fixedIds = new Set(existing.map((n) => n.id));
+      const allLinks = [...store.links, ...newLinks];
+      const laidOutAll = layoutNodes(allNodes, allLinks, {
+        direction: params.layout ?? "LR",
+        anchor,
+        fixedIds,
+      });
+      const laidOutNew = laidOutAll.filter((n) => !fixedIds.has(n.id));
+
+      store.addNodesAndLinks(laidOutNew, newLinks);
+      const summary =
+        `Added ${laidOutNew.length} node(s) and ${newLinks.length} link(s).` +
+        (errors.length ? `\nSkipped links:\n- ${errors.join("\n- ")}` : "");
+      return { content: [{ type: "text", text: summary }], details: null };
+    },
+  };
+
+  const addLinks: AgentTool<typeof addLinksParams> = {
+    name: "add_links",
+    label: "Add links between existing nodes",
+    description: "Add links between nodes that already exist in the topology. Reference endpoints by name.",
+    parameters: addLinksParams,
+    execute: async (_id, params: Static<typeof addLinksParams>) => {
+      const store = opts.getStore();
+      const taken = takenIfacesFor(store.nodes, store.links);
+      const newLinks: OnopsLink[] = [];
+      const errors: string[] = [];
+      for (const ls of params.links) {
+        const { link, error } = buildLink(ls, store.nodes, taken);
+        if (link) newLinks.push(link);
+        else if (error) errors.push(error);
+      }
+      store.addNodesAndLinks([], newLinks);
+      const summary =
+        `Added ${newLinks.length} link(s).` +
+        (errors.length ? `\nSkipped:\n- ${errors.join("\n- ")}` : "");
+      return { content: [{ type: "text", text: summary }], details: null };
+    },
+  };
+
+  const removeItems: AgentTool<typeof removeItemsParams> = {
+    name: "remove_items",
+    label: "Remove nodes and/or links",
+    description:
+      "Remove nodes (by name) and/or links (by endpoint pair) from the topology. " +
+      "Removing a node also removes its incident links.",
+    parameters: removeItemsParams,
+    execute: async (_id, params: Static<typeof removeItemsParams>) => {
+      const store = opts.getStore();
+      const nodeNames = params.nodes ?? [];
+      const linkPairs = params.links ?? [];
+
+      const nodeIdsToRemove = new Set<string>();
+      const missing: string[] = [];
+      for (const name of nodeNames) {
+        const id = findNodeIdByName(store.nodes, name);
+        if (id) nodeIdsToRemove.add(id);
+        else missing.push(name);
+      }
+
+      const linkIdsToRemove = new Set<string>();
+      const unmatchedLinks: string[] = [];
+      for (const lp of linkPairs) {
+        const a = findNodeIdByName(store.nodes, lp.source);
+        const b = findNodeIdByName(store.nodes, lp.target);
+        if (!a || !b) {
+          unmatchedLinks.push(`${lp.source}<->${lp.target}`);
+          continue;
+        }
+        const matches = store.links.filter(
+          (l) => (l.source === a && l.target === b) || (l.source === b && l.target === a),
+        );
+        if (matches.length === 0) unmatchedLinks.push(`${lp.source}<->${lp.target}`);
+        for (const m of matches) linkIdsToRemove.add(m.id);
+      }
+
+      for (const id of linkIdsToRemove) store.removeLink(id);
+      for (const id of nodeIdsToRemove) store.removeNode(id);
+
+      const parts: string[] = [
+        `Removed ${nodeIdsToRemove.size} node(s) and ${linkIdsToRemove.size} link(s).`,
+      ];
+      if (missing.length) parts.push(`Unknown node(s): ${missing.join(", ")}`);
+      if (unmatchedLinks.length) parts.push(`No matching link(s): ${unmatchedLinks.join(", ")}`);
+      return { content: [{ type: "text", text: parts.join("\n") }], details: null };
+    },
+  };
+
+  const updateNode: AgentTool<typeof updateNodeParams> = {
+    name: "update_node",
+    label: "Update a node's name, vendor, mgmt_ip, or tags",
+    description:
+      "Update one node's properties. Use this to rename a node, change its vendor, " +
+      "set its management IP, or replace its tags. Reference the node by current name.",
+    parameters: updateNodeParams,
+    execute: async (_id, params: Static<typeof updateNodeParams>) => {
+      const store = opts.getStore();
+      const id = findNodeIdByName(store.nodes, params.name);
+      if (!id) throw new Error(`unknown node: ${params.name}`);
+      const p = params.patch;
+      const changed: string[] = [];
+
+      if (p.new_name !== undefined) {
+        store.beginHistoryEntry();
+        store.updateNode(id, { name: p.new_name });
+        changed.push(`name → ${p.new_name}`);
+      }
+      const netopsPatch: Record<string, unknown> = {};
+      if (p.vendor !== undefined) netopsPatch.vendor = p.vendor;
+      if (p.mgmt_ip !== undefined) netopsPatch.mgmt_ip = p.mgmt_ip;
+      if (p.tags !== undefined) netopsPatch.tags = p.tags;
+      if (Object.keys(netopsPatch).length > 0) {
+        store.updateNetops(id, netopsPatch);
+        for (const k of Object.keys(netopsPatch)) changed.push(k);
+      }
+      if (changed.length === 0) {
+        return { content: [{ type: "text", text: "No changes." }], details: null };
+      }
+      return { content: [{ type: "text", text: `Updated ${params.name}: ${changed.join(", ")}` }], details: null };
+    },
+  };
+
+  const relayout: AgentTool<typeof relayoutParams> = {
+    name: "relayout",
+    label: "Re-run automatic layout",
+    description: "Re-run automatic layout on the current topology. Use when nodes overlap or the diagram looks cluttered.",
+    parameters: relayoutParams,
+    execute: async (_id, params: Static<typeof relayoutParams>) => {
+      const store = opts.getStore();
+      const direction: LayoutDirection = (params.direction as LayoutDirection) ?? "LR";
+      const laidOut = layoutNodes(store.nodes, store.links, { direction });
+      store.replaceTopology(laidOut, store.links);
+      return { content: [{ type: "text", text: `Relayout complete (${direction}).` }], details: null };
+    },
+  };
+
+  return [
+    runCommands as AgentTool<TSchema>,
+    listDevices as AgentTool<TSchema>,
+    generateTopology as AgentTool<TSchema>,
+    addNodes as AgentTool<TSchema>,
+    addLinks as AgentTool<TSchema>,
+    removeItems as AgentTool<TSchema>,
+    updateNode as AgentTool<TSchema>,
+    relayout as AgentTool<TSchema>,
+  ];
 }

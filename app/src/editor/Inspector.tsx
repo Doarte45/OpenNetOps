@@ -89,7 +89,11 @@ function NodeInspector({
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}
-        onBlur={() => name !== node.name && updateNode(node.id, { name })}
+        onBlur={() => {
+          if (name === node.name) return;
+          useTopology.getState().beginHistoryEntry();
+          updateNode(node.id, { name });
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
         }}

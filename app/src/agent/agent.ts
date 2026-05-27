@@ -1,6 +1,7 @@
 import { Agent } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
+import { useTopology } from "../editor/topologyStore";
 import { buildTools, type ApprovalHandler, type TopologyView } from "./tools";
 
 const MODEL: Model<any> = {
@@ -48,7 +49,27 @@ The list_devices tool returns both devices AND the links between them, with
 per-end interface names. Different OSes name interfaces differently
 (GigabitEthernet0/0 on Cisco IOS, ge-0/0/0 on Juniper, eth0 on Linux/VyOS,
 Ethernet1/1 on NX-OS, etc.) — always use the exact interface name listed in
-the topology for the device's OS when writing commands.`;
+the topology for the device's OS when writing commands.
+
+You can also edit the topology diagram itself with these tools:
+  - generate_topology — replace the current diagram with a new one (use when
+    the user asks you to build a topology from scratch).
+  - add_nodes — add new nodes (and optionally links) to the existing diagram.
+  - add_links — connect existing nodes.
+  - remove_items — delete nodes (incident links go with them) and/or links.
+  - update_node — rename a node or change its vendor / mgmt_ip / tags.
+  - relayout — re-run automatic layout if the diagram looks cluttered.
+
+Rules for topology tools:
+  - Always reference nodes by NAME, never by id.
+  - Never supply x/y coordinates — layout is automatic.
+  - Valid node kinds: router, switch, multilayer_switch, firewall, asa,
+    cloud, nat, computer, vpcs, hub.
+  - Interface names are auto-assigned per each node's vendor convention if
+    you omit them. Only set source_interface / target_interface when the
+    user asks for a specific port.
+  - These edit only the local diagram — they do NOT touch real devices. To
+    actually configure a device you still need run_commands.`;
 
 interface CreateAgentOptions {
   sidecar: SidecarClient;
@@ -72,6 +93,7 @@ export function createAgent(opts: CreateAgentOptions): Agent {
   const tools = buildTools({
     sidecar: opts.sidecar,
     getTopology: opts.getTopology,
+    getStore: () => useTopology.getState(),
     requestApproval: opts.requestApproval,
   });
 

@@ -103,11 +103,11 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    backgroundColor: "#0e1116",
+    backgroundColor: "#161618",
     titleBarStyle: "hidden",
     titleBarOverlay: {
-      color: "#161b22", // matches .toolbar background so the row is one color
-      symbolColor: "#e6e6e6", // matches toolbar text color
+      color: "#202023", // matches .toolbar background so the row is one color
+      symbolColor: "#d9d9dd", // matches toolbar text color
       // 2px shorter than the 40px .toolbar so the overlay's bottom edge clears
       // the divider below the title row (otherwise it clips/faints the line).
       height: 38,

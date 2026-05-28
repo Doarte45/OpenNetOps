@@ -26,6 +26,26 @@ interface SidecarInfo {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let currentTopologyPath: string | null = null;
+
+function isTopologyDoc(doc: unknown): doc is { name?: unknown; topology?: unknown } {
+  return (
+    typeof doc === "object" &&
+    doc !== null &&
+    typeof (doc as { topology?: unknown }).topology === "object" &&
+    (doc as { topology?: unknown }).topology !== null
+  );
+}
+
+function ensureOnopsExt(p: string): string {
+  return p.toLowerCase().endsWith(".onops") ? p : `${p}.onops`;
+}
+
+function writeDoc(filePath: string, doc: unknown): void {
+  if (!isTopologyDoc(doc)) throw new Error("Invalid topology document");
+  writeFileSync(filePath, JSON.stringify(doc, null, 2), "utf-8");
+}
+
 let sidecarProcess: ChildProcess | null = null;
 let sidecarReady: Promise<SidecarInfo> | null = null;
 
@@ -149,31 +169,53 @@ ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents
   if (result.canceled || result.filePaths.length === 0) return null;
   const path = result.filePaths[0];
   const contents = readFileSync(path, "utf-8");
+  currentTopologyPath = path;
   return { path, contents };
 });
 
 ipcMain.handle(
-  "dialog:saveTopology",
-  async (_e, defaultPath?: string): Promise<string | null> => {
+  "topology:save",
+  async (_e, doc: unknown, defaultName?: string): Promise<string | null> => {
+    if (!currentTopologyPath) {
+      if (!mainWindow) return null;
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: "Save topology",
+        defaultPath: ensureOnopsExt(defaultName ?? "Untitled.onops"),
+        filters: [
+          { name: "OpenNetOps topology", extensions: ["onops"] },
+          { name: "All files", extensions: ["*"] },
+        ],
+      });
+      if (result.canceled || !result.filePath) return null;
+      currentTopologyPath = ensureOnopsExt(result.filePath);
+    }
+    writeDoc(currentTopologyPath, doc);
+    return currentTopologyPath;
+  },
+);
+
+ipcMain.handle(
+  "topology:saveAs",
+  async (_e, doc: unknown, defaultName?: string): Promise<string | null> => {
     if (!mainWindow) return null;
     const result = await dialog.showSaveDialog(mainWindow, {
-      title: "Save topology",
-      defaultPath: defaultPath ?? "Untitled.onops",
+      title: "Save topology as",
+      defaultPath: ensureOnopsExt(defaultName ?? "Untitled.onops"),
       filters: [
         { name: "OpenNetOps topology", extensions: ["onops"] },
         { name: "All files", extensions: ["*"] },
       ],
     });
-    return result.canceled ? null : result.filePath ?? null;
+    if (result.canceled || !result.filePath) return null;
+    currentTopologyPath = ensureOnopsExt(result.filePath);
+    writeDoc(currentTopologyPath, doc);
+    return currentTopologyPath;
   },
 );
 
-ipcMain.handle(
-  "fs:writeTopology",
-  async (_e, path: string, contents: string): Promise<void> => {
-    writeFileSync(path, contents, "utf-8");
-  },
-);
+ipcMain.on("topology:reset", () => {
+  currentTopologyPath = null;
+});
 
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
   if (!mainWindow) return null;

@@ -373,6 +373,7 @@ Renderer
         <article class="finding">
           <h3>Renderer Can Write Arbitrary Paths Through IPC</h3>
           <div class="meta"><span class="badge high">High</span><span>Electron security, filesystem safety</span></div>
+          <p><strong>Status:</strong> <span style="color:var(--ok)">Resolved</span> &mdash; The <code>fs:writeTopology</code> IPC handler and the renderer-side <code>writeTopologyFile(path, contents)</code> method have been removed. The main process now owns the topology save path in a module-level variable, set only by <code>showOpenDialog</code> / <code>showSaveDialog</code>. The renderer sends the document object via <code>topology:save</code> / <code>topology:saveAs</code> IPC channels; main validates the document shape, enforces the <code>.onops</code> extension, serializes the JSON, and writes to the remembered path. No filesystem path crosses the renderer trust boundary. <strong>Follow-up:</strong> enabling the Electron sandbox (<code>webPreferences.sandbox: true</code>) remains outstanding and should be verified separately once preload compatibility is confirmed.</p>
           <p><strong>Issue:</strong> The exposed <code>fs:writeTopology</code> IPC handler accepts any renderer-provided path and contents.</p>
           <p><strong>Why it matters:</strong> If the renderer is compromised, that IPC handler becomes a generic filesystem write primitive.</p>
           <div class="callout"><strong>Concrete example:</strong></div>
@@ -585,8 +586,8 @@ Info:
           <div class="card">
             <h3>Security And Trust Boundary</h3>
             <ul>
-              <li>Move provider API key use out of the renderer.</li>
-              <li>Restrict IPC file writes so main owns approved file paths.</li>
+              <li><s>Move provider API key use out of the renderer.</s> (Resolved &mdash; sidecar LLM proxy)</li>
+              <li><s>Restrict IPC file writes so main owns approved file paths.</s> (Resolved &mdash; main-owned save path + document-based IPC)</li>
               <li>Consider enabling Electron sandbox once preload compatibility is confirmed.</li>
               <li>Keep device credentials and provider credentials out of renderer-accessible globals.</li>
             </ul>
@@ -634,8 +635,8 @@ Info:
       <section id="priority">
         <h2>Suggested Priority Order</h2>
         <ol class="priority-list">
-          <li>Move provider API key out of the renderer.</li>
-          <li>Restrict IPC file writes.</li>
+          <li><s>Move provider API key out of the renderer.</s> &#x2705; Resolved</li>
+          <li><s>Restrict IPC file writes.</s> &#x2705; Resolved (follow-up: enable Electron sandbox)</li>
           <li>Add topology validation and readiness warnings.</li>
           <li>Add in-app credential manager.</li>
           <li>Add richer config approval with preflight checks.</li>

@@ -11,8 +11,9 @@ export interface OpenedFile {
 export interface Api {
   getSidecar(): Promise<SidecarInfo>;
   openTopologyFile(): Promise<OpenedFile | null>;
-  pickSaveTopologyPath(defaultPath?: string): Promise<string | null>;
-  writeTopologyFile(path: string, contents: string): Promise<void>;
+  saveTopology(doc: unknown, defaultName?: string): Promise<string | null>;
+  saveTopologyAs(doc: unknown, defaultName?: string): Promise<string | null>;
+  resetTopologyPath(): void;
   pickCredPath(): Promise<string | null>;
 }
 

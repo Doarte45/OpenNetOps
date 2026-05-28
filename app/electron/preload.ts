@@ -13,10 +13,11 @@ export interface OpenedFile {
 const api = {
   getSidecar: (): Promise<SidecarInfo> => ipcRenderer.invoke("sidecar:info"),
   openTopologyFile: (): Promise<OpenedFile | null> => ipcRenderer.invoke("dialog:openTopology"),
-  pickSaveTopologyPath: (defaultPath?: string): Promise<string | null> =>
-    ipcRenderer.invoke("dialog:saveTopology", defaultPath),
-  writeTopologyFile: (path: string, contents: string): Promise<void> =>
-    ipcRenderer.invoke("fs:writeTopology", path, contents),
+  saveTopology: (doc: unknown, defaultName?: string): Promise<string | null> =>
+    ipcRenderer.invoke("topology:save", doc, defaultName),
+  saveTopologyAs: (doc: unknown, defaultName?: string): Promise<string | null> =>
+    ipcRenderer.invoke("topology:saveAs", doc, defaultName),
+  resetTopologyPath: (): void => ipcRenderer.send("topology:reset"),
   pickCredPath: (): Promise<string | null> => ipcRenderer.invoke("dialog:credPath"),
 };
 

@@ -100,6 +100,7 @@ Renderer
 
 ### High: Renderer Can Write Arbitrary Paths Through IPC
 
+- **Status:** Resolved — The `fs:writeTopology` IPC handler and the renderer-side `writeTopologyFile(path, contents)` method have been removed. The main process now owns the topology save path in a module-level variable, set only by `showOpenDialog` / `showSaveDialog`. The renderer sends the document object via `topology:save` / `topology:saveAs` IPC channels; main validates the document shape, enforces the `.onops` extension, serializes the JSON, and writes to the remembered path. No filesystem path crosses the renderer trust boundary. **Follow-up:** enabling the Electron sandbox (`webPreferences.sandbox: true`) remains outstanding and should be verified separately once preload compatibility is confirmed.
 - **Severity:** High
 - **Area affected:** Electron security, filesystem safety
 - **Issue:** The exposed `fs:writeTopology` IPC handler accepts any renderer-provided path and contents.
@@ -567,7 +568,7 @@ Info:
 ### Security And Trust Boundary
 
 - ~~Move provider API key use out of the renderer.~~ (Resolved — sidecar LLM proxy)
-- Restrict IPC file writes so main owns approved file paths.
+- ~~Restrict IPC file writes so main owns approved file paths.~~ (Resolved — main-owned save path + document-based IPC)
 - Consider enabling Electron sandbox once preload compatibility is confirmed.
 - Keep device credentials and provider credentials out of renderer-accessible globals.
 
@@ -603,7 +604,7 @@ Info:
 ## Suggested Priority Order
 
 1. ~~Move provider API key out of the renderer.~~ ✅ Resolved
-2. Restrict IPC file writes.
+2. ~~Restrict IPC file writes.~~ ✅ Resolved (follow-up: enable Electron sandbox)
 3. Add topology validation and readiness warnings.
 4. Add in-app credential manager.
 5. Add richer config approval with preflight checks.

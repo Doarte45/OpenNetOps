@@ -147,15 +147,10 @@ export function App() {
     }
   }
   async function onSave(): Promise<boolean> {
-    let path = tFilePath;
-    if (!path) {
-      path = await window.api.pickSaveTopologyPath(`${tName}.onops`);
-      if (!path) return false;
-      setFilePath(path);
-    }
-    const doc = toJSON();
     try {
-      await window.api.writeTopologyFile(path, JSON.stringify(doc, null, 2));
+      const saved = await window.api.saveTopology(toJSON(), `${tName}.onops`);
+      if (!saved) return false; // user cancelled the first-time dialog
+      setFilePath(saved);
       markClean();
       return true;
     } catch (e) {
@@ -164,11 +159,10 @@ export function App() {
     }
   }
   async function onSaveAs() {
-    const path = await window.api.pickSaveTopologyPath(`${tName}.onops`);
-    if (!path) return;
-    setFilePath(path);
     try {
-      await window.api.writeTopologyFile(path, JSON.stringify(toJSON(), null, 2));
+      const saved = await window.api.saveTopologyAs(toJSON(), `${tName}.onops`);
+      if (!saved) return;
+      setFilePath(saved);
       markClean();
     } catch (e) {
       alert(`Failed to save: ${e}`);
@@ -176,6 +170,7 @@ export function App() {
   }
   function onNew() {
     if (tDirty && !confirm("Discard unsaved changes?")) return;
+    window.api.resetTopologyPath();
     newProject();
   }
 

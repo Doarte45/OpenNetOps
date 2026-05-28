@@ -4,12 +4,14 @@ import type { SidecarClient } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
 import { buildTools, type ApprovalHandler, type TopologyView } from "./tools";
 
-const MODEL: Model<any> = {
+// Model template. `baseUrl` is filled in per-agent in createAgent so LLM
+// traffic is routed through the sidecar proxy (whose port is dynamic) — the
+// renderer never holds the real provider key.
+const MODEL_TEMPLATE: Omit<Model<any>, "baseUrl"> = {
   id: "openai/gpt-5.4-mini",
   name: "OpenRouter (gpt-5.4-mini)",
   api: "openai-completions",
   provider: "openrouter",
-  baseUrl: "https://openrouter.ai/api/v1",
   reasoning: false,
   input: ["text"],
   cost: { input: 0.15, output: 0.6, cacheRead: 0, cacheWrite: 0 },
@@ -73,22 +75,27 @@ Rules for topology tools:
 
 interface CreateAgentOptions {
   sidecar: SidecarClient;
-  openrouterApiKey: string;
   getTopology: () => TopologyView;
   requestApproval: ApprovalHandler;
 }
 
 export function createAgent(opts: CreateAgentOptions): Agent {
-  // Pi's openai-completions provider looks up the API key via
-  //   getEnvApiKey("openrouter") -> process.env.OPENROUTER_API_KEY
-  // with a process.env.OPENAI_API_KEY fallback. In the renderer process.env
-  // is a shim; we make sure it exists and inject both names so either lookup
-  // path resolves.
+  // Route LLM traffic through the sidecar proxy. Pi's openai-completions
+  // provider builds an OpenAI client with `baseURL` + `apiKey` and sends
+  // `Authorization: Bearer <apiKey>`. We point baseURL at the sidecar's
+  // /v1 route and use the sidecar token as the apiKey — the sidecar validates
+  // that token, then injects the real OPENROUTER_API_KEY server-side. The
+  // provider resolves the apiKey from process.env.OPENROUTER_API_KEY (with an
+  // OPENAI_API_KEY fallback); in the renderer process.env is a shim, so we set
+  // both to the sidecar token. The real provider key never reaches the renderer.
+  const token = opts.sidecar.authToken;
   const g = globalThis as unknown as { process: { env: Record<string, string> } };
   if (!g.process) g.process = { env: {} } as any;
   if (!g.process.env) g.process.env = {};
-  g.process.env.OPENROUTER_API_KEY = opts.openrouterApiKey;
-  g.process.env.OPENAI_API_KEY = opts.openrouterApiKey;
+  g.process.env.OPENROUTER_API_KEY = token;
+  g.process.env.OPENAI_API_KEY = token;
+
+  const model: Model<any> = { ...MODEL_TEMPLATE, baseUrl: opts.sidecar.chatBaseUrl };
 
   const tools = buildTools({
     sidecar: opts.sidecar,
@@ -99,7 +106,7 @@ export function createAgent(opts: CreateAgentOptions): Agent {
 
   return new Agent({
     initialState: {
-      model: MODEL,
+      model,
       tools,
       systemPrompt: SYSTEM_PROMPT,
     },

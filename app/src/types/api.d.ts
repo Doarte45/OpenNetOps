@@ -10,7 +10,6 @@ export interface OpenedFile {
 
 export interface Api {
   getSidecar(): Promise<SidecarInfo>;
-  getOpenRouterKey(): Promise<string>;
   openTopologyFile(): Promise<OpenedFile | null>;
   pickSaveTopologyPath(defaultPath?: string): Promise<string | null>;
   writeTopologyFile(path: string, contents: string): Promise<void>;

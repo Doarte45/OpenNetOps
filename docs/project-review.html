@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenNetOps V2 Project Review</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #161618;
+      --surface: #202023;
+      --surface-2: #2a2a2e;
+      --surface-3: #35353b;
+      --border: #34343a;
+      --text: #dedee3;
+      --muted: #a3a3ad;
+      --faint: #74747e;
+      --accent: #8f9bff;
+      --ok: #7bd3a0;
+      --warn: #e0b15a;
+      --err: #e8898f;
+      --high: #ef7d85;
+      --medium: #e0b15a;
+      --low: #8fb7ff;
+      --opp: #8f9bff;
+      --code: #111113;
+      --radius: 8px;
+      --shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 500px at 50% -20%, rgba(143, 155, 255, 0.10), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .page {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 28px;
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 32px 28px 64px;
+    }
+
+    aside {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: rgba(32, 32, 35, 0.88);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    aside h2 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    aside ol {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+    }
+
+    aside li {
+      margin: 7px 0;
+    }
+
+    main {
+      min-width: 0;
+    }
+
+    header {
+      margin-bottom: 28px;
+      padding: 28px;
+      background: rgba(32, 32, 35, 0.70);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 5vw, 44px);
+      line-height: 1.12;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      max-width: 850px;
+    }
+
+    section {
+      margin: 28px 0;
+      padding: 24px;
+      background: rgba(32, 32, 35, 0.64);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 23px;
+      line-height: 1.25;
+    }
+
+    h3 {
+      margin: 24px 0 10px;
+      font-size: 18px;
+      line-height: 1.3;
+    }
+
+    p {
+      margin: 10px 0;
+    }
+
+    ul, ol {
+      padding-left: 22px;
+    }
+
+    li {
+      margin: 6px 0;
+    }
+
+    code {
+      font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+      background: var(--code);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 0.92em;
+    }
+
+    pre {
+      margin: 12px 0;
+      overflow-x: auto;
+      background: var(--code);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      color: #eeeeef;
+      font-family: "Cascadia Code", Consolas, ui-monospace, monospace;
+      font-size: 13px;
+      line-height: 1.48;
+    }
+
+    pre code {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      font-size: inherit;
+    }
+
+    .finding {
+      border-top: 1px solid var(--border);
+      padding-top: 18px;
+      margin-top: 20px;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0 12px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #14141a;
+    }
+
+    .badge.high {
+      background: var(--high);
+    }
+
+    .badge.medium {
+      background: var(--medium);
+    }
+
+    .badge.low {
+      background: var(--low);
+    }
+
+    .badge.opportunity {
+      background: var(--opp);
+    }
+
+    .badge.resolved {
+      background: #4caf50;
+      color: #0c1a0c;
+    }
+
+    .callout {
+      margin: 14px 0;
+      padding: 13px 15px;
+      background: rgba(143, 155, 255, 0.10);
+      border: 1px solid rgba(143, 155, 255, 0.34);
+      border-radius: var(--radius);
+    }
+
+    .callout strong {
+      color: var(--accent);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: rgba(42, 42, 46, 0.72);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+    }
+
+    .card h3 {
+      margin-top: 0;
+    }
+
+    .priority-list li {
+      padding-left: 4px;
+    }
+
+    .verify {
+      color: var(--ok);
+      font-weight: 700;
+    }
+
+    @media (max-width: 920px) {
+      .page {
+        grid-template-columns: 1fr;
+        padding: 18px;
+      }
+
+      aside {
+        position: static;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <aside>
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#summary">Executive Summary</a></li>
+        <li><a href="#good">What Looks Good</a></li>
+        <li><a href="#technical">Technical Findings</a></li>
+        <li><a href="#ux">User Experience Findings</a></li>
+        <li><a href="#recommendations">Recommended Improvements</a></li>
+        <li><a href="#priority">Suggested Priority Order</a></li>
+        <li><a href="#verification">Verification Performed</a></li>
+      </ol>
+    </aside>
+
+    <main>
+      <header>
+        <h1>OpenNetOps V2 Project Review</h1>
+        <p class="subtitle">A technical and user-experience review of the current OpenNetOps V2 implementation, with concrete examples and suggested fixes.</p>
+      </header>
+
+      <section id="summary">
+        <h2>Executive Summary</h2>
+        <p>OpenNetOps V2 has a strong foundation. The architecture is clear: an Electron and React renderer talks to a local FastAPI sidecar, and the sidecar performs device execution through Netmiko. The project also has a useful separation between canvas state, agent tools, and backend execution.</p>
+        <p>Several parts are already working well: the backend has meaningful tests, the fake-device simulator makes development practical without live infrastructure, the topology editor supports undo/redo, drag/drop nodes, links, annotations, and inspector editing, and the agent command model already gates config-mode commands behind user approval.</p>
+        <p>The biggest gaps are around trust, validation, and operational confidence. The renderer receives the provider API key, IPC file writes are too permissive, topology validation is weak, operational readiness is only lightly represented, change approval is thin for real network operations, credential management is incomplete in the UI, command history is not persistent, agent chat session management is missing, and the canvas-agent connection could be much stronger.</p>
+      </section>
+
+      <section id="good">
+        <h2>What Looks Good</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>Clear Local Sidecar Architecture</h3>
+            <p><strong>Area:</strong> Architecture</p>
+            <p>The app uses a clean local split: Electron/React for UI, FastAPI for local device operations, and Netmiko for SSH execution.</p>
+            <div class="callout"><strong>Example:</strong> The renderer uses a <code>SidecarClient</code> to call endpoints like <code>/topology</code>, <code>/execute</code>, and <code>/vendors</code>.</div>
+          </div>
+          <div class="card">
+            <h3>Editor State And Agent Tools Are Separated</h3>
+            <p><strong>Area:</strong> Frontend architecture</p>
+            <p>The topology store owns nodes, links, history, clipboard, and mutations. Agent topology tools call store methods instead of directly manipulating React component internals.</p>
+            <div class="callout"><strong>Example:</strong> Agent tools call methods such as <code>replaceTopology</code>, <code>addNodesAndLinks</code>, <code>removeNode</code>, and <code>updateNetops</code>.</div>
+          </div>
+          <div class="card">
+            <h3>Meaningful Backend Test Coverage</h3>
+            <p><strong>Area:</strong> Tests</p>
+            <p>The backend tests cover credentials, fake devices, topology indexing, executor behavior, failure isolation, and output truncation.</p>
+            <div class="callout"><strong>Example:</strong> Tests verify that fake devices do not call Netmiko and that one failed batch does not break sibling batches.</div>
+          </div>
+          <div class="card">
+            <h3>Useful Fake-Device Simulator</h3>
+            <p><strong>Area:</strong> Developer experience</p>
+            <p>The fake vendor path lets the app demonstrate and test command flows without physical or virtual network devices.</p>
+            <div class="callout"><strong>Example:</strong> Fake devices can return canned <code>show</code> output and accept config-mode transcripts.</div>
+          </div>
+          <div class="card">
+            <h3>Functional Canvas Foundation</h3>
+            <p><strong>Area:</strong> Canvas UX</p>
+            <p>The canvas already supports drag/drop node creation, link creation, interface auto-naming, selection, undo/redo, copy/paste, annotations, context menus, and inspector editing.</p>
+            <div class="callout"><strong>Example:</strong> Users can create a router from the palette, connect it to another device, and edit per-end interface names in the inspector.</div>
+          </div>
+          <div class="card">
+            <h3>Config-Mode Approval Gate</h3>
+            <p><strong>Area:</strong> Agent safety</p>
+            <p>The <code>run_commands</code> tool asks for user approval before config-mode batches execute.</p>
+            <div class="callout"><strong>Example:</strong> A proposed config batch is shown in chat with <code>Reject</code> and <code>Approve &amp; Run</code> actions.</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="technical">
+        <h2>Technical Findings</h2>
+
+        <article class="finding">
+          <h3>Renderer Receives Provider API Key</h3>
+          <div class="meta"><span class="badge resolved">Resolved</span><span class="badge high">High</span><span>Security, Electron trust boundary, model provider billing</span></div>
+          <p><strong>Status:</strong> Resolved — LLM calls now route through a <code>POST /v1/chat/completions</code> proxy on the Python sidecar. The renderer points pi-ai at the sidecar and authenticates with the sidecar bearer token; the sidecar injects <code>OPENROUTER_API_KEY</code> server-side. The provider key never reaches the renderer, and the <code>env:openrouterKey</code> IPC was removed.</p>
+          <p><strong>Issue:</strong> The OpenRouter API key is loaded in Electron main, sent to the renderer, then injected into <code>globalThis.process.env</code>. That makes the renderer a sensitive trust boundary.</p>
+          <p><strong>Why it matters:</strong> Renderer code has a larger attack surface than main or the sidecar. Any renderer compromise, unsafe dependency, or accidental global leak could expose a billable provider key.</p>
+          <div class="callout"><strong>Concrete example:</strong></div>
+          <pre><code class="language-ts">// Current shape
+const key = await window.api.getOpenRouterKey();
+g.process.env.OPENROUTER_API_KEY = opts.openrouterApiKey;</code></pre>
+          <p><strong>Suggested fix:</strong> Move model calls behind Electron main or the Python sidecar. The renderer should send user messages and receive streamed results, but it should never hold the provider API key.</p>
+          <div class="callout"><strong>Example target flow:</strong></div>
+          <pre><code class="language-text">Renderer ChatPanel
+  -&gt; IPC: agent:prompt
+Electron main or sidecar
+  -&gt; OpenRouter request using API key
+Renderer
+  &lt;- assistant/tool events</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Renderer Can Write Arbitrary Paths Through IPC</h3>
+          <div class="meta"><span class="badge high">High</span><span>Electron security, filesystem safety</span></div>
+          <p><strong>Issue:</strong> The exposed <code>fs:writeTopology</code> IPC handler accepts any renderer-provided path and contents.</p>
+          <p><strong>Why it matters:</strong> If the renderer is compromised, that IPC handler becomes a generic filesystem write primitive.</p>
+          <div class="callout"><strong>Concrete example:</strong></div>
+          <pre><code class="language-ts">ipcMain.handle("fs:writeTopology", async (_e, path: string, contents: string) =&gt; {
+  writeFileSync(path, contents, "utf-8");
+});</code></pre>
+          <p><strong>Suggested fix:</strong> Main process should own the save path after a user-approved file dialog. The renderer should request <code>saveTopology(document)</code> instead of passing arbitrary filesystem paths.</p>
+          <div class="callout"><strong>Example safer API:</strong></div>
+          <pre><code class="language-ts">saveTopology(document: unknown): Promise&lt;void&gt;
+saveTopologyAs(document: unknown): Promise&lt;string | null&gt;</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Topology Ingestion Is Too Permissive</h3>
+          <div class="meta"><span class="badge medium">Medium</span><span>Backend correctness, topology reliability, agent safety</span></div>
+          <p><strong>Issue:</strong> The backend topology loader trusts raw dictionaries, silently skips some invalid devices, permits duplicate names to overwrite earlier entries, and can throw on malformed fields.</p>
+          <p><strong>Why it matters:</strong> The agent operates by device name. Duplicate or malformed topology data can cause the wrong device to be indexed, hide a device from execution, or surface unclear runtime errors.</p>
+          <div class="callout"><strong>Concrete example:</strong></div>
+          <pre><code class="language-python">vendor = netops["vendor"]
+mgmt_port = int(netops.get("mgmt_port", 22))
+devices[name] = Device(...)</code></pre>
+          <p><strong>Suggested fix:</strong> Add a Pydantic schema for topology documents and return structured warnings.</p>
+          <div class="callout"><strong>Example warning payload:</strong></div>
+          <pre><code class="language-json">{
+  "devices_indexed": 3,
+  "warnings": [
+    {
+      "node": "R1",
+      "field": "credential_ref",
+      "message": "Real devices require a credential reference"
+    }
+  ]
+}</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Execution Needs Timeouts And Per-Device Serialization</h3>
+          <div class="meta"><span class="badge medium">Medium</span><span>Backend reliability, network change safety</span></div>
+          <p><strong>Issue:</strong> SSH commands run in worker threads, but there is no command timeout, cancellation, or per-device queue. A hung SSH session can occupy a worker indefinitely, and concurrent config batches against one device may race.</p>
+          <p><strong>Suggested fix:</strong> Add connect timeout, command timeout, per-device async locks, and user-visible timeout errors.</p>
+          <div class="callout"><strong>Example behavior:</strong></div>
+          <pre><code class="language-text">R1 [config] rejected before execution:
+Another config batch is already running on R1.</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Agent Topology Tools Can Mutate Diagram Without Approval</h3>
+          <div class="meta"><span class="badge medium">Medium</span><span>Agent UX, topology safety, user trust</span></div>
+          <p><strong>Issue:</strong> Config-mode commands require approval, but destructive diagram edits like <code>generate_topology</code> and <code>remove_items</code> execute immediately.</p>
+          <p><strong>Suggested fix:</strong> Require approval for destructive topology changes, including replace topology, delete nodes, delete links, and bulk updates.</p>
+          <div class="callout"><strong>Example approval copy:</strong></div>
+          <pre><code class="language-text">The agent wants to remove:
+- 2 nodes: Branch1, Branch2
+- 3 links connected to those nodes
+
+This only changes the local diagram. It does not touch devices.</code></pre>
+        </article>
+      </section>
+
+      <section id="ux">
+        <h2>User Experience Findings</h2>
+
+        <article class="finding">
+          <h3>Add Operational Readiness States</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Canvas, inspector, agent reliability</span></div>
+          <p><strong>Issue:</strong> The canvas shows unconfigured devices with a dashed outline, but users need stronger signals for whether a device can actually be operated on.</p>
+          <p><strong>Suggested states:</strong> Ready, missing management IP, missing credential, credential store locked, last connection failed, unsupported vendor, and fake device.</p>
+          <div class="callout"><strong>Example node badge:</strong></div>
+          <pre><code class="language-text">R1
+Ready
+
+SW2
+Missing credential
+
+FW1
+Connection failed</code></pre>
+          <p><strong>Suggested fix:</strong> Add a readiness summary in the inspector and a small status badge on each node.</p>
+        </article>
+
+        <article class="finding">
+          <h3>Improve Canvas-Agent Connection</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Chat UX, canvas UX, agent workflows</span></div>
+          <p><strong>Issue:</strong> The agent can inspect topology through tools, but the canvas and chat do not yet feel connected from the user's perspective.</p>
+          <p><strong>Suggested interactions:</strong> Selected-device context, agent highlights, device-attached command output, and right-click actions such as <code>Ask agent about this device</code> and <code>Run command on selected devices</code>.</p>
+          <div class="callout"><strong>Example workflow:</strong></div>
+          <pre><code class="language-text">User selects R1 and R2.
+User asks: "check OSPF neighbors"
+Agent runs show commands only against selected devices.
+Canvas highlights R1 and R2 while the command runs.</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Richer Config Approval</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Agent safety, network change workflow</span></div>
+          <p><strong>Issue:</strong> The current approval bubble shows commands and approve/reject buttons. For real network changes, approval should feel like a change review.</p>
+          <p><strong>Suggested additions:</strong> Target device count, grouped commands, risk level, affected interfaces, preflight readiness, warnings, and optional rollback notes.</p>
+          <div class="callout"><strong>Example approval summary:</strong></div>
+          <pre><code class="language-text">Config Change Review
+
+Targets:
+- R1: reachable, credential lab-default
+- R2: reachable, credential lab-default
+
+Risk:
+Medium - interface configuration change
+
+Commands:
+R1:
+  interface GigabitEthernet0/1
+  description Uplink to SW1
+
+Rollback hint:
+  interface GigabitEthernet0/1
+  no description</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Add In-App Credential Manager</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Credentials UX, onboarding, operational readiness</span></div>
+          <p><strong>Issue:</strong> Users can unlock a credential store, but creating and editing credential refs is not available in the UI.</p>
+          <p><strong>Suggested fix:</strong> Add a credential manager panel or modal with list, add, edit, delete, test, and usage views.</p>
+          <div class="callout"><strong>Example UI content:</strong></div>
+          <pre><code class="language-text">Credentials
+
+lab-default
+Used by: R1, R2, SW1
+[Edit] [Delete] [Test]
+
++ Add Credential</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Add Persistent Operation History</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Agent UX, auditability, troubleshooting</span></div>
+          <p><strong>Issue:</strong> The chat transcript is not enough as an audit trail for network operations.</p>
+          <p><strong>Suggested fix:</strong> Add an operation history panel with timestamp, request, tool call, devices, commands, approval decision, result status, duration, and output details.</p>
+          <div class="callout"><strong>Example entry:</strong></div>
+          <pre><code class="language-text">2026-05-27 16:42
+Request: "show routing table on Branch1"
+Device: Branch1
+Mode: show
+Commands: show ip route
+Status: OK
+Duration: 842 ms</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Add Multi-Chat Session Management</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Agent UX, project context, user workflow</span></div>
+          <p><strong>Issue:</strong> The app appears to keep one in-memory <code>Agent</code> conversation. There is no visible concept of multiple chat threads, chat IDs, saved conversations, switching between conversations, or clearing/resetting the current chat.</p>
+          <p><strong>Why it matters:</strong> Network work often involves multiple investigations or change plans in parallel. Without chat sessions, users cannot separate "troubleshoot Branch1" from "plan firewall change", and a chat may continue carrying context after a different topology file is opened.</p>
+          <p><strong>Suggested fix:</strong> Add agent chat/session management with new chat, chat list/sidebar, rename chat, delete/archive chat, clear current chat, persisted messages, and per-chat association with a topology file or topology snapshot.</p>
+          <div class="callout"><strong>Example UI content:</strong></div>
+          <pre><code class="language-text">Chats
+
+Branch1 routing issue
+Last used: 2026-05-27 16:42
+Topology: Setup.onops
+
+Firewall NAT change plan
+Last used: 2026-05-27 15:10
+Topology: Lab.onops
+
++ New Chat</code></pre>
+          <div class="callout"><strong>Expected behavior example:</strong></div>
+          <pre><code class="language-text">User opens Setup.onops and starts "Branch1 routing issue".
+User then opens Lab.onops.
+The app prompts:
+"Start a new chat for Lab.onops or continue the current chat?"</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Improve Discoverability</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Canvas UX, onboarding, productivity</span></div>
+          <p><strong>Issue:</strong> The canvas has useful shortcuts and context-menu actions, but many are hidden.</p>
+          <p><strong>Suggested fix:</strong> Add tooltips, shortcut hints, empty-state hints, a command palette, and a help overlay.</p>
+          <div class="callout"><strong>Example command palette entries:</strong></div>
+          <pre><code class="language-text">New topology
+Save topology
+Fit view
+Relayout topology
+Ask agent about selected device
+Show operation history
+Open credential manager</code></pre>
+        </article>
+
+        <article class="finding">
+          <h3>Topology Validation Panel</h3>
+          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Canvas, inspector, backend consistency</span></div>
+          <p><strong>Issue:</strong> Invalid or incomplete topology states are possible, but the user does not get a central explanation.</p>
+          <p><strong>Suggested fix:</strong> Add a validation panel or status popover, merge frontend and backend validation, and link issues back to canvas nodes.</p>
+          <div class="callout"><strong>Example validation output:</strong></div>
+          <pre><code class="language-text">Topology Issues
+
+High:
+- R1 and R1 duplicate device names. Device names must be unique.
+
+Medium:
+- SW1 is missing a credential.
+- FW1 has no management IP.
+
+Info:
+- 3 fake devices do not require credentials.</code></pre>
+        </article>
+      </section>
+
+      <section id="recommendations">
+        <h2>Recommended Improvements</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>Security And Trust Boundary</h3>
+            <ul>
+              <li>Move provider API key use out of the renderer.</li>
+              <li>Restrict IPC file writes so main owns approved file paths.</li>
+              <li>Consider enabling Electron sandbox once preload compatibility is confirmed.</li>
+              <li>Keep device credentials and provider credentials out of renderer-accessible globals.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Validation And Readiness</h3>
+            <ul>
+              <li>Add schema validation for topology documents.</li>
+              <li>Return structured warnings from backend topology ingestion.</li>
+              <li>Show readiness badges on device nodes.</li>
+              <li>Add a topology validation panel that links issues to canvas nodes.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Network Execution Reliability</h3>
+            <ul>
+              <li>Add connect and command timeouts.</li>
+              <li>Serialize or reject overlapping config batches for the same device.</li>
+              <li>Surface timeout and lock errors clearly in the chat and operation history.</li>
+              <li>Add backend tests for timeout and per-device lock behavior.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Agent Workflow</h3>
+            <ul>
+              <li>Add approval for destructive topology edits.</li>
+              <li>Upgrade config approval into a change-review panel.</li>
+              <li>Add preflight checks before config approval.</li>
+              <li>Make selected canvas devices available to the agent.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Product UX</h3>
+            <ul>
+              <li>Add an in-app credential manager.</li>
+              <li>Add persistent operation history.</li>
+              <li>Add multi-chat/session management for the agent.</li>
+              <li>Add canvas-agent highlighting and context actions.</li>
+              <li>Add tooltips, command palette, help overlay, and first-run empty states.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="priority">
+        <h2>Suggested Priority Order</h2>
+        <ol class="priority-list">
+          <li>Move provider API key out of the renderer.</li>
+          <li>Restrict IPC file writes.</li>
+          <li>Add topology validation and readiness warnings.</li>
+          <li>Add in-app credential manager.</li>
+          <li>Add richer config approval with preflight checks.</li>
+          <li>Add persistent operation history.</li>
+          <li>Add multi-chat/session management for the agent.</li>
+          <li>Add canvas-agent linking for selected devices and highlights.</li>
+          <li>Add discoverability improvements: tooltips, command palette, help overlay.</li>
+        </ol>
+      </section>
+
+      <section id="verification">
+        <h2>Verification Performed</h2>
+        <p>The following checks were performed during the review:</p>
+        <pre><code class="language-text">backend: python -m pytest
+Result: 24 passed
+
+app: npm run typecheck
+Result: passed</code></pre>
+        <p class="verify">No application source code was changed for this report.</p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

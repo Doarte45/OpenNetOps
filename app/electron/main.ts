@@ -135,12 +135,6 @@ ipcMain.handle("sidecar:info", async (): Promise<SidecarInfo> => {
   return await startSidecar();
 });
 
-ipcMain.handle("env:openrouterKey", async (): Promise<string> => {
-  const k = process.env.OPENROUTER_API_KEY;
-  if (!k) throw new Error("OPENROUTER_API_KEY not set in project .env");
-  return k;
-});
-
 ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents: string } | null> => {
   if (!mainWindow) return null;
   const result = await dialog.showOpenDialog(mainWindow, {

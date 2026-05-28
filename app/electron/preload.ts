@@ -12,7 +12,6 @@ export interface OpenedFile {
 
 const api = {
   getSidecar: (): Promise<SidecarInfo> => ipcRenderer.invoke("sidecar:info"),
-  getOpenRouterKey: (): Promise<string> => ipcRenderer.invoke("env:openrouterKey"),
   openTopologyFile: (): Promise<OpenedFile | null> => ipcRenderer.invoke("dialog:openTopology"),
   pickSaveTopologyPath: (defaultPath?: string): Promise<string | null> =>
     ipcRenderer.invoke("dialog:saveTopology", defaultPath),

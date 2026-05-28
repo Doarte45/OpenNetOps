@@ -18,9 +18,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, Optional
 
+import httpx
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from netmiko import ConnectHandler
 from pydantic import BaseModel, Field
 
@@ -220,6 +222,54 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
     except Exception as e:
         return TestConnectionResponse(ok=False, error=str(e))
     return TestConnectionResponse(ok=True)
+
+
+OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+@app.post("/v1/chat/completions", dependencies=[Depends(_auth)])
+async def chat_completions(request: Request) -> StreamingResponse:
+    """LLM proxy so the renderer never holds the provider API key.
+
+    The renderer's pi-ai client points its OpenAI baseURL at this route and
+    sends the sidecar bearer token as its apiKey (validated by `_auth`). We
+    strip that, inject the real OPENROUTER_API_KEY from our own environment,
+    and stream the upstream response straight back.
+    """
+    api_key = os.environ.get("OPENROUTER_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="OPENROUTER_API_KEY not set in sidecar environment",
+        )
+
+    body = await request.body()
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://opennetops.local",
+        "X-Title": "OpenNetOps",
+    }
+
+    client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0))
+    upstream_req = client.build_request(
+        "POST", OPENROUTER_CHAT_URL, content=body, headers=headers
+    )
+    upstream = await client.send(upstream_req, stream=True)
+
+    async def relay():
+        try:
+            async for chunk in upstream.aiter_bytes():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    return StreamingResponse(
+        relay(),
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type", "application/json"),
+    )
 
 
 @app.post("/execute", dependencies=[Depends(_auth)], response_model=ExecuteResponse)

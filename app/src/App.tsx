@@ -27,7 +27,6 @@ export function App() {
   const [vendors, setVendors] = useState<string[]>([]);
   const [agent, setAgent] = useState<Agent | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
-  const [openrouterKey, setOpenrouterKey] = useState<string | null>(null);
   const [showInterfaceLabels, setShowInterfaceLabels] = useState<boolean>(() => {
     const stored = localStorage.getItem("opennetops.showInterfaceLabels");
     return stored === null ? true : stored === "true";
@@ -75,7 +74,7 @@ export function App() {
   const topologyViewRef = useRef<TopologyView>(topologyView);
   topologyViewRef.current = topologyView;
 
-  // ---- bring up sidecar + OpenRouter key on mount ----
+  // ---- bring up sidecar on mount ----
   useEffect(() => {
     (async () => {
       try {
@@ -90,12 +89,6 @@ export function App() {
         }
       } catch (e) {
         setSidecarErr(e instanceof Error ? e.message : String(e));
-      }
-      try {
-        const key = await window.api.getOpenRouterKey();
-        setOpenrouterKey(key);
-      } catch (e) {
-        setSidecarErr((prev) => prev ?? (e instanceof Error ? e.message : String(e)));
       }
     })();
   }, []);
@@ -117,16 +110,15 @@ export function App() {
 
   // ---- build agent when prerequisites land ----
   useEffect(() => {
-    if (!sidecar || !openrouterKey || !unlocked) return;
+    if (!sidecar || !unlocked) return;
     setAgent(
       createAgent({
         sidecar,
-        openrouterApiKey: openrouterKey,
         getTopology: () => topologyViewRef.current,
         requestApproval,
       }),
     );
-  }, [sidecar, openrouterKey, unlocked, requestApproval]);
+  }, [sidecar, unlocked, requestApproval]);
 
   // ---- push topology to sidecar whenever the document changes ----
   // Debounced so that dragging a node doesn't fire one HTTP request per frame.

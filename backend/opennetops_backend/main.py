@@ -132,6 +132,31 @@ class UnlockRequest(BaseModel):
     create_if_missing: bool = False
 
 
+class CredentialMeta(BaseModel):
+    ref: str
+    username: str
+    has_enable_password: bool
+
+
+class CredentialListResponse(BaseModel):
+    refs: list[CredentialMeta]
+
+
+class CredentialCreateRequest(BaseModel):
+    ref: str = Field(min_length=1)
+    username: str = Field(min_length=1)
+    password: str = Field(min_length=1)
+    enable_password: Optional[str] = None
+
+
+class CredentialUpdateRequest(BaseModel):
+    # All optional: omitted = leave alone. `enable_password = ""` clears it.
+    username: Optional[str] = None
+    password: Optional[str] = None
+    enable_password: Optional[str] = None
+    clear_enable_password: bool = False
+
+
 # ---- app -----------------------------------------------------------------
 
 
@@ -152,7 +177,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(file://|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -181,6 +206,100 @@ async def unlock_creds(req: UnlockRequest) -> dict[str, list[str]]:
         raise HTTPException(status_code=400, detail=str(e))
     _EXECUTOR = Executor(_TOPOLOGY, _CREDS)
     return {"refs": _CREDS.list_refs()}  # type: ignore[union-attr]
+
+
+def _cred_metas(store: CredentialStore) -> list[CredentialMeta]:
+    metas: list[CredentialMeta] = []
+    for ref in store.list_refs():
+        cred = store.get(ref)
+        metas.append(
+            CredentialMeta(
+                ref=ref,
+                username=cred.username,
+                has_enable_password=bool(cred.enable_password),
+            )
+        )
+    return metas
+
+
+def _rewire_executor() -> None:
+    global _EXECUTOR
+    if _CREDS is not None:
+        _EXECUTOR = Executor(_TOPOLOGY, _CREDS)
+
+
+@app.get(
+    "/creds",
+    dependencies=[Depends(_auth)],
+    response_model=CredentialListResponse,
+)
+async def list_creds() -> CredentialListResponse:
+    store = _require_creds()
+    return CredentialListResponse(refs=_cred_metas(store))
+
+
+@app.post(
+    "/creds",
+    dependencies=[Depends(_auth)],
+    response_model=CredentialListResponse,
+)
+async def create_cred(req: CredentialCreateRequest) -> CredentialListResponse:
+    store = _require_creds()
+    if req.ref in store.list_refs():
+        raise HTTPException(status_code=409, detail=f"credential ref already exists: {req.ref}")
+    store.put(
+        req.ref,
+        Credential(
+            username=req.username,
+            password=req.password,
+            enable_password=req.enable_password or None,
+        ),
+    )
+    _rewire_executor()
+    return CredentialListResponse(refs=_cred_metas(store))
+
+
+@app.put(
+    "/creds/{ref}",
+    dependencies=[Depends(_auth)],
+    response_model=CredentialListResponse,
+)
+async def update_cred(ref: str, req: CredentialUpdateRequest) -> CredentialListResponse:
+    store = _require_creds()
+    try:
+        existing = store.get(ref)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    if req.clear_enable_password:
+        new_enable: Optional[str] = None
+    elif req.enable_password is not None:
+        new_enable = req.enable_password or None
+    else:
+        new_enable = existing.enable_password
+    store.put(
+        ref,
+        Credential(
+            username=req.username if req.username is not None else existing.username,
+            password=req.password if req.password is not None else existing.password,
+            enable_password=new_enable,
+        ),
+    )
+    _rewire_executor()
+    return CredentialListResponse(refs=_cred_metas(store))
+
+
+@app.delete(
+    "/creds/{ref}",
+    dependencies=[Depends(_auth)],
+    response_model=CredentialListResponse,
+)
+async def delete_cred(ref: str) -> CredentialListResponse:
+    store = _require_creds()
+    if ref not in store.list_refs():
+        raise HTTPException(status_code=404, detail=f"unknown credential ref: {ref}")
+    store.delete(ref)
+    _rewire_executor()
+    return CredentialListResponse(refs=_cred_metas(store))
 
 
 @app.post("/topology", dependencies=[Depends(_auth)], response_model=TopologyResponse)

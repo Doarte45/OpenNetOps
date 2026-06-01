@@ -2,13 +2,23 @@ import { useEffect, useRef, useState } from "react";
 
 interface Props {
   canSave: boolean;
+  credentialsUnlocked: boolean;
   onNew(): void;
   onOpen(): void;
   onSave(): void;
   onSaveAs(): void;
+  onOpenCredentialManager(): void;
 }
 
-export function FileMenu({ canSave, onNew, onOpen, onSave, onSaveAs }: Props) {
+export function FileMenu({
+  canSave,
+  credentialsUnlocked,
+  onNew,
+  onOpen,
+  onSave,
+  onSaveAs,
+  onOpenCredentialManager,
+}: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -58,6 +68,13 @@ export function FileMenu({ canSave, onNew, onOpen, onSave, onSaveAs }: Props) {
           <button onClick={() => run(onSaveAs)}>
             <span>Save As…</span>
             <span className="kbd">Ctrl+Shift+S</span>
+          </button>
+          <button
+            onClick={() => run(onOpenCredentialManager)}
+            disabled={!credentialsUnlocked}
+            title={credentialsUnlocked ? "" : "Unlock the credential store first"}
+          >
+            <span>Manage credentials…</span>
           </button>
         </div>
       )}

@@ -42,6 +42,23 @@ export interface SetTopologyResponse {
   warnings: TopologyWarning[];
 }
 
+export interface CredentialMeta {
+  ref: string;
+  username: string;
+  has_enable_password: boolean;
+}
+
+export interface CredentialListResponse {
+  refs: CredentialMeta[];
+}
+
+export interface CredentialUpdatePatch {
+  username?: string;
+  password?: string;
+  enable_password?: string;
+  clear_enable_password?: boolean;
+}
+
 export class SidecarClient {
   private base: string;
   private token: string;
@@ -64,9 +81,14 @@ export class SidecarClient {
     return this.token;
   }
 
-  private async req<T>(path: string, body?: unknown): Promise<T> {
+  private async req<T>(
+    path: string,
+    body?: unknown,
+    method?: "GET" | "POST" | "PUT" | "DELETE",
+  ): Promise<T> {
+    const resolvedMethod = method ?? (body === undefined ? "GET" : "POST");
     const res = await fetch(`${this.base}${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: resolvedMethod,
       headers: {
         Authorization: `Bearer ${this.token}`,
         "Content-Type": "application/json",
@@ -99,6 +121,35 @@ export class SidecarClient {
       password,
       create_if_missing: createIfMissing,
     });
+  }
+
+  async listCreds(): Promise<CredentialListResponse> {
+    return this.req("/creds");
+  }
+
+  async createCred(
+    ref: string,
+    username: string,
+    password: string,
+    enablePassword?: string,
+  ): Promise<CredentialListResponse> {
+    return this.req("/creds", {
+      ref,
+      username,
+      password,
+      enable_password: enablePassword || undefined,
+    });
+  }
+
+  async updateCred(
+    ref: string,
+    patch: CredentialUpdatePatch,
+  ): Promise<CredentialListResponse> {
+    return this.req(`/creds/${encodeURIComponent(ref)}`, patch, "PUT");
+  }
+
+  async deleteCred(ref: string): Promise<CredentialListResponse> {
+    return this.req(`/creds/${encodeURIComponent(ref)}`, undefined, "DELETE");
   }
 
   async setTopology(document: unknown): Promise<SetTopologyResponse> {

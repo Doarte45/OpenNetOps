@@ -4,6 +4,7 @@ import type { Agent } from "@earendil-works/pi-agent-core";
 import { SidecarClient } from "./lib/sidecar";
 import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
+import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
 import { createAgent } from "./agent/agent";
 import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/tools";
 import { NodePalette } from "./editor/NodePalette";
@@ -23,8 +24,10 @@ export function App() {
   const [sidecar, setSidecar] = useState<SidecarClient | null>(null);
   const [sidecarErr, setSidecarErr] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState(false);
+  const [credsUnlocked, setCredsUnlocked] = useState(false);
   const [, setCredPath] = useState<string | null>(null);
   const [credentialRefs, setCredentialRefs] = useState<string[]>([]);
+  const [credentialManagerOpen, setCredentialManagerOpen] = useState(false);
   const [vendors, setVendors] = useState<string[]>([]);
   const [agent, setAgent] = useState<Agent | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
@@ -216,10 +219,12 @@ export function App() {
         <strong>OpenNetOps</strong>
         <FileMenu
           canSave={tDirty || !tFilePath}
+          credentialsUnlocked={credsUnlocked}
           onNew={onNew}
           onOpen={() => void onOpen()}
           onSave={() => void onSave()}
           onSaveAs={() => void onSaveAs()}
+          onOpenCredentialManager={() => setCredentialManagerOpen(true)}
         />
         <label className="toggle" title="Show interface labels at each end of every link">
           <input
@@ -237,12 +242,22 @@ export function App() {
       </div>
       <CanvasToolbar />
 
+      {sidecar && credentialManagerOpen && credsUnlocked && (
+        <CredentialManagerModal
+          sidecar={sidecar}
+          initialRefs={credentialRefs}
+          onRefsChanged={setCredentialRefs}
+          onClose={() => setCredentialManagerOpen(false)}
+        />
+      )}
+
       {sidecar && !unlocked && (
         <UnlockModal
           sidecar={sidecar}
           onUnlocked={(path, refs) => {
             setCredPath(path);
             setCredentialRefs(refs);
+            setCredsUnlocked(true);
             setUnlocked(true);
           }}
           onSkip={() => setUnlocked(true)}

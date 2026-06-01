@@ -166,8 +166,7 @@ function NodeInspector({
           </select>
           {credentialRefs.length === 0 && (
             <div className="hint">
-              No credentials unlocked. Use the unlock dialog or add an entry via the
-              backend snippet (see <code>samples/README.md</code>).
+              No credentials yet. Open <strong>File → Manage credentials…</strong> to add one.
             </div>
           )}
         </>

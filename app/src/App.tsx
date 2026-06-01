@@ -11,6 +11,7 @@ import { Canvas } from "./editor/Canvas";
 import { CanvasToolbar } from "./editor/CanvasToolbar";
 import { FileMenu } from "./editor/FileMenu";
 import { Inspector } from "./editor/Inspector";
+import { ValidationPanel } from "./editor/ValidationPanel";
 import { useTopology } from "./editor/topologyStore";
 
 interface PendingApproval {
@@ -43,6 +44,7 @@ export function App() {
   const toJSON = useTopology((s) => s.toJSON);
   const setFilePath = useTopology((s) => s.setFilePath);
   const markClean = useTopology((s) => s.markClean);
+  const setBackendWarnings = useTopology((s) => s.setBackendWarnings);
 
   // Build the TopologyView the agent sees from the same store, derived.
   const topologyView: TopologyView = useMemo(() => {
@@ -130,10 +132,13 @@ export function App() {
       const serialized = JSON.stringify(doc);
       if (serialized === lastPushedRef.current) return;
       lastPushedRef.current = serialized;
-      sidecar.setTopology(doc).catch((e) => console.warn("setTopology failed:", e));
+      sidecar
+        .setTopology(doc)
+        .then((res) => setBackendWarnings(res.warnings ?? []))
+        .catch((e) => console.warn("setTopology failed:", e));
     }, 300);
     return () => clearTimeout(handle);
-  }, [sidecar, tNodes, tName, toJSON]);
+  }, [sidecar, tNodes, tLinks, tName, toJSON, setBackendWarnings]);
 
   // ---- file menu actions ----
   async function onOpen() {
@@ -227,6 +232,7 @@ export function App() {
           />
           Interfaces
         </label>
+        <ValidationPanel />
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
       <CanvasToolbar />

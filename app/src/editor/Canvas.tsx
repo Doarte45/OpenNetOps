@@ -27,10 +27,10 @@ import { nextInterfaceName } from "./interfaces";
 import {
   genId,
   useTopology,
-  type OnopsNode,
   type SelectionItem,
 } from "./topologyStore";
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
+import { deriveReadiness } from "./readiness";
 
 const nodeTypes = {
   device: DeviceNode,
@@ -44,13 +44,6 @@ interface CanvasProps {
   showInterfaceLabels: boolean;
 }
 
-function isConfigured(n: OnopsNode): boolean {
-  if (!n.netops) return false;
-  if (!n.netops.vendor) return false;
-  if (n.netops.vendor === "fake") return true; // fake doesn't need an IP
-  return !!n.netops.mgmt_ip;
-}
-
 function CanvasInner({ showInterfaceLabels }: CanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const rf = useReactFlow();
@@ -59,6 +52,7 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
   const links = useTopology((s) => s.links);
   const selection = useTopology((s) => s.selection);
   const toolMode = useTopology((s) => s.toolMode);
+  const backendWarnings = useTopology((s) => s.backendWarnings);
 
   const addNode = useTopology((s) => s.addNode);
   const updateNode = useTopology((s) => s.updateNode);
@@ -144,11 +138,17 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
           draggable,
         } as Node;
       }
+      const readiness = deriveReadiness(n, backendWarnings);
       return {
         id: n.id,
         type: "device",
         position: { x: n.x, y: n.y },
-        data: { name: n.name, kind: n.kind, configured: isConfigured(n) } as DeviceNodeData,
+        data: {
+          name: n.name,
+          kind: n.kind,
+          status: readiness.status,
+          reason: readiness.reasons[0] ?? "",
+        } as DeviceNodeData,
         selected: selectedNodeIds.has(n.id),
         draggable,
       } as Node;
@@ -178,7 +178,7 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
       } as Node);
     }
     return list;
-  }, [nodes, selectedNodeIds, drawDrag, toolMode]);
+  }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings]);
 
   const rfEdges: Edge<DeviceEdgeData>[] = useMemo(() => {
     const nodeById = new Map(nodes.map((n) => [n.id, n]));

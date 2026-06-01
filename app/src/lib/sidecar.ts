@@ -23,6 +23,25 @@ export interface BatchResult {
   results: CommandResult[];
 }
 
+export type WarningSeverity = "error" | "warning" | "info";
+
+/** One issue produced by the backend while ingesting a topology document.
+ *  `error` = device not indexed; `warning` = indexed but unusable;
+ *  `info` = informational (e.g. fake device). */
+export interface TopologyWarning {
+  severity: WarningSeverity;
+  code: string;
+  message: string;
+  node_id?: string | null;
+  node_name?: string | null;
+  field?: string | null;
+}
+
+export interface SetTopologyResponse {
+  devices_indexed: number;
+  warnings: TopologyWarning[];
+}
+
 export class SidecarClient {
   private base: string;
   private token: string;
@@ -82,7 +101,7 @@ export class SidecarClient {
     });
   }
 
-  async setTopology(document: unknown): Promise<{ devices_indexed: number }> {
+  async setTopology(document: unknown): Promise<SetTopologyResponse> {
     return this.req("/topology", { document });
   }
 

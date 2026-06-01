@@ -4,13 +4,22 @@ The renderer (Electron app) pushes the current `.onops` document to the sidecar
 via POST /topology whenever a file is loaded or saved. The executor looks up
 devices by name from this cache to resolve vendor / mgmt_ip / credential_ref
 without the agent ever seeing those values.
+
+The loader validates the incoming document with Pydantic and returns a list of
+structured warnings (duplicate names, missing credentials, unknown vendors,
+malformed ports, …) instead of silently skipping nodes — see the project review
+priority #3 finding "Topology Ingestion Is Too Permissive".
 """
 
 from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from .vendors import VENDOR_TO_DEVICE_TYPE
 
 
 @dataclass(frozen=True)
@@ -23,41 +32,244 @@ class Device:
     tags: tuple[str, ...] = ()
 
 
+Severity = Literal["error", "warning", "info"]
+
+
+class TopologyWarning(BaseModel):
+    """One issue found while ingesting a topology document.
+
+    `error`   = the device was not indexed (agent will not be able to act on it).
+    `warning` = the device was indexed but is unusable as-is.
+    `info`    = informational (e.g. fake device, no credential needed).
+    """
+
+    severity: Severity
+    code: str
+    message: str
+    node_id: Optional[str] = None
+    node_name: Optional[str] = None
+    field: Optional[str] = None
+
+
+# ---- input schema --------------------------------------------------------
+# All fields are Optional so we can produce friendly warnings rather than
+# Pydantic's 422 ValidationError. Unknown fields are allowed so cosmetic
+# additions (position, icon, …) don't break ingest.
+
+
+class _NetopsBlock(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    vendor: Optional[str] = None
+    mgmt_ip: Optional[str] = None
+    mgmt_port: Optional[Any] = None  # validated manually so we can warn on bad ints
+    credential_ref: Optional[str] = None
+    tags: Optional[list[str]] = None
+
+
+class _TopologyNode(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: Optional[str] = None
+    name: Optional[str] = None
+    netops: Optional[_NetopsBlock] = None
+
+
+class _TopologySection(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    nodes: list[_TopologyNode] = Field(default_factory=list)
+
+
+class _TopologyDocument(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    topology: Optional[_TopologySection] = None
+
+
 class TopologyStore:
     def __init__(self) -> None:
         self._lock = threading.RLock()
         self._devices: dict[str, Device] = {}
         self._raw: dict[str, Any] = {}
+        self._warnings: list[TopologyWarning] = []
 
-    def load(self, document: dict[str, Any]) -> int:
-        """Replace the cached topology. Returns the number of indexed devices."""
+    def load(self, document: dict[str, Any]) -> tuple[int, list[TopologyWarning]]:
+        """Replace the cached topology.
+
+        Returns ``(devices_indexed, warnings)``. Never raises on malformed
+        input — a structurally invalid document just produces a single
+        high-severity warning and indexes zero devices.
+        """
+        warnings: list[TopologyWarning] = []
         devices: dict[str, Device] = {}
-        nodes = (document.get("topology") or {}).get("nodes") or []
+
+        try:
+            doc = _TopologyDocument.model_validate(document)
+        except ValidationError as e:
+            warnings.append(
+                TopologyWarning(
+                    severity="error",
+                    code="invalid_document",
+                    message=f"Topology document failed schema validation: {e.errors()[0]['msg']}",
+                )
+            )
+            with self._lock:
+                self._raw = document
+                self._devices = {}
+                self._warnings = warnings
+            return 0, warnings
+
+        nodes = doc.topology.nodes if doc.topology else []
         for node in nodes:
-            netops = node.get("netops")
-            if not netops:
-                continue  # node is on the canvas but not yet configured for ops
-            name = node.get("name")
+            netops = node.netops
+            name = (node.name or "").strip()
+            node_id = node.id
+
+            if netops is None:
+                # Canvas-only node (e.g. a PC drawn for diagram clarity). Not an
+                # error — just skip silently as before.
+                continue
+
             if not name:
+                warnings.append(
+                    TopologyWarning(
+                        severity="error",
+                        code="missing_name",
+                        message="Node has a netops block but no name; cannot be indexed.",
+                        node_id=node_id,
+                        field="name",
+                    )
+                )
                 continue
-            # credential_ref is required for real devices but optional for the
-            # fake simulator (which never authenticates against anything).
-            vendor = netops["vendor"]
-            credential_ref = netops.get("credential_ref", "")
-            if not credential_ref and vendor != "fake":
+
+            vendor = (netops.vendor or "").strip()
+            if not vendor:
+                warnings.append(
+                    TopologyWarning(
+                        severity="error",
+                        code="missing_vendor",
+                        message=f"{name}: missing vendor; cannot be indexed.",
+                        node_id=node_id,
+                        node_name=name,
+                        field="vendor",
+                    )
+                )
                 continue
+
+            if vendor not in VENDOR_TO_DEVICE_TYPE:
+                warnings.append(
+                    TopologyWarning(
+                        severity="error",
+                        code="unsupported_vendor",
+                        message=(
+                            f"{name}: vendor '{vendor}' is not supported. "
+                            f"Supported: {', '.join(sorted(VENDOR_TO_DEVICE_TYPE))}."
+                        ),
+                        node_id=node_id,
+                        node_name=name,
+                        field="vendor",
+                    )
+                )
+                continue
+
+            is_fake = vendor == "fake"
+            credential_ref = (netops.credential_ref or "").strip()
+            if not credential_ref and not is_fake:
+                warnings.append(
+                    TopologyWarning(
+                        severity="error",
+                        code="missing_credential",
+                        message=f"{name}: real devices require a credential reference.",
+                        node_id=node_id,
+                        node_name=name,
+                        field="credential_ref",
+                    )
+                )
+                continue
+
+            mgmt_ip = (netops.mgmt_ip or "").strip()
+            if not mgmt_ip and not is_fake:
+                # Indexed but unusable — the executor will fail when called, but
+                # the user can still see the device in agent context.
+                warnings.append(
+                    TopologyWarning(
+                        severity="warning",
+                        code="missing_mgmt_ip",
+                        message=f"{name}: missing management IP; commands will fail to connect.",
+                        node_id=node_id,
+                        node_name=name,
+                        field="mgmt_ip",
+                    )
+                )
+
+            mgmt_port: int = 22
+            raw_port = netops.mgmt_port
+            if raw_port is not None and raw_port != "":
+                try:
+                    mgmt_port = int(raw_port)
+                    if mgmt_port <= 0 or mgmt_port > 65535:
+                        raise ValueError("out of range")
+                except (TypeError, ValueError):
+                    warnings.append(
+                        TopologyWarning(
+                            severity="warning",
+                            code="invalid_mgmt_port",
+                            message=(
+                                f"{name}: mgmt_port {raw_port!r} is not a valid TCP port; "
+                                "falling back to 22."
+                            ),
+                            node_id=node_id,
+                            node_name=name,
+                            field="mgmt_port",
+                        )
+                    )
+                    mgmt_port = 22
+
+            if name in devices:
+                warnings.append(
+                    TopologyWarning(
+                        severity="error",
+                        code="duplicate_name",
+                        message=(
+                            f"Duplicate device name '{name}'. Device names must be unique; "
+                            "the first occurrence was kept."
+                        ),
+                        node_id=node_id,
+                        node_name=name,
+                        field="name",
+                    )
+                )
+                continue
+
+            tags_raw = netops.tags or ()
+            tags = tuple(str(t) for t in tags_raw)
+
             devices[name] = Device(
                 name=name,
                 vendor=vendor,
-                mgmt_ip=netops.get("mgmt_ip", ""),
-                mgmt_port=int(netops.get("mgmt_port", 22)),
+                mgmt_ip=mgmt_ip,
+                mgmt_port=mgmt_port,
                 credential_ref=credential_ref,
-                tags=tuple(netops.get("tags") or ()),
+                tags=tags,
             )
+
+            if is_fake:
+                warnings.append(
+                    TopologyWarning(
+                        severity="info",
+                        code="fake_device",
+                        message=f"{name}: fake device — no credentials or management IP required.",
+                        node_id=node_id,
+                        node_name=name,
+                    )
+                )
+
         with self._lock:
             self._raw = document
             self._devices = devices
-        return len(devices)
+            self._warnings = warnings
+        return len(devices), warnings
 
     def get(self, name: str) -> Device:
         with self._lock:
@@ -72,3 +284,7 @@ class TopologyStore:
     def raw(self) -> dict[str, Any]:
         with self._lock:
             return self._raw
+
+    def warnings(self) -> list[TopologyWarning]:
+        with self._lock:
+            return list(self._warnings)

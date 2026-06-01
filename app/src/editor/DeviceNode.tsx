@@ -2,29 +2,33 @@ import { memo } from "react";
 import { Handle, Position, type NodeProps } from "reactflow";
 import { symbolByKind } from "./symbols";
 import { useTopology } from "./topologyStore";
+import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
 
 export interface DeviceNodeData {
   name: string;
   kind: string;
-  configured: boolean; // has netops vendor + (mgmt_ip OR vendor=fake)
+  status: ReadinessStatus;
+  /** First reason from the readiness derivation — shown as the node tooltip. */
+  reason: string;
 }
 
 function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   const sym = symbolByKind(data.kind);
   const size = sym?.size ?? 56;
   const isLinkSource = useTopology((s) => s.linkSourceId === id);
+  const isUnconfigured = data.status === "unconfigured";
   return (
     <div
       className={[
         "device-node",
         selected ? "selected" : "",
-        data.configured ? "" : "unconfigured",
+        isUnconfigured ? "unconfigured" : "",
         isLinkSource ? "linking-source" : "",
       ]
         .filter(Boolean)
         .join(" ")}
       style={{ width: size, height: size + 22 }}
-      title={data.configured ? "" : "Click to set vendor and management IP"}
+      title={data.reason}
     >
       {/* Single hidden handle anchored at the icon center. Edges always
           render from device-center to device-center. The handle isn't
@@ -53,6 +57,12 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
           <img src={sym.symbol} alt={sym.label} draggable={false} />
         ) : (
           <div className="device-fallback">?</div>
+        )}
+        {data.status !== "ready" && (
+          <span
+            className={`readiness-dot ${statusClass(data.status)}`}
+            aria-label={statusLabel(data.status)}
+          />
         )}
       </div>
       <div className="device-label">{data.name}</div>

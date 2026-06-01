@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 
 from .creds import Credential, CredentialStore, CredentialStoreError
 from .executor import Executor
-from .topology import TopologyStore
+from .topology import TopologyStore, TopologyWarning
 from .vendors import device_type_for, supported_vendors
 
 
@@ -114,6 +114,7 @@ class TopologyRequest(BaseModel):
 
 class TopologyResponse(BaseModel):
     devices_indexed: int
+    warnings: list[TopologyWarning] = []
 
 
 class TestConnectionRequest(BaseModel):
@@ -184,8 +185,8 @@ async def unlock_creds(req: UnlockRequest) -> dict[str, list[str]]:
 
 @app.post("/topology", dependencies=[Depends(_auth)], response_model=TopologyResponse)
 async def set_topology(req: TopologyRequest) -> TopologyResponse:
-    count = _TOPOLOGY.load(req.document)
-    return TopologyResponse(devices_indexed=count)
+    count, warnings = _TOPOLOGY.load(req.document)
+    return TopologyResponse(devices_indexed=count, warnings=warnings)
 
 
 @app.post(

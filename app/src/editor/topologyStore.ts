@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
+import type { TopologyWarning } from "../lib/sidecar";
 
 export interface NetopsConfig {
   vendor: string;
@@ -109,6 +110,10 @@ export interface TopologyState {
   past: Snapshot[];
   /** Redo stack. Cleared by any new discrete mutation. */
   future: Snapshot[];
+  /** Latest structured warnings returned by the sidecar's /topology
+   *  validation. Drives readiness badges and the validation panel. */
+  backendWarnings: TopologyWarning[];
+  setBackendWarnings(warnings: TopologyWarning[]): void;
 
   // bulk operations
   newProject(): void;
@@ -347,6 +352,11 @@ export const useTopology = create<TopologyState>((set, get) => {
   clipboard: null,
   past: [],
   future: [],
+  backendWarnings: [],
+
+  setBackendWarnings(warnings) {
+    set({ backendWarnings: warnings });
+  },
 
   newProject() {
     set({

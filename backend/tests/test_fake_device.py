@@ -94,7 +94,7 @@ async def test_executor_fake_config_mode(fake_only_executor: Executor):
 
 def test_topology_accepts_fake_node_without_credential_ref() -> None:
     topo = TopologyStore()
-    n = topo.load(
+    n, _ = topo.load(
         {
             "topology": {
                 "nodes": [
@@ -109,7 +109,7 @@ def test_topology_accepts_fake_node_without_credential_ref() -> None:
 
 def test_topology_rejects_real_node_without_credential_ref() -> None:
     topo = TopologyStore()
-    n = topo.load(
+    n, warnings = topo.load(
         {
             "topology": {
                 "nodes": [
@@ -118,5 +118,7 @@ def test_topology_rejects_real_node_without_credential_ref() -> None:
             }
         }
     )
-    # Real devices without a credential_ref are silently skipped.
+    # Real devices without a credential_ref are not indexed and produce a
+    # structured warning so the UI can surface the problem.
     assert n == 0
+    assert any(w.code == "missing_credential" for w in warnings)

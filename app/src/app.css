@@ -174,7 +174,29 @@ body, html, #root {
 }
 .canvas-host.tool-link { cursor: crosshair; }
 .canvas-host.tool-link .react-flow__node-device { cursor: crosshair; }
+.device-symbol { position: relative; }
 .device-symbol img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+/* Small status dot in the top-right of the device symbol. Driven by the
+   readiness derivation in editor/readiness.ts. */
+.readiness-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--canvas-bg);
+  pointer-events: none;
+}
+.readiness-dot.ready { background: var(--ok); }
+.readiness-dot.fake { background: var(--text-faint); }
+.readiness-dot.unconfigured { background: var(--text-dim); }
+.readiness-dot.missing_ip,
+.readiness-dot.missing_credential,
+.readiness-dot.missing_vendor,
+.readiness-dot.invalid_mgmt_port { background: var(--warn); }
+.readiness-dot.unsupported_vendor,
+.readiness-dot.duplicate_name { background: var(--err); }
 .device-fallback {
   width: 100%;
   height: 100%;
@@ -368,6 +390,105 @@ body, html, #root {
 }
 .status.ok { color: var(--ok); }
 .status.err { color: var(--err); }
+
+/* validation panel ---- */
+.validation-button {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.validation-button.has-issues {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.validation-panel {
+  position: absolute;
+  top: 48px;
+  right: 12px;
+  width: 340px;
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px;
+  z-index: 100;
+  font-size: 12px;
+}
+.validation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.validation-group { margin-bottom: 10px; }
+.validation-group-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+.validation-group.error .validation-group-title { color: var(--err); }
+.validation-group.warning .validation-group-title { color: var(--warn); }
+.validation-group ul { list-style: none; padding: 0; margin: 0; }
+.validation-group li {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  margin-bottom: 4px;
+  background: var(--surface-2);
+}
+.validation-group li.clickable { cursor: pointer; }
+.validation-group li.clickable:hover { background: var(--surface-3); }
+.validation-node {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-right: 6px;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+.validation-message { color: var(--text); }
+
+/* inspector readiness summary ---- */
+.readiness-summary {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  background: var(--surface-2);
+  margin-bottom: 10px;
+}
+.readiness-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+.readiness-pill .readiness-dot {
+  position: static;
+  width: 8px;
+  height: 8px;
+  border: none;
+}
+.readiness-reasons {
+  list-style: disc inside;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.readiness-reasons li { margin: 2px 0; }
 
 /* file menu dropdown ---- */
 .file-menu { position: relative; display: inline-block; }

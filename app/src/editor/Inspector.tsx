@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTopology, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
 import { parseInterfaceName } from "./interfaces";
+import { deriveReadiness, statusClass, statusLabel } from "./readiness";
 
 interface Props {
   vendors: string[];
@@ -64,12 +65,17 @@ function NodeInspector({
   const updateNode = useTopology((s) => s.updateNode);
   const updateNetops = useTopology((s) => s.updateNetops);
   const removeNode = useTopology((s) => s.removeNode);
+  const backendWarnings = useTopology((s) => s.backendWarnings);
 
   const [name, setName] = useState(node.name);
   useEffect(() => setName(node.name), [node.id, node.name]);
 
   const netops = node.netops ?? { vendor: "fake", mgmt_ip: "" };
   const fakeMode = netops.vendor === "fake";
+  const readiness = useMemo(
+    () => deriveReadiness(node, backendWarnings),
+    [node, backendWarnings],
+  );
 
   return (
     <div className="inspector">
@@ -83,6 +89,20 @@ function NodeInspector({
         >
           Delete
         </button>
+      </div>
+
+      <div className={`readiness-summary ${statusClass(readiness.status)}`}>
+        <span className={`readiness-pill ${statusClass(readiness.status)}`}>
+          <span className={`readiness-dot ${statusClass(readiness.status)}`} />
+          {statusLabel(readiness.status)}
+        </span>
+        {readiness.reasons.length > 0 && (
+          <ul className="readiness-reasons">
+            {readiness.reasons.map((r, i) => (
+              <li key={i}>{r}</li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <label>Name</label>

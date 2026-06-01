@@ -126,6 +126,9 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
     // so that "bring to front" / "send to back" works deterministically without
     // relying on DOM order. Shapes stay below devices (which use default 0).
     let shapeIdx = 0;
+    // Nodes are only movable in select mode; other tools own the left-drag
+    // gesture (panning, shape drawing, link creation).
+    const draggable = toolMode === "select";
     const list: Node[] = nodes.map((n) => {
       if (n.shape) {
         const isText = n.shape.kind === "text";
@@ -138,7 +141,7 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
           data: { id: n.id, shape: n.shape } as ShapeNodeData & TextNodeData,
           selected: selectedNodeIds.has(n.id),
           zIndex: z,
-          draggable: true,
+          draggable,
         } as Node;
       }
       return {
@@ -147,6 +150,7 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
         position: { x: n.x, y: n.y },
         data: { name: n.name, kind: n.kind, configured: isConfigured(n) } as DeviceNodeData,
         selected: selectedNodeIds.has(n.id),
+        draggable,
       } as Node;
     });
     // Render a non-interactive preview while the user drag-draws a shape.
@@ -174,7 +178,7 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
       } as Node);
     }
     return list;
-  }, [nodes, selectedNodeIds, drawDrag]);
+  }, [nodes, selectedNodeIds, drawDrag, toolMode]);
 
   const rfEdges: Edge<DeviceEdgeData>[] = useMemo(() => {
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
@@ -494,8 +498,11 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
         y: position.y - sym.size / 2,
         netops: { vendor: sym.defaultVendor, mgmt_ip: "" },
       });
+      // After dropping a device, switch to select so the user can immediately
+      // move/configure it without first reaching for the toolbar.
+      setToolMode("select");
     },
-    [rf, addNode],
+    [rf, addNode, setToolMode],
   );
 
   // Right-click on a node opens the context menu. If the node isn't already

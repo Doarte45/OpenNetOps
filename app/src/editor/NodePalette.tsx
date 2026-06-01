@@ -1,12 +1,20 @@
 import type { DragEvent } from "react";
 import { SYMBOLS } from "./symbols";
+import { useTopology } from "./topologyStore";
 
 export const PALETTE_DRAG_MIME = "application/x-onops-kind";
 
 export function NodePalette() {
+  const setToolMode = useTopology((s) => s.setToolMode);
+
   function onDragStart(e: DragEvent<HTMLDivElement>, kind: string) {
     e.dataTransfer.setData(PALETTE_DRAG_MIME, kind);
     e.dataTransfer.effectAllowed = "move";
+    // Adding a device implies the user wants to place/select it next, so
+    // pre-emptively switch to select. This also prevents the active tool
+    // (rect/circle/text) from interpreting incidental clicks on the canvas
+    // around the drop as shape-creation gestures.
+    setToolMode("select");
   }
 
   return (

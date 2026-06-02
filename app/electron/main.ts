@@ -1,6 +1,6 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -170,6 +170,9 @@ ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents
   const path = result.filePaths[0];
   const contents = readFileSync(path, "utf-8");
   currentTopologyPath = path;
+  // Broadcast so the renderer can switch chat sessions (and any future
+  // listeners) without depending on the call-site invoking this handler.
+  mainWindow.webContents.send("topology:opened", path);
   return { path, contents };
 });
 
@@ -216,6 +219,112 @@ ipcMain.handle(
 ipcMain.on("topology:reset", () => {
   currentTopologyPath = null;
 });
+
+// ---------------- chats: persisted agent sessions ----------------
+//
+// Sessions are stored in a single JSON file under userData. The renderer owns
+// session lifecycle (create, rename, delete, switch); main is the durable
+// store. Writes are atomic (tmp file + rename) so a crash mid-write won't
+// corrupt the file.
+
+interface ChatSessionRecord {
+  id: string;
+  title: string;
+  topologyPath: string | null;
+  createdAt: number;
+  updatedAt: number;
+  messages: unknown[];
+  titleGenerated?: boolean;
+}
+
+interface ChatStoreFile {
+  sessions: ChatSessionRecord[];
+}
+
+function chatsFilePath(): string {
+  return join(app.getPath("userData"), "chats.json");
+}
+
+function readChatStore(): ChatStoreFile {
+  const p = chatsFilePath();
+  if (!existsSync(p)) return { sessions: [] };
+  try {
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as unknown;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as ChatStoreFile).sessions)
+    ) {
+      return parsed as ChatStoreFile;
+    }
+  } catch (e) {
+    console.warn("[main] failed to parse chats.json; starting empty:", e);
+  }
+  return { sessions: [] };
+}
+
+function writeChatStore(store: ChatStoreFile): void {
+  const p = chatsFilePath();
+  const tmp = `${p}.tmp`;
+  writeFileSync(tmp, JSON.stringify(store, null, 2), "utf-8");
+  renameSync(tmp, p);
+}
+
+function isChatSession(v: unknown): v is ChatSessionRecord {
+  if (!v || typeof v !== "object") return false;
+  const s = v as Record<string, unknown>;
+  return (
+    typeof s.id === "string" &&
+    typeof s.title === "string" &&
+    (s.topologyPath === null || typeof s.topologyPath === "string") &&
+    typeof s.createdAt === "number" &&
+    typeof s.updatedAt === "number" &&
+    Array.isArray(s.messages) &&
+    (s.titleGenerated === undefined || typeof s.titleGenerated === "boolean")
+  );
+}
+
+ipcMain.handle("chats:list", async (): Promise<ChatSessionRecord[]> => {
+  return readChatStore().sessions;
+});
+
+ipcMain.handle("chats:save", async (_e, session: unknown): Promise<void> => {
+  if (!isChatSession(session)) throw new Error("Invalid chat session payload");
+  const store = readChatStore();
+  const idx = store.sessions.findIndex((s) => s.id === session.id);
+  if (idx === -1) store.sessions.push(session);
+  else store.sessions[idx] = session;
+  writeChatStore(store);
+});
+
+ipcMain.handle("chats:delete", async (_e, id: unknown): Promise<void> => {
+  if (typeof id !== "string") throw new Error("chats:delete requires a string id");
+  const store = readChatStore();
+  const next = store.sessions.filter((s) => s.id !== id);
+  if (next.length !== store.sessions.length) writeChatStore({ sessions: next });
+});
+
+ipcMain.handle(
+  "chats:rebindPath",
+  async (_e, oldPath: unknown, newPath: unknown): Promise<void> => {
+    if (oldPath !== null && typeof oldPath !== "string") {
+      throw new Error("chats:rebindPath oldPath must be string or null");
+    }
+    if (typeof newPath !== "string") {
+      throw new Error("chats:rebindPath newPath must be a string");
+    }
+    const store = readChatStore();
+    let changed = false;
+    for (const s of store.sessions) {
+      if (s.topologyPath === oldPath) {
+        s.topologyPath = newPath;
+        s.updatedAt = Date.now();
+        changed = true;
+      }
+    }
+    if (changed) writeChatStore(store);
+  },
+);
 
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
   if (!mainWindow) return null;

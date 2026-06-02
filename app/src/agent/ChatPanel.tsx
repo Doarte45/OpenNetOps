@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { Agent } from "@earendil-works/pi-agent-core";
 import { ApprovalBubble } from "./ApprovalModal";
+import { ChatSessionList } from "./ChatSessionList";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 
 interface Props {
   agent: Agent;
   disabled?: boolean;
   pendingApproval: { request: ApprovalRequest; resolve(d: ApprovalDecision): void } | null;
+  /** Topology file path of the currently open document; the session list
+   *  filters by this. Null when the project is unsaved. */
+  topologyPath: string | null;
 }
 
 /** Build a one-line summary of a tool call's args for the chip — domain-aware
@@ -148,7 +152,7 @@ function renderMessage(m: any, idx: number): React.ReactNode[] {
   return [];
 }
 
-export function ChatPanel({ agent, disabled, pendingApproval }: Props) {
+export function ChatPanel({ agent, disabled, pendingApproval, topologyPath }: Props) {
   const [, setTick] = useState(0);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
@@ -194,6 +198,7 @@ export function ChatPanel({ agent, disabled, pendingApproval }: Props) {
 
   return (
     <div className="chat">
+      <ChatSessionList topologyPath={topologyPath} />
       <div ref={transcriptRef} className="transcript">
         {messages.length === 0 && (
           <div className="msg assistant">

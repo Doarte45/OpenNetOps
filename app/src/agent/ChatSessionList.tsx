@@ -1,0 +1,185 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useChatSessions, type ChatSession } from "./chatSessionStore";
+
+interface Props {
+  /** Currently open topology file path; null for an unsaved project. Sessions
+   *  whose topologyPath matches (string equality) are shown. */
+  topologyPath: string | null;
+}
+
+function formatTime(ts: number): string {
+  const d = new Date(ts);
+  const today = new Date();
+  const sameDay =
+    d.getFullYear() === today.getFullYear() &&
+    d.getMonth() === today.getMonth() &&
+    d.getDate() === today.getDate();
+  if (sameDay) {
+    return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  }
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+export function ChatSessionList({ topologyPath }: Props) {
+  const sessions = useChatSessions((s) => s.sessions);
+  const activeSessionId = useChatSessions((s) => s.activeSessionId);
+  const newSessionForPath = useChatSessions((s) => s.newSessionForPath);
+  const switchTo = useChatSessions((s) => s.switchTo);
+  const rename = useChatSessions((s) => s.rename);
+  const remove = useChatSessions((s) => s.remove);
+
+  const [open, setOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [draftTitle, setDraftTitle] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const visible = useMemo<ChatSession[]>(
+    () =>
+      sessions
+        .filter((s) => s.topologyPath === topologyPath)
+        .slice()
+        .sort((a, b) => b.updatedAt - a.updatedAt),
+    [sessions, topologyPath],
+  );
+
+  const activeSession = useMemo(
+    () => sessions.find((s) => s.id === activeSessionId) ?? null,
+    [sessions, activeSessionId],
+  );
+
+  // Close on outside click / Escape (same pattern as FileMenu).
+  useEffect(() => {
+    if (!open) return;
+    function onDocClick(e: MouseEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) {
+        setOpen(false);
+        setRenamingId(null);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setRenamingId(null);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  function startRename(s: ChatSession) {
+    setRenamingId(s.id);
+    setDraftTitle(s.title);
+  }
+
+  function commitRename() {
+    if (renamingId) rename(renamingId, draftTitle);
+    setRenamingId(null);
+    setDraftTitle("");
+  }
+
+  async function onDelete(s: ChatSession) {
+    if (!confirm(`Delete chat "${s.title}"? This cannot be undone.`)) return;
+    const wasActive = s.id === activeSessionId;
+    await remove(s.id);
+    if (wasActive) {
+      const next = visible.find((c) => c.id !== s.id);
+      if (next) switchTo(next.id);
+      else newSessionForPath(topologyPath);
+    }
+  }
+
+  function onPickSession(id: string) {
+    switchTo(id);
+    setOpen(false);
+  }
+
+  function onNewClick() {
+    newSessionForPath(topologyPath);
+    setOpen(false);
+  }
+
+  const buttonLabel = activeSession?.title ?? "New chat";
+
+  return (
+    <div className="chat-menu" ref={rootRef}>
+      <button
+        className={`chat-menu-button ${open ? "active" : ""}`}
+        onClick={() => setOpen((v) => !v)}
+        title="Switch chat"
+      >
+        <span className="chat-menu-button-label">{buttonLabel}</span>
+        <span className="chat-menu-caret">▾</span>
+      </button>
+      {open && (
+        <div className="chat-menu-popover" role="menu">
+          <button className="chat-menu-new" onClick={onNewClick}>
+            <span>+ New chat</span>
+          </button>
+          <div className="chat-menu-divider" />
+          {visible.length === 0 && (
+            <div className="chat-menu-empty">No chats yet for this file.</div>
+          )}
+          {visible.map((s) => {
+            const isActive = s.id === activeSessionId;
+            const isRenaming = renamingId === s.id;
+            return (
+              <div
+                key={s.id}
+                className={`chat-menu-row${isActive ? " active" : ""}`}
+                onClick={() => !isRenaming && onPickSession(s.id)}
+              >
+                {isRenaming ? (
+                  <input
+                    autoFocus
+                    className="chat-menu-rename"
+                    value={draftTitle}
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    onBlur={commitRename}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitRename();
+                      else if (e.key === "Escape") {
+                        e.stopPropagation();
+                        setRenamingId(null);
+                        setDraftTitle("");
+                      }
+                    }}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                ) : (
+                  <span className="chat-menu-title" title={s.title}>
+                    {s.title}
+                  </span>
+                )}
+                <span className="chat-menu-time">{formatTime(s.updatedAt)}</span>
+                <button
+                  className="chat-menu-action"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    startRename(s);
+                  }}
+                  title="Rename"
+                >
+                  ✎
+                </button>
+                <button
+                  className="chat-menu-action"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void onDelete(s);
+                  }}
+                  title="Delete"
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

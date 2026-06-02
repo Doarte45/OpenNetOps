@@ -6,6 +6,8 @@ import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
 import { createAgent } from "./agent/agent";
+import { useChatSessions } from "./agent/chatSessionStore";
+import { generateChatTitle } from "./agent/titleGenerator";
 import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/tools";
 import { NodePalette } from "./editor/NodePalette";
 import { Canvas } from "./editor/Canvas";
@@ -113,17 +115,215 @@ export function App() {
     });
   }, []);
 
-  // ---- build agent when prerequisites land ----
+  // ---- chat sessions: hydrate from disk on mount ----
+  const chatHydrated = useChatSessions((s) => s.hydrated);
+  const chatSessions = useChatSessions((s) => s.sessions);
+  const activeSessionId = useChatSessions((s) => s.activeSessionId);
+  const hydrateChats = useChatSessions((s) => s.hydrate);
+  const newSessionForPath = useChatSessions((s) => s.newSessionForPath);
+  const switchTo = useChatSessions((s) => s.switchTo);
+  const updateActiveMessages = useChatSessions((s) => s.updateActiveMessages);
+  const persistActive = useChatSessions((s) => s.persistActive);
+  const rebindEphemeralToPath = useChatSessions((s) => s.rebindEphemeralToPath);
+  const markTitleGenerated = useChatSessions((s) => s.markTitleGenerated);
+
   useEffect(() => {
-    if (!sidecar || !unlocked) return;
-    setAgent(
-      createAgent({
-        sidecar,
-        getTopology: () => topologyViewRef.current,
-        requestApproval,
-      }),
-    );
-  }, [sidecar, unlocked, requestApproval]);
+    void hydrateChats();
+  }, [hydrateChats]);
+
+  // ---- chat sessions: when this file is opened from main (or anywhere
+  // else), start a fresh empty chat for it. Always-new-on-open per design. ----
+  useEffect(() => {
+    const off = window.api.onTopologyOpened((path) => {
+      newSessionForPath(path);
+    });
+    return off;
+  }, [newSessionForPath]);
+
+  // ---- chat sessions: ensure there is always an active session once we are
+  // hydrated. If a topology is already open with no chats, start one. ----
+  useEffect(() => {
+    if (!chatHydrated) return;
+    if (activeSessionId) return;
+    if (tFilePath) {
+      // Prefer the most recently used chat for this file; otherwise create one.
+      const candidate = chatSessions
+        .filter((s) => s.topologyPath === tFilePath)
+        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+      if (candidate) switchTo(candidate.id);
+      else newSessionForPath(tFilePath);
+    } else {
+      // No file open yet — create an ephemeral chat so the panel is usable.
+      newSessionForPath(null);
+    }
+  }, [chatHydrated, activeSessionId, tFilePath, chatSessions, switchTo, newSessionForPath]);
+
+  // ---- approvals belong to a single conversation; drop pending bubble on
+  // session switch so it doesn't get answered against the new agent. ----
+  useEffect(() => {
+    setPendingApproval(null);
+  }, [activeSessionId]);
+
+  // ---- build a fresh Agent for the active session and seed its transcript ----
+  const activeSession = useMemo(
+    () => chatSessions.find((s) => s.id === activeSessionId) ?? null,
+    [chatSessions, activeSessionId],
+  );
+  // We only want to recreate the Agent when the *session id* changes, not on
+  // every message edit to that session — otherwise streaming would tear down
+  // the running agent. Capture the messages-at-construction-time via a ref.
+  const sessionInitialMessagesRef = useRef<unknown[]>([]);
+  sessionInitialMessagesRef.current = activeSession?.messages ?? [];
+
+  useEffect(() => {
+    if (!sidecar || !unlocked || !activeSessionId) {
+      setAgent(null);
+      return;
+    }
+    const next = createAgent({
+      sidecar,
+      getTopology: () => topologyViewRef.current,
+      requestApproval,
+    });
+    // Seed transcript from persisted session messages. Assignment is supported
+    // by pi-agent-core (AgentState.messages has a setter that copies the array).
+    const seed = sessionInitialMessagesRef.current;
+    if (Array.isArray(seed) && seed.length > 0) {
+      // The agent's message format is the same shape we persisted, so we can
+      // cast without conversion.
+      (next.state as { messages: unknown[] }).messages = seed;
+    }
+    setAgent(next);
+  }, [sidecar, unlocked, activeSessionId, requestApproval]);
+
+  // ---- title generation: dedup in-flight requests across renders ----
+  const titleInFlightRef = useRef<Set<string>>(new Set());
+  const TITLE_TURN_THRESHOLD = 3;
+  const TITLE_IDLE_MS = 25_000;
+
+  // ---- mirror agent transcript into the active session (debounced),
+  //      and trigger one-shot LLM title generation when ready. ----
+  useEffect(() => {
+    if (!agent || !activeSessionId || !sidecar) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const sessionId = activeSessionId;
+    const sc = sidecar;
+
+    const countUserTextMessages = (messages: unknown[]): number => {
+      let n = 0;
+      for (const m of messages) {
+        if (!m || typeof m !== "object") continue;
+        const msg = m as { role?: unknown; content?: unknown };
+        if (msg.role !== "user" || !Array.isArray(msg.content)) continue;
+        const hasText = msg.content.some(
+          (c) =>
+            !!c &&
+            typeof c === "object" &&
+            (c as { type?: unknown }).type === "text" &&
+            typeof (c as { text?: unknown }).text === "string" &&
+            ((c as { text: string }).text.trim().length > 0),
+        );
+        if (hasText) n++;
+      }
+      return n;
+    };
+
+    const hasAssistantText = (messages: unknown[]): boolean => {
+      for (const m of messages) {
+        if (!m || typeof m !== "object") continue;
+        const msg = m as { role?: unknown; content?: unknown };
+        if (msg.role !== "assistant" || !Array.isArray(msg.content)) continue;
+        const hit = msg.content.some(
+          (c) =>
+            !!c &&
+            typeof c === "object" &&
+            (c as { type?: unknown }).type === "text" &&
+            typeof (c as { text?: unknown }).text === "string" &&
+            ((c as { text: string }).text.trim().length > 0),
+        );
+        if (hit) return true;
+      }
+      return false;
+    };
+
+    const runTitleGeneration = async (messagesSnapshot: unknown[]) => {
+      if (titleInFlightRef.current.has(sessionId)) return;
+      titleInFlightRef.current.add(sessionId);
+      try {
+        const title = await generateChatTitle(sc, messagesSnapshot);
+        await markTitleGenerated(sessionId, title ?? undefined);
+      } catch (e) {
+        console.warn("[title] generation failed:", e);
+        // Still mark as attempted so we don't loop.
+        await markTitleGenerated(sessionId);
+      } finally {
+        titleInFlightRef.current.delete(sessionId);
+      }
+    };
+
+    const maybeScheduleTitle = (messagesSnapshot: unknown[]) => {
+      const current = useChatSessions
+        .getState()
+        .sessions.find((s) => s.id === sessionId);
+      if (!current || current.titleGenerated === true) return;
+      if (titleInFlightRef.current.has(sessionId)) return;
+      if (agent.state.isStreaming) return;
+
+      const userTurns = countUserTextMessages(messagesSnapshot);
+      const completedExchange = userTurns >= 1 && hasAssistantText(messagesSnapshot);
+
+      if (userTurns >= TITLE_TURN_THRESHOLD && completedExchange) {
+        if (idleTimer) {
+          clearTimeout(idleTimer);
+          idleTimer = null;
+        }
+        void runTitleGeneration(messagesSnapshot);
+        return;
+      }
+
+      if (completedExchange) {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          idleTimer = null;
+          // Re-check inside the timer — state may have changed (streaming
+          // started again, title already generated, etc.).
+          const live = useChatSessions
+            .getState()
+            .sessions.find((s) => s.id === sessionId);
+          if (!live || live.titleGenerated === true) return;
+          if (agent.state.isStreaming) return;
+          if (titleInFlightRef.current.has(sessionId)) return;
+          const liveMessages = (agent.state.messages ?? []) as unknown[];
+          void runTitleGeneration(liveMessages);
+        }, TITLE_IDLE_MS);
+      }
+    };
+
+    const flush = () => {
+      timer = null;
+      const messages = (agent.state.messages ?? []) as unknown[];
+      const updated = updateActiveMessages(messages);
+      if (updated && updated.topologyPath !== null) {
+        void persistActive();
+      }
+      maybeScheduleTitle(messages);
+    };
+    const unsubscribe = agent.subscribe(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(flush, 500);
+    });
+    return () => {
+      // Flush any pending write so a fast chat switch (or unmount mid-stream)
+      // doesn't lose the last few messages.
+      if (timer) {
+        clearTimeout(timer);
+        flush();
+      }
+      if (idleTimer) clearTimeout(idleTimer);
+      unsubscribe();
+    };
+  }, [agent, activeSessionId, sidecar, updateActiveMessages, persistActive, markTitleGenerated]);
 
   // ---- push topology to sidecar whenever the document changes ----
   // Debounced so that dragging a node doesn't fire one HTTP request per frame.
@@ -150,6 +350,8 @@ export function App() {
     try {
       const doc = JSON.parse(file.contents);
       loadFromJSON(doc, file.path);
+      // The onTopologyOpened broadcast from main also fires here; that handler
+      // is what spawns the fresh chat for this file.
     } catch (e) {
       alert(`Failed to parse topology JSON: ${e}`);
     }
@@ -158,8 +360,12 @@ export function App() {
     try {
       const saved = await window.api.saveTopology(toJSON(), `${tName}.onops`);
       if (!saved) return false; // user cancelled the first-time dialog
+      const wasEphemeral = tFilePath === null;
       setFilePath(saved);
       markClean();
+      // If we just promoted an unsaved project to a real file, attach the
+      // active (ephemeral) chat to it so the conversation survives a restart.
+      if (wasEphemeral) await rebindEphemeralToPath(saved);
       return true;
     } catch (e) {
       alert(`Failed to save: ${e}`);
@@ -170,8 +376,10 @@ export function App() {
     try {
       const saved = await window.api.saveTopologyAs(toJSON(), `${tName}.onops`);
       if (!saved) return;
+      const wasEphemeral = tFilePath === null;
       setFilePath(saved);
       markClean();
+      if (wasEphemeral) await rebindEphemeralToPath(saved);
     } catch (e) {
       alert(`Failed to save: ${e}`);
     }
@@ -180,6 +388,8 @@ export function App() {
     if (tDirty && !confirm("Discard unsaved changes?")) return;
     window.api.resetTopologyPath();
     newProject();
+    // Start a fresh ephemeral chat for the new project.
+    newSessionForPath(null);
   }
 
   // ---- status indicator ----
@@ -270,7 +480,12 @@ export function App() {
         <div className="right-col">
           <Inspector vendors={vendors} credentialRefs={credentialRefs} />
           {agent ? (
-            <ChatPanel agent={agent} disabled={!unlocked} pendingApproval={pendingApproval} />
+            <ChatPanel
+              agent={agent}
+              disabled={!unlocked}
+              pendingApproval={pendingApproval}
+              topologyPath={tFilePath}
+            />
           ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>
               {sidecarErr ? `Startup error: ${sidecarErr}` : unlocked ? "Initializing agent…" : "Waiting for credentials…"}

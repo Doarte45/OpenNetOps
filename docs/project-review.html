@@ -388,7 +388,8 @@ saveTopologyAs(document: unknown): Promise&lt;string | null&gt;</code></pre>
 
         <article class="finding">
           <h3>Topology Ingestion Is Too Permissive</h3>
-          <div class="meta"><span class="badge medium">Medium</span><span>Backend correctness, topology reliability, agent safety</span></div>
+          <div class="meta"><span class="badge resolved">Resolved</span><span class="badge medium">Medium</span><span>Backend correctness, topology reliability, agent safety</span></div>
+          <p><strong>Status:</strong> Resolved &mdash; <code>TopologyStore.load()</code> now validates documents with a Pydantic schema (lenient, so cosmetic fields don't break ingest) and returns structured <code>TopologyWarning</code> entries instead of silently skipping. Duplicate names keep the first occurrence and emit <code>error</code> warnings for the rest; missing vendor / credential / IP, unsupported vendors, and malformed <code>mgmt_port</code> each produce a typed warning with <code>severity</code>, <code>code</code>, <code>field</code>, and <code>node_id</code>/<code>node_name</code>. <code>/topology</code> now returns <code>{ devices_indexed, warnings[] }</code>. Eight new backend tests cover the cases; 35/35 backend tests pass.</p>
           <p><strong>Issue:</strong> The backend topology loader trusts raw dictionaries, silently skips some invalid devices, permits duplicate names to overwrite earlier entries, and can throw on malformed fields.</p>
           <p><strong>Why it matters:</strong> The agent operates by device name. Duplicate or malformed topology data can cause the wrong device to be indexed, hide a device from execution, or surface unclear runtime errors.</p>
           <div class="callout"><strong>Concrete example:</strong></div>
@@ -438,7 +439,8 @@ This only changes the local diagram. It does not touch devices.</code></pre>
 
         <article class="finding">
           <h3>Add Operational Readiness States</h3>
-          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Canvas, inspector, agent reliability</span></div>
+          <p><strong>Status:</strong> Resolved &mdash; <code>deriveReadiness(node, backendWarnings)</code> in <code>app/src/editor/readiness.ts</code> merges local field checks with the sidecar's structured warnings into one of <code>ready</code>, <code>fake</code>, <code>unconfigured</code>, <code>missing_ip</code>, <code>missing_credential</code>, <code>missing_vendor</code>, <code>unsupported_vendor</code>, <code>duplicate_name</code>, or <code>invalid_mgmt_port</code>. Each device node renders a colored status dot (amber for indexed-but-unusable, red for not-indexed, grey for fake/unconfigured) with a tooltip; the inspector shows a status pill plus a bulleted reason list at the top of the selected-node view. <strong>Follow-up:</strong> credential-store-locked and last-connection-failed states are deferred to priorities #4 and #6 respectively.</p>
+          <div class="meta"><span class="badge resolved">Resolved</span><span class="badge opportunity">Opportunity</span><span>Canvas, inspector, agent reliability</span></div>
           <p><strong>Issue:</strong> The canvas shows unconfigured devices with a dashed outline, but users need stronger signals for whether a device can actually be operated on.</p>
           <p><strong>Suggested states:</strong> Ready, missing management IP, missing credential, credential store locked, last connection failed, unsupported vendor, and fake device.</p>
           <div class="callout"><strong>Example node badge:</strong></div>
@@ -492,7 +494,8 @@ Rollback hint:
 
         <article class="finding">
           <h3>Add In-App Credential Manager</h3>
-          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Credentials UX, onboarding, operational readiness</span></div>
+          <div class="meta"><span class="badge resolved">Resolved</span><span class="badge opportunity">Opportunity</span><span>Credentials UX, onboarding, operational readiness</span></div>
+          <p><strong>Status:</strong> Resolved — the sidecar now exposes <code>GET /creds</code>, <code>POST /creds</code>, <code>PUT /creds/{ref}</code>, and <code>DELETE /creds/{ref}</code> (auth-guarded, plaintext passwords never echoed). The renderer ships a <strong>File → Manage credentials…</strong> modal that lists refs with their username, enable-pw indicator, and a "Used by" line derived from the topology, plus per-row Edit / Delete (inline confirm) / Test. Test reuses the existing <code>/test_connection</code> endpoint against a real device that already uses the ref. The menu item is disabled until the credential store is unlocked, and the inspector's empty-credentials hint now points at this flow.</p>
           <p><strong>Issue:</strong> Users can unlock a credential store, but creating and editing credential refs is not available in the UI.</p>
           <p><strong>Suggested fix:</strong> Add a credential manager panel or modal with list, add, edit, delete, test, and usage views.</p>
           <div class="callout"><strong>Example UI content:</strong></div>
@@ -523,6 +526,7 @@ Duration: 842 ms</code></pre>
         <article class="finding">
           <h3>Add Multi-Chat Session Management</h3>
           <div class="meta"><span class="badge opportunity">Opportunity</span><span>Agent UX, project context, user workflow</span></div>
+          <p><strong>Status:</strong> Resolved &mdash; chat sessions now persist to a single JSON file in Electron <code>userData</code>, keyed by the <code>.onops</code> topology path that the chat was started against. The renderer owns a Zustand <code>chatSessionStore</code> (hydrate / new / switch / rename / delete / persist / rebind), and the Electron main process exposes <code>chats:list/save/delete/rebindPath</code> IPC handlers plus a <code>topology:opened</code> broadcast so every file open switches the agent panel to a fresh chat for that file. A <code>File</code>-menu-style dropdown in <code>ChatPanel</code> shows the active chat's title and lists prior chats for the current topology with rename / delete actions and a "+ New chat" entry. Empty placeholder chats are not persisted and are pruned on the next open, so re-opening the same file doesn't litter the sidebar with stubs. Unsaved projects get an ephemeral in-memory chat that migrates to disk on first save (<code>rebindEphemeralToPath</code>). The active <code>Agent</code> is rebuilt per <code>activeSessionId</code> with its transcript seeded from the stored messages, and pending config-mode approvals reset on every chat switch. Titles are LLM-generated by a one-shot call to <code>openai/gpt-5.4-mini</code> through the existing sidecar proxy (so no provider key reaches the renderer); generation fires once per session &mdash; whichever of "3 completed user&rarr;assistant exchanges" or "25 s idle after &ge;1 completed exchange" happens first &mdash; and a persisted <code>titleGenerated</code> flag prevents re-runs (including across restarts, manual renames, and failed attempts).</p>
           <p><strong>Issue:</strong> The app appears to keep one in-memory <code>Agent</code> conversation. There is no visible concept of multiple chat threads, chat IDs, saved conversations, switching between conversations, or clearing/resetting the current chat.</p>
           <p><strong>Why it matters:</strong> Network work often involves multiple investigations or change plans in parallel. Without chat sessions, users cannot separate "troubleshoot Branch1" from "plan firewall change", and a chat may continue carrying context after a different topology file is opened.</p>
           <p><strong>Suggested fix:</strong> Add agent chat/session management with new chat, chat list/sidebar, rename chat, delete/archive chat, clear current chat, persisted messages, and per-chat association with a topology file or topology snapshot.</p>
@@ -562,7 +566,8 @@ Open credential manager</code></pre>
 
         <article class="finding">
           <h3>Topology Validation Panel</h3>
-          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Canvas, inspector, backend consistency</span></div>
+          <p><strong>Status:</strong> Resolved &mdash; a new <code>Issues (N)</code> toolbar button (<code>app/src/editor/ValidationPanel.tsx</code>) opens a side panel grouping <code>backendWarnings</code> by severity (Errors / Warnings / Info). The button border turns amber when issues exist; clicking a row calls <code>setSelection([{ kind: "node", id }])</code> to jump to the offending node on the canvas.</p>
+          <div class="meta"><span class="badge resolved">Resolved</span><span class="badge opportunity">Opportunity</span><span>Canvas, inspector, backend consistency</span></div>
           <p><strong>Issue:</strong> Invalid or incomplete topology states are possible, but the user does not get a central explanation.</p>
           <p><strong>Suggested fix:</strong> Add a validation panel or status popover, merge frontend and backend validation, and link issues back to canvas nodes.</p>
           <div class="callout"><strong>Example validation output:</strong></div>
@@ -595,10 +600,10 @@ Info:
           <div class="card">
             <h3>Validation And Readiness</h3>
             <ul>
-              <li>Add schema validation for topology documents.</li>
-              <li>Return structured warnings from backend topology ingestion.</li>
-              <li>Show readiness badges on device nodes.</li>
-              <li>Add a topology validation panel that links issues to canvas nodes.</li>
+              <li><s>Add schema validation for topology documents.</s> (Resolved &mdash; Pydantic schema in <code>topology.py</code>)</li>
+              <li><s>Return structured warnings from backend topology ingestion.</s> (Resolved &mdash; <code>TopologyWarning[]</code> on <code>/topology</code>)</li>
+              <li><s>Show readiness badges on device nodes.</s> (Resolved &mdash; colored dot driven by <code>deriveReadiness</code>)</li>
+              <li><s>Add a topology validation panel that links issues to canvas nodes.</s> (Resolved &mdash; <code>ValidationPanel.tsx</code>)</li>
             </ul>
           </div>
           <div class="card">
@@ -622,9 +627,9 @@ Info:
           <div class="card">
             <h3>Product UX</h3>
             <ul>
-              <li>Add an in-app credential manager.</li>
+              <li><s>Add an in-app credential manager.</s> (Resolved &mdash; sidecar CRUD endpoints + File &rarr; Manage credentials&hellip; modal)</li>
               <li>Add persistent operation history.</li>
-              <li>Add multi-chat/session management for the agent.</li>
+              <li><s>Add multi-chat/session management for the agent.</s> (Resolved &mdash; persisted per-topology chat sessions + LLM-generated titles)</li>
               <li>Add canvas-agent highlighting and context actions.</li>
               <li>Add tooltips, command palette, help overlay, and first-run empty states.</li>
             </ul>
@@ -637,11 +642,11 @@ Info:
         <ol class="priority-list">
           <li><s>Move provider API key out of the renderer.</s> &#x2705; Resolved</li>
           <li><s>Restrict IPC file writes.</s> &#x2705; Resolved (follow-up: enable Electron sandbox)</li>
-          <li>Add topology validation and readiness warnings.</li>
-          <li>Add in-app credential manager.</li>
+          <li><s>Add topology validation and readiness warnings.</s> &#x2705; Resolved</li>
+          <li><s>Add in-app credential manager.</s> &#x2705; Resolved</li>
           <li>Add richer config approval with preflight checks.</li>
           <li>Add persistent operation history.</li>
-          <li>Add multi-chat/session management for the agent.</li>
+          <li><s>Add multi-chat/session management for the agent.</s> &#x2705; Resolved</li>
           <li>Add canvas-agent linking for selected devices and highlights.</li>
           <li>Add discoverability improvements: tooltips, command palette, help overlay.</li>
         </ol>

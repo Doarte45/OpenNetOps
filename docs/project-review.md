@@ -284,6 +284,7 @@ Add a readiness summary in the inspector and a small status badge on each node.
 
 ### Opportunity: Improve Canvas-Agent Connection
 
+- **Status:** Resolved — Canvas selection is now first-class agent context: `TopologyView.selected_devices` is derived from the Zustand selection in `App.tsx` and surfaced in `list_devices`, and the system prompt instructs the model to default to that scope on ambiguous requests. Agent activity reflects back on the canvas via a new ephemeral `runtimeStatusStore` (`app/src/agent/runtimeStatusStore.ts`) — `run_commands` marks each batch's device `running` before execution and `success`/`failed` after, and `list_devices` flashes a brief `referenced` state on selected devices. `DeviceNode` renders these as a per-status outline (amber `referenced`, pulsing blue `running`, green `success` flash, red `failed` flash); state auto-clears after a few seconds and is fully reset on chat-session switch alongside the pending-approval bubble. Right-click on a device node now shows a **Quick actions on <name>** submenu with vendor-correct templates (Cisco IOS/XE/XR/NX-OS/ASA, Arista EOS, Juniper Junos, Huawei VRP, MikroTik RouterOS, VyOS, Linux, fake) defined in `app/src/agent/quickActions.ts`. Clicking a template calls the sidecar directly — no LLM round-trip — and pushes synthetic `user` + `assistant.toolCall` + `toolResult` entries into `agent.state.messages` so the run appears in chat *and* becomes part of conversation context on the next `agent.prompt()`. Synthetic entries are persisted to the active chat session via the existing `updateActiveMessages` / `persistActive` path, with a `transcriptTick` prop forcing `ChatPanel` to re-render against the mutated state (pi-agent-core's `state.messages` setter does not emit subscriber events on assignment).
 - **Priority:** Opportunity
 - **Area affected:** Chat UX, canvas UX, agent workflows
 - **Issue:** The agent can inspect topology through tools, but the canvas and chat do not yet feel connected from the user's perspective.
@@ -596,14 +597,14 @@ Info:
 - Add approval for destructive topology edits.
 - Upgrade config approval into a change-review panel.
 - Add preflight checks before config approval.
-- Make selected canvas devices available to the agent.
+- ~~Make selected canvas devices available to the agent.~~ (Resolved — `TopologyView.selected_devices` + system-prompt default)
 
 ### Product UX
 
 - ~~Add an in-app credential manager.~~ (Resolved — sidecar CRUD endpoints + File → Manage credentials… modal)
 - Add persistent operation history.
 - ~~Add multi-chat/session management for the agent.~~ (Resolved — persisted per-topology chat sessions + LLM-generated titles)
-- Add canvas-agent highlighting and context actions.
+- ~~Add canvas-agent highlighting and context actions.~~ (Resolved — runtime-status highlights + per-vendor right-click Quick actions submenu)
 - Add tooltips, command palette, help overlay, and first-run empty states.
 
 ## Suggested Priority Order
@@ -615,7 +616,7 @@ Info:
 5. Add richer config approval with preflight checks.
 6. Add persistent operation history.
 7. ~~Add multi-chat/session management for the agent.~~ ✅ Resolved
-8. Add canvas-agent linking for selected devices and highlights.
+8. ~~Add canvas-agent linking for selected devices and highlights.~~ ✅ Resolved
 9. Add discoverability improvements: tooltips, command palette, help overlay.
 
 ## Verification Performed

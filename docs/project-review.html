@@ -457,7 +457,8 @@ Connection failed</code></pre>
 
         <article class="finding">
           <h3>Improve Canvas-Agent Connection</h3>
-          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Chat UX, canvas UX, agent workflows</span></div>
+          <div class="meta"><span class="badge resolved">Resolved</span><span class="badge opportunity">Opportunity</span><span>Chat UX, canvas UX, agent workflows</span></div>
+          <p><strong>Status:</strong> Resolved &mdash; Canvas selection is now first-class agent context: <code>TopologyView.selected_devices</code> is derived from the Zustand selection in <code>App.tsx</code> and surfaced in <code>list_devices</code>, and the system prompt instructs the model to default to that scope on ambiguous requests. Agent activity reflects back on the canvas via a new ephemeral <code>runtimeStatusStore</code> (<code>app/src/agent/runtimeStatusStore.ts</code>) &mdash; <code>run_commands</code> marks each batch's device <code>running</code> before execution and <code>success</code>/<code>failed</code> after, and <code>list_devices</code> flashes a brief <code>referenced</code> state on selected devices. <code>DeviceNode</code> renders these as a per-status outline (amber <code>referenced</code>, pulsing blue <code>running</code>, green <code>success</code> flash, red <code>failed</code> flash); state auto-clears after a few seconds and is fully reset on chat-session switch alongside the pending-approval bubble. Right-click on a device node now shows a <strong>Quick actions on &lt;name&gt;</strong> submenu with vendor-correct templates (Cisco IOS/XE/XR/NX-OS/ASA, Arista EOS, Juniper Junos, Huawei VRP, MikroTik RouterOS, VyOS, Linux, fake) defined in <code>app/src/agent/quickActions.ts</code>. Clicking a template calls the sidecar directly &mdash; no LLM round-trip &mdash; and pushes synthetic <code>user</code> + <code>assistant.toolCall</code> + <code>toolResult</code> entries into <code>agent.state.messages</code> so the run appears in chat <em>and</em> becomes part of conversation context on the next <code>agent.prompt()</code>. Synthetic entries are persisted to the active chat session via the existing <code>updateActiveMessages</code> / <code>persistActive</code> path, with a <code>transcriptTick</code> prop forcing <code>ChatPanel</code> to re-render against the mutated state (pi-agent-core's <code>state.messages</code> setter does not emit subscriber events on assignment).</p>
           <p><strong>Issue:</strong> The agent can inspect topology through tools, but the canvas and chat do not yet feel connected from the user's perspective.</p>
           <p><strong>Suggested interactions:</strong> Selected-device context, agent highlights, device-attached command output, and right-click actions such as <code>Ask agent about this device</code> and <code>Run command on selected devices</code>.</p>
           <div class="callout"><strong>Example workflow:</strong></div>
@@ -621,7 +622,7 @@ Info:
               <li>Add approval for destructive topology edits.</li>
               <li>Upgrade config approval into a change-review panel.</li>
               <li>Add preflight checks before config approval.</li>
-              <li>Make selected canvas devices available to the agent.</li>
+              <li><s>Make selected canvas devices available to the agent.</s> (Resolved &mdash; <code>TopologyView.selected_devices</code> + system-prompt default)</li>
             </ul>
           </div>
           <div class="card">
@@ -630,7 +631,7 @@ Info:
               <li><s>Add an in-app credential manager.</s> (Resolved &mdash; sidecar CRUD endpoints + File &rarr; Manage credentials&hellip; modal)</li>
               <li>Add persistent operation history.</li>
               <li><s>Add multi-chat/session management for the agent.</s> (Resolved &mdash; persisted per-topology chat sessions + LLM-generated titles)</li>
-              <li>Add canvas-agent highlighting and context actions.</li>
+              <li><s>Add canvas-agent highlighting and context actions.</s> (Resolved &mdash; runtime-status highlights + per-vendor right-click Quick actions submenu)</li>
               <li>Add tooltips, command palette, help overlay, and first-run empty states.</li>
             </ul>
           </div>
@@ -647,7 +648,7 @@ Info:
           <li>Add richer config approval with preflight checks.</li>
           <li>Add persistent operation history.</li>
           <li><s>Add multi-chat/session management for the agent.</s> &#x2705; Resolved</li>
-          <li>Add canvas-agent linking for selected devices and highlights.</li>
+          <li><s>Add canvas-agent linking for selected devices and highlights.</s> &#x2705; Resolved</li>
           <li>Add discoverability improvements: tooltips, command palette, help overlay.</li>
         </ol>
       </section>

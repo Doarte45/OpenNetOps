@@ -11,6 +11,10 @@ interface Props {
   /** Topology file path of the currently open document; the session list
    *  filters by this. Null when the project is unsaved. */
   topologyPath: string | null;
+  /** Bumped by parent whenever something writes to agent.state.messages
+   *  outside of a normal LLM turn (e.g. canvas quick actions). Forces this
+   *  component to re-render so it picks up the new transcript. */
+  transcriptTick?: number;
 }
 
 /** Build a one-line summary of a tool call's args for the chip — domain-aware
@@ -152,7 +156,13 @@ function renderMessage(m: any, idx: number): React.ReactNode[] {
   return [];
 }
 
-export function ChatPanel({ agent, disabled, pendingApproval, topologyPath }: Props) {
+export function ChatPanel({
+  agent,
+  disabled,
+  pendingApproval,
+  topologyPath,
+  transcriptTick: _transcriptTick,
+}: Props) {
   const [, setTick] = useState(0);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);

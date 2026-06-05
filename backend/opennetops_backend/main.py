@@ -14,6 +14,7 @@ import os
 import secrets
 import socket
 import sys
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, Optional
@@ -23,7 +24,6 @@ import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from netmiko import ConnectHandler
 from pydantic import BaseModel, Field
 
 from .creds import Credential, CredentialStore, CredentialStoreError
@@ -160,8 +160,24 @@ class CredentialUpdateRequest(BaseModel):
 # ---- app -----------------------------------------------------------------
 
 
+def _warm_netmiko() -> None:
+    """Pre-load netmiko off the startup path.
+
+    The import is deferred (see _probe and executor._connect_handler) so the
+    sidecar can announce its port and the unlock modal can appear quickly. This
+    daemon thread warms the module/OS/.pyc caches during the idle window while
+    the user reads the modal, so their first real device connection is fast too.
+    Best-effort: real use still imports lazily if this hasn't finished.
+    """
+    try:
+        import netmiko  # noqa: F401
+    except Exception:
+        pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    threading.Thread(target=_warm_netmiko, daemon=True).start()
     yield
 
 
@@ -327,6 +343,10 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
         return TestConnectionResponse(ok=False, error=str(e))
 
     def _probe() -> None:
+        # Imported lazily so the heavy netmiko/paramiko load stays off the
+        # sidecar startup path (see lifespan warmup); only paid on real connect.
+        from netmiko import ConnectHandler
+
         conn = ConnectHandler(
             device_type=device_type_for(device.vendor),
             host=device.mgmt_ip,

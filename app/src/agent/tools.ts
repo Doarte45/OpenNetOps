@@ -11,6 +11,7 @@ import {
 import { SYMBOLS, symbolByKind } from "../editor/symbols";
 import { centroidOf, layoutNodes, type LayoutDirection } from "../editor/autoLayout";
 import { nextInterfaceName } from "../editor/interfaces";
+import { useRuntimeStatus } from "./runtimeStatusStore";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -37,6 +38,9 @@ export interface LinkSummary {
 export interface TopologyView {
   devices: DeviceSummary[];
   links: LinkSummary[];
+  /** Device names the user currently has selected on the canvas. The agent
+   *  should treat this as a default scope for ambiguous requests. */
+  selected_devices: string[];
 }
 
 interface BuildToolsOptions {
@@ -256,11 +260,21 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           throw new Error("User rejected the config batch. No commands were executed.");
         }
       }
-      const response = await opts.sidecar.execute(batches);
-      return {
-        content: [{ type: "text", text: formatBatchResults(response.batches) }],
-        details: response.batches,
-      };
+      const status = useRuntimeStatus.getState();
+      for (const b of batches) status.setStatus(b.device, "running");
+      try {
+        const response = await opts.sidecar.execute(batches);
+        for (const r of response.batches) {
+          status.setStatus(r.device, r.ok ? "success" : "failed");
+        }
+        return {
+          content: [{ type: "text", text: formatBatchResults(response.batches) }],
+          details: response.batches,
+        };
+      } catch (e) {
+        for (const b of batches) status.setStatus(b.device, "failed");
+        throw e;
+      }
     },
   };
 
@@ -292,6 +306,14 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           const a = l.source_interface ? `${l.source}:${l.source_interface}` : l.source;
           const b = l.target_interface ? `${l.target}:${l.target_interface}` : l.target;
           lines.push(`- ${a} ↔ ${b}`);
+        }
+      }
+      if (topo.selected_devices.length > 0) {
+        lines.push("");
+        lines.push(`Selected on canvas: ${topo.selected_devices.join(", ")}`);
+        const status = useRuntimeStatus.getState();
+        for (const name of topo.selected_devices) {
+          status.setStatus(name, "referenced");
         }
       }
       return { content: [{ type: "text", text: lines.join("\n") }], details: topo };

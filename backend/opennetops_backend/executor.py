@@ -12,12 +12,26 @@ import time
 from dataclasses import dataclass, field
 from typing import Literal, Optional
 
-from netmiko import ConnectHandler
-
 from .creds import CredentialStore
 from . import fake_device
 from .topology import Device, TopologyStore
 from .vendors import device_type_for
+
+# netmiko is heavy (paramiko + cryptography native libs); importing it here would
+# stall sidecar startup. Load it lazily on first real connection instead. Kept as a
+# module-level name so tests can monkeypatch `executor.ConnectHandler`.
+ConnectHandler = None  # populated on first real use; tests override this
+
+
+def _connect_handler():
+    """Return the netmiko ConnectHandler, importing it lazily and honoring patches."""
+    global ConnectHandler
+    if ConnectHandler is None:
+        from netmiko import ConnectHandler as _CH
+
+        ConnectHandler = _CH
+    return ConnectHandler
+
 
 Mode = Literal["show", "config"]
 
@@ -71,7 +85,7 @@ def _run_batch_sync(
 
     results: list[CommandResult] = []
     try:
-        with ConnectHandler(**conn_params) as conn:
+        with _connect_handler()(**conn_params) as conn:
             if enable_password:
                 conn.enable()
             if mode == "config":

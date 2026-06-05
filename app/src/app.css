@@ -172,6 +172,46 @@ body, html, #root {
   0%, 100% { box-shadow: 0 0 0 0 rgba(143, 155, 255, 0.55); }
   50%      { box-shadow: 0 0 16px 4px rgba(143, 155, 255, 0.45); }
 }
+/* Agent runtime status — applied to device-node while the agent is referencing
+   or executing against the device. Cleared from runtimeStatusStore on timeout
+   or chat session switch. */
+.device-node.agent-referenced .device-symbol {
+  outline: 2px solid #f0b429;
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+.device-node.agent-running .device-symbol {
+  outline: 2px solid #8f9bff;
+  outline-offset: 3px;
+  border-radius: 50%;
+  animation: agent-running-pulse 1s ease-in-out infinite;
+}
+@keyframes agent-running-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(143, 155, 255, 0.6); }
+  50%      { box-shadow: 0 0 18px 5px rgba(143, 155, 255, 0.55); }
+}
+.device-node.agent-success .device-symbol {
+  outline: 2px solid #2ea043;
+  outline-offset: 3px;
+  border-radius: 50%;
+  animation: agent-success-flash 1.2s ease-out;
+}
+@keyframes agent-success-flash {
+  0%   { box-shadow: 0 0 0 0 rgba(46, 160, 67, 0.7); }
+  60%  { box-shadow: 0 0 22px 6px rgba(46, 160, 67, 0.55); }
+  100% { box-shadow: 0 0 0 0 rgba(46, 160, 67, 0); }
+}
+.device-node.agent-failed .device-symbol {
+  outline: 2px solid #f85149;
+  outline-offset: 3px;
+  border-radius: 50%;
+  animation: agent-failed-flash 1.2s ease-out;
+}
+@keyframes agent-failed-flash {
+  0%   { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.7); }
+  60%  { box-shadow: 0 0 22px 6px rgba(248, 81, 73, 0.55); }
+  100% { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0); }
+}
 .canvas-host.tool-link { cursor: crosshair; }
 .canvas-host.tool-link .react-flow__node-device { cursor: crosshair; }
 .device-symbol { position: relative; }
@@ -584,6 +624,36 @@ body, html, #root {
   margin-left: 16px;
 }
 .canvas-context-menu button:hover:not(:disabled) .kbd { opacity: 0.85; color: var(--accent-contrast); }
+/* Submenu — a child menu that opens when its host item is hovered. The
+   host is positioned relative; the submenu floats to the right. */
+.canvas-context-menu-submenu-host {
+  position: relative;
+}
+/* Invisible bridge so a slow cursor traversing the gap between the host item
+   and the submenu keeps host:hover true. Without this, the submenu hides
+   mid-traversal. */
+.canvas-context-menu-submenu-host::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 12px;
+  height: 100%;
+  pointer-events: auto;
+}
+.canvas-context-menu-submenu {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  margin-left: 2px;
+  min-width: 220px;
+  display: none;
+}
+.canvas-context-menu-submenu-host:hover > .canvas-context-menu-submenu,
+.canvas-context-menu-submenu-host:focus-within > .canvas-context-menu-submenu {
+  display: flex;
+  flex-direction: column;
+}
 
 /* canvas toolbar ---- */
 .canvas-toolbar {

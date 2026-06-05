@@ -16,6 +16,8 @@ import { FileMenu } from "./editor/FileMenu";
 import { Inspector } from "./editor/Inspector";
 import { ValidationPanel } from "./editor/ValidationPanel";
 import { useTopology } from "./editor/topologyStore";
+import { useRuntimeStatus } from "./agent/runtimeStatusStore";
+import { findQuickAction, runQuickAction } from "./agent/quickActions";
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -33,6 +35,10 @@ export function App() {
   const [vendors, setVendors] = useState<string[]>([]);
   const [agent, setAgent] = useState<Agent | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
+  // Bumped after each canvas quick action so ChatPanel re-renders against
+  // the freshly-mutated agent.state.messages (pi-agent-core's setter does
+  // not emit subscriber events on assignment).
+  const [transcriptTick, setTranscriptTick] = useState(0);
   const [showInterfaceLabels, setShowInterfaceLabels] = useState<boolean>(() => {
     const stored = localStorage.getItem("opennetops.showInterfaceLabels");
     return stored === null ? true : stored === "true";
@@ -44,6 +50,7 @@ export function App() {
   const tName = useTopology((s) => s.name);
   const tDirty = useTopology((s) => s.dirty);
   const tFilePath = useTopology((s) => s.filePath);
+  const tSelection = useTopology((s) => s.selection);
   const newProject = useTopology((s) => s.newProject);
   const loadFromJSON = useTopology((s) => s.loadFromJSON);
   const toJSON = useTopology((s) => s.toJSON);
@@ -54,6 +61,13 @@ export function App() {
   // Build the TopologyView the agent sees from the same store, derived.
   const topologyView: TopologyView = useMemo(() => {
     const nameById = new Map(tNodes.map((n) => [n.id, n.name]));
+    const isDeviceById = new Map(
+      tNodes.map((n) => [n.id, !!n.netops?.vendor] as const),
+    );
+    const selectedDevices = tSelection
+      .filter((s) => s.kind === "node" && isDeviceById.get(s.id) === true)
+      .map((s) => nameById.get(s.id))
+      .filter((n): n is string => typeof n === "string");
     return {
       devices: tNodes
         .filter((n) => !!n.netops?.vendor)
@@ -76,8 +90,9 @@ export function App() {
           };
         })
         .filter((x): x is NonNullable<typeof x> => x !== null),
+      selected_devices: selectedDevices,
     };
-  }, [tNodes, tLinks]);
+  }, [tNodes, tLinks, tSelection]);
   const topologyViewRef = useRef<TopologyView>(topologyView);
   topologyViewRef.current = topologyView;
 
@@ -162,6 +177,7 @@ export function App() {
   // session switch so it doesn't get answered against the new agent. ----
   useEffect(() => {
     setPendingApproval(null);
+    useRuntimeStatus.getState().clearAll();
   }, [activeSessionId]);
 
   // ---- build a fresh Agent for the active session and seed its transcript ----
@@ -476,7 +492,30 @@ export function App() {
 
       <div className="workspace">
         <NodePalette />
-        <Canvas showInterfaceLabels={showInterfaceLabels} />
+        <Canvas
+          showInterfaceLabels={showInterfaceLabels}
+          onQuickAction={(deviceName, actionId) => {
+            if (!agent || !sidecar) return;
+            const node = useTopology
+              .getState()
+              .nodes.find((n) => n.name === deviceName);
+            const vendor = node?.netops?.vendor;
+            if (!vendor) return;
+            const action = findQuickAction(vendor, actionId);
+            if (!action) return;
+            void runQuickAction(agent, sidecar, action, deviceName).finally(() => {
+              setTranscriptTick((t) => t + 1);
+              // Persist the synthetic transcript entries — the agent's own
+              // subscriber doesn't fire for direct state.messages assignment,
+              // so the auto-flush in the messages-mirroring effect never
+              // sees these. Mirror to the session store + disk explicitly.
+              const msgs = (agent.state.messages ?? []) as unknown[];
+              const updated = updateActiveMessages(msgs);
+              if (updated && updated.topologyPath !== null) void persistActive();
+            });
+            setTranscriptTick((t) => t + 1);
+          }}
+        />
         <div className="right-col">
           <Inspector vendors={vendors} credentialRefs={credentialRefs} />
           {agent ? (
@@ -485,6 +524,7 @@ export function App() {
               disabled={!unlocked}
               pendingApproval={pendingApproval}
               topologyPath={tFilePath}
+              transcriptTick={transcriptTick}
             />
           ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>

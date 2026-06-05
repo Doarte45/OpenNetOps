@@ -31,6 +31,7 @@ import {
 } from "./topologyStore";
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 import { deriveReadiness } from "./readiness";
+import { quickActionsFor } from "../agent/quickActions";
 
 const nodeTypes = {
   device: DeviceNode,
@@ -42,9 +43,13 @@ const edgeTypes = { device: DeviceEdge };
 
 interface CanvasProps {
   showInterfaceLabels: boolean;
+  /** Fire-and-forget execution of a quick-action template against a single
+   *  device. App.tsx provides the implementation (closes over agent + sidecar)
+   *  and is responsible for pushing the synthetic transcript entries. */
+  onQuickAction?: (deviceName: string, actionId: string) => void;
 }
 
-function CanvasInner({ showInterfaceLabels }: CanvasProps) {
+function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const rf = useReactFlow();
 
@@ -87,6 +92,9 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
     flowX: number;
     flowY: number;
     target: ContextMenuTarget;
+    /** Node id of the right-clicked node, when target === "item". Used to
+     *  decide whether to surface agent actions on a single device. */
+    nodeId?: string;
   } | null>(null);
 
   // Last known cursor position in flow space. Updated whenever the mouse
@@ -522,6 +530,7 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
         flowX: flow.x,
         flowY: flow.y,
         target: "item",
+        nodeId: node.id,
       });
     },
     [rf],
@@ -543,11 +552,21 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
   );
 
   const runContextAction = useCallback(
-    (action: ContextMenuAction, at: { x: number; y: number } | null) => {
+    (
+      action: ContextMenuAction,
+      at: { x: number; y: number } | null,
+      ctxNodeId?: string,
+    ) => {
       const state = useTopology.getState();
       const selectedIds = state.selection
         .filter((s) => s.kind === "node")
         .map((s) => s.id);
+      if (typeof action === "object" && action.kind === "quick_action") {
+        const id = ctxNodeId ?? selectedIds[0];
+        const node = id ? state.nodes.find((n) => n.id === id) : null;
+        if (node?.netops?.vendor) onQuickAction?.(node.name, action.actionId);
+        return;
+      }
       switch (action) {
         case "copy":
           copySelection();
@@ -587,7 +606,7 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
         }
       }
     },
-    [copySelection, cutSelection, pasteClipboard, duplicateSelection, removeSelected, reorderNode],
+    [copySelection, cutSelection, pasteClipboard, duplicateSelection, removeSelected, reorderNode, onQuickAction],
   );
 
   // Keyboard: Delete removes all selected nodes/edges. Escape cancels link
@@ -757,18 +776,38 @@ function CanvasInner({ showInterfaceLabels }: CanvasProps) {
           <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />
         )}
       </ReactFlow>
-      {contextMenu && (
-        <CanvasContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          target={contextMenu.target}
-          hasClipboard={hasClipboard}
-          onAction={(action) =>
-            runContextAction(action, { x: contextMenu.flowX, y: contextMenu.flowY })
-          }
-          onClose={() => setContextMenu(null)}
-        />
-      )}
+      {contextMenu && (() => {
+        const ctxNode =
+          contextMenu.nodeId
+            ? nodes.find((n) => n.id === contextMenu.nodeId)
+            : undefined;
+        const vendor = ctxNode?.netops?.vendor;
+        const quickActions = vendor ? quickActionsFor(vendor) : [];
+        const quickActionsLabel =
+          ctxNode && vendor && quickActions.length > 0 ? ctxNode.name : null;
+        return (
+          <CanvasContextMenu
+            x={contextMenu.x}
+            y={contextMenu.y}
+            target={contextMenu.target}
+            hasClipboard={hasClipboard}
+            quickActions={quickActions.map((qa) => ({
+              id: qa.id,
+              label: qa.label,
+              mode: qa.mode,
+            }))}
+            quickActionsLabel={quickActionsLabel}
+            onAction={(action) =>
+              runContextAction(
+                action,
+                { x: contextMenu.flowX, y: contextMenu.flowY },
+                contextMenu.nodeId,
+              )
+            }
+            onClose={() => setContextMenu(null)}
+          />
+        );
+      })()}
     </div>
   );
 }
@@ -780,6 +819,7 @@ export function Canvas(props: CanvasProps) {
     </ReactFlowProvider>
   );
 }
+
 
 /** Rubber-band line from the chosen source device's center to the cursor.
  *  Rendered inside the ReactFlow viewport so it inherits pan/zoom transform. */

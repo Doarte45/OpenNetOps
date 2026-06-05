@@ -9,15 +9,32 @@ export type ContextMenuAction =
   | "forward"
   | "backward"
   | "back"
-  | "delete";
+  | "delete"
+  | { kind: "quick_action"; actionId: string };
 
 export type ContextMenuTarget = "item" | "pane";
+
+/** A right-click quick action surfaced from the canvas. Caller passes a list
+ *  of these when the right-clicked target is a device node, and the menu
+ *  renders them as a "Quick actions" submenu. */
+export interface QuickActionEntry {
+  id: string;
+  label: string;
+  /** "show" or "config" — config templates get a warning prefix in the
+   *  label so the user notices before approving. */
+  mode: "show" | "config";
+}
 
 interface Props {
   x: number;
   y: number;
   target: ContextMenuTarget;
   hasClipboard: boolean;
+  /** Device-only quick actions shown as a submenu. Empty when the right-
+   *  clicked target is not a device node or has no templates for its vendor. */
+  quickActions: QuickActionEntry[];
+  /** Display name used in the submenu header, e.g. "Quick actions on R1". */
+  quickActionsLabel: string | null;
   onAction(action: ContextMenuAction): void;
   onClose(): void;
 }
@@ -27,6 +44,9 @@ interface Item {
   label: string;
   kbd?: string;
   disabled?: boolean;
+  /** When set, hovering the item opens a submenu containing these entries.
+   *  The parent item's onAction is ignored (the submenu items dispatch). */
+  submenu?: Item[];
 }
 
 export function CanvasContextMenu({
@@ -34,6 +54,8 @@ export function CanvasContextMenu({
   y,
   target,
   hasClipboard,
+  quickActions,
+  quickActionsLabel,
   onAction,
   onClose,
 }: Props) {
@@ -78,26 +100,49 @@ export function CanvasContextMenu({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [x, y]);
 
-  const items: Item[] =
+  const quickActionItems: Item[] =
+    target === "item" && quickActions.length > 0 && quickActionsLabel
+      ? [
+          {
+            // The parent item's own action is never dispatched; the submenu
+            // items handle dispatch. We still need an action value to satisfy
+            // the type — use a sentinel "paste" disabled at the parent level.
+            action: "paste",
+            label: `Quick actions on ${quickActionsLabel}`,
+            submenu: quickActions.map((qa) => ({
+              action: { kind: "quick_action", actionId: qa.id } as ContextMenuAction,
+              label: qa.mode === "config" ? `⚠ ${qa.label}` : qa.label,
+            })),
+          },
+        ]
+      : [];
+
+  const editGroup: Item[] =
     target === "item"
       ? [
           { action: "copy", label: "Copy", kbd: "Ctrl+C" },
           { action: "cut", label: "Cut", kbd: "Ctrl+X" },
           { action: "paste", label: "Paste", kbd: "Ctrl+V", disabled: !hasClipboard },
           { action: "duplicate", label: "Duplicate", kbd: "Ctrl+D" },
+        ]
+      : [{ action: "paste", label: "Paste", kbd: "Ctrl+V", disabled: !hasClipboard }];
+
+  const stackGroup: Item[] =
+    target === "item"
+      ? [
           { action: "front", label: "Bring to Front" },
           { action: "forward", label: "Bring Forward" },
           { action: "backward", label: "Send Backward" },
           { action: "back", label: "Send to Back" },
-          { action: "delete", label: "Delete", kbd: "Del" },
         ]
-      : [{ action: "paste", label: "Paste", kbd: "Ctrl+V", disabled: !hasClipboard }];
+      : [];
 
-  // Insert separators between logical groups for the item menu.
-  const groups: Item[][] =
-    target === "item"
-      ? [items.slice(0, 4), items.slice(4, 8), items.slice(8)]
-      : [items];
+  const deleteGroup: Item[] =
+    target === "item" ? [{ action: "delete", label: "Delete", kbd: "Del" }] : [];
+
+  const groups: Item[][] = [editGroup, stackGroup, deleteGroup, quickActionItems].filter(
+    (g) => g.length > 0,
+  );
 
   return (
     <div
@@ -110,21 +155,51 @@ export function CanvasContextMenu({
       {groups.map((group, gi) => (
         <div key={gi} className="canvas-context-menu-group">
           {gi > 0 && <div className="canvas-context-menu-sep" />}
-          {group.map((it) => (
-            <button
-              key={it.action}
-              role="menuitem"
-              disabled={it.disabled}
-              onClick={() => {
-                if (it.disabled) return;
-                onAction(it.action);
-                onClose();
-              }}
-            >
-              <span>{it.label}</span>
-              {it.kbd && <span className="kbd">{it.kbd}</span>}
-            </button>
-          ))}
+          {group.map((it, ii) => {
+            const key = `${gi}-${ii}`;
+            if (it.submenu) {
+              return (
+                <div key={key} className="canvas-context-menu-submenu-host">
+                  <button role="menuitem" className="has-submenu" disabled={it.disabled}>
+                    <span>{it.label}</span>
+                    <span className="kbd">›</span>
+                  </button>
+                  <div className="canvas-context-menu canvas-context-menu-submenu" role="menu">
+                    {it.submenu.map((sub, si) => (
+                      <button
+                        key={`${key}-${si}`}
+                        role="menuitem"
+                        disabled={sub.disabled}
+                        onClick={() => {
+                          if (sub.disabled) return;
+                          onAction(sub.action);
+                          onClose();
+                        }}
+                      >
+                        <span>{sub.label}</span>
+                        {sub.kbd && <span className="kbd">{sub.kbd}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <button
+                key={key}
+                role="menuitem"
+                disabled={it.disabled}
+                onClick={() => {
+                  if (it.disabled) return;
+                  onAction(it.action);
+                  onClose();
+                }}
+              >
+                <span>{it.label}</span>
+                {it.kbd && <span className="kbd">{it.kbd}</span>}
+              </button>
+            );
+          })}
         </div>
       ))}
     </div>

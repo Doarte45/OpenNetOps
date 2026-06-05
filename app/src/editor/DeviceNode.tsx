@@ -3,6 +3,7 @@ import { Handle, Position, type NodeProps } from "reactflow";
 import { symbolByKind } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
+import { useRuntimeStatus } from "../agent/runtimeStatusStore";
 
 export interface DeviceNodeData {
   name: string;
@@ -17,6 +18,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   const size = sym?.size ?? 56;
   const isLinkSource = useTopology((s) => s.linkSourceId === id);
   const isUnconfigured = data.status === "unconfigured";
+  const runtimeStatus = useRuntimeStatus((s) => s.byName[data.name]);
   return (
     <div
       className={[
@@ -24,6 +26,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
         selected ? "selected" : "",
         isUnconfigured ? "unconfigured" : "",
         isLinkSource ? "linking-source" : "",
+        runtimeStatus ? `agent-${runtimeStatus}` : "",
       ]
         .filter(Boolean)
         .join(" ")}

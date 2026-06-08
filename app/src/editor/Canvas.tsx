@@ -32,6 +32,8 @@ import {
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 import { deriveReadiness } from "./readiness";
 import { quickActionsFor } from "../agent/quickActions";
+import { registerFitView } from "./canvasBridge";
+import { MOD } from "./shortcuts";
 
 const nodeTypes = {
   device: DeviceNode,
@@ -728,6 +730,13 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
     return () => window.removeEventListener("mousemove", onMove);
   }, [toolMode, linkSourceId, rf]);
 
+  // Publish fitView so the command palette (mounted outside this provider)
+  // can fit the viewport. Unregister on unmount.
+  useEffect(() => {
+    registerFitView(() => rf.fitView({ padding: 0.3 }));
+    return () => registerFitView(null);
+  }, [rf]);
+
   // panOnDrag/selectionOnDrag depend on toolMode. In "pan" mode left-drag pans.
   // In other modes (incl. select / shape-placement), middle/right mouse still pans.
   const panOnDrag = toolMode === "pan" ? [0, 1, 2] : [1, 2];
@@ -776,6 +785,19 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
           <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />
         )}
       </ReactFlow>
+      {nodes.length === 0 && (
+        <div className="canvas-empty-state">
+          <h2>Start building your topology</h2>
+          <ul>
+            <li>Drag a device from the palette on the left onto the canvas.</li>
+            <li>Or ask the agent on the right to generate a topology.</li>
+            <li>
+              Press <span className="kbd">{MOD}+K</span> for commands,{" "}
+              <span className="kbd">?</span> for shortcuts.
+            </li>
+          </ul>
+        </div>
+      )}
       {contextMenu && (() => {
         const ctxNode =
           contextMenu.nodeId

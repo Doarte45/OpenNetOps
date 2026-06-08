@@ -15,6 +15,10 @@ import { CanvasToolbar } from "./editor/CanvasToolbar";
 import { FileMenu } from "./editor/FileMenu";
 import { Inspector } from "./editor/Inspector";
 import { ValidationPanel } from "./editor/ValidationPanel";
+import { CommandPalette, type Command } from "./editor/CommandPalette";
+import { HelpOverlay } from "./editor/HelpOverlay";
+import { MOD } from "./editor/shortcuts";
+import { fitView } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, runQuickAction } from "./agent/quickActions";
@@ -32,6 +36,8 @@ export function App() {
   const [, setCredPath] = useState<string | null>(null);
   const [credentialRefs, setCredentialRefs] = useState<string[]>([]);
   const [credentialManagerOpen, setCredentialManagerOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [vendors, setVendors] = useState<string[]>([]);
   const [agent, setAgent] = useState<Agent | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
@@ -521,6 +527,55 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // Discoverability shortcuts: Ctrl/Cmd+K command palette, ? / F1 help overlay.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const inField =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setHelpOpen(false);
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "F1" || (e.key === "?" && !inField)) {
+        e.preventDefault();
+        setPaletteOpen(false);
+        setHelpOpen((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Command palette entries. Store actions are read lazily via getState() so
+  // each run uses the live store; file ops close over the handlers above.
+  const commands: Command[] = [
+    { id: "file.new", group: "File", title: "New topology", shortcut: `${MOD}+N`, run: onNew },
+    { id: "file.open", group: "File", title: "Open topology…", shortcut: `${MOD}+O`, run: () => void onOpen() },
+    { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, run: () => void onSave() },
+    { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
+    { id: "edit.undo", group: "Edit", title: "Undo", shortcut: `${MOD}+Z`, run: () => useTopology.getState().undo() },
+    { id: "edit.redo", group: "Edit", title: "Redo", shortcut: `${MOD}+Shift+Z`, run: () => useTopology.getState().redo() },
+    { id: "edit.selectAll", group: "Edit", title: "Select all", shortcut: `${MOD}+A`, run: () => useTopology.getState().selectAll() },
+    { id: "edit.delete", group: "Edit", title: "Delete selection", shortcut: "Del", run: () => useTopology.getState().removeSelected() },
+    { id: "tool.select", group: "Tools", title: "Select tool", shortcut: "1", run: () => useTopology.getState().setToolMode("select") },
+    { id: "tool.pan", group: "Tools", title: "Pan tool", shortcut: "2", run: () => useTopology.getState().setToolMode("pan") },
+    { id: "tool.rect", group: "Tools", title: "Rectangle tool", shortcut: "3", run: () => useTopology.getState().setToolMode("rect") },
+    { id: "tool.circle", group: "Tools", title: "Ellipse tool", shortcut: "4", run: () => useTopology.getState().setToolMode("circle") },
+    { id: "tool.text", group: "Tools", title: "Text tool", shortcut: "5", run: () => useTopology.getState().setToolMode("text") },
+    { id: "tool.link", group: "Tools", title: "Link tool", shortcut: "6 / L", run: () => useTopology.getState().setToolMode("link") },
+    { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
+    { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
+    { id: "creds.manage", group: "Credentials", title: "Manage credentials…", disabled: !credsUnlocked, run: () => setCredentialManagerOpen(true) },
+    { id: "help.shortcuts", group: "Help", title: "Keyboard shortcuts", shortcut: "?", run: () => setHelpOpen(true) },
+  ];
+
   return (
     <div className="app">
       <div className="toolbar">
@@ -534,6 +589,16 @@ export function App() {
           onSaveAs={() => void onSaveAs()}
           onOpenCredentialManager={() => setCredentialManagerOpen(true)}
         />
+        <button
+          className="toolbar-btn"
+          title={`Keyboard shortcuts & command palette (? or ${MOD}+K)`}
+          onClick={() => {
+            setPaletteOpen(false);
+            setHelpOpen(true);
+          }}
+        >
+          ? Help
+        </button>
         <label className="toggle" title="Show interface labels at each end of every link">
           <input
             type="checkbox"
@@ -549,6 +614,11 @@ export function App() {
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
       <CanvasToolbar />
+
+      {paletteOpen && (
+        <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
+      )}
+      {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
 
       {sidecar && credentialManagerOpen && credsUnlocked && (
         <CredentialManagerModal

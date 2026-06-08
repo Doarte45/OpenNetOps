@@ -1215,3 +1215,158 @@ body, html, #root {
 .modal .err { color: var(--err); font-size: 12px; margin-top: 8px; }
 .modal .approve { background: var(--ok); color: #11201a; border: 0; padding: 6px 14px; border-radius: var(--radius); cursor: pointer; }
 .modal .reject  { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2); padding: 6px 14px; border-radius: var(--radius); cursor: pointer; }
+
+/* keyboard-key chip — scoped to the new discoverability surfaces so the
+   file menu / context menu keep their own plain-text shortcut hints. */
+.command-palette .kbd,
+.help-overlay .kbd,
+.canvas-empty-state .kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+
+/* command palette ---- */
+.command-palette {
+  align-self: flex-start;
+  margin-top: 14vh;
+  width: 560px;
+  max-width: 90vw;
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.command-palette-input {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 0;
+  border-bottom: 1px solid var(--border-2);
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.command-palette-list {
+  overflow: auto;
+  padding: 6px;
+}
+.command-palette-empty {
+  padding: 16px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.command-palette-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.command-palette-row.active { background: var(--surface-3); }
+.command-palette-group {
+  flex: 0 0 auto;
+  min-width: 78px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.command-palette-title { flex: 1 1 auto; }
+.command-palette-row .kbd { margin-left: auto; }
+
+/* help / shortcuts overlay ---- */
+.help-overlay {
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  width: 620px;
+  max-width: 92vw;
+  max-height: 82vh;
+  overflow: auto;
+  padding: 20px;
+}
+.help-overlay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.help-overlay-header h2 { margin: 0; font-size: 15px; }
+.help-overlay-close {
+  background: transparent;
+  color: var(--text-dim);
+  border: 0;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+}
+.help-overlay-close:hover { background: var(--surface-2); color: var(--text); }
+.help-overlay-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 28px;
+  margin-top: 16px;
+}
+.help-overlay-group h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.help-overlay-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 12.5px;
+}
+.help-overlay-tip {
+  margin: 18px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+/* empty-canvas guidance ---- */
+.canvas-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+  text-align: center;
+  color: var(--text-dim);
+}
+.canvas-empty-state h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: var(--text);
+}
+.canvas-empty-state ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.9;
+}

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
+import { layoutNodes, type LayoutDirection } from "./autoLayout";
 import type { TopologyWarning } from "../lib/sidecar";
 
 export interface NetopsConfig {
@@ -124,6 +125,10 @@ export interface TopologyState {
   /** Add nodes and links in one history entry. Used by the agent for
    *  incremental edits so each tool call is a single undo step. */
   addNodesAndLinks(nodes: OnopsNode[], links: OnopsLink[]): void;
+  /** Re-run automatic layout on the current nodes as one history entry.
+   *  Same logic the agent's `relayout` tool uses, exposed for the command
+   *  palette. No-op when there are no nodes. */
+  relayout(direction?: LayoutDirection): void;
   toJSON(): unknown;
   setFilePath(path: string): void;
   setName(name: string): void;
@@ -420,6 +425,14 @@ export const useTopology = create<TopologyState>((set, get) => {
         dirty: true,
       };
     });
+  },
+
+  relayout(direction = "LR") {
+    const s = get();
+    if (s.nodes.length === 0) return;
+    const laidOut = layoutNodes(s.nodes, s.links, { direction });
+    // replaceTopology records one history entry and marks dirty.
+    get().replaceTopology(laidOut, s.links);
   },
 
   toJSON() {

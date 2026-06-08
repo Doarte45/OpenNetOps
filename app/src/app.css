@@ -67,20 +67,35 @@ body, html, #root {
 
 .workspace {
   display: grid;
-  grid-template-columns: 160px 1fr 420px;
+  grid-template-columns: 160px 6px 1fr 6px 420px;
   height: 100%;
   overflow: hidden;
 }
+.col-resizer {
+  cursor: col-resize;
+  background: var(--border);
+  transition: background 0.12s ease;
+}
+.col-resizer:hover {
+  background: var(--accent);
+}
 .right-col {
   display: grid;
-  grid-template-rows: minmax(0, auto) 1fr;
+  grid-template-rows: auto 1fr;
   border-left: 1px solid var(--border);
   overflow: hidden;
 }
 .right-col .inspector {
   border-bottom: 1px solid var(--border);
   overflow-y: auto;
-  max-height: 50vh;
+}
+.row-resizer {
+  cursor: row-resize;
+  background: var(--border);
+  transition: background 0.12s ease;
+}
+.row-resizer:hover {
+  background: var(--accent);
 }
 
 /* palette ---- */

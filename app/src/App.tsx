@@ -44,6 +44,88 @@ export function App() {
     return stored === null ? true : stored === "true";
   });
 
+  // ---- resizable side panels ----
+  const [leftWidth, setLeftWidth] = useState<number>(() => {
+    const v = Number(localStorage.getItem("opennetops.leftWidth"));
+    return Number.isFinite(v) && v > 0 ? v : 160;
+  });
+  const [rightWidth, setRightWidth] = useState<number>(() => {
+    const v = Number(localStorage.getItem("opennetops.rightWidth"));
+    return Number.isFinite(v) && v > 0 ? v : 420;
+  });
+  const [inspectorHeight, setInspectorHeight] = useState<number>(() => {
+    const v = Number(localStorage.getItem("opennetops.inspectorHeight"));
+    return Number.isFinite(v) && v > 0 ? v : 320;
+  });
+  const workspaceRef = useRef<HTMLDivElement>(null);
+  const rightColRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    localStorage.setItem("opennetops.leftWidth", String(leftWidth));
+  }, [leftWidth]);
+  useEffect(() => {
+    localStorage.setItem("opennetops.rightWidth", String(rightWidth));
+  }, [rightWidth]);
+  useEffect(() => {
+    localStorage.setItem("opennetops.inspectorHeight", String(inspectorHeight));
+  }, [inspectorHeight]);
+
+  const startColResize = useCallback(
+    (side: "left" | "right") => (e: React.MouseEvent) => {
+      e.preventDefault();
+      const rect = workspaceRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const prevCursor = document.body.style.cursor;
+      const prevSelect = document.body.style.userSelect;
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+
+      const onMove = (ev: MouseEvent) => {
+        if (side === "left") {
+          const next = Math.max(120, Math.min(400, ev.clientX - rect.left));
+          setLeftWidth(next);
+        } else {
+          const next = Math.max(280, Math.min(720, rect.right - ev.clientX));
+          setRightWidth(next);
+        }
+      };
+      const onUp = () => {
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = prevSelect;
+      };
+      window.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
+    },
+    [],
+  );
+
+  const startRowResize = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    const rect = rightColRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "row-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (ev: MouseEvent) => {
+      // Leave at least ~200px for the chat panel below.
+      const max = Math.max(120, rect.height - 200);
+      const next = Math.max(120, Math.min(max, ev.clientY - rect.top));
+      setInspectorHeight(next);
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }, []);
+
   // ---- topology (from Zustand) ----
   const tNodes = useTopology((s) => s.nodes);
   const tLinks = useTopology((s) => s.links);
@@ -490,8 +572,13 @@ export function App() {
         />
       )}
 
-      <div className="workspace">
+      <div
+        className="workspace"
+        ref={workspaceRef}
+        style={{ gridTemplateColumns: `${leftWidth}px 6px 1fr 6px ${rightWidth}px` }}
+      >
         <NodePalette />
+        <div className="col-resizer" onMouseDown={startColResize("left")} />
         <Canvas
           showInterfaceLabels={showInterfaceLabels}
           onQuickAction={(deviceName, actionId) => {
@@ -516,8 +603,21 @@ export function App() {
             setTranscriptTick((t) => t + 1);
           }}
         />
-        <div className="right-col">
+        <div className="col-resizer" onMouseDown={startColResize("right")} />
+        <div
+          className="right-col"
+          ref={rightColRef}
+          style={{
+            gridTemplateRows:
+              tSelection.length > 0
+                ? `${inspectorHeight}px 6px 1fr`
+                : "auto 1fr",
+          }}
+        >
           <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+          {tSelection.length > 0 && (
+            <div className="row-resizer" onMouseDown={startRowResize} />
+          )}
           {agent ? (
             <ChatPanel
               agent={agent}

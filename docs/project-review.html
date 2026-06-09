@@ -552,7 +552,8 @@ The app prompts:
 
         <article class="finding">
           <h3>Improve Discoverability</h3>
-          <div class="meta"><span class="badge opportunity">Opportunity</span><span>Canvas UX, onboarding, productivity</span></div>
+          <p><strong>Status:</strong> Resolved &mdash; A <code>Ctrl/Cmd+K</code> command palette (<code>app/src/editor/CommandPalette.tsx</code>) provides a searchable, keyboard-drivable launcher for File, Edit, Tools, Canvas (fit view / relayout), credential, and help actions, each row showing its shortcut. A <code>?</code> / <code>F1</code> help overlay (<code>app/src/editor/HelpOverlay.tsx</code>) lists every keyboard shortcut grouped by category, sourced from a shared <code>app/src/editor/shortcuts.ts</code> so the palette and overlay never drift. The canvas now renders a non-interactive empty-state hint when there are no nodes, and a single <code>? Help</code> toolbar button (its tooltip advertising both <code>?</code> and <code>Ctrl/Cmd+K</code>) makes these surfaces discoverable. A new store <code>relayout()</code> action and a <code>canvasBridge</code> fit-view registry back the palette's canvas commands. Tool buttons, the File menu, and context menus already carried tooltips and shortcut hints and were left as-is. <strong>Follow-up:</strong> a first-run/dismissible tour and an inline shortcut cheat-sheet on hover remain optional future polish.</p>
+          <div class="meta"><span class="badge resolved">Resolved</span><span class="badge opportunity">Opportunity</span><span>Canvas UX, onboarding, productivity</span></div>
           <p><strong>Issue:</strong> The canvas has useful shortcuts and context-menu actions, but many are hidden.</p>
           <p><strong>Suggested fix:</strong> Add tooltips, shortcut hints, empty-state hints, a command palette, and a help overlay.</p>
           <div class="callout"><strong>Example command palette entries:</strong></div>
@@ -632,7 +633,7 @@ Info:
               <li>Add persistent operation history.</li>
               <li><s>Add multi-chat/session management for the agent.</s> (Resolved &mdash; persisted per-topology chat sessions + LLM-generated titles)</li>
               <li><s>Add canvas-agent highlighting and context actions.</s> (Resolved &mdash; runtime-status highlights + per-vendor right-click Quick actions submenu)</li>
-              <li>Add tooltips, command palette, help overlay, and first-run empty states.</li>
+              <li><s>Add tooltips, command palette, help overlay, and first-run empty states.</s> (Resolved &mdash; <code>Ctrl/Cmd+K</code> command palette, <code>?</code>/<code>F1</code> help overlay, canvas empty-state hints, shared <code>shortcuts.ts</code>)</li>
             </ul>
           </div>
         </div>
@@ -649,7 +650,7 @@ Info:
           <li>Add persistent operation history.</li>
           <li><s>Add multi-chat/session management for the agent.</s> &#x2705; Resolved</li>
           <li><s>Add canvas-agent linking for selected devices and highlights.</s> &#x2705; Resolved</li>
-          <li>Add discoverability improvements: tooltips, command palette, help overlay.</li>
+          <li><s>Add discoverability improvements: tooltips, command palette, help overlay.</s> &#x2705; Resolved</li>
         </ol>
       </section>
 

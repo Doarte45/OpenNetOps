@@ -500,6 +500,7 @@ The app prompts:
 
 ### Opportunity: Improve Discoverability
 
+- **Status:** Resolved — A `Ctrl/Cmd+K` command palette (`app/src/editor/CommandPalette.tsx`) provides a searchable, keyboard-drivable launcher for File, Edit, Tools, Canvas (fit view / relayout), credential, and help actions, each row showing its shortcut. A `?` / `F1` help overlay (`app/src/editor/HelpOverlay.tsx`) lists every keyboard shortcut grouped by category, sourced from a shared `app/src/editor/shortcuts.ts` so the palette and overlay never drift. The canvas now renders a non-interactive empty-state hint when there are no nodes, and a single `? Help` toolbar button (its tooltip advertising both `?` and `Ctrl/Cmd+K`) makes these surfaces discoverable. A new store `relayout()` action and a `canvasBridge` fit-view registry back the palette's canvas commands. Tool buttons, the File menu, and context menus already carried tooltips and shortcut hints and were left as-is. **Follow-up:** a first-run/dismissible tour and an inline shortcut cheat-sheet on hover remain optional future polish.
 - **Priority:** Opportunity
 - **Area affected:** Canvas UX, onboarding, productivity
 - **Issue:** The canvas has useful shortcuts and context-menu actions, but many are hidden.
@@ -605,7 +606,7 @@ Info:
 - Add persistent operation history.
 - ~~Add multi-chat/session management for the agent.~~ (Resolved — persisted per-topology chat sessions + LLM-generated titles)
 - ~~Add canvas-agent highlighting and context actions.~~ (Resolved — runtime-status highlights + per-vendor right-click Quick actions submenu)
-- Add tooltips, command palette, help overlay, and first-run empty states.
+- ~~Add tooltips, command palette, help overlay, and first-run empty states.~~ (Resolved — `Ctrl/Cmd+K` command palette, `?`/`F1` help overlay, canvas empty-state hints, shared `shortcuts.ts`)
 
 ## Suggested Priority Order
 
@@ -617,7 +618,7 @@ Info:
 6. Add persistent operation history.
 7. ~~Add multi-chat/session management for the agent.~~ ✅ Resolved
 8. ~~Add canvas-agent linking for selected devices and highlights.~~ ✅ Resolved
-9. Add discoverability improvements: tooltips, command palette, help overlay.
+9. ~~Add discoverability improvements: tooltips, command palette, help overlay.~~ ✅ Resolved
 
 ## Verification Performed
 

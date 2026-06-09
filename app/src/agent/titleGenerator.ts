@@ -1,6 +1,10 @@
 import type { SidecarClient } from "../lib/sidecar";
+import { DEFAULT_MODEL_ID } from "./models";
 
-const TITLE_MODEL = "openai/gpt-5.4-mini";
+// Auto-titling is pinned to the cheap default model regardless of the user's
+// selected chat model — it's a frequent one-shot call and shouldn't inflate
+// cost when the user picks an expensive model.
+const TITLE_MODEL = DEFAULT_MODEL_ID;
 const SYSTEM_PROMPT =
   "Generate a concise 3-6 word title for this network engineering chat. " +
   "Output ONLY the title — no quotes, no punctuation, no prefix.";

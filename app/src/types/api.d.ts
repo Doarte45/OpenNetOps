@@ -8,6 +8,21 @@ export interface OpenedFile {
   contents: string;
 }
 
+export interface ModelOptionRecord {
+  id: string;
+  name: string;
+  builtin: boolean;
+  reasoning: boolean;
+}
+
+export type ThinkingLevel = "off" | "low" | "medium" | "high";
+
+export interface ModelSettings {
+  selectedModelId: string;
+  customModels: ModelOptionRecord[];
+  thinkingLevel: ThinkingLevel;
+}
+
 export interface ChatSessionRecord {
   id: string;
   title: string;
@@ -32,6 +47,17 @@ export interface Api {
     save(session: ChatSessionRecord): Promise<void>;
     remove(id: string): Promise<void>;
     rebindPath(oldPath: string | null, newPath: string): Promise<void>;
+  };
+  settings: {
+    get(): Promise<ModelSettings>;
+    setSelectedModel(id: string): Promise<void>;
+    setCustomModels(models: ModelOptionRecord[]): Promise<void>;
+    setThinkingLevel(level: ThinkingLevel): Promise<void>;
+  };
+  models: {
+    /** Probe the live OpenRouter catalog for whether `id` supports reasoning.
+     *  Returns null if the id is unknown or the catalog can't be reached. */
+    supportsReasoning(id: string): Promise<boolean | null>;
   };
   onTopologyOpened(cb: (path: string) => void): () => void;
 }

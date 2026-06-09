@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Agent } from "@earendil-works/pi-agent-core";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
+import { ModelSelector } from "./ModelSelector";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 
 interface Props {
@@ -15,6 +16,8 @@ interface Props {
    *  outside of a normal LLM turn (e.g. canvas quick actions). Forces this
    *  component to re-render so it picks up the new transcript. */
   transcriptTick?: number;
+  /** Open the model manager modal (owned by App). */
+  onManageModels(): void;
 }
 
 /** Build a one-line summary of a tool call's args for the chip — domain-aware
@@ -162,6 +165,7 @@ export function ChatPanel({
   pendingApproval,
   topologyPath,
   transcriptTick: _transcriptTick,
+  onManageModels,
 }: Props) {
   const [, setTick] = useState(0);
   const [input, setInput] = useState("");
@@ -209,6 +213,7 @@ export function ChatPanel({
   return (
     <div className="chat">
       <ChatSessionList topologyPath={topologyPath} />
+      <ModelSelector onManage={onManageModels} />
       <div ref={transcriptRef} className="transcript">
         {messages.length === 0 && (
           <div className="msg assistant">

@@ -7,6 +7,9 @@ import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
 import { createAgent } from "./agent/agent";
 import { useChatSessions } from "./agent/chatSessionStore";
+import { useModels } from "./agent/modelStore";
+import { ModelManagerModal } from "./agent/ModelManagerModal";
+import { buildModel, resolveModel } from "./agent/models";
 import { generateChatTitle } from "./agent/titleGenerator";
 import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/tools";
 import { NodePalette } from "./editor/NodePalette";
@@ -36,6 +39,7 @@ export function App() {
   const [, setCredPath] = useState<string | null>(null);
   const [credentialRefs, setCredentialRefs] = useState<string[]>([]);
   const [credentialManagerOpen, setCredentialManagerOpen] = useState(false);
+  const [modelManagerOpen, setModelManagerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [vendors, setVendors] = useState<string[]>([]);
@@ -234,6 +238,28 @@ export function App() {
     void hydrateChats();
   }, [hydrateChats]);
 
+  // ---- model selection: hydrate from settings.json on mount ----
+  const selectedModelId = useModels((s) => s.selectedModelId);
+  const customModels = useModels((s) => s.customModels);
+  const thinkingLevel = useModels((s) => s.thinkingLevel);
+  const hydrateModels = useModels((s) => s.hydrate);
+  useEffect(() => {
+    void hydrateModels();
+  }, [hydrateModels]);
+
+  // Resolve the selected id to a concrete ModelOption (falls back to default).
+  // Kept in a ref so the agent-build effect reads the current model at
+  // construction time without listing it as a dependency (which would tear
+  // down a running agent on every model switch).
+  const selectedModel = useMemo(
+    () => resolveModel(selectedModelId, customModels),
+    [selectedModelId, customModels],
+  );
+  const selectedModelRef = useRef(selectedModel);
+  selectedModelRef.current = selectedModel;
+  const thinkingLevelRef = useRef(thinkingLevel);
+  thinkingLevelRef.current = thinkingLevel;
+
   // ---- chat sessions: when this file is opened from main (or anywhere
   // else), start a fresh empty chat for it. Always-new-on-open per design. ----
   useEffect(() => {
@@ -288,6 +314,8 @@ export function App() {
       sidecar,
       getTopology: () => topologyViewRef.current,
       requestApproval,
+      model: selectedModelRef.current,
+      thinkingLevel: thinkingLevelRef.current,
     });
     // Seed transcript from persisted session messages. Assignment is supported
     // by pi-agent-core (AgentState.messages has a setter that copies the array).
@@ -299,6 +327,21 @@ export function App() {
     }
     setAgent(next);
   }, [sidecar, unlocked, activeSessionId, requestApproval]);
+
+  // ---- apply model + reasoning changes to the live agent in place ----
+  // AgentState.model and .thinkingLevel are mutable and consulted for the next
+  // turn, so swapping them mid-conversation just changes what subsequent
+  // prompts use — analogous to seeding agent.state.messages by assignment.
+  useEffect(() => {
+    if (!agent || !sidecar) return;
+    (agent.state as { model: unknown }).model = buildModel(
+      selectedModel.id,
+      selectedModel.name,
+      sidecar.chatBaseUrl,
+      selectedModel.reasoning,
+    );
+    (agent.state as { thinkingLevel: unknown }).thinkingLevel = thinkingLevel;
+  }, [agent, sidecar, selectedModel, thinkingLevel]);
 
   // ---- title generation: dedup in-flight requests across renders ----
   const titleInFlightRef = useRef<Set<string>>(new Set());
@@ -573,6 +616,7 @@ export function App() {
     { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
     { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
     { id: "creds.manage", group: "Credentials", title: "Manage credentials…", disabled: !credsUnlocked, run: () => setCredentialManagerOpen(true) },
+    { id: "models.manage", group: "Models", title: "Manage models…", run: () => setModelManagerOpen(true) },
     { id: "help.shortcuts", group: "Help", title: "Keyboard shortcuts", shortcut: "?", run: () => setHelpOpen(true) },
   ];
 
@@ -627,6 +671,10 @@ export function App() {
           onRefsChanged={setCredentialRefs}
           onClose={() => setCredentialManagerOpen(false)}
         />
+      )}
+
+      {modelManagerOpen && (
+        <ModelManagerModal onClose={() => setModelManagerOpen(false)} />
       )}
 
       {sidecar && !unlocked && (
@@ -695,6 +743,7 @@ export function App() {
               pendingApproval={pendingApproval}
               topologyPath={tFilePath}
               transcriptTick={transcriptTick}
+              onManageModels={() => setModelManagerOpen(true)}
             />
           ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>

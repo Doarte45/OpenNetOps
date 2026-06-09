@@ -326,6 +326,152 @@ ipcMain.handle(
   },
 );
 
+// ---------------- settings: app-wide preferences ----------------
+//
+// Non-secret preferences (currently just LLM model selection) live in a single
+// JSON file under userData, separate from the encrypted credential store. Same
+// atomic-write + tolerant-read approach as chats.json.
+
+type ThinkingLevel = "off" | "low" | "medium" | "high";
+const THINKING_LEVELS: ThinkingLevel[] = ["off", "low", "medium", "high"];
+
+interface ModelOptionRecord {
+  id: string;
+  name: string;
+  builtin: boolean;
+  reasoning: boolean;
+}
+
+interface SettingsFile {
+  selectedModelId: string;
+  customModels: ModelOptionRecord[];
+  thinkingLevel: ThinkingLevel;
+}
+
+const DEFAULT_MODEL_ID = "openai/gpt-5.4-mini";
+
+function settingsFilePath(): string {
+  return join(app.getPath("userData"), "settings.json");
+}
+
+function isModelOption(v: unknown): v is ModelOptionRecord {
+  if (!v || typeof v !== "object") return false;
+  const m = v as Record<string, unknown>;
+  return (
+    typeof m.id === "string" &&
+    typeof m.name === "string" &&
+    typeof m.builtin === "boolean" &&
+    typeof m.reasoning === "boolean"
+  );
+}
+
+function isThinkingLevel(v: unknown): v is ThinkingLevel {
+  return typeof v === "string" && (THINKING_LEVELS as string[]).includes(v);
+}
+
+function readSettings(): SettingsFile {
+  const fallback: SettingsFile = {
+    selectedModelId: DEFAULT_MODEL_ID,
+    customModels: [],
+    thinkingLevel: "off",
+  };
+  const p = settingsFilePath();
+  if (!existsSync(p)) return fallback;
+  try {
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as unknown;
+    if (parsed && typeof parsed === "object") {
+      const s = parsed as Record<string, unknown>;
+      return {
+        selectedModelId:
+          typeof s.selectedModelId === "string" ? s.selectedModelId : DEFAULT_MODEL_ID,
+        customModels: Array.isArray(s.customModels)
+          ? s.customModels.filter(isModelOption)
+          : [],
+        thinkingLevel: isThinkingLevel(s.thinkingLevel) ? s.thinkingLevel : "off",
+      };
+    }
+  } catch (e) {
+    console.warn("[main] failed to parse settings.json; using defaults:", e);
+  }
+  return fallback;
+}
+
+function writeSettings(settings: SettingsFile): void {
+  const p = settingsFilePath();
+  const tmp = `${p}.tmp`;
+  writeFileSync(tmp, JSON.stringify(settings, null, 2), "utf-8");
+  renameSync(tmp, p);
+}
+
+ipcMain.handle("settings:get", async (): Promise<SettingsFile> => {
+  return readSettings();
+});
+
+ipcMain.handle("settings:setSelectedModel", async (_e, id: unknown): Promise<void> => {
+  if (typeof id !== "string") throw new Error("settings:setSelectedModel requires a string id");
+  const settings = readSettings();
+  settings.selectedModelId = id;
+  writeSettings(settings);
+});
+
+ipcMain.handle("settings:setCustomModels", async (_e, models: unknown): Promise<void> => {
+  if (!Array.isArray(models) || !models.every(isModelOption)) {
+    throw new Error("settings:setCustomModels requires an array of {id,name,builtin,reasoning}");
+  }
+  const settings = readSettings();
+  settings.customModels = models;
+  writeSettings(settings);
+});
+
+ipcMain.handle("settings:setThinkingLevel", async (_e, level: unknown): Promise<void> => {
+  if (!isThinkingLevel(level)) {
+    throw new Error("settings:setThinkingLevel requires one of off|low|medium|high");
+  }
+  const settings = readSettings();
+  settings.thinkingLevel = level;
+  writeSettings(settings);
+});
+
+// ---------------- models: reasoning-capability probe ----------------
+//
+// The renderer can't reach openrouter.ai directly (and shouldn't hold the key),
+// so the main process probes the public model catalog to tell whether a custom
+// model id supports reasoning. The catalog is cached briefly to avoid hammering
+// the endpoint while the user types/adds models.
+
+const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
+const MODELS_CACHE_TTL_MS = 10 * 60 * 1000;
+let modelsCache: { fetchedAt: number; reasoningById: Map<string, boolean> } | null = null;
+
+async function getReasoningCatalog(): Promise<Map<string, boolean>> {
+  if (modelsCache && Date.now() - modelsCache.fetchedAt < MODELS_CACHE_TTL_MS) {
+    return modelsCache.reasoningById;
+  }
+  const res = await fetch(OPENROUTER_MODELS_URL);
+  if (!res.ok) throw new Error(`OpenRouter catalog HTTP ${res.status}`);
+  const json = (await res.json()) as { data?: Array<{ id?: unknown; supported_parameters?: unknown }> };
+  const map = new Map<string, boolean>();
+  for (const m of json.data ?? []) {
+    if (typeof m.id !== "string") continue;
+    const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
+    map.set(m.id, params.includes("reasoning"));
+  }
+  modelsCache = { fetchedAt: Date.now(), reasoningById: map };
+  return map;
+}
+
+ipcMain.handle("models:supportsReasoning", async (_e, id: unknown): Promise<boolean | null> => {
+  if (typeof id !== "string" || !id.trim()) return null;
+  try {
+    const catalog = await getReasoningCatalog();
+    const hit = catalog.get(id.trim());
+    return hit === undefined ? null : hit;
+  } catch (e) {
+    console.warn("[main] models:supportsReasoning failed:", e);
+    return null;
+  }
+});
+
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
   if (!mainWindow) return null;
   const result = await dialog.showSaveDialog(mainWindow, {

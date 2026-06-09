@@ -3,25 +3,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
 import { buildTools, type ApprovalHandler, type TopologyView } from "./tools";
-
-// Model template. `baseUrl` is filled in per-agent in createAgent so LLM
-// traffic is routed through the sidecar proxy (whose port is dynamic) — the
-// renderer never holds the real provider key.
-const MODEL_TEMPLATE: Omit<Model<any>, "baseUrl"> = {
-  id: "openai/gpt-5.4-mini",
-  name: "OpenRouter (gpt-5.4-mini)",
-  api: "openai-completions",
-  provider: "openrouter",
-  reasoning: false,
-  input: ["text"],
-  cost: { input: 0.15, output: 0.6, cacheRead: 0, cacheWrite: 0 },
-  contextWindow: 128_000,
-  maxTokens: 4_096,
-  headers: {
-    "HTTP-Referer": "https://opennetops.local",
-    "X-Title": "OpenNetOps",
-  },
-};
+import { buildModel, DEFAULT_MODEL_ID, type ModelOption, type ThinkingLevel } from "./models";
 
 const SYSTEM_PROMPT = `You are an assistant for network engineers. The user
 owns a network of devices described in the topology you can inspect with the
@@ -82,6 +64,11 @@ interface CreateAgentOptions {
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
   requestApproval: ApprovalHandler;
+  /** Model to use for this agent. Defaults to DEFAULT_MODEL_ID if omitted. */
+  model?: ModelOption;
+  /** Reasoning effort for the next turns. "off" (default) disables it. Only
+   *  has an effect when the model supports reasoning. */
+  thinkingLevel?: ThinkingLevel;
 }
 
 export function createAgent(opts: CreateAgentOptions): Agent {
@@ -100,7 +87,10 @@ export function createAgent(opts: CreateAgentOptions): Agent {
   g.process.env.OPENROUTER_API_KEY = token;
   g.process.env.OPENAI_API_KEY = token;
 
-  const model: Model<any> = { ...MODEL_TEMPLATE, baseUrl: opts.sidecar.chatBaseUrl };
+  const id = opts.model?.id ?? DEFAULT_MODEL_ID;
+  const name = opts.model?.name ?? id;
+  const reasoning = opts.model?.reasoning ?? false;
+  const model: Model<any> = buildModel(id, name, opts.sidecar.chatBaseUrl, reasoning);
 
   const tools = buildTools({
     sidecar: opts.sidecar,
@@ -114,6 +104,7 @@ export function createAgent(opts: CreateAgentOptions): Agent {
       model,
       tools,
       systemPrompt: SYSTEM_PROMPT,
+      thinkingLevel: opts.thinkingLevel ?? "off",
     },
   });
 }

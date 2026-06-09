@@ -10,6 +10,21 @@ export interface OpenedFile {
   contents: string;
 }
 
+export interface ModelOptionRecord {
+  id: string;
+  name: string;
+  builtin: boolean;
+  reasoning: boolean;
+}
+
+export type ThinkingLevel = "off" | "low" | "medium" | "high";
+
+export interface ModelSettings {
+  selectedModelId: string;
+  customModels: ModelOptionRecord[];
+  thinkingLevel: ThinkingLevel;
+}
+
 export interface ChatSessionRecord {
   id: string;
   title: string;
@@ -36,6 +51,19 @@ const api = {
     remove: (id: string): Promise<void> => ipcRenderer.invoke("chats:delete", id),
     rebindPath: (oldPath: string | null, newPath: string): Promise<void> =>
       ipcRenderer.invoke("chats:rebindPath", oldPath, newPath),
+  },
+  settings: {
+    get: (): Promise<ModelSettings> => ipcRenderer.invoke("settings:get"),
+    setSelectedModel: (id: string): Promise<void> =>
+      ipcRenderer.invoke("settings:setSelectedModel", id),
+    setCustomModels: (models: ModelOptionRecord[]): Promise<void> =>
+      ipcRenderer.invoke("settings:setCustomModels", models),
+    setThinkingLevel: (level: ThinkingLevel): Promise<void> =>
+      ipcRenderer.invoke("settings:setThinkingLevel", level),
+  },
+  models: {
+    supportsReasoning: (id: string): Promise<boolean | null> =>
+      ipcRenderer.invoke("models:supportsReasoning", id),
   },
   /** Subscribe to "a topology file was opened in main". Returns an unsubscribe. */
   onTopologyOpened: (cb: (path: string) => void): (() => void) => {

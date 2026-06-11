@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "@earendil-works/pi-agent-core";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
-import { ModelSelector } from "./ModelSelector";
+import { useChatSessions } from "./chatSessionStore";
+import {
+  filterCommands,
+  LEVEL_LABEL,
+  type SlashCommand,
+} from "./chatCommands";
+import { resolveModel, THINKING_LEVELS } from "./models";
+import { availableModels, useModels } from "./modelStore";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 
 interface Props {
@@ -172,6 +179,26 @@ export function ChatPanel({
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
+  const activeItemRef = useRef<HTMLButtonElement>(null);
+
+  // Slash-command menu state. The menu opens when the composer holds a single
+  // "/"-prefixed token with no whitespace; `submenu` switches the menu to an
+  // inline value picker for /model and /reasoning.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [submenu, setSubmenu] = useState<null | "model" | "reasoning">(null);
+
+  const selectedModelId = useModels((s) => s.selectedModelId);
+  const customModels = useModels((s) => s.customModels);
+  const thinkingLevel = useModels((s) => s.thinkingLevel);
+  const activeModel = resolveModel(selectedModelId, customModels);
+
+  const commandMatches = useMemo(() => filterCommands(query), [query]);
+  const modelOptions = useMemo(
+    () => availableModels(customModels),
+    [customModels],
+  );
 
   useEffect(() => {
     const unsubscribe = agent.subscribe(() => {
@@ -186,10 +213,28 @@ export function ChatPanel({
     }
   });
 
+  // Keep the keyboard-highlighted menu row visible as the selection moves
+  // past the popover's scroll edge.
+  useEffect(() => {
+    activeItemRef.current?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, submenu, menuOpen]);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    setSubmenu(null);
+    setActiveIndex(0);
+  }
+
+  function clearInputAndMenu() {
+    setInput("");
+    closeMenu();
+  }
+
   async function send() {
     const text = input.trim();
     if (!text || running) return;
     setInput("");
+    closeMenu();
     setRunning(true);
     setError(null);
     try {
@@ -201,7 +246,105 @@ export function ChatPanel({
     }
   }
 
+  function onInputChange(value: string) {
+    setInput(value);
+    // Open the menu only when the whole input is a command-shaped token: a
+    // leading slash with no whitespace. This keeps normal prose (and any "/"
+    // typed mid-sentence) from triggering it.
+    if (/^\/\S*$/.test(value)) {
+      setMenuOpen(true);
+      setSubmenu(null);
+      setActiveIndex(0);
+      setQuery(value.slice(1));
+    } else {
+      closeMenu();
+    }
+  }
+
+  function runCommand(cmd: SlashCommand) {
+    switch (cmd.kind) {
+      case "model":
+        setSubmenu("model");
+        setActiveIndex(0);
+        break;
+      case "reasoning":
+        setSubmenu("reasoning");
+        setActiveIndex(0);
+        break;
+      case "manage":
+        clearInputAndMenu();
+        onManageModels();
+        break;
+      case "clear":
+        // The messages setter doesn't notify subscribers (see quickActions.ts),
+        // so bump our own tick to re-render the now-empty transcript.
+        agent.state.messages = [];
+        setTick((n) => n + 1);
+        clearInputAndMenu();
+        break;
+      case "new":
+        useChatSessions.getState().newSessionForPath(topologyPath);
+        clearInputAndMenu();
+        break;
+    }
+  }
+
+  function pickModel(id: string) {
+    useModels.getState().setSelected(id);
+    clearInputAndMenu();
+  }
+
+  function pickReasoning(level: (typeof THINKING_LEVELS)[number]) {
+    if (!activeModel.reasoning) return;
+    useModels.getState().setThinkingLevel(level);
+    clearInputAndMenu();
+  }
+
+  /** Number of selectable rows in whichever menu view is showing. */
+  function menuLength(): number {
+    if (submenu === "model") return modelOptions.length;
+    if (submenu === "reasoning") return THINKING_LEVELS.length;
+    return commandMatches.length;
+  }
+
+  function selectActive() {
+    if (submenu === "model") {
+      const m = modelOptions[activeIndex];
+      if (m) pickModel(m.id);
+    } else if (submenu === "reasoning") {
+      const lvl = THINKING_LEVELS[activeIndex];
+      if (lvl) pickReasoning(lvl);
+    } else {
+      const cmd = commandMatches[activeIndex];
+      if (cmd) runCommand(cmd);
+    }
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (menuOpen) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const n = menuLength();
+        if (n > 0) setActiveIndex((i) => (i + 1) % n);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const n = menuLength();
+        if (n > 0) setActiveIndex((i) => (i - 1 + n) % n);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        selectActive();
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeMenu();
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       send();
@@ -213,14 +356,14 @@ export function ChatPanel({
   return (
     <div className="chat">
       <ChatSessionList topologyPath={topologyPath} />
-      <ModelSelector onManage={onManageModels} />
       <div ref={transcriptRef} className="transcript">
         {messages.length === 0 && (
           <div className="msg assistant">
             <div className="header">assistant</div>
             Load a topology and ask me to inspect or change a device. Try
             something like "show me the routing table on Branch1" or "what
-            devices do I have?"
+            devices do I have?" Type <code>/</code> for commands like{" "}
+            <code>/model</code> and <code>/reasoning</code>.
           </div>
         )}
         {messages.flatMap((m: any, i: number) => renderMessage(m, i))}
@@ -238,9 +381,69 @@ export function ChatPanel({
         )}
       </div>
       <div className="composer">
+        {menuOpen && (
+          <div className="slash-menu" role="menu">
+            {submenu === "model" ? (
+              modelOptions.map((m, i) => (
+                <button
+                  key={m.id}
+                  ref={i === activeIndex ? activeItemRef : undefined}
+                  className={`slash-menu-item${i === activeIndex ? " active" : ""}`}
+                  onMouseEnter={() => setActiveIndex(i)}
+                  onClick={() => pickModel(m.id)}
+                  role="menuitem"
+                >
+                  <span className="slash-menu-name">
+                    {m.id === selectedModelId ? "✓ " : ""}
+                    {m.name}
+                  </span>
+                  {!m.builtin && <span className="slash-menu-hint">custom</span>}
+                </button>
+              ))
+            ) : submenu === "reasoning" ? (
+              THINKING_LEVELS.map((lvl, i) => (
+                <button
+                  key={lvl}
+                  ref={i === activeIndex ? activeItemRef : undefined}
+                  className={`slash-menu-item${i === activeIndex ? " active" : ""}`}
+                  onMouseEnter={() => setActiveIndex(i)}
+                  onClick={() => pickReasoning(lvl)}
+                  disabled={!activeModel.reasoning}
+                  role="menuitem"
+                  title={
+                    activeModel.reasoning
+                      ? undefined
+                      : "This model doesn't support reasoning"
+                  }
+                >
+                  <span className="slash-menu-name">
+                    {lvl === thinkingLevel ? "✓ " : ""}
+                    {LEVEL_LABEL[lvl]}
+                  </span>
+                </button>
+              ))
+            ) : commandMatches.length === 0 ? (
+              <div className="slash-menu-empty">No matching commands</div>
+            ) : (
+              commandMatches.map((cmd, i) => (
+                <button
+                  key={cmd.name}
+                  ref={i === activeIndex ? activeItemRef : undefined}
+                  className={`slash-menu-item${i === activeIndex ? " active" : ""}`}
+                  onMouseEnter={() => setActiveIndex(i)}
+                  onClick={() => runCommand(cmd)}
+                  role="menuitem"
+                >
+                  <span className="slash-menu-name">/{cmd.name}</span>
+                  <span className="slash-menu-hint">{cmd.hint}</span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
         <textarea
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder={disabled ? "Unlock credentials to start..." : "Ask the agent..."}
           disabled={disabled || running}
@@ -248,6 +451,12 @@ export function ChatPanel({
         <button onClick={send} disabled={disabled || running || !input.trim()}>
           {running ? "…" : "Send"}
         </button>
+      </div>
+      <div className="composer-status" title="Active model · reasoning effort">
+        {activeModel.name}
+        {activeModel.reasoning && thinkingLevel !== "off" && (
+          <> · {thinkingLevel}</>
+        )}
       </div>
     </div>
   );

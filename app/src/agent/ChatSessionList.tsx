@@ -102,24 +102,33 @@ export function ChatSessionList({ topologyPath }: Props) {
     setOpen(false);
   }
 
-  const buttonLabel = activeSession?.title ?? "New chat";
+  const title = activeSession?.title ?? "New chat";
 
   return (
     <div className="chat-menu" ref={rootRef}>
-      <button
-        className={`chat-menu-button ${open ? "active" : ""}`}
-        onClick={() => setOpen((v) => !v)}
-        title="Switch chat"
-      >
-        <span className="chat-menu-button-label">{buttonLabel}</span>
-        <span className="chat-menu-caret">▾</span>
-      </button>
+      <div className="chat-header">
+        <span className="chat-header-title" title={title}>
+          {title}
+        </span>
+        <button
+          className={`chat-icon-button ${open ? "active" : ""}`}
+          onClick={() => setOpen((v) => !v)}
+          title="Browse chats"
+          aria-label="Browse chats"
+        >
+          🕘
+        </button>
+        <button
+          className="chat-icon-button"
+          onClick={onNewClick}
+          title="New chat"
+          aria-label="New chat"
+        >
+          ＋
+        </button>
+      </div>
       {open && (
         <div className="chat-menu-popover" role="menu">
-          <button className="chat-menu-new" onClick={onNewClick}>
-            <span>+ New chat</span>
-          </button>
-          <div className="chat-menu-divider" />
           {visible.length === 0 && (
             <div className="chat-menu-empty">No chats yet for this file.</div>
           )}

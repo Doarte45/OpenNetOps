@@ -64,6 +64,9 @@ interface CreateAgentOptions {
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
   requestApproval: ApprovalHandler;
+  /** Latest natural-language user request, used to label operation-history
+   *  records produced by run_commands. */
+  getRequestContext?: () => string;
   /** Model to use for this agent. Defaults to DEFAULT_MODEL_ID if omitted. */
   model?: ModelOption;
   /** Reasoning effort for the next turns. "off" (default) disables it. Only
@@ -97,6 +100,7 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     getTopology: opts.getTopology,
     getStore: () => useTopology.getState(),
     requestApproval: opts.requestApproval,
+    getRequestContext: opts.getRequestContext,
   });
 
   return new Agent({

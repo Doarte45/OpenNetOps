@@ -512,6 +512,93 @@ body, html, #root {
 }
 .validation-message { color: var(--text); }
 
+/* operation history panel ---- */
+.ophistory-panel { width: 420px; }
+.ophistory-filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ophistory-filters select {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  padding: 3px 4px;
+  font-size: 11px;
+}
+.ophistory-list { list-style: none; padding: 0; margin: 0; }
+.ophistory-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.ophistory-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.ophistory-row:hover { background: var(--surface-3); }
+.ophistory-status {
+  flex: 0 0 auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-2);
+}
+.ophistory-status.ok { color: var(--ok, #3fb950); border-color: var(--ok, #3fb950); }
+.ophistory-status.partial { color: var(--warn); border-color: var(--warn); }
+.ophistory-status.failed { color: var(--err); border-color: var(--err); }
+.ophistory-status.rejected { color: var(--muted, #8b949e); }
+.ophistory-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ophistory-request {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ophistory-meta { font-size: 10px; opacity: 0.7; }
+.ophistory-detail {
+  border-top: 1px solid var(--border);
+  padding: 6px 8px;
+  background: var(--surface);
+}
+.ophistory-error { color: var(--err); margin-bottom: 4px; }
+.ophistory-batch { margin-bottom: 6px; }
+.ophistory-batch-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.ophistory-cmd { margin-bottom: 4px; }
+.ophistory-cmd-line {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+}
+.ophistory-cmd-dur { opacity: 0.6; }
+.ophistory-output {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  margin: 2px 0 0;
+  max-height: 200px;
+  overflow: auto;
+}
+.ophistory-delete { color: var(--err); font-size: 11px; }
+
 /* inspector readiness summary ---- */
 .readiness-summary {
   border: 1px solid var(--border);

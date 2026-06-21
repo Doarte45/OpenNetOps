@@ -1,6 +1,8 @@
 import type { Agent } from "@earendil-works/pi-agent-core";
 import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
 import { useRuntimeStatus } from "./runtimeStatusStore";
+import { recordOperation } from "./operationHistoryStore";
+import { useTopology } from "../editor/topologyStore";
 
 export interface QuickAction {
   id: string;
@@ -168,19 +170,37 @@ export async function runQuickAction(
   const status = useRuntimeStatus.getState();
   status.setStatus(deviceName, "running");
 
+  const startedAt = Date.now();
+  const topologyPath = useTopology.getState().filePath;
+  const request = `Quick action: ${action.label} on ${deviceName}`;
+
   let resultText: string;
   let ok = false;
   let details: BatchResult[] | null = null;
+  let execError: string | undefined;
   try {
     const response = await sidecar.execute([batch]);
     details = response.batches;
     ok = response.batches.every((b) => b.ok);
     resultText = formatBatchResults(response.batches);
   } catch (e) {
-    resultText = `Quick action failed: ${e instanceof Error ? e.message : String(e)}`;
+    execError = e instanceof Error ? e.message : String(e);
+    resultText = `Quick action failed: ${execError}`;
   }
 
   status.setStatus(deviceName, ok ? "success" : "failed");
+
+  recordOperation({
+    source: "quick_action",
+    request,
+    topologyPath,
+    startedAt,
+    durationMs: Date.now() - startedAt,
+    approval: "not_required",
+    devices: [deviceName],
+    batches: details,
+    error: execError,
+  });
 
   const toolResult = {
     role: "toolResult" as const,

@@ -35,6 +35,42 @@ export interface ChatSessionRecord {
   titleGenerated?: boolean;
 }
 
+/** One per-command result inside an operation batch. Mirrors the sidecar's
+ *  CommandResult so persisted operations are self-contained. */
+export interface OperationCommandResult {
+  command: string;
+  output: string;
+  truncated: boolean;
+  duration_ms: number;
+}
+
+/** One device batch inside an operation. Mirrors the sidecar's BatchResult. */
+export interface OperationBatchResult {
+  device: string;
+  mode: "show" | "config";
+  ok: boolean;
+  error: string | null;
+  results: OperationCommandResult[];
+}
+
+/** A durable audit record for a single run_commands / quick-action execution.
+ *  Keyed by topology file path like ChatSessionRecord. */
+export interface OperationRecord {
+  id: string;
+  topologyPath: string | null;
+  startedAt: number;
+  durationMs: number;
+  source: "agent" | "quick_action";
+  request: string;
+  approval: "approved" | "rejected" | "not_required";
+  devices: string[];
+  status: "ok" | "partial" | "failed" | "rejected";
+  /** Full per-device results; null when rejected or when execute threw. */
+  batches: OperationBatchResult[] | null;
+  /** Top-level error if sidecar.execute threw before producing batches. */
+  error?: string;
+}
+
 export interface Api {
   getSidecar(): Promise<SidecarInfo>;
   openTopologyFile(): Promise<OpenedFile | null>;
@@ -45,6 +81,12 @@ export interface Api {
   chats: {
     list(): Promise<ChatSessionRecord[]>;
     save(session: ChatSessionRecord): Promise<void>;
+    remove(id: string): Promise<void>;
+    rebindPath(oldPath: string | null, newPath: string): Promise<void>;
+  };
+  operations: {
+    list(): Promise<OperationRecord[]>;
+    save(record: OperationRecord): Promise<void>;
     remove(id: string): Promise<void>;
     rebindPath(oldPath: string | null, newPath: string): Promise<void>;
   };

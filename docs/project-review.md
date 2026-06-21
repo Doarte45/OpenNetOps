@@ -407,6 +407,7 @@ Used by: R1, R2, SW1
 
 ### Opportunity: Add Persistent Operation History
 
+- **Status:** Resolved — every device-command execution is now recorded to a durable, per-topology audit log. Both execution chokepoints — the `run_commands` agent tool (`app/src/agent/tools.ts`) and canvas right-click quick actions (`app/src/agent/quickActions.ts`) — funnel through a shared `recordOperation()` in a new `app/src/agent/operationHistoryStore.ts` (Zustand). Each `OperationRecord` captures the user request, source (`agent` / `quick_action`), devices, approval decision (`approved` / `rejected` / `not_required`), derived status (`ok` / `partial` / `failed` / `rejected`), wall-clock duration, and the full per-command results (output + per-command `duration_ms`); rejected config batches are recorded too, with no output. Records persist to a single `operations.json` under Electron `userData`, keyed by the `.onops` topology path (same scheme as chat sessions), via `operations:list/save/delete/rebindPath` IPC handlers in `app/electron/main.ts`. Unsaved projects keep in-memory records that rebind to the file on first save. A new **Operations (N)** toolbar button opens a side panel (`app/src/editor/OperationHistoryPanel.tsx`, mirroring `ValidationPanel`) listing the current topology's operations newest-first, each row expandable to grouped per-device commands and output, with device / mode / status filters.
 - **Priority:** Opportunity
 - **Area affected:** Agent UX, auditability, troubleshooting
 - **Issue:** The chat transcript is not enough as an audit trail for network operations.
@@ -603,7 +604,7 @@ Info:
 ### Product UX
 
 - ~~Add an in-app credential manager.~~ (Resolved — sidecar CRUD endpoints + File → Manage credentials… modal)
-- Add persistent operation history.
+- ~~Add persistent operation history.~~ (Resolved — per-topology `operations.json` + Operations side panel)
 - ~~Add multi-chat/session management for the agent.~~ (Resolved — persisted per-topology chat sessions + LLM-generated titles)
 - ~~Add canvas-agent highlighting and context actions.~~ (Resolved — runtime-status highlights + per-vendor right-click Quick actions submenu)
 - ~~Add tooltips, command palette, help overlay, and first-run empty states.~~ (Resolved — `Ctrl/Cmd+K` command palette, `?`/`F1` help overlay, canvas empty-state hints, shared `shortcuts.ts`)
@@ -615,7 +616,7 @@ Info:
 3. ~~Add topology validation and readiness warnings.~~ ✅ Resolved
 4. ~~Add in-app credential manager.~~ ✅ Resolved
 5. Add richer config approval with preflight checks.
-6. Add persistent operation history.
+6. ~~Add persistent operation history.~~ ✅ Resolved
 7. ~~Add multi-chat/session management for the agent.~~ ✅ Resolved
 8. ~~Add canvas-agent linking for selected devices and highlights.~~ ✅ Resolved
 9. ~~Add discoverability improvements: tooltips, command palette, help overlay.~~ ✅ Resolved

@@ -326,6 +326,124 @@ ipcMain.handle(
   },
 );
 
+// ---------------- operations: persisted device-command audit log ----------------
+//
+// Each run_commands / quick-action execution is recorded as one OperationRecord
+// in a single JSON file under userData, keyed by topology path (same scheme as
+// chats). Writes are atomic (tmp file + rename). The renderer owns lifecycle;
+// main is the durable store.
+
+interface OperationRecord {
+  id: string;
+  topologyPath: string | null;
+  startedAt: number;
+  durationMs: number;
+  source: "agent" | "quick_action";
+  request: string;
+  approval: "approved" | "rejected" | "not_required";
+  devices: string[];
+  status: "ok" | "partial" | "failed" | "rejected";
+  batches: unknown[] | null;
+  error?: string;
+}
+
+interface OperationStoreFile {
+  operations: OperationRecord[];
+}
+
+function operationsFilePath(): string {
+  return join(app.getPath("userData"), "operations.json");
+}
+
+function readOperationStore(): OperationStoreFile {
+  const p = operationsFilePath();
+  if (!existsSync(p)) return { operations: [] };
+  try {
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as unknown;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      Array.isArray((parsed as OperationStoreFile).operations)
+    ) {
+      return parsed as OperationStoreFile;
+    }
+  } catch (e) {
+    console.warn("[main] failed to parse operations.json; starting empty:", e);
+  }
+  return { operations: [] };
+}
+
+function writeOperationStore(store: OperationStoreFile): void {
+  const p = operationsFilePath();
+  const tmp = `${p}.tmp`;
+  writeFileSync(tmp, JSON.stringify(store, null, 2), "utf-8");
+  renameSync(tmp, p);
+}
+
+function isOperationRecord(v: unknown): v is OperationRecord {
+  if (!v || typeof v !== "object") return false;
+  const o = v as Record<string, unknown>;
+  return (
+    typeof o.id === "string" &&
+    (o.topologyPath === null || typeof o.topologyPath === "string") &&
+    typeof o.startedAt === "number" &&
+    typeof o.durationMs === "number" &&
+    (o.source === "agent" || o.source === "quick_action") &&
+    typeof o.request === "string" &&
+    (o.approval === "approved" ||
+      o.approval === "rejected" ||
+      o.approval === "not_required") &&
+    Array.isArray(o.devices) &&
+    (o.status === "ok" ||
+      o.status === "partial" ||
+      o.status === "failed" ||
+      o.status === "rejected") &&
+    (o.batches === null || Array.isArray(o.batches)) &&
+    (o.error === undefined || typeof o.error === "string")
+  );
+}
+
+ipcMain.handle("operations:list", async (): Promise<OperationRecord[]> => {
+  return readOperationStore().operations;
+});
+
+ipcMain.handle("operations:save", async (_e, record: unknown): Promise<void> => {
+  if (!isOperationRecord(record)) throw new Error("Invalid operation payload");
+  const store = readOperationStore();
+  const idx = store.operations.findIndex((o) => o.id === record.id);
+  if (idx === -1) store.operations.push(record);
+  else store.operations[idx] = record;
+  writeOperationStore(store);
+});
+
+ipcMain.handle("operations:delete", async (_e, id: unknown): Promise<void> => {
+  if (typeof id !== "string") throw new Error("operations:delete requires a string id");
+  const store = readOperationStore();
+  const next = store.operations.filter((o) => o.id !== id);
+  if (next.length !== store.operations.length) writeOperationStore({ operations: next });
+});
+
+ipcMain.handle(
+  "operations:rebindPath",
+  async (_e, oldPath: unknown, newPath: unknown): Promise<void> => {
+    if (oldPath !== null && typeof oldPath !== "string") {
+      throw new Error("operations:rebindPath oldPath must be string or null");
+    }
+    if (typeof newPath !== "string") {
+      throw new Error("operations:rebindPath newPath must be a string");
+    }
+    const store = readOperationStore();
+    let changed = false;
+    for (const o of store.operations) {
+      if (o.topologyPath === oldPath) {
+        o.topologyPath = newPath;
+        changed = true;
+      }
+    }
+    if (changed) writeOperationStore(store);
+  },
+);
+
 // ---------------- settings: app-wide preferences ----------------
 //
 // Non-secret preferences (currently just LLM model selection) live in a single

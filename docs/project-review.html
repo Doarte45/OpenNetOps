@@ -512,6 +512,7 @@ Used by: R1, R2, SW1
         <article class="finding">
           <h3>Add Persistent Operation History</h3>
           <div class="meta"><span class="badge opportunity">Opportunity</span><span>Agent UX, auditability, troubleshooting</span></div>
+          <p><strong>Status:</strong> Resolved &mdash; every device-command execution is now recorded to a durable, per-topology audit log. Both execution chokepoints &mdash; the <code>run_commands</code> agent tool (<code>app/src/agent/tools.ts</code>) and canvas right-click quick actions (<code>app/src/agent/quickActions.ts</code>) &mdash; funnel through a shared <code>recordOperation()</code> in a new <code>app/src/agent/operationHistoryStore.ts</code> (Zustand). Each <code>OperationRecord</code> captures the user request, source (<code>agent</code> / <code>quick_action</code>), devices, approval decision (<code>approved</code> / <code>rejected</code> / <code>not_required</code>), derived status (<code>ok</code> / <code>partial</code> / <code>failed</code> / <code>rejected</code>), wall-clock duration, and the full per-command results (output + per-command <code>duration_ms</code>); rejected config batches are recorded too, with no output. Records persist to a single <code>operations.json</code> under Electron <code>userData</code>, keyed by the <code>.onops</code> topology path (same scheme as chat sessions), via <code>operations:list/save/delete/rebindPath</code> IPC handlers in <code>app/electron/main.ts</code>. Unsaved projects keep in-memory records that rebind to the file on first save. A new <strong>Operations (N)</strong> toolbar button opens a side panel (<code>app/src/editor/OperationHistoryPanel.tsx</code>, mirroring <code>ValidationPanel</code>) listing the current topology's operations newest-first, each row expandable to grouped per-device commands and output, with device / mode / status filters.</p>
           <p><strong>Issue:</strong> The chat transcript is not enough as an audit trail for network operations.</p>
           <p><strong>Suggested fix:</strong> Add an operation history panel with timestamp, request, tool call, devices, commands, approval decision, result status, duration, and output details.</p>
           <div class="callout"><strong>Example entry:</strong></div>
@@ -630,7 +631,7 @@ Info:
             <h3>Product UX</h3>
             <ul>
               <li><s>Add an in-app credential manager.</s> (Resolved &mdash; sidecar CRUD endpoints + File &rarr; Manage credentials&hellip; modal)</li>
-              <li>Add persistent operation history.</li>
+              <li><s>Add persistent operation history.</s> (Resolved &mdash; per-topology <code>operations.json</code> + Operations side panel)</li>
               <li><s>Add multi-chat/session management for the agent.</s> (Resolved &mdash; persisted per-topology chat sessions + LLM-generated titles)</li>
               <li><s>Add canvas-agent highlighting and context actions.</s> (Resolved &mdash; runtime-status highlights + per-vendor right-click Quick actions submenu)</li>
               <li><s>Add tooltips, command palette, help overlay, and first-run empty states.</s> (Resolved &mdash; <code>Ctrl/Cmd+K</code> command palette, <code>?</code>/<code>F1</code> help overlay, canvas empty-state hints, shared <code>shortcuts.ts</code>)</li>
@@ -647,7 +648,7 @@ Info:
           <li><s>Add topology validation and readiness warnings.</s> &#x2705; Resolved</li>
           <li><s>Add in-app credential manager.</s> &#x2705; Resolved</li>
           <li>Add richer config approval with preflight checks.</li>
-          <li>Add persistent operation history.</li>
+          <li><s>Add persistent operation history.</s> &#x2705; Resolved</li>
           <li><s>Add multi-chat/session management for the agent.</s> &#x2705; Resolved</li>
           <li><s>Add canvas-agent linking for selected devices and highlights.</s> &#x2705; Resolved</li>
           <li><s>Add discoverability improvements: tooltips, command palette, help overlay.</s> &#x2705; Resolved</li>

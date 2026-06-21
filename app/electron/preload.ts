@@ -35,6 +35,20 @@ export interface ChatSessionRecord {
   titleGenerated?: boolean;
 }
 
+export interface OperationRecord {
+  id: string;
+  topologyPath: string | null;
+  startedAt: number;
+  durationMs: number;
+  source: "agent" | "quick_action";
+  request: string;
+  approval: "approved" | "rejected" | "not_required";
+  devices: string[];
+  status: "ok" | "partial" | "failed" | "rejected";
+  batches: unknown[] | null;
+  error?: string;
+}
+
 const api = {
   getSidecar: (): Promise<SidecarInfo> => ipcRenderer.invoke("sidecar:info"),
   openTopologyFile: (): Promise<OpenedFile | null> => ipcRenderer.invoke("dialog:openTopology"),
@@ -51,6 +65,14 @@ const api = {
     remove: (id: string): Promise<void> => ipcRenderer.invoke("chats:delete", id),
     rebindPath: (oldPath: string | null, newPath: string): Promise<void> =>
       ipcRenderer.invoke("chats:rebindPath", oldPath, newPath),
+  },
+  operations: {
+    list: (): Promise<OperationRecord[]> => ipcRenderer.invoke("operations:list"),
+    save: (record: OperationRecord): Promise<void> =>
+      ipcRenderer.invoke("operations:save", record),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke("operations:delete", id),
+    rebindPath: (oldPath: string | null, newPath: string): Promise<void> =>
+      ipcRenderer.invoke("operations:rebindPath", oldPath, newPath),
   },
   settings: {
     get: (): Promise<ModelSettings> => ipcRenderer.invoke("settings:get"),

@@ -18,6 +18,8 @@ import { CanvasToolbar } from "./editor/CanvasToolbar";
 import { FileMenu } from "./editor/FileMenu";
 import { Inspector } from "./editor/Inspector";
 import { ValidationPanel } from "./editor/ValidationPanel";
+import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
+import { useOperationHistory } from "./agent/operationHistoryStore";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
 import { HelpOverlay } from "./editor/HelpOverlay";
 import { MOD } from "./editor/shortcuts";
@@ -29,6 +31,27 @@ import { findQuickAction, runQuickAction } from "./agent/quickActions";
 interface PendingApproval {
   request: ApprovalRequest;
   resolve(decision: ApprovalDecision): void;
+}
+
+/** Most recent user-authored text message in an agent transcript, used to
+ *  label operation-history records. Returns a generic fallback if none. */
+function latestUserText(messages: unknown[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m || typeof m !== "object") continue;
+    const msg = m as { role?: unknown; content?: unknown };
+    if (msg.role !== "user" || !Array.isArray(msg.content)) continue;
+    const text = msg.content
+      .filter(
+        (c): c is { type: string; text?: string } =>
+          !!c && typeof c === "object" && (c as { type?: unknown }).type === "text",
+      )
+      .map((c) => c.text ?? "")
+      .join("")
+      .trim();
+    if (text) return text.length > 120 ? `${text.slice(0, 120)}…` : text;
+  }
+  return "Agent run_commands";
 }
 
 export function App() {
@@ -238,6 +261,13 @@ export function App() {
     void hydrateChats();
   }, [hydrateChats]);
 
+  // ---- operation history: hydrate the durable audit log on mount ----
+  const hydrateOperations = useOperationHistory((s) => s.hydrate);
+  const rebindOperationsToPath = useOperationHistory((s) => s.rebindEphemeralToPath);
+  useEffect(() => {
+    void hydrateOperations();
+  }, [hydrateOperations]);
+
   // ---- model selection: hydrate from settings.json on mount ----
   const selectedModelId = useModels((s) => s.selectedModelId);
   const customModels = useModels((s) => s.customModels);
@@ -314,6 +344,7 @@ export function App() {
       sidecar,
       getTopology: () => topologyViewRef.current,
       requestApproval,
+      getRequestContext: () => latestUserText(next.state.messages as unknown[]),
       model: selectedModelRef.current,
       thinkingLevel: thinkingLevelRef.current,
     });
@@ -511,8 +542,12 @@ export function App() {
       setFilePath(saved);
       markClean();
       // If we just promoted an unsaved project to a real file, attach the
-      // active (ephemeral) chat to it so the conversation survives a restart.
-      if (wasEphemeral) await rebindEphemeralToPath(saved);
+      // active (ephemeral) chat and any in-memory operation records to it so
+      // they survive a restart.
+      if (wasEphemeral) {
+        await rebindEphemeralToPath(saved);
+        await rebindOperationsToPath(saved);
+      }
       return true;
     } catch (e) {
       alert(`Failed to save: ${e}`);
@@ -526,7 +561,10 @@ export function App() {
       const wasEphemeral = tFilePath === null;
       setFilePath(saved);
       markClean();
-      if (wasEphemeral) await rebindEphemeralToPath(saved);
+      if (wasEphemeral) {
+        await rebindEphemeralToPath(saved);
+        await rebindOperationsToPath(saved);
+      }
     } catch (e) {
       alert(`Failed to save: ${e}`);
     }
@@ -655,6 +693,7 @@ export function App() {
           Interfaces
         </label>
         <ValidationPanel />
+        <OperationHistoryPanel />
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
       <CanvasToolbar />

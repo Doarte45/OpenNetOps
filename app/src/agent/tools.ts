@@ -12,6 +12,7 @@ import { SYMBOLS, symbolByKind } from "../editor/symbols";
 import { centroidOf, layoutNodes, type LayoutDirection } from "../editor/autoLayout";
 import { nextInterfaceName } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
+import { recordOperation } from "./operationHistoryStore";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -49,6 +50,9 @@ interface BuildToolsOptions {
   /** Access the editor's Zustand store. Each call reads fresh state. */
   getStore: () => TopologyState;
   requestApproval: ApprovalHandler;
+  /** Latest natural-language user request, used to label operation-history
+   *  records. Optional — falls back to a generic label when unavailable. */
+  getRequestContext?: () => string;
 }
 
 function formatBatchResults(results: BatchResult[]): string {
@@ -254,9 +258,24 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     execute: async (_toolCallId, params: Static<typeof runCommandsParams>) => {
       const batches = params.batches as Batch[];
       const needsApproval = batches.some((b) => b.mode === "config");
+      const startedAt = Date.now();
+      const topologyPath = opts.getStore().filePath;
+      const request = opts.getRequestContext?.() || "Agent run_commands";
+      const devices = [...new Set(batches.map((b) => b.device))];
+      const approval = needsApproval ? "approved" : "not_required";
       if (needsApproval) {
         const decision = await opts.requestApproval({ batches });
         if (decision === "reject") {
+          recordOperation({
+            source: "agent",
+            request,
+            topologyPath,
+            startedAt,
+            durationMs: Date.now() - startedAt,
+            approval: "rejected",
+            devices,
+            batches: null,
+          });
           throw new Error("User rejected the config batch. No commands were executed.");
         }
       }
@@ -267,12 +286,33 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         for (const r of response.batches) {
           status.setStatus(r.device, r.ok ? "success" : "failed");
         }
+        recordOperation({
+          source: "agent",
+          request,
+          topologyPath,
+          startedAt,
+          durationMs: Date.now() - startedAt,
+          approval,
+          devices,
+          batches: response.batches,
+        });
         return {
           content: [{ type: "text", text: formatBatchResults(response.batches) }],
           details: response.batches,
         };
       } catch (e) {
         for (const b of batches) status.setStatus(b.device, "failed");
+        recordOperation({
+          source: "agent",
+          request,
+          topologyPath,
+          startedAt,
+          durationMs: Date.now() - startedAt,
+          approval,
+          devices,
+          batches: null,
+          error: e instanceof Error ? e.message : String(e),
+        });
         throw e;
       }
     },

@@ -743,18 +743,38 @@ body, html, #root {
   height: 100%;
   pointer-events: auto;
 }
+/* When the submenu flips to the left, the bridge must follow to the other
+   edge so the cursor can still traverse the gap without closing it. */
+.canvas-context-menu-submenu-host.flip-left::after {
+  left: auto;
+  right: 100%;
+}
+/* Kept mounted (visibility:hidden) rather than display:none so it can be
+   measured for viewport-aware flipping. Visibility + flip are driven by JS. */
 .canvas-context-menu-submenu {
   position: absolute;
   top: 0;
   left: 100%;
   margin-left: 2px;
   min-width: 220px;
-  display: none;
-}
-.canvas-context-menu-submenu-host:hover > .canvas-context-menu-submenu,
-.canvas-context-menu-submenu-host:focus-within > .canvas-context-menu-submenu {
   display: flex;
   flex-direction: column;
+  visibility: hidden;
+  pointer-events: none;
+}
+.canvas-context-menu-submenu.open {
+  visibility: visible;
+  pointer-events: auto;
+}
+.canvas-context-menu-submenu.flip-up {
+  top: auto;
+  bottom: 0;
+}
+.canvas-context-menu-submenu.flip-left {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 2px;
 }
 
 /* canvas toolbar ---- */

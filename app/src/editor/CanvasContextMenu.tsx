@@ -60,7 +60,14 @@ export function CanvasContextMenu({
   onClose,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const submenuHostRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
+  // Drives submenu visibility + viewport-aware flipping from JS instead of a
+  // pure CSS `:hover` rule, so we can measure the submenu and flip it back
+  // into view when it would overflow the bottom/right edge of the window.
+  const [submenuOpen, setSubmenuOpen] = useState(false);
+  const [submenuFlip, setSubmenuFlip] = useState({ up: false, left: false });
 
   // Close on outside click, Escape, scroll, or wheel.
   useEffect(() => {
@@ -99,6 +106,26 @@ export function CanvasContextMenu({
     if (nx !== pos.x || ny !== pos.y) setPos({ x: nx, y: ny });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [x, y]);
+
+  // Measure the submenu (kept mounted with visibility:hidden so it has real
+  // dimensions) and decide whether to flip it up/left to stay on-screen. Uses
+  // the same 4px viewport margin as the main-menu clamp above.
+  function openSubmenu() {
+    const host = submenuHostRef.current;
+    const sub = submenuRef.current;
+    if (host && sub) {
+      const hostRect = host.getBoundingClientRect();
+      const subW = sub.offsetWidth;
+      const subH = sub.offsetHeight;
+      const up = hostRect.top + subH > window.innerHeight - 4;
+      const left = hostRect.right + subW > window.innerWidth - 4;
+      setSubmenuFlip({ up, left });
+    }
+    setSubmenuOpen(true);
+  }
+  function closeSubmenu() {
+    setSubmenuOpen(false);
+  }
 
   const quickActionItems: Item[] =
     target === "item" && quickActions.length > 0 && quickActionsLabel
@@ -159,12 +186,28 @@ export function CanvasContextMenu({
             const key = `${gi}-${ii}`;
             if (it.submenu) {
               return (
-                <div key={key} className="canvas-context-menu-submenu-host">
+                <div
+                  key={key}
+                  ref={submenuHostRef}
+                  className={`canvas-context-menu-submenu-host${
+                    submenuOpen && submenuFlip.left ? " flip-left" : ""
+                  }`}
+                  onMouseEnter={openSubmenu}
+                  onFocus={openSubmenu}
+                  onMouseLeave={closeSubmenu}
+                  onBlur={closeSubmenu}
+                >
                   <button role="menuitem" className="has-submenu" disabled={it.disabled}>
                     <span>{it.label}</span>
                     <span className="kbd">›</span>
                   </button>
-                  <div className="canvas-context-menu canvas-context-menu-submenu" role="menu">
+                  <div
+                    ref={submenuRef}
+                    className={`canvas-context-menu canvas-context-menu-submenu${
+                      submenuOpen ? " open" : ""
+                    }${submenuFlip.up ? " flip-up" : ""}${submenuFlip.left ? " flip-left" : ""}`}
+                    role="menu"
+                  >
                     {it.submenu.map((sub, si) => (
                       <button
                         key={`${key}-${si}`}

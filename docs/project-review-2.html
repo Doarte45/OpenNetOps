@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenNetOps V2 Project Review 2</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #161618;
+      --surface: #202023;
+      --surface-2: #2a2a2e;
+      --surface-3: #35353b;
+      --border: #34343a;
+      --text: #dedee3;
+      --muted: #a3a3ad;
+      --faint: #74747e;
+      --accent: #8f9bff;
+      --ok: #7bd3a0;
+      --warn: #e0b15a;
+      --err: #e8898f;
+      --code: #111113;
+      --radius: 8px;
+      --shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 500px at 50% -20%, rgba(143, 155, 255, 0.10), transparent 70%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover { text-decoration: underline; }
+
+    .page {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 28px;
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 32px 28px 64px;
+    }
+
+    aside {
+      position: sticky;
+      top: 24px;
+      align-self: start;
+      background: rgba(32, 32, 35, 0.88);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+
+    aside h2 {
+      margin: 0 0 12px;
+      font-size: 13px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    aside ol {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+    }
+
+    aside li { margin: 7px 0; }
+    main { min-width: 0; }
+
+    header {
+      margin-bottom: 28px;
+      padding: 28px;
+      background: rgba(32, 32, 35, 0.70);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 5vw, 44px);
+      line-height: 1.12;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      max-width: 850px;
+    }
+
+    section {
+      margin: 28px 0;
+      padding: 24px;
+      background: rgba(32, 32, 35, 0.64);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 24px;
+      line-height: 1.25;
+    }
+
+    h3 {
+      margin: 22px 0 8px;
+      font-size: 18px;
+      line-height: 1.3;
+    }
+
+    h4 {
+      margin: 16px 0 6px;
+      font-size: 15px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    p { margin: 10px 0; }
+    ul, ol { padding-left: 22px; }
+    li { margin: 6px 0; }
+
+    code {
+      background: var(--code);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: #eeeeef;
+      font-family: "Cascadia Code", "Consolas", monospace;
+      font-size: 0.92em;
+    }
+
+    pre {
+      overflow: auto;
+      padding: 14px;
+      background: var(--code);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: #eeeeef;
+      font-family: "Cascadia Code", "Consolas", monospace;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    pre code {
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 14px;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 10px;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-2);
+      text-align: left;
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .ok { color: var(--ok); border-color: rgba(123, 211, 160, 0.38); }
+    .warn { color: var(--warn); border-color: rgba(224, 177, 90, 0.42); }
+    .err { color: var(--err); border-color: rgba(232, 137, 143, 0.42); }
+    .muted { color: var(--muted); }
+
+    .callout {
+      padding: 14px 16px;
+      border: 1px solid rgba(224, 177, 90, 0.42);
+      border-left: 4px solid var(--warn);
+      border-radius: var(--radius);
+      background: rgba(224, 177, 90, 0.08);
+    }
+
+    .finding {
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+      margin-top: 18px;
+    }
+
+    .finding:first-of-type {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    @media (max-width: 920px) {
+      .page {
+        display: block;
+        padding: 18px 14px 42px;
+      }
+
+      aside {
+        position: static;
+        margin-bottom: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <aside>
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#summary">Executive Summary</a></li>
+        <li><a href="#verification">Verification</a></li>
+        <li><a href="#prior">Prior Checks</a></li>
+        <li><a href="#deferred">Deferred Item</a></li>
+        <li><a href="#findings">New Findings</a></li>
+        <li><a href="#audit-notes">Audit Notes</a></li>
+        <li><a href="#merge">Merge Readiness</a></li>
+        <li><a href="#priorities">Priorities</a></li>
+        <li><a href="#threads">Remediation Threads</a></li>
+      </ol>
+    </aside>
+
+    <main>
+      <header>
+        <h1>OpenNetOps V2 Project Review 2</h1>
+        <p class="subtitle">
+          Second audit of the implemented recommendations from the first project review.
+          Prior priority issue 5, richer config approval with preflight checks, is explicitly
+          deferred and excluded from merge readiness in this review.
+        </p>
+      </header>
+
+      <section id="summary">
+        <h2>Executive Summary</h2>
+        <p>
+          The implementation covers most previously resolved items: LLM calls route through
+          the sidecar proxy, topology save IPC no longer exposes a generic renderer-provided
+          write primitive, topology ingestion returns structured warnings, readiness and
+          validation UI exist, credentials can be managed in-app, operation history and chat
+          sessions persist locally, selected canvas devices are passed to the agent, runtime
+          highlights exist, and discoverability surfaces were added.
+        </p>
+        <p>
+          The current app is <strong>not merge-ready</strong> because frontend typecheck fails.
+          Additional follow-up issues remain around <code>.gns3</code> save behavior, executor
+          timeouts and per-device serialization, destructive topology edit approval, Electron
+          sandboxing, readiness color severity, and stale READMEs.
+        </p>
+      </section>
+
+      <section id="verification">
+        <h2>Verification Performed</h2>
+        <pre><code>cd backend
+.\.venv\Scripts\python.exe -m pytest
+Result: 42 passed</code></pre>
+        <pre><code>cd app
+npm run typecheck
+Result: failed
+
+src/agent/ChatPanel.tsx(278,12): error TS2678: Type '"clear"' is not comparable to type '"reasoning" | "model" | "manage" | "new"'.</code></pre>
+        <pre><code>cd repo root
+.\backend\.venv\Scripts\python.exe -m pytest
+Result: failed during collection
+
+Reason: pytest collected vendored gns3-gui/tests, which requires PyQt6/sip.</code></pre>
+        <pre><code>git status --short
+Result before creating this report: clean</code></pre>
+        <p>Static searches were also run for provider-key exposure, IPC file writes, save-path handling, executor locking and timeouts, topology-tool approval paths, persisted IPC validation, and README staleness.</p>
+      </section>
+
+      <section id="prior">
+        <h2>Prior Recommendations: Implementation Check</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Recommendation</th>
+              <th>Status</th>
+              <th>Evidence And Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Provider API key removal from renderer</td>
+              <td><span class="badge ok">Mostly implemented</span></td>
+              <td>
+                Backend exposes <code>POST /v1/chat/completions</code> and injects
+                <code>OPENROUTER_API_KEY</code> server-side
+                (<code>backend/opennetops_backend/main.py:367</code>,
+                <code>:370</code>, <code>:379</code>, <code>:388</code>).
+                Tests assert the upstream bearer token is the real provider key
+                (<code>backend/tests/test_chat_proxy.py:97</code>). The renderer
+                still writes sidecar tokens into <code>process.env.OPENROUTER_API_KEY</code>
+                and <code>OPENAI_API_KEY</code> for pi-ai compatibility
+                (<code>app/src/agent/agent.ts:89-91</code>), which is acceptable but
+                misleadingly named.
+              </td>
+            </tr>
+            <tr>
+              <td>IPC topology save hardening</td>
+              <td><span class="badge warn">Partial</span></td>
+              <td>
+                Preload exposes document-based save methods
+                (<code>app/electron/preload.ts:56</code>, <code>:58</code>), and main
+                validates/writes topology documents (<code>app/electron/main.ts:44</code>).
+                However, opening a <code>.gns3</code> file can set
+                <code>currentTopologyPath</code> to that path and later plain Save can
+                write OpenNetOps JSON there (<code>app/electron/main.ts:160</code>,
+                <code>:162</code>, <code>:172</code>, <code>:195</code>).
+              </td>
+            </tr>
+            <tr>
+              <td>Topology ingestion validation and warnings</td>
+              <td><span class="badge ok">Implemented</span></td>
+              <td>
+                Pydantic-backed validation returns <code>devices_indexed</code> and
+                structured warnings without raising on malformed input
+                (<code>backend/opennetops_backend/topology.py:38</code>, <code>:97</code>,
+                <code>:100</code>; <code>backend/opennetops_backend/main.py:116</code>,
+                <code>:323</code>, <code>:324</code>). Tests cover duplicates, missing
+                credentials, fake devices, bad ports, unsupported vendors, missing vendors,
+                and missing management IPs.
+              </td>
+            </tr>
+            <tr>
+              <td>Readiness badges and validation panel</td>
+              <td><span class="badge ok">Implemented</span></td>
+              <td>
+                Readiness derives from local config and backend warnings
+                (<code>app/src/editor/readiness.ts:55</code>, <code>:61</code>),
+                nodes render dots (<code>app/src/editor/DeviceNode.tsx:66</code>),
+                inspector shows readiness (<code>app/src/editor/Inspector.tsx:76</code>,
+                <code>:96</code>), and <code>ValidationPanel</code> groups and focuses
+                issues (<code>app/src/editor/ValidationPanel.tsx:15</code>, <code>:39</code>).
+                Severity coloring needs polish for some backend error states.
+              </td>
+            </tr>
+            <tr>
+              <td>Credential manager</td>
+              <td><span class="badge ok">Implemented</span></td>
+              <td>
+                Backend CRUD endpoints exist and are tested
+                (<code>backend/opennetops_backend/main.py:248</code>, <code>:258</code>,
+                <code>:279</code>, <code>:308</code>; <code>backend/tests/test_creds_api.py</code>).
+                The renderer modal can list, create, update, delete, and test credentials
+                (<code>app/src/credentials/CredentialManagerModal.tsx:27</code>,
+                <code>:64</code>, <code>:83</code>, <code>:200</code>, <code>:233</code>,
+                <code>:256</code>).
+              </td>
+            </tr>
+            <tr>
+              <td>Operation history persistence</td>
+              <td><span class="badge ok">Implemented</span></td>
+              <td>
+                <code>recordOperation()</code> persists records
+                (<code>app/src/agent/operationHistoryStore.ts:147</code>, <code>:161</code>).
+                Agent runs and quick actions call it
+                (<code>app/src/agent/tools.ts:269</code>, <code>:289</code>, <code>:305</code>;
+                <code>app/src/agent/quickActions.ts:193</code>). Electron validates and
+                persists records through operation IPC handlers
+                (<code>app/electron/main.ts:383</code>, <code>:406</code>, <code>:410</code>,
+                <code>:419</code>, <code>:427</code>).
+              </td>
+            </tr>
+            <tr>
+              <td>Multi-chat session management</td>
+              <td><span class="badge ok">Implemented</span></td>
+              <td>
+                The renderer chat-session store hydrates, creates, switches, persists,
+                rebinds, and marks generated titles
+                (<code>app/src/agent/chatSessionStore.ts:68</code>, <code>:83</code>,
+                <code>:210</code>). App wiring creates/switches by topology path
+                (<code>app/src/App.tsx:249</code>, <code>:297</code>, <code>:313</code>).
+                Electron validates and persists chats
+                (<code>app/electron/main.ts:273</code>, <code>:287</code>, <code>:291</code>,
+                <code>:300</code>, <code>:308</code>).
+              </td>
+            </tr>
+            <tr>
+              <td>Canvas-agent selected-device context and highlights</td>
+              <td><span class="badge ok">Implemented</span></td>
+              <td>
+                Selected devices flow into agent context (<code>app/src/App.tsx:208</code>).
+                <code>list_devices</code> reports selection and marks referenced
+                (<code>app/src/agent/tools.ts:322</code>, <code>:351</code>, <code>:356</code>).
+                Runtime statuses track running/success/failed
+                (<code>app/src/agent/tools.ts:283</code>, <code>:287</code>, <code>:304</code>;
+                <code>app/src/agent/runtimeStatusStore.ts:3</code>, <code>:24</code>).
+                Context-menu quick actions are present
+                (<code>app/src/editor/Canvas.tsx:807</code>,
+                <code>app/src/editor/CanvasContextMenu.tsx:131</code>, <code>:138</code>).
+              </td>
+            </tr>
+            <tr>
+              <td>Discoverability improvements</td>
+              <td><span class="badge ok">Implemented</span></td>
+              <td>
+                Command palette, help overlay, shared shortcuts, app shortcuts, and canvas
+                empty-state hints exist
+                (<code>app/src/editor/CommandPalette.tsx:23</code>,
+                <code>app/src/editor/HelpOverlay.tsx:10</code>,
+                <code>app/src/editor/shortcuts.ts:1</code>,
+                <code>app/src/App.tsx:611</code>, <code>:654</code>, <code>:658</code>,
+                <code>:676</code>, <code>app/src/editor/Canvas.tsx:789</code>).
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="deferred">
+        <h2>Deferred / Excluded Item</h2>
+        <div class="callout">
+          <h3>Prior Priority Issue 5: Richer Config Approval With Preflight Checks</h3>
+          <p>
+            This item is explicitly deferred and excluded from merge readiness because it
+            cannot be tested at the moment. Config-mode command batches still use the existing
+            approval bubble path (<code>app/src/agent/tools.ts:260</code>, <code>:266</code>;
+            <code>app/src/App.tsx:234</code>). There is no richer preflight-backed change
+            review panel in this audit scope.
+          </p>
+        </div>
+      </section>
+
+      <section id="findings">
+        <h2>New Findings</h2>
+
+        <div class="finding">
+          <h3>ONO2-01 High: Frontend Typecheck Fails On Stale <code>/clear</code> Branch <span class="badge ok">Resolved</span></h3>
+          <p><strong>Status:</strong> Resolved (2026-06-25, Thread 1). Removed the stale <code>case "clear"</code> branch in <code>app/src/agent/ChatPanel.tsx</code>; <code>/clear</code> still works as a hidden alias dispatching through <code>kind: "new"</code>. <code>cd app &amp;&amp; npm run typecheck</code> now passes.</p>
+          <p><strong>Evidence:</strong> <code>npm run typecheck</code> fails at <code>app/src/agent/ChatPanel.tsx:278</code>.</p>
+          <p>
+            <code>SlashCommand.kind</code> is now <code>"model" | "reasoning" | "manage" | "new"</code>
+            (<code>app/src/agent/chatCommands.ts:11</code>). <code>/clear</code> is represented as a
+            hidden alias with <code>kind: "new"</code> (<code>app/src/agent/chatCommands.ts:24</code>),
+            but <code>ChatPanel.runCommand()</code> still has a <code>case "clear"</code> branch.
+          </p>
+          <p><strong>Impact:</strong> The app is not typecheck-clean and should not be merged as-is.</p>
+        </div>
+
+        <div class="finding">
+          <h3>ONO2-02 Medium: Opening <code>.gns3</code> Can Lead To Plain Save Overwriting It</h3>
+          <p>
+            The open dialog allows <code>.gns3</code> files and stores the opened path unchanged
+            (<code>app/electron/main.ts:160</code>, <code>:162</code>, <code>:172</code>).
+            Plain Save later writes the OpenNetOps document to that path
+            (<code>app/electron/main.ts:195</code>).
+          </p>
+          <p><strong>Impact:</strong> A user can overwrite a GNS3 project with OpenNetOps JSON.</p>
+        </div>
+
+        <div class="finding">
+          <h3>ONO2-03 Medium: Executor Still Lacks Timeouts And Per-Device Serialization</h3>
+          <p>
+            Executor concurrency is bounded only by a global semaphore
+            (<code>backend/opennetops_backend/executor.py:172</code>). Real execution uses
+            <code>asyncio.to_thread()</code> with no <code>wait_for</code> or per-device lock
+            (<code>backend/opennetops_backend/executor.py:203</code>), and <code>ConnectHandler</code>
+            is called without explicit timeout settings.
+          </p>
+          <p><strong>Impact:</strong> Hung SSH sessions can occupy workers indefinitely, and overlapping config batches against one device can race.</p>
+        </div>
+
+        <div class="finding">
+          <h3>ONO2-04 Medium: Destructive Topology Agent Tools Still Mutate Without Approval</h3>
+          <p>
+            Approval is checked only for config-mode <code>run_commands</code>
+            (<code>app/src/agent/tools.ts:260</code>, <code>:266</code>).
+            <code>generate_topology</code> calls <code>replaceTopology()</code>
+            (<code>app/src/agent/tools.ts:364</code>, <code>:391</code>),
+            <code>remove_items</code> deletes links and nodes
+            (<code>app/src/agent/tools.ts:471</code>, <code>:506</code>, <code>:507</code>),
+            and <code>relayout</code> also replaces topology state
+            (<code>app/src/agent/tools.ts:552</code>, <code>:561</code>).
+          </p>
+          <p><strong>Impact:</strong> The agent can replace or delete local diagram work without explicit review.</p>
+        </div>
+
+        <div class="finding">
+          <h3>ONO2-05 Low/Medium: Readiness Dot Severity Does Not Fully Match Backend Error Severity <span class="badge ok">Resolved</span></h3>
+          <p><strong>Status:</strong> Resolved (2026-06-25, Thread 1). <code>.readiness-dot.missing_credential</code> and <code>.readiness-dot.missing_vendor</code> now use <code>var(--err)</code> in <code>app/src/app.css</code>, so all four backend error states render red; <code>missing_ip</code> and <code>invalid_mgmt_port</code> remain amber as genuine warnings.</p>
+          <p>
+            Backend emits error severity for missing vendor, unsupported vendor, missing credential,
+            and duplicate name. CSS renders unsupported vendor and duplicate name as error color,
+            but missing credential and missing vendor as warning color
+            (<code>app/src/app.css:249</code>, <code>:250</code>, <code>:251</code>,
+            <code>:253</code>, <code>:254</code>).
+          </p>
+          <p><strong>Impact:</strong> The canvas may understate not-indexed backend error states.</p>
+        </div>
+
+        <div class="finding">
+          <h3>ONO2-06 Low: README Documentation Is Stale</h3>
+          <p>
+            The root README still labels the app as Phase 2 and marks Phase 3/4 incomplete
+            (<code>README.md:22</code>, <code>:42</code>, <code>:43</code>, <code>:44</code>).
+            <code>app/README.md</code> still says the topology canvas and credential manager
+            are not present (<code>app/README.md:30</code>, <code>:40</code>, <code>:41</code>).
+            <code>backend/README.md</code> still references waiting for credential-manager UI
+            (<code>backend/README.md:48</code>).
+          </p>
+          <p><strong>Impact:</strong> New contributors may follow obsolete setup and usage flows.</p>
+        </div>
+
+        <div class="finding">
+          <h3>ONO2-07 Low: Electron Sandbox Remains Disabled</h3>
+          <p>
+            BrowserWindow uses <code>contextIsolation: true</code> and
+            <code>nodeIntegration: false</code>, but <code>sandbox</code> is still
+            <code>false</code> (<code>app/electron/main.ts:137</code>,
+            <code>:138</code>, <code>:139</code>).
+          </p>
+          <p><strong>Impact:</strong> This remains an outstanding Electron hardening follow-up.</p>
+        </div>
+
+        <div class="finding">
+          <h3>ONO2-08 Low: Backend Test Command Is Easy To Run From The Wrong Directory</h3>
+          <p>
+            Running pytest from the repo root collects vendored <code>gns3-gui/tests</code> and
+            fails on missing PyQt6/sip. Running from <code>backend/</code> passes.
+          </p>
+          <p><strong>Impact:</strong> Developers and CI can get misleading failures unrelated to OpenNetOps backend code.</p>
+        </div>
+      </section>
+
+      <section id="audit-notes">
+        <h2>General App Audit Notes</h2>
+        <ul>
+          <li>The sidecar boundary is much stronger than in the first review: credentials and provider keys are not directly handed to arbitrary renderer code paths, and the backend has meaningful unit coverage.</li>
+          <li>IPC persistence for chats and operations validates top-level record shape before writing. Deeper validation of opaque message and batch payloads could be added later.</li>
+          <li>The frontend lacks automated UI tests for the new interaction-heavy areas: credential manager, chat sessions, operation history, validation panel, command palette, and destructive topology tools.</li>
+          <li>The backend tests are healthy from the intended directory, but executor timeout and lock behavior is not represented because that behavior does not exist yet.</li>
+          <li>The product has moved beyond the phase labels in the READMEs and should be documented as an integrated topology editor plus agent workflow.</li>
+        </ul>
+      </section>
+
+      <section id="merge">
+        <h2>Merge Readiness</h2>
+        <p><span class="badge err">Not merge-ready</span></p>
+        <p>The original blocking reason — the frontend typecheck failure in <code>app/src/agent/ChatPanel.tsx</code> — was resolved in Thread 1 (2026-06-25); typecheck now passes. Remaining items (Threads 2–5) are non-blocking follow-ups.</p>
+        <p>Backend status is healthy with the intended command from <code>backend/</code>: <strong>42 passed</strong>.</p>
+        <p class="muted">
+          Non-blocking for this audit, but still tracked: richer config approval is deferred,
+          execution timeouts and per-device serialization are unresolved, destructive topology
+          approval is unresolved, Electron sandbox is disabled, and READMEs are stale.
+        </p>
+      </section>
+
+      <section id="priorities">
+        <h2>Recommended Next Priority Order</h2>
+        <ol>
+          <li><s>Fix the frontend typecheck failure in <code>ChatPanel.tsx</code>.</s> <span class="badge ok">Done</span> (Thread 1, 2026-06-25)</li>
+          <li>Fix <code>.gns3</code> import/save behavior so Save cannot overwrite a GNS3 project with OpenNetOps JSON.</li>
+          <li>Add executor connect/command timeout support and per-device config serialization or rejection.</li>
+          <li>Add approval for destructive topology tools: replace topology, delete nodes/links, and bulk mutations.</li>
+          <li>Update root, app, and backend READMEs to match current functionality and correct test commands.</li>
+          <li><s>Revisit readiness severity mapping so canvas status colors match backend severity.</s> <span class="badge ok">Done</span> (Thread 1, 2026-06-25)</li>
+          <li>Test and enable Electron sandbox if preload compatibility allows it.</li>
+          <li>Return to richer config approval with preflight checks when it becomes testable.</li>
+        </ol>
+      </section>
+
+      <section id="threads">
+        <h2>Remediation Plan — Work Threads</h2>
+        <p>
+          This section turns the findings above into executable work units. Each thread is
+          self-contained: a fresh session can pick up a single thread from this document alone,
+          without re-reading the rest of the review. The eight findings group into
+          <strong>five threads, not eight</strong> — grouping is driven by (1) findings that
+          touch the <em>same file</em> (forced grouping to avoid merge conflicts) and (2) domain
+          cohesion and risk/size.
+        </p>
+        <div class="callout">
+          <strong>How to use:</strong> in a new session, say e.g.
+          <em>"Execute Thread 2 from <code>docs/project-review-2.md</code>."</em>
+          Land Thread 1 first; Threads 2–4 can run in parallel; Thread 5 last. Prior priority
+          issue 5 (richer config approval) is out of scope for every thread.
+        </div>
+
+        <div class="finding">
+          <h3>Thread 1 — Frontend unblock + polish <span class="badge ok">Resolved</span></h3>
+          <p><strong>Status:</strong> Resolved (2026-06-25). Both findings fixed; <code>cd app &amp;&amp; npm run typecheck</code> passes.</p>
+          <p><strong>Findings:</strong> ONO2-01 (merge blocker), ONO2-05.
+            <strong>Files:</strong> <code>app/src/agent/ChatPanel.tsx</code>,
+            <code>app/src/app.css</code>.</p>
+          <ul>
+            <li>ONO2-01: remove the stale <code>case "clear"</code> branch at
+              <code>app/src/agent/ChatPanel.tsx:278</code>. <code>SlashCommand.kind</code> no longer
+              includes <code>"clear"</code> (<code>app/src/agent/chatCommands.ts:11</code>);
+              <code>/clear</code> is now a hidden alias with <code>kind: "new"</code>
+              (<code>app/src/agent/chatCommands.ts:24</code>), so the branch is unreachable.</li>
+            <li>ONO2-05: in <code>app/src/app.css</code> (lines ~249–254), move
+              <code>.readiness-dot.missing_credential</code> and
+              <code>.readiness-dot.missing_vendor</code> from <code>var(--warn)</code> to
+              <code>var(--err)</code> to match backend <code>severity="error"</code>
+              (<code>backend/opennetops_backend/topology.py:148,179</code>). Leave
+              <code>missing_ip</code> / <code>invalid_mgmt_port</code> as warning color.</li>
+          </ul>
+          <p><strong>Dependencies:</strong> none — this is the blocker; land it before the others
+            so they rebase onto a clean typecheck.
+            <strong>Verify:</strong> <code>cd app &amp;&amp; npm run typecheck</code> passes; a node
+            missing credential/vendor renders a red readiness dot, not amber.</p>
+        </div>
+
+        <div class="finding">
+          <h3>Thread 2 — Electron file safety + hardening</h3>
+          <p><strong>Findings:</strong> ONO2-02, ONO2-07.
+            <strong>Files:</strong> <code>app/electron/main.ts</code> (single file — this is
+            <em>why</em> they share a thread; splitting guarantees a merge conflict).</p>
+          <ul>
+            <li>ONO2-02: treat <code>.gns3</code> as import-only. The open dialog allows
+              <code>.gns3</code> (<code>app/electron/main.ts:162</code>) and sets
+              <code>currentTopologyPath</code> to the opened path (<code>:172</code>), so a later
+              plain Save writes OpenNetOps JSON there (<code>:195</code>). After opening a
+              non-<code>.onops</code> file, leave <code>currentTopologyPath</code> null (or set an
+              <code>imported</code> flag) so the next Save is forced through Save As with an
+              <code>.onops</code> target.</li>
+            <li>ONO2-07: flip <code>sandbox: false</code> to <code>true</code>
+              (<code>app/electron/main.ts:139</code>) and confirm the preload
+              (<code>app/electron/preload.ts</code>) still functions; if an API breaks under
+              sandbox, resolve it or document why sandbox must stay off.</li>
+          </ul>
+          <p><strong>Dependencies:</strong> none beyond Thread 1 landing first (rebase only).
+            <strong>Verify:</strong> open a <code>.gns3</code>, edit, press Save → must prompt Save
+            As with an <code>.onops</code> default and leave the original <code>.gns3</code>
+            untouched; app still launches and all IPC works with <code>sandbox: true</code>.</p>
+        </div>
+
+        <div class="finding">
+          <h3>Thread 3 — Backend executor reliability + test hygiene</h3>
+          <p><strong>Findings:</strong> ONO2-03 (substantial), ONO2-08.
+            <strong>Files:</strong> <code>backend/opennetops_backend/executor.py</code>, a new root
+            <code>pytest.ini</code> (or equivalent), and new tests under
+            <code>backend/tests/</code>.</p>
+          <ul>
+            <li>ONO2-03: concurrency is bounded only by a global semaphore
+              (<code>backend/opennetops_backend/executor.py:172</code>) and real execution runs
+              through <code>asyncio.to_thread()</code> with no timeout or per-device lock
+              (<code>:203</code>); <code>ConnectHandler</code> (<code>:22</code>, <code>:30</code>)
+              gets no explicit timeouts. Add configurable connect/command timeouts, wrap worker
+              execution in <code>asyncio.wait_for</code>, and serialize (or reject) overlapping
+              config batches per device with a per-device lock. Add unit tests.</li>
+            <li>ONO2-08: add a root <code>pytest.ini</code> that limits collection to
+              <code>backend/tests</code> so running pytest from the repo root no longer collects
+              vendored <code>gns3-gui/tests</code> (which needs PyQt6/sip and fails).</li>
+          </ul>
+          <p><strong>Dependencies:</strong> none — fully disjoint from Threads 1/2/4.
+            <strong>Verify:</strong>
+            <code>cd backend &amp;&amp; .\.venv\Scripts\python.exe -m pytest</code> passes including
+            the new timeout / per-device tests; <code>pytest</code> from the repo root no longer
+            fails on missing PyQt6.</p>
+        </div>
+
+        <div class="finding">
+          <h3>Thread 4 — Agent destructive-edit approval <span class="badge muted">standalone</span></h3>
+          <p><strong>Findings:</strong> ONO2-04.
+            <strong>Files:</strong> <code>app/src/agent/tools.ts</code> (and likely a small approval
+            UI component + minor <code>app/src/app.css</code> additions).</p>
+          <p>
+            Approval is currently checked only for config-mode <code>run_commands</code>
+            (<code>app/src/agent/tools.ts:260,266</code>). Add a topology-edit approval path covering
+            <code>generate_topology</code> (<code>:364,391</code>), <code>remove_items</code>
+            (<code>:471,506,507</code>), and <code>relayout</code> (<code>:552,561</code>). Show a
+            before/after summary; on approval apply the change as a single undo entry; on reject,
+            leave the diagram unchanged.
+          </p>
+          <p><strong>Dependencies:</strong> isolated by design (largest surface, most likely to
+            grow). Only overlap risk is <code>app/src/app.css</code> vs Thread 1's color edit — a
+            trivial rebase.
+            <strong>Verify:</strong> triggering
+            <code>generate_topology</code>/<code>remove_items</code>/<code>relayout</code> surfaces an
+            approval step; reject leaves the diagram untouched; approve creates exactly one undo
+            entry.</p>
+        </div>
+
+        <div class="finding">
+          <h3>Thread 5 — Docs <span class="badge muted">DO LAST</span></h3>
+          <p><strong>Findings:</strong> ONO2-06.
+            <strong>Files:</strong> <code>README.md</code>, <code>app/README.md</code>,
+            <code>backend/README.md</code>.</p>
+          <p>
+            Update the READMEs to describe the shipped product — integrated topology editor plus
+            agent workflow (canvas, credential manager, chat sessions, operation history, validation
+            panel) — and correct the test commands. Stale spots: <code>README.md:22,42,43,44</code>;
+            <code>app/README.md:30,40,41</code>; <code>backend/README.md:48</code>.
+          </p>
+          <p><strong>Dependencies:</strong> do this <strong>last</strong> so it reflects the final
+            state, including the corrected pytest command from Thread 3.
+            <strong>Verify:</strong> READMEs read true against the implemented features, and every
+            documented setup/test command runs clean.</p>
+        </div>
+
+        <h4>Sequencing</h4>
+        <ol>
+          <li><strong>Thread 1 first, alone</strong> — unblocks typecheck.</li>
+          <li><strong>Threads 2, 3, 4 in parallel</strong> — disjoint file sets
+            (<code>electron/main.ts</code> / <code>backend/executor.py</code> /
+            <code>agent/tools.ts</code>).</li>
+          <li><strong>Thread 5 last</strong> — captures the end state.</li>
+        </ol>
+      </section>
+
+      <section>
+        <h2>Public API / Interface Impact</h2>
+        <p>
+          This audit made no application, backend, schema, IPC, or TypeScript API changes.
+          It only adds the second review documentation artifacts:
+          <code>docs/project-review-2.md</code> and <code>docs/project-review-2.html</code>.
+        </p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

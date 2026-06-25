@@ -247,9 +247,9 @@ body, html, #root {
 .readiness-dot.fake { background: var(--text-faint); }
 .readiness-dot.unconfigured { background: var(--text-dim); }
 .readiness-dot.missing_ip,
+.readiness-dot.invalid_mgmt_port { background: var(--warn); }
 .readiness-dot.missing_credential,
 .readiness-dot.missing_vendor,
-.readiness-dot.invalid_mgmt_port { background: var(--warn); }
 .readiness-dot.unsupported_vendor,
 .readiness-dot.duplicate_name { background: var(--err); }
 .device-fallback {

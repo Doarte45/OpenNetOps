@@ -275,13 +275,6 @@ export function ChatPanel({
         clearInputAndMenu();
         onManageModels();
         break;
-      case "clear":
-        // The messages setter doesn't notify subscribers (see quickActions.ts),
-        // so bump our own tick to re-render the now-empty transcript.
-        agent.state.messages = [];
-        setTick((n) => n + 1);
-        clearInputAndMenu();
-        break;
       case "new":
         useChatSessions.getState().newSessionForPath(topologyPath);
         clearInputAndMenu();

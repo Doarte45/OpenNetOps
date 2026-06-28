@@ -136,7 +136,7 @@ function createWindow(): void {
       preload: join(__dirname, "..", "preload", "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
     },
   });
 
@@ -169,7 +169,11 @@ ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents
   if (result.canceled || result.filePaths.length === 0) return null;
   const path = result.filePaths[0];
   const contents = readFileSync(path, "utf-8");
-  currentTopologyPath = path;
+  // Only adopt the opened path for native .onops files. Anything else (e.g. an
+  // imported .gns3 project) is import-only: leaving currentTopologyPath null
+  // forces the next Save through the Save-As dialog so we never overwrite the
+  // source file with OpenNetOps JSON.
+  currentTopologyPath = path.toLowerCase().endsWith(".onops") ? path : null;
   // Broadcast so the renderer can switch chat sessions (and any future
   // listeners) without depending on the call-site invoking this handler.
   mainWindow.webContents.send("topology:opened", path);

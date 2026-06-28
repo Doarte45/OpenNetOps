@@ -135,6 +135,7 @@ src/agent/ChatPanel.tsx(278,12): error TS2678: Type '"clear"' is not comparable 
 
 ### ONO2-02 Medium: Opening `.gns3` Can Lead To Plain Save Overwriting It With `.onops` JSON
 
+- **Status:** Resolved (2026-06-27, Thread 2). `dialog:openTopology` now only adopts the opened path when it ends in `.onops`; any other file (e.g. an imported `.gns3`) leaves `currentTopologyPath` null so the next Save is forced through the Save-As dialog with an `.onops` default (`app/electron/main.ts`). The renderer mirrors this: imported files load with a null path and bind their chat session to null, so Save promotes them to a fresh `.onops` (`app/src/App.tsx`). The original `.gns3` is never overwritten.
 - **Area:** File safety, import/export behavior.
 - **Evidence:** The open dialog allows `.gns3` files (`app/electron/main.ts:162`) and assigns the opened path to `currentTopologyPath` unchanged (`app/electron/main.ts:172`). Plain Save writes the OpenNetOps document to `currentTopologyPath` (`app/electron/main.ts:195`). The `.onops` extension is enforced only when the save dialog path is created (`app/electron/main.ts:193`, `app/electron/main.ts:213`), not when a `.gns3` file was opened.
 - **Impact:** A user can open a GNS3 file, make changes, press Save, and overwrite the original `.gns3` project with OpenNetOps JSON.
@@ -171,6 +172,7 @@ src/agent/ChatPanel.tsx(278,12): error TS2678: Type '"clear"' is not comparable 
 
 ### ONO2-07 Low: Electron Sandbox Remains Disabled
 
+- **Status:** Resolved (2026-06-27, Thread 2). `BrowserWindow` now runs with `sandbox: true` alongside the existing `contextIsolation: true` / `nodeIntegration: false` (`app/electron/main.ts`). The preload (`app/electron/preload.ts`) only uses `contextBridge`/`ipcRenderer`, both sandbox-compatible, so no preload changes were needed; all IPC surfaces (sidecar, open/save, credential manager, chat sessions, operation history, model settings) were verified working under the sandbox.
 - **Area:** Electron hardening.
 - **Evidence:** BrowserWindow uses `contextIsolation: true` and `nodeIntegration: false`, but `sandbox` is still `false` (`app/electron/main.ts:137`, `app/electron/main.ts:138`, `app/electron/main.ts:139`).
 - **Impact:** This was already called out as a follow-up in the first review. It is not a new regression, but it remains an outstanding hardening item.
@@ -204,7 +206,7 @@ Non-blocking for this specific audit, but should remain tracked:
 - Richer config approval with preflight checks is explicitly deferred and excluded.
 - Execution timeouts and per-device serialization remain unresolved.
 - Destructive topology edit approval remains unresolved.
-- Electron sandbox remains disabled.
+- ~~Electron sandbox remains disabled.~~ Resolved in Thread 2 (2026-06-27) — `sandbox: true` enabled.
 - README documentation is stale.
 
 Backend status:
@@ -214,12 +216,12 @@ Backend status:
 ## Recommended Next Priority Order
 
 1. ~~Fix the frontend typecheck failure in `ChatPanel.tsx`.~~ Done (Thread 1, 2026-06-25).
-2. Fix `.gns3` import/save behavior so plain Save cannot overwrite a GNS3 project with OpenNetOps JSON.
+2. ~~Fix `.gns3` import/save behavior so plain Save cannot overwrite a GNS3 project with OpenNetOps JSON.~~ Done (Thread 2, 2026-06-27).
 3. Add executor connect/command timeout support and per-device config serialization or rejection.
 4. Add approval for destructive topology tools: replace topology, delete nodes/links, and bulk mutations.
 5. Update root, app, and backend READMEs to match current functionality and correct test commands.
 6. ~~Revisit readiness severity mapping so canvas status colors match backend severity.~~ Done (Thread 1, 2026-06-25).
-7. Test and enable Electron sandbox if preload compatibility allows it.
+7. ~~Test and enable Electron sandbox if preload compatibility allows it.~~ Done (Thread 2, 2026-06-27).
 8. Return to richer config approval with preflight checks when it becomes testable.
 
 ## Public API / Interface Impact
@@ -264,8 +266,9 @@ out of scope for every thread.
 - **Verify:** `cd app && npm run typecheck` passes; on a node missing
   credential/vendor the readiness dot renders red, not amber.
 
-### Thread 2 — Electron file safety + hardening
+### Thread 2 — Electron file safety + hardening — RESOLVED (2026-06-27)
 
+- **Status:** Resolved. Both findings fixed and verified; `cd app && npm run typecheck` passes and all IPC surfaces work under `sandbox: true`.
 - **Findings:** ONO2-02, ONO2-07.
 - **Files:** `app/electron/main.ts` (single file — this is *why* they share a
   thread; splitting guarantees a merge conflict).

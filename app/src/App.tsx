@@ -294,7 +294,9 @@ export function App() {
   // else), start a fresh empty chat for it. Always-new-on-open per design. ----
   useEffect(() => {
     const off = window.api.onTopologyOpened((path) => {
-      newSessionForPath(path);
+      // Imported (non-.onops) files are unsaved until promoted, so bind the new
+      // chat to null rather than the source path.
+      newSessionForPath(path.toLowerCase().endsWith(".onops") ? path : null);
     });
     return off;
   }, [newSessionForPath]);
@@ -527,7 +529,11 @@ export function App() {
     if (!file) return;
     try {
       const doc = JSON.parse(file.contents);
-      loadFromJSON(doc, file.path);
+      // Non-.onops files (e.g. an imported .gns3) are import-only: treat them as
+      // unsaved so the title reflects that and a Save promotes them to a fresh
+      // .onops file (matching main's import-only path handling).
+      const isOnops = file.path.toLowerCase().endsWith(".onops");
+      loadFromJSON(doc, isOnops ? file.path : null);
       // The onTopologyOpened broadcast from main also fires here; that handler
       // is what spawns the fresh chat for this file.
     } catch (e) {

@@ -467,7 +467,8 @@ Result before creating this report: clean</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO2-02 Medium: Opening <code>.gns3</code> Can Lead To Plain Save Overwriting It</h3>
+          <h3>ONO2-02 Medium: Opening <code>.gns3</code> Can Lead To Plain Save Overwriting It <span class="badge ok">Resolved</span></h3>
+          <p><strong>Status:</strong> Resolved (2026-06-27, Thread 2). <code>dialog:openTopology</code> now only adopts the opened path when it ends in <code>.onops</code>; any other file (e.g. an imported <code>.gns3</code>) leaves <code>currentTopologyPath</code> null so the next Save is forced through the Save-As dialog with an <code>.onops</code> default (<code>app/electron/main.ts</code>). The renderer mirrors this: imported files load with a null path and bind their chat session to null, so Save promotes them to a fresh <code>.onops</code> (<code>app/src/App.tsx</code>). The original <code>.gns3</code> is never overwritten.</p>
           <p>
             The open dialog allows <code>.gns3</code> files and stores the opened path unchanged
             (<code>app/electron/main.ts:160</code>, <code>:162</code>, <code>:172</code>).
@@ -531,7 +532,8 @@ Result before creating this report: clean</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO2-07 Low: Electron Sandbox Remains Disabled</h3>
+          <h3>ONO2-07 Low: Electron Sandbox Remains Disabled <span class="badge ok">Resolved</span></h3>
+          <p><strong>Status:</strong> Resolved (2026-06-27, Thread 2). <code>BrowserWindow</code> now runs with <code>sandbox: true</code> alongside the existing <code>contextIsolation: true</code> / <code>nodeIntegration: false</code> (<code>app/electron/main.ts</code>). The preload (<code>app/electron/preload.ts</code>) only uses <code>contextBridge</code>/<code>ipcRenderer</code>, both sandbox-compatible, so no preload changes were needed; all IPC surfaces (sidecar, open/save, credential manager, chat sessions, operation history, model settings) were verified working under the sandbox.</p>
           <p>
             BrowserWindow uses <code>contextIsolation: true</code> and
             <code>nodeIntegration: false</code>, but <code>sandbox</code> is still
@@ -570,7 +572,8 @@ Result before creating this report: clean</code></pre>
         <p class="muted">
           Non-blocking for this audit, but still tracked: richer config approval is deferred,
           execution timeouts and per-device serialization are unresolved, destructive topology
-          approval is unresolved, Electron sandbox is disabled, and READMEs are stale.
+          approval is unresolved, and READMEs are stale. (Electron sandbox was enabled in
+          Thread 2, 2026-06-27.)
         </p>
       </section>
 
@@ -578,12 +581,12 @@ Result before creating this report: clean</code></pre>
         <h2>Recommended Next Priority Order</h2>
         <ol>
           <li><s>Fix the frontend typecheck failure in <code>ChatPanel.tsx</code>.</s> <span class="badge ok">Done</span> (Thread 1, 2026-06-25)</li>
-          <li>Fix <code>.gns3</code> import/save behavior so Save cannot overwrite a GNS3 project with OpenNetOps JSON.</li>
+          <li><s>Fix <code>.gns3</code> import/save behavior so Save cannot overwrite a GNS3 project with OpenNetOps JSON.</s> <span class="badge ok">Done</span> (Thread 2, 2026-06-27)</li>
           <li>Add executor connect/command timeout support and per-device config serialization or rejection.</li>
           <li>Add approval for destructive topology tools: replace topology, delete nodes/links, and bulk mutations.</li>
           <li>Update root, app, and backend READMEs to match current functionality and correct test commands.</li>
           <li><s>Revisit readiness severity mapping so canvas status colors match backend severity.</s> <span class="badge ok">Done</span> (Thread 1, 2026-06-25)</li>
-          <li>Test and enable Electron sandbox if preload compatibility allows it.</li>
+          <li><s>Test and enable Electron sandbox if preload compatibility allows it.</s> <span class="badge ok">Done</span> (Thread 2, 2026-06-27)</li>
           <li>Return to richer config approval with preflight checks when it becomes testable.</li>
         </ol>
       </section>
@@ -631,7 +634,8 @@ Result before creating this report: clean</code></pre>
         </div>
 
         <div class="finding">
-          <h3>Thread 2 — Electron file safety + hardening</h3>
+          <h3>Thread 2 — Electron file safety + hardening <span class="badge ok">Resolved</span></h3>
+          <p><strong>Status:</strong> Resolved (2026-06-27). Both findings fixed and verified; <code>cd app &amp;&amp; npm run typecheck</code> passes and all IPC surfaces work under <code>sandbox: true</code>.</p>
           <p><strong>Findings:</strong> ONO2-02, ONO2-07.
             <strong>Files:</strong> <code>app/electron/main.ts</code> (single file — this is
             <em>why</em> they share a thread; splitting guarantees a merge conflict).</p>

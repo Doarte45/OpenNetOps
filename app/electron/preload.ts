@@ -82,6 +82,11 @@ const api = {
       ipcRenderer.invoke("settings:setCustomModels", models),
     setThinkingLevel: (level: ThinkingLevel): Promise<void> =>
       ipcRenderer.invoke("settings:setThinkingLevel", level),
+    getApiKeyStatus: (): Promise<{ hasKey: boolean }> =>
+      ipcRenderer.invoke("settings:getApiKeyStatus"),
+    setApiKey: (key: string): Promise<void> =>
+      ipcRenderer.invoke("settings:setApiKey", key),
+    clearApiKey: (): Promise<void> => ipcRenderer.invoke("settings:clearApiKey"),
   },
   models: {
     supportsReasoning: (id: string): Promise<boolean | null> =>

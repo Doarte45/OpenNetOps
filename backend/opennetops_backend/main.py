@@ -55,6 +55,9 @@ _TOKEN: str = ""
 _TOPOLOGY = TopologyStore()
 _CREDS: Optional[CredentialStore] = None
 _EXECUTOR: Executor = Executor(_TOPOLOGY, _NoCreds())  # type: ignore[arg-type]
+# OpenRouter API key, set at runtime by the Electron main process via
+# POST /config/openrouter-key (in-app key only; not read from the environment).
+_OPENROUTER_KEY: Optional[str] = None
 
 
 def _require_creds() -> CredentialStore:
@@ -130,6 +133,10 @@ class UnlockRequest(BaseModel):
     path: str
     password: str
     create_if_missing: bool = False
+
+
+class OpenRouterKeyRequest(BaseModel):
+    key: Optional[str] = None
 
 
 class CredentialMeta(BaseModel):
@@ -222,6 +229,20 @@ async def unlock_creds(req: UnlockRequest) -> dict[str, list[str]]:
         raise HTTPException(status_code=400, detail=str(e))
     _EXECUTOR = Executor(_TOPOLOGY, _CREDS)
     return {"refs": _CREDS.list_refs()}  # type: ignore[union-attr]
+
+
+@app.post("/config/openrouter-key", dependencies=[Depends(_auth)])
+async def set_openrouter_key(req: OpenRouterKeyRequest) -> dict[str, bool]:
+    """Set (or clear) the OpenRouter API key held in memory by the sidecar.
+
+    The Electron main process owns the encrypted key at rest and pushes it here
+    at startup and on every change, so the renderer never holds it. An empty or
+    missing key clears it.
+    """
+    global _OPENROUTER_KEY
+    key = (req.key or "").strip()
+    _OPENROUTER_KEY = key or None
+    return {"hasKey": _OPENROUTER_KEY is not None}
 
 
 def _cred_metas(store: CredentialStore) -> list[CredentialMeta]:
@@ -376,11 +397,11 @@ async def chat_completions(request: Request) -> StreamingResponse:
     strip that, inject the real OPENROUTER_API_KEY from our own environment,
     and stream the upstream response straight back.
     """
-    api_key = os.environ.get("OPENROUTER_API_KEY")
+    api_key = _OPENROUTER_KEY
     if not api_key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="OPENROUTER_API_KEY not set in sidecar environment",
+            detail="OpenRouter API key not set — add it in Models settings.",
         )
 
     body = await request.body()

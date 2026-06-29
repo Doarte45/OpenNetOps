@@ -95,6 +95,11 @@ export interface Api {
     setSelectedModel(id: string): Promise<void>;
     setCustomModels(models: ModelOptionRecord[]): Promise<void>;
     setThinkingLevel(level: ThinkingLevel): Promise<void>;
+    /** Whether an OpenRouter key is configured. The key itself is never
+     *  returned to the renderer. */
+    getApiKeyStatus(): Promise<{ hasKey: boolean }>;
+    setApiKey(key: string): Promise<void>;
+    clearApiKey(): Promise<void>;
   };
   models: {
     /** Probe the live OpenRouter catalog for whether `id` supports reasoning.

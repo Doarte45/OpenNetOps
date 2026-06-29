@@ -11,6 +11,9 @@ interface ModelState {
   customModels: ModelOption[];
   /** Global reasoning effort applied to reasoning-capable models. */
   thinkingLevel: ThinkingLevel;
+  /** Whether an OpenRouter API key is configured (the key itself never reaches
+   *  the renderer — main only reports its presence). */
+  hasApiKey: boolean;
   /** True once hydrate() has finished reading settings.json. */
   hydrated: boolean;
 
@@ -19,21 +22,28 @@ interface ModelState {
   setThinkingLevel(level: ThinkingLevel): void;
   addCustom(model: { id: string; name: string; reasoning: boolean }): void;
   removeCustom(id: string): void;
+  setApiKey(key: string): Promise<void>;
+  clearApiKey(): Promise<void>;
 }
 
 export const useModels = create<ModelState>((set, get) => ({
   selectedModelId: DEFAULT_MODEL_ID,
   customModels: [],
   thinkingLevel: "off",
+  hasApiKey: false,
   hydrated: false,
 
   async hydrate() {
     try {
-      const settings = await window.api.settings.get();
+      const [settings, apiKeyStatus] = await Promise.all([
+        window.api.settings.get(),
+        window.api.settings.getApiKeyStatus(),
+      ]);
       set({
         selectedModelId: settings.selectedModelId || DEFAULT_MODEL_ID,
         customModels: settings.customModels ?? [],
         thinkingLevel: settings.thinkingLevel ?? "off",
+        hasApiKey: apiKeyStatus.hasKey,
         hydrated: true,
       });
     } catch (e) {
@@ -87,6 +97,16 @@ export const useModels = create<ModelState>((set, get) => ({
         .setSelectedModel(DEFAULT_MODEL_ID)
         .catch((e) => console.warn("[models] setSelectedModel failed:", e));
     }
+  },
+
+  async setApiKey(key) {
+    await window.api.settings.setApiKey(key);
+    set({ hasApiKey: true });
+  },
+
+  async clearApiKey() {
+    await window.api.settings.clearApiKey();
+    set({ hasApiKey: false });
   },
 }));
 

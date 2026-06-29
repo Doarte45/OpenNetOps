@@ -1,24 +1,11 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
-
-// Load OPENROUTER_API_KEY from project-root .env at startup so the renderer
-// can request it via IPC without parsing dotenv itself.
-function loadDotenv(): void {
-  const envPath = join(PROJECT_ROOT, ".env");
-  if (!existsSync(envPath)) return;
-  for (const line of readFileSync(envPath, "utf-8").split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*)\s*$/);
-    if (!m) continue;
-    if (!process.env[m[1]]) process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
-  }
-}
-loadDotenv();
 
 interface SidecarInfo {
   port: number;
@@ -554,6 +541,85 @@ ipcMain.handle("settings:setThinkingLevel", async (_e, level: unknown): Promise<
   writeSettings(settings);
 });
 
+// ---------------- OpenRouter API key: encrypted secret + sidecar push ----------------
+//
+// The key is a secret, so it lives in its own file (encrypted via the OS keyring
+// through Electron safeStorage), separate from non-secret settings.json. The
+// renderer never reads it back — it only sets/clears it and queries whether one
+// exists. On change (and at startup) we push the plaintext key to the running
+// sidecar over the authenticated loopback so it can proxy to OpenRouter.
+
+function apiKeyFilePath(): string {
+  return join(app.getPath("userData"), "openrouter.key.enc");
+}
+
+function readApiKey(): string | null {
+  const p = apiKeyFilePath();
+  if (!existsSync(p)) return null;
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  try {
+    const buf = Buffer.from(readFileSync(p, "utf-8"), "base64");
+    const key = safeStorage.decryptString(buf).trim();
+    return key || null;
+  } catch (e) {
+    console.warn("[main] failed to read openrouter.key.enc:", e);
+    return null;
+  }
+}
+
+function writeApiKey(key: string): void {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error("OS encryption is unavailable; cannot securely store the API key");
+  }
+  const encrypted = safeStorage.encryptString(key).toString("base64");
+  const p = apiKeyFilePath();
+  const tmp = `${p}.tmp`;
+  writeFileSync(tmp, encrypted, "utf-8");
+  renameSync(tmp, p);
+}
+
+function clearApiKey(): void {
+  const p = apiKeyFilePath();
+  if (existsSync(p)) rmSync(p);
+}
+
+async function pushApiKeyToSidecar(key: string | null): Promise<void> {
+  try {
+    const info = await startSidecar();
+    const res = await fetch(`http://127.0.0.1:${info.port}/config/openrouter-key`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${info.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ key }),
+    });
+    if (!res.ok) {
+      console.warn(`[main] pushApiKeyToSidecar HTTP ${res.status}`);
+    }
+  } catch (e) {
+    console.warn("[main] pushApiKeyToSidecar failed:", e);
+  }
+}
+
+ipcMain.handle("settings:getApiKeyStatus", async (): Promise<{ hasKey: boolean }> => {
+  return { hasKey: readApiKey() !== null };
+});
+
+ipcMain.handle("settings:setApiKey", async (_e, key: unknown): Promise<void> => {
+  if (typeof key !== "string" || !key.trim()) {
+    throw new Error("settings:setApiKey requires a non-empty string");
+  }
+  const trimmed = key.trim();
+  writeApiKey(trimmed);
+  await pushApiKeyToSidecar(trimmed);
+});
+
+ipcMain.handle("settings:clearApiKey", async (): Promise<void> => {
+  clearApiKey();
+  await pushApiKeyToSidecar(null);
+});
+
 // ---------------- models: reasoning-capability probe ----------------
 //
 // The renderer can't reach openrouter.ai directly (and shouldn't hold the key),
@@ -608,8 +674,11 @@ ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  // Kick the sidecar off early so it's warm by the time the renderer asks.
-  startSidecar().catch((e) => console.error("[main] sidecar start failed:", e));
+  // Kick the sidecar off early so it's warm by the time the renderer asks, then
+  // push the stored OpenRouter key so chats work on the first message.
+  startSidecar()
+    .then(() => pushApiKeyToSidecar(readApiKey()))
+    .catch((e) => console.error("[main] sidecar start failed:", e));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

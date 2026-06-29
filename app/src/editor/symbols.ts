@@ -1,10 +1,11 @@
 /**
  * Catalog of network device kinds the user can drop onto the canvas.
  *
- * The SVG assets come from the GNS3 project (GPL-3.0). Each entry maps a
- * short identifier to its symbol, the default `node_type`, and the default
- * vendor for the netops block — picked so a freshly dropped node is usable
- * with the fake simulator immediately.
+ * The SVG assets are original in-repo duotone icons (see
+ * `src/assets/symbols/`), so there are no third-party licensing strings.
+ * Each entry maps a short identifier to its symbol, the default `node_type`,
+ * and the default vendor for the netops block — picked so a freshly dropped
+ * node is usable with the fake simulator immediately.
  */
 
 import routerSvg from "../assets/symbols/router.svg";

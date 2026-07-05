@@ -37,6 +37,9 @@ Mode = Literal["show", "config"]
 
 DEFAULT_MAX_PARALLEL = 10
 DEFAULT_OUTPUT_LINE_LIMIT = 500
+DEFAULT_CONN_TIMEOUT = 10  # seconds, TCP/SSH establishment
+DEFAULT_READ_TIMEOUT = 30  # seconds, per command
+BATCH_TIMEOUT_MARGIN = 10  # slack on the overall asyncio backstop
 
 
 @dataclass
@@ -72,6 +75,8 @@ def _run_batch_sync(
     password: str,
     enable_password: Optional[str],
     line_limit: int,
+    conn_timeout: float,
+    read_timeout: float,
 ) -> BatchResult:
     conn_params = {
         "device_type": device_type_for(device.vendor),
@@ -79,6 +84,7 @@ def _run_batch_sync(
         "port": device.mgmt_port,
         "username": username,
         "password": password,
+        "conn_timeout": conn_timeout,
     }
     if enable_password:
         conn_params["secret"] = enable_password
@@ -90,7 +96,7 @@ def _run_batch_sync(
                 conn.enable()
             if mode == "config":
                 started = time.monotonic()
-                raw = conn.send_config_set(commands)
+                raw = conn.send_config_set(commands, read_timeout=read_timeout)
                 duration = int((time.monotonic() - started) * 1000)
                 output, truncated = _truncate(raw, line_limit)
                 # In config mode netmiko returns one combined transcript; we
@@ -106,7 +112,7 @@ def _run_batch_sync(
             else:
                 for cmd in commands:
                     started = time.monotonic()
-                    raw = conn.send_command(cmd)
+                    raw = conn.send_command(cmd, read_timeout=read_timeout)
                     duration = int((time.monotonic() - started) * 1000)
                     output, truncated = _truncate(raw, line_limit)
                     results.append(
@@ -166,11 +172,26 @@ class Executor:
         creds: CredentialStore,
         max_parallel: int = DEFAULT_MAX_PARALLEL,
         line_limit: int = DEFAULT_OUTPUT_LINE_LIMIT,
+        conn_timeout: float = DEFAULT_CONN_TIMEOUT,
+        read_timeout: float = DEFAULT_READ_TIMEOUT,
     ) -> None:
         self._topology = topology
         self._creds = creds
         self._semaphore = asyncio.Semaphore(max_parallel)
         self._line_limit = line_limit
+        self._conn_timeout = conn_timeout
+        self._read_timeout = read_timeout
+        # One lock per device so batches against the same device never open
+        # overlapping SSH sessions (config interleaving hazard). Created on
+        # first use; device counts are small, so no eviction.
+        self._device_locks: dict[str, asyncio.Lock] = {}
+
+    def _lock_for(self, device_name: str) -> asyncio.Lock:
+        lock = self._device_locks.get(device_name)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._device_locks[device_name] = lock
+        return lock
 
     async def execute(
         self, batches: list[dict]
@@ -199,14 +220,36 @@ class Executor:
         except KeyError as e:
             return BatchResult(device=device_name, mode=mode, ok=False, error=str(e))
 
-        async with self._semaphore:
-            return await asyncio.to_thread(
-                _run_batch_sync,
-                device,
-                mode,
-                commands,
-                cred.username,
-                cred.password,
-                cred.enable_password,
-                self._line_limit,
+        async with self._lock_for(device.name), self._semaphore:
+            # Overall backstop so a response always comes back even if netmiko
+            # misbehaves. Note: cancelling to_thread() does not kill the worker
+            # thread — the netmiko-level conn/read timeouts are what actually
+            # free it; this wait_for only bounds the API response time.
+            timeout = (
+                self._conn_timeout
+                + self._read_timeout * max(len(commands), 1)
+                + BATCH_TIMEOUT_MARGIN
             )
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(
+                        _run_batch_sync,
+                        device,
+                        mode,
+                        commands,
+                        cred.username,
+                        cred.password,
+                        cred.enable_password,
+                        self._line_limit,
+                        self._conn_timeout,
+                        self._read_timeout,
+                    ),
+                    timeout,
+                )
+            except asyncio.TimeoutError:
+                return BatchResult(
+                    device=device.name,
+                    mode=mode,
+                    ok=False,
+                    error=f"timed out after {timeout:.0f}s",
+                )

@@ -143,6 +143,7 @@ src/agent/ChatPanel.tsx(278,12): error TS2678: Type '"clear"' is not comparable 
 
 ### ONO2-03 Medium: Executor Still Lacks Timeouts And Per-Device Serialization
 
+- **Status:** Resolved (2026-07-05, after review 3). `ConnectHandler` now gets `conn_timeout`, `send_command`/`send_config_set` get `read_timeout`, real-device execution is wrapped in an `asyncio.wait_for` backstop, and a per-device `asyncio.Lock` serializes batches against the same device. The `/test_connection` probe got the same timeout treatment. Six new tests; backend suite: 50 passed.
 - **Area:** Backend reliability, network change safety.
 - **Evidence:** Executor concurrency is bounded only by a global semaphore (`backend/opennetops_backend/executor.py:172`). Real command execution is run through `asyncio.to_thread()` with no `asyncio.wait_for()` or per-device lock (`backend/opennetops_backend/executor.py:203`). `ConnectHandler` is called without explicit connect/read/command timeout parameters in executor code (`backend/opennetops_backend/executor.py:22`, `backend/opennetops_backend/executor.py:30`). Static search found no `Lock`, `wait_for`, `conn_timeout`, `read_timeout`, or command timeout support in executor code.
 - **Impact:** A hung SSH session can occupy a worker indefinitely, and overlapping config batches against the same device can race or interleave.
@@ -165,6 +166,7 @@ src/agent/ChatPanel.tsx(278,12): error TS2678: Type '"clear"' is not comparable 
 
 ### ONO2-06 Low: README Documentation Is Stale
 
+- **Status:** Resolved (2026-07-04, Thread 5). All three READMEs rewritten to describe the shipped product. The root `README.md` now documents the integrated topology editor + agent workflow (canvas, credential manager, chat sessions, operation history, validation panel, command palette), the in-app OpenRouter key flow (safeStorage-encrypted, pushed to the sidecar — explicitly *not* a `.env`), and correct per-directory test commands. `app/README.md` drops the Phase 2/"NOT here yet" framing and describes the current editor/agent/credentials/Electron-main surfaces. `backend/README.md` documents the full endpoint table (credential CRUD, `/config/openrouter-key`, `/v1/chat/completions` proxy, structured `/topology` warnings), points credential creation at `File → Manage credentials…`, and warns that pytest must run from `backend/` (root collection pulls in vendored `gns3-gui` tests).
 - **Area:** Developer onboarding, project accuracy.
 - **Evidence:** The root README still says `app/` is "Phase 2" and marks Phase 3 and Phase 4 incomplete (`README.md:22`, `README.md:42`, `README.md:43`, `README.md:44`). `app/README.md` still says topology canvas and credential manager UI are not present (`app/README.md:30`, `app/README.md:40`, `app/README.md:41`). `backend/README.md` still tells users to wait for the credential-manager UI or use a manual snippet (`backend/README.md:48`).
 - **Impact:** New contributors may run obsolete setup flows and misunderstand what has been implemented.
@@ -207,7 +209,7 @@ Non-blocking for this specific audit, but should remain tracked:
 - Execution timeouts and per-device serialization remain unresolved.
 - Destructive topology edit approval remains unresolved.
 - ~~Electron sandbox remains disabled.~~ Resolved in Thread 2 (2026-06-27) — `sandbox: true` enabled.
-- README documentation is stale.
+- ~~README documentation is stale.~~ Resolved in Thread 5 (2026-07-04) — all three READMEs rewritten.
 
 Backend status:
 
@@ -219,7 +221,7 @@ Backend status:
 2. ~~Fix `.gns3` import/save behavior so plain Save cannot overwrite a GNS3 project with OpenNetOps JSON.~~ Done (Thread 2, 2026-06-27).
 3. Add executor connect/command timeout support and per-device config serialization or rejection.
 4. Add approval for destructive topology tools: replace topology, delete nodes/links, and bulk mutations.
-5. Update root, app, and backend READMEs to match current functionality and correct test commands.
+5. ~~Update root, app, and backend READMEs to match current functionality and correct test commands.~~ Done (Thread 5, 2026-07-04).
 6. ~~Revisit readiness severity mapping so canvas status colors match backend severity.~~ Done (Thread 1, 2026-06-25).
 7. ~~Test and enable Electron sandbox if preload compatibility allows it.~~ Done (Thread 2, 2026-06-27).
 8. Return to richer config approval with preflight checks when it becomes testable.
@@ -289,6 +291,7 @@ out of scope for every thread.
 
 ### Thread 3 — Backend executor reliability + test hygiene
 
+- **Status:** Partially resolved (2026-07-05). ONO2-03 fixed (see status above); ONO2-08 (root `pytest.ini`) still open.
 - **Findings:** ONO2-03 (substantial), ONO2-08.
 - **Files:** `backend/opennetops_backend/executor.py`, plus a new root
   `pytest.ini` (or `pyproject`/`conftest` collection config) and new tests under
@@ -327,8 +330,9 @@ out of scope for every thread.
   surfaces an approval step; reject leaves the diagram untouched; approve creates
   exactly one undo entry.
 
-### Thread 5 — Docs — DO LAST
+### Thread 5 — Docs — DO LAST — RESOLVED (2026-07-04)
 
+- **Status:** Resolved. All three READMEs rewritten to match the shipped app (see ONO2-06 status above). Note: Thread 5 landed before Thread 3, so the READMEs document the *current* per-directory pytest command and warn about root collection; if Thread 3 later adds a root `pytest.ini`, refresh that note.
 - **Findings:** ONO2-06.
 - **Files:** `README.md`, `app/README.md`, `backend/README.md`.
 - **Fix:** update the READMEs to describe the shipped product — integrated

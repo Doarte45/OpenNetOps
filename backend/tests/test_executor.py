@@ -13,6 +13,7 @@ verifies:
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from pathlib import Path
 
@@ -31,6 +32,7 @@ class FakeConn:
         self.kwargs = kwargs
         self.sent: list[str] = []
         self.config_sets: list[list[str]] = []
+        self.read_timeouts: list[float | None] = []
         FakeConn.instances.append(self)
 
     def __enter__(self):
@@ -42,16 +44,18 @@ class FakeConn:
     def enable(self):
         pass
 
-    def send_command(self, cmd: str) -> str:
+    def send_command(self, cmd: str, read_timeout: float | None = None) -> str:
         self.sent.append(cmd)
+        self.read_timeouts.append(read_timeout)
         if cmd == "BOOM":
             raise RuntimeError("device exploded")
         if cmd == "LONG":
             return "\n".join(f"line {i}" for i in range(1000))
         return f"output of {cmd}"
 
-    def send_config_set(self, cmds: list[str]) -> str:
+    def send_config_set(self, cmds: list[str], read_timeout: float | None = None) -> str:
         self.config_sets.append(cmds)
+        self.read_timeouts.append(read_timeout)
         return "config applied"
 
     def disconnect(self):
@@ -66,7 +70,7 @@ def _patch_netmiko(monkeypatch):
 
 
 @pytest.fixture
-def setup(tmp_path: Path):
+def stores(tmp_path: Path):
     creds_path = tmp_path / "c.enc"
     creds = CredentialStore.create(creds_path, "pw")
     creds.put("lab", Credential(username="admin", password="pw"))
@@ -97,6 +101,12 @@ def setup(tmp_path: Path):
             }
         }
     )
+    return topo, creds
+
+
+@pytest.fixture
+def setup(stores):
+    topo, creds = stores
     return Executor(topo, creds, line_limit=10)
 
 
@@ -172,3 +182,103 @@ async def test_config_mode_uses_send_config_set_and_enable(setup: Executor):
     # The connection should have been opened with the enable secret present.
     assert FakeConn.instances[0].kwargs.get("secret") == "en"
     assert FakeConn.instances[0].config_sets == [["interface eth0", "no shutdown"]]
+
+
+async def test_timeouts_are_passed_to_netmiko(setup: Executor):
+    await setup.execute(
+        [
+            {"device": "R1", "mode": "show", "commands": ["show version"]},
+            {"device": "R2", "mode": "config", "commands": ["set x"]},
+        ]
+    )
+    for conn in FakeConn.instances:
+        assert conn.kwargs["conn_timeout"] == ex_mod.DEFAULT_CONN_TIMEOUT
+        assert conn.read_timeouts == [ex_mod.DEFAULT_READ_TIMEOUT]
+
+
+async def test_hung_connection_hits_backstop_timeout(stores, monkeypatch):
+    class SlowConn(FakeConn):
+        def send_command(self, cmd, read_timeout=None):
+            time.sleep(1.0)  # far past the tiny backstop below
+            return "too late"
+
+    monkeypatch.setattr(ex_mod, "ConnectHandler", SlowConn)
+    monkeypatch.setattr(ex_mod, "BATCH_TIMEOUT_MARGIN", 0.1)
+    topo, creds = stores
+    executor = Executor(topo, creds, conn_timeout=0.05, read_timeout=0.05)
+
+    started = time.monotonic()
+    [result] = await executor.execute(
+        [{"device": "R1", "mode": "show", "commands": ["show version"]}]
+    )
+    elapsed = time.monotonic() - started
+    assert not result.ok
+    assert "timed out" in result.error
+    assert elapsed < 0.9  # returned before the hung thread's sleep finished
+
+
+async def test_backstop_timeout_does_not_break_siblings(stores, monkeypatch):
+    class SlowOnR1(FakeConn):
+        def send_command(self, cmd, read_timeout=None):
+            if self.kwargs["host"] == "10.0.0.1":
+                time.sleep(1.0)
+            return super().send_command(cmd, read_timeout)
+
+    monkeypatch.setattr(ex_mod, "ConnectHandler", SlowOnR1)
+    monkeypatch.setattr(ex_mod, "BATCH_TIMEOUT_MARGIN", 0.1)
+    topo, creds = stores
+    executor = Executor(topo, creds, conn_timeout=0.05, read_timeout=0.05)
+
+    results = await executor.execute(
+        [
+            {"device": "R1", "mode": "show", "commands": ["show a"]},
+            {"device": "R2", "mode": "show", "commands": ["show b"]},
+        ]
+    )
+    by_device = {r.device: r for r in results}
+    assert not by_device["R1"].ok
+    assert "timed out" in by_device["R1"].error
+    assert by_device["R2"].ok
+
+
+async def test_same_device_batches_are_serialized(stores, monkeypatch):
+    active: dict[str, int] = {}
+    peaks: dict[str, int] = {}
+    guard = threading.Lock()
+
+    class TrackingConn(FakeConn):
+        def __enter__(self):
+            host = self.kwargs["host"]
+            with guard:
+                active[host] = active.get(host, 0) + 1
+                peaks[host] = max(peaks.get(host, 0), active[host])
+            return self
+
+        def __exit__(self, *exc):
+            with guard:
+                active[self.kwargs["host"]] -= 1
+            return False
+
+        def send_command(self, cmd, read_timeout=None):
+            time.sleep(0.05)  # hold the session open so overlap would show
+            return super().send_command(cmd, read_timeout)
+
+        def send_config_set(self, cmds, read_timeout=None):
+            time.sleep(0.05)
+            return super().send_config_set(cmds, read_timeout)
+
+    monkeypatch.setattr(ex_mod, "ConnectHandler", TrackingConn)
+    topo, creds = stores
+    executor = Executor(topo, creds)
+
+    results = await executor.execute(
+        [
+            {"device": "R1", "mode": "show", "commands": ["show a"]},
+            {"device": "R1", "mode": "config", "commands": ["set b"]},
+            {"device": "R2", "mode": "show", "commands": ["show c"]},
+        ]
+    )
+    assert all(r.ok for r in results)
+    # Two R1 batches must never overlap; both R1 sessions did happen.
+    assert peaks["10.0.0.1"] == 1
+    assert sum(1 for c in FakeConn.instances if c.kwargs["host"] == "10.0.0.1") == 2

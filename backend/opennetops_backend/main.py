@@ -26,8 +26,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from . import executor as executor_module
 from .creds import Credential, CredentialStore, CredentialStoreError
-from .executor import Executor
+from .executor import DEFAULT_CONN_TIMEOUT, Executor
 from .topology import TopologyStore, TopologyWarning
 from .vendors import device_type_for, supported_vendors
 
@@ -345,6 +346,11 @@ async def set_topology(req: TopologyRequest) -> TopologyResponse:
     return TopologyResponse(devices_indexed=count, warnings=warnings)
 
 
+# Backstop for the whole probe (connect + banner + auth); netmiko's own
+# conn_timeout is the primary guard. Module-level so tests can shrink it.
+TEST_CONNECTION_TIMEOUT = DEFAULT_CONN_TIMEOUT + 15
+
+
 @app.post(
     "/test_connection",
     dependencies=[Depends(_auth)],
@@ -364,22 +370,26 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
         return TestConnectionResponse(ok=False, error=str(e))
 
     def _probe() -> None:
-        # Imported lazily so the heavy netmiko/paramiko load stays off the
-        # sidecar startup path (see lifespan warmup); only paid on real connect.
-        from netmiko import ConnectHandler
-
-        conn = ConnectHandler(
+        # Loaded lazily via the executor helper so the heavy netmiko/paramiko
+        # import stays off the sidecar startup path, and so tests can patch
+        # `executor.ConnectHandler` the same way test_executor.py does.
+        conn = executor_module._connect_handler()(
             device_type=device_type_for(device.vendor),
             host=device.mgmt_ip,
             port=device.mgmt_port,
             username=cred.username,
             password=cred.password,
+            conn_timeout=DEFAULT_CONN_TIMEOUT,
             **({"secret": cred.enable_password} if cred.enable_password else {}),
         )
         conn.disconnect()
 
     try:
-        await asyncio.to_thread(_probe)
+        # Same backstop pattern as the executor: netmiko's conn_timeout does
+        # the real work; wait_for bounds the API response if it misbehaves.
+        await asyncio.wait_for(asyncio.to_thread(_probe), TEST_CONNECTION_TIMEOUT)
+    except asyncio.TimeoutError:
+        return TestConnectionResponse(ok=False, error="connection test timed out")
     except Exception as e:
         return TestConnectionResponse(ok=False, error=str(e))
     return TestConnectionResponse(ok=True)

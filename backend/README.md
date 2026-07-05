@@ -15,6 +15,8 @@ python -m venv .venv
 ## Run tests
 
 ```powershell
+# run from backend/ — running pytest from the repo root would collect the
+# vendored gns3-gui tests, which need PyQt6 and fail
 .venv\Scripts\python -m pytest
 ```
 
@@ -44,8 +46,10 @@ Every request after that must carry `Authorization: Bearer dev-token`.
      -H "Content-Type: application/json" `
      -d '{"path":"./dev-creds.enc","password":"hunter2","create_if_missing":true}'
    ```
-3. Add a credential by directly editing the store via a short Python snippet,
-   or wait for the credential-manager UI (Phase 4). For now:
+3. Add a credential. In normal use, do this in the app via
+   `File → Manage credentials…`. When driving the sidecar standalone, either
+   use the credential CRUD endpoints (`POST /creds`, see table below) or a
+   short Python snippet:
    ```powershell
    .venv\Scripts\python -c "from pathlib import Path; from opennetops_backend.creds import CredentialStore, Credential; s = CredentialStore.unlock(Path('dev-creds.enc'), 'hunter2'); s.put('lab-default', Credential(username='vyos', password='vyos'))"
    ```
@@ -66,13 +70,19 @@ Every request after that must carry `Authorization: Bearer dev-token`.
 
 ## Endpoints
 
-| Method | Path               | Purpose                                            |
-| ------ | ------------------ | -------------------------------------------------- |
-| GET    | `/healthz`         | Liveness probe. No auth.                           |
-| GET    | `/vendors`         | List supported vendor identifiers.                 |
-| POST   | `/creds/unlock`    | Decrypt the credential file with a master password.|
-| POST   | `/topology`        | Push the current `.onops` document to cache.       |
-| POST   | `/test_connection` | SSH-connect to a device and disconnect. Diagnostic.|
-| POST   | `/execute`         | Run command batches in parallel.                   |
+| Method | Path                     | Purpose                                              |
+| ------ | ------------------------ | ---------------------------------------------------- |
+| GET    | `/healthz`               | Liveness probe. No auth.                              |
+| GET    | `/vendors`               | List supported vendor identifiers.                    |
+| POST   | `/creds/unlock`          | Decrypt (or create) the credential file with a master password. |
+| GET    | `/creds`                 | List credential refs (usernames only, never passwords). |
+| POST   | `/creds`                 | Create a credential.                                  |
+| PUT    | `/creds/{ref}`           | Update a credential.                                  |
+| DELETE | `/creds/{ref}`           | Delete a credential.                                  |
+| POST   | `/config/openrouter-key` | Set/clear the in-memory OpenRouter key (pushed by Electron main). |
+| POST   | `/v1/chat/completions`   | LLM proxy to OpenRouter; injects the key server-side. |
+| POST   | `/topology`              | Push the current `.onops` document; returns `devices_indexed` + structured warnings. |
+| POST   | `/test_connection`       | SSH-connect to a device and disconnect. Diagnostic.   |
+| POST   | `/execute`               | Run command batches in parallel.                      |
 
 All endpoints except `/healthz` require `Authorization: Bearer <token>`.

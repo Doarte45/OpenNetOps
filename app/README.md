@@ -1,14 +1,16 @@
 # OpenNetOps app (Electron + React)
 
-Desktop shell for OpenNetOps. Renders the chat panel, manages the credential
-unlock flow, and spawns the Python FastAPI sidecar that talks to devices via
-netmiko.
+Desktop shell for OpenNetOps. Hosts the topology editor canvas, the agent
+chat panel, the credential manager, and spawns the Python FastAPI sidecar
+that talks to devices via netmiko and proxies LLM traffic to OpenRouter.
 
 ## Prerequisites
 
 - Node 18+
 - The backend venv set up per `../backend/README.md`
-- `OPENROUTER_API_KEY` in `../.env`
+- An OpenRouter API key — entered **in the app** (model settings), not in a
+  `.env`. It's stored encrypted via Electron `safeStorage` and pushed to the
+  sidecar at startup.
 
 ## Dev
 
@@ -24,25 +26,34 @@ This launches electron-vite, which:
 3. Boots Electron pointed at the dev server
 
 The Electron main process locates `../backend/.venv/Scripts/python.exe` and
-spawns the sidecar automatically. It reads `OPENROUTER_API_KEY` from the
-project-root `.env`.
+spawns the sidecar automatically, discovering its port and bearer token from
+the sidecar's first stdout line.
 
-## What works in Phase 2
+## What's here
 
-- Sidecar lifecycle (spawn / discover port + token / kill on quit)
-- Credential file unlock (master password) — can create a new file
-- Open a `.onops` topology file from disk
-- Chat with the agent; it can call `list_devices` and `run_commands`
-- Approval modal blocks any `mode: "config"` batch until the user clicks Approve
+- **Canvas** (`src/editor/`) — React Flow topology editor: palette drag/drop,
+  links with per-vendor interface auto-naming, inspector, annotations,
+  undo/redo, copy/paste, context menus (incl. per-vendor quick actions),
+  auto-layout, readiness dots, validation panel, `.gns3` import (import-only).
+- **Agent** (`src/agent/`) — Pi agent with tools to run device commands
+  (config batches gated behind in-UI approval), inspect the topology, and
+  edit the diagram. Persisted per-topology chat sessions with auto-titles,
+  slash commands, model/reasoning selection, and an operation history panel.
+- **Credentials** (`src/credentials/`) — unlock/create the encrypted store
+  and full CRUD via `File → Manage credentials…`.
+- **Electron main** (`electron/main.ts`) — sidecar lifecycle, sandboxed
+  BrowserWindow, file open/save (main owns the save path; the renderer never
+  passes filesystem paths), persisted chats/operations/settings under
+  userData, and encrypted API-key storage.
 
-## What's NOT here yet
+## Checks
 
-- Topology canvas / drag-and-drop editor (Phase 3)
-- In-app credential manager UI (Phase 4) — for now, create the cred file with
-  the snippet in `../samples/README.md`
-- Tailwind / polish
+```powershell
+npm run typecheck
+```
 
 ## End-to-end check
 
-See `../samples/README.md` for the gate test: load `Setup.onops`, point it at a
-reachable VyOS VM, and ask the agent to inspect or configure it.
+See `../samples/README.md`: load `Setup.onops`, point it at a reachable VyOS
+VM, and ask the agent to inspect or configure it. Fake-vendor devices work
+with no credentials or reachable lab at all.

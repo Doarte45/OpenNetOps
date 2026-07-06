@@ -281,7 +281,7 @@
         <p>
           The most significant remaining risks: the executor still has no timeouts or
           per-device serialization (ONO2-03, top code priority for the third review in a
-          row &mdash; since resolved, 2026-07-05), destructive agent topology tools still mutate without approval (ONO2-04),
+          row &mdash; since resolved, 2026-07-05), destructive agent topology tools still mutate without approval (ONO2-04 &mdash; since resolved, 2026-07-05, together with ONO3-04),
           a sidecar crash silently loses the LLM key, the auth token, and the unlocked
           credential store (ONO3-02), and the user's <code>.onops</code> file is the only
           persisted artifact written non-atomically (ONO3-03).
@@ -348,8 +348,11 @@ Result after fix: 44 passed</code></pre>
             </tr>
             <tr>
               <td>ONO2-04 &mdash; destructive topology tools without approval</td>
-              <td><span class="badge err">Still open</span></td>
-              <td>Compounded by new finding ONO3-04 (undo granularity).</td>
+              <td><span class="badge ok">Resolved after this audit</span></td>
+              <td>Fixed 2026-07-05 together with ONO3-04: approval bubble with
+                before/after summary for <code>generate_topology</code> (non-empty canvas),
+                <code>remove_items</code>, and <code>relayout</code>; approve applies as a
+                single undo entry.</td>
             </tr>
             <tr>
               <td>ONO2-05 &mdash; readiness dot severity</td>
@@ -409,11 +412,23 @@ Result after fix: 44 passed</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO2-04 (still open)</h3>
+          <h3>ONO2-04 (resolved 2026-07-05)</h3>
           <p>
-            Unchanged: <code>generate_topology</code> (<code>app/src/agent/tools.ts:391</code>),
-            <code>remove_items</code> (<code>tools.ts:506-507</code>), and <code>relayout</code>
-            (<code>tools.ts:561</code>) mutate immediately. Related new finding ONO3-04 makes
+            <strong>Fix applied (2026-07-05, together with ONO3-04):</strong>
+            <code>generate_topology</code> (when the canvas is non-empty),
+            <code>remove_items</code>, and <code>relayout</code> now gate on the same in-UI
+            approval flow as config-mode <code>run_commands</code>. <code>ApprovalRequest</code>
+            became a discriminated union (<code>kind: "commands" | "topology"</code>) carrying a
+            structured before/after summary (counts, removed/added node names and link labels,
+            including links implicitly removed with their nodes), rendered by a second branch in
+            <code>ApprovalBubble</code>. Reject throws and leaves the diagram untouched; approve
+            applies the change as a single undo entry.
+          </p>
+          <p class="muted">
+            Original evidence: <code>generate_topology</code>
+            (<code>app/src/agent/tools.ts:391</code>), <code>remove_items</code>
+            (<code>tools.ts:506-507</code>), and <code>relayout</code>
+            (<code>tools.ts:561</code>) mutated immediately. Related new finding ONO3-04 made
             the undo story worse than review 2 assumed.
           </p>
         </div>
@@ -481,7 +496,18 @@ Result after fix: 44 passed</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO3-04 <span class="badge warn">Medium</span> Agent <code>remove_items</code> / <code>update_node</code> Break &ldquo;One Tool Call = One Undo Step&rdquo;</h3>
+          <h3>ONO3-04 <span class="badge warn">Medium</span> Agent <code>remove_items</code> / <code>update_node</code> Break &ldquo;One Tool Call = One Undo Step&rdquo; <span class="badge ok">Resolved</span></h3>
+          <p>
+            <strong>Fix applied (2026-07-05, together with ONO2-04):</strong> new store method
+            <code>removeNodesAndLinks(nodeIds, linkIds)</code> removes nodes, incident links,
+            and explicit links in one <code>recordHistory()</code>
+            (<code>removeSelected()</code> now delegates to it); <code>remove_items</code> calls
+            it instead of looping. <code>updateNetops</code> gained a
+            <code>{ recordHistory: false }</code> opt-out, and <code>update_node</code> brackets
+            rename + netops patch with a single <code>beginHistoryEntry()</code>. Single-item
+            <code>removeNode</code>/<code>removeLink</code> behavior is unchanged for direct
+            canvas/Inspector use.
+          </p>
           <p>
             <code>remove_items</code> loops <code>store.removeLink(id)</code> /
             <code>store.removeNode(id)</code> (<code>app/src/agent/tools.ts:506-507</code>), and
@@ -621,9 +647,9 @@ Result after fix: 44 passed</code></pre>
           <li><s>Update the READMEs (ONO2-06), including the obsolete <code>.env</code> key instructions.</s> <span class="badge ok">Done 2026-07-04</span></li>
           <li><s>Executor timeouts + per-device serialization (ONO2-03), including the
             <code>/test_connection</code> probe; add tests.</s> <span class="badge ok">Done 2026-07-05</span></li>
-          <li>Approval for destructive topology tools (ONO2-04) together with batched-undo
+          <li><s>Approval for destructive topology tools (ONO2-04) together with batched-undo
             store methods (ONO3-04) &mdash; they share the fix surface in
-            <code>tools.ts</code> / <code>topologyStore.ts</code>.</li>
+            <code>tools.ts</code> / <code>topologyStore.ts</code>.</s> <span class="badge ok">Done 2026-07-05</span></li>
           <li>Sidecar crash recovery: respawn + key re-push + renderer rebind (ONO3-02).</li>
           <li>Atomic <code>.onops</code> writes (ONO3-03) &mdash; small, isolated, high value per line.</li>
           <li>LLM proxy upstream error handling (ONO3-06) and root <code>pytest.ini</code> (ONO2-08).</li>

@@ -58,7 +58,12 @@ Rules for topology tools:
     you omit them. Only set source_interface / target_interface when the
     user asks for a specific port.
   - These edit only the local diagram — they do NOT touch real devices. To
-    actually configure a device you still need run_commands.`;
+    actually configure a device you still need run_commands.
+  - Destructive edits (generate_topology over an existing diagram,
+    remove_items, relayout) are gated behind the same in-UI approval button
+    as config commands — call the tool directly without asking permission in
+    prose. If the tool result says the user rejected the change, acknowledge
+    briefly and stop.`;
 
 interface CreateAgentOptions {
   sidecar: SidecarClient;

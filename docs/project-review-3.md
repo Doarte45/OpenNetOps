@@ -52,7 +52,7 @@ Static audit reads covered: `backend/opennetops_backend/{main,executor,topology,
 | ONO2-01 — typecheck failure | Resolved; `npm run typecheck` passes |
 | ONO2-02 — `.gns3` overwrite on Save | Resolved; non-`.onops` opens leave `currentTopologyPath` null (`app/electron/main.ts:163`) |
 | ONO2-03 — executor timeouts + per-device locks | **Resolved after this audit** (2026-07-05) — see below |
-| ONO2-04 — destructive topology tools without approval | **Still open** — see below |
+| ONO2-04 — destructive topology tools without approval | **Resolved after this audit** (2026-07-05) — see below |
 | ONO2-05 — readiness dot severity | Resolved |
 | ONO2-06 — stale READMEs | **Resolved during this audit** (2026-07-04) — all three READMEs rewritten, including the now-incorrect `.env` key instructions |
 | ONO2-07 — Electron sandbox | Resolved; `sandbox: true` (`app/electron/main.ts:126`) |
@@ -79,12 +79,25 @@ gap — `ConnectHandler` with no timeouts inside `asyncio.to_thread`
 (`backend/opennetops_backend/main.py:366-382`), so a black-holed host could
 hang a "Test" click in the credential manager indefinitely.
 
-### ONO2-04 (still open)
+### ONO2-04 (resolved 2026-07-05)
 
-Unchanged: `generate_topology` (`app/src/agent/tools.ts:391`), `remove_items`
-(`tools.ts:506-507`), and `relayout` (`tools.ts:561`) mutate immediately.
-Related new finding ONO3-04 below makes the undo story worse than review 2
-assumed.
+- **Status:** Resolved (2026-07-05), together with ONO3-04. `generate_topology`
+  (when the canvas is non-empty), `remove_items`, and `relayout` now gate on
+  the same in-UI approval flow as config-mode `run_commands`:
+  `ApprovalRequest` became a discriminated union
+  (`kind: "commands" | "topology"`) carrying a structured before/after
+  `TopologyChangeSummary` (counts, removed/added node names and link labels,
+  including links implicitly removed with their nodes), rendered by a second
+  branch in `ApprovalBubble`. Reject throws and leaves the diagram untouched;
+  approve applies the change as a single undo entry. The agent system prompt
+  tells the model not to double-ask in prose. Topology approvals are
+  deliberately not recorded in the operation history store (that remains a
+  device-operations audit log).
+
+Original evidence: `generate_topology` (`app/src/agent/tools.ts:391`),
+`remove_items` (`tools.ts:506-507`), and `relayout` (`tools.ts:561`) mutated
+immediately. Related finding ONO3-04 below made the undo story worse than
+review 2 assumed.
 
 ## New Findings
 
@@ -110,8 +123,16 @@ assumed.
 - **Impact:** A crash or disk-full mid-save can corrupt the one file that is real user work — the least appropriate place for the least-safe write.
 - **Suggested fix:** Use the same tmp + rename pattern in `writeDoc()`.
 
-### ONO3-04 Medium: Agent `remove_items` / `update_node` Break "One Tool Call = One Undo Step"
+### ONO3-04 Medium: Agent `remove_items` / `update_node` Break "One Tool Call = One Undo Step" — RESOLVED
 
+- **Status:** Resolved (2026-07-05), together with ONO2-04. New store method
+  `removeNodesAndLinks(nodeIds, linkIds)` removes nodes, incident links, and
+  explicit links in one `recordHistory()`; `removeSelected()` now delegates to
+  it. `remove_items` calls it instead of looping. `updateNetops` gained an
+  opt-out (`{ recordHistory: false }`), and `update_node` now brackets rename
+  + netops patch with a single `beginHistoryEntry()` — one undo step per tool
+  call. Single-item `removeNode`/`removeLink` behavior is unchanged for
+  direct canvas/Inspector use.
 - **Area:** Agent UX, undo integrity.
 - **Evidence:** `remove_items` loops `store.removeLink(id)` / `store.removeNode(id)` (`app/src/agent/tools.ts:506-507`), and each store method records its own history entry (`app/src/editor/topologyStore.ts:552`, `topologyStore.ts:607`) — deleting 3 nodes + 4 links takes 7 undo presses to revert. `update_node` with a rename plus a netops patch records 2 entries (`tools.ts:532-543`; `updateNetops` records history at `topologyStore.ts:497`). `addNodesAndLinks` already got this right by design (`topologyStore.ts:125-127`).
 - **Impact:** Undoing an agent edit is unreliable in exactly the destructive cases where users reach for undo. This compounds ONO2-04: today undo is the only recovery from an unapproved agent deletion.
@@ -161,7 +182,7 @@ assumed.
 1. ~~Fix the chat-proxy test regression (ONO3-01).~~ Done during this audit (2026-07-04).
 2. ~~Update the READMEs (ONO2-06), including the obsolete `.env` key instructions.~~ Done during this audit (2026-07-04).
 3. ~~Executor timeouts + per-device serialization (ONO2-03), including the `/test_connection` probe; add tests.~~ Done after this audit (2026-07-05).
-4. Approval for destructive topology tools (ONO2-04) together with batched-undo store methods (ONO3-04) — they share the fix surface in `tools.ts` / `topologyStore.ts`.
+4. ~~Approval for destructive topology tools (ONO2-04) together with batched-undo store methods (ONO3-04) — they share the fix surface in `tools.ts` / `topologyStore.ts`.~~ Done after this audit (2026-07-05).
 5. Sidecar crash recovery: respawn + key re-push + renderer rebind (ONO3-02).
 6. Atomic `.onops` writes (ONO3-03) — small, isolated, high value per line.
 7. LLM proxy upstream error handling (ONO3-06) and root `pytest.ini` (ONO2-08).

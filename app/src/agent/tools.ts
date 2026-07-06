@@ -16,9 +16,29 @@ import { recordOperation } from "./operationHistoryStore";
 
 export type ApprovalDecision = "approve" | "reject";
 
-export interface ApprovalRequest {
-  batches: Batch[];
+/** Structured before/after summary rendered by the topology approval bubble. */
+export interface TopologyChangeSummary {
+  /** Human title, e.g. "Replace entire topology". */
+  title: string;
+  before: { nodes: number; links: number };
+  after: { nodes: number; links: number };
+  /** Names of nodes that will be removed (includes replaced-away nodes). */
+  removedNodes: string[];
+  /** Labels like "r1 ↔ r2" for links removed explicitly or via a removed node. */
+  removedLinks: string[];
+  addedNodes: string[];
+  addedLinks: string[];
+  /** Extra context, e.g. "Positions of all 12 node(s) will be recalculated." */
+  note?: string;
 }
+
+export type ApprovalRequest =
+  | { kind: "commands"; batches: Batch[] }
+  | {
+      kind: "topology";
+      tool: "generate_topology" | "remove_items" | "relayout";
+      summary: TopologyChangeSummary;
+    };
 
 export type ApprovalHandler = (req: ApprovalRequest) => Promise<ApprovalDecision>;
 
@@ -244,6 +264,15 @@ function takenIfacesFor(nodes: OnopsNode[], links: OnopsLink[]): Map<string, str
   return m;
 }
 
+/** "r1 ↔ r2" label for approval summaries; falls back to raw ids. */
+function linkLabel(l: OnopsLink, nodes: OnopsNode[]): string {
+  const name = (id: string) => nodes.find((n) => n.id === id)?.name ?? id;
+  return `${name(l.source)} ↔ ${name(l.target)}`;
+}
+
+const REJECTED_TOPOLOGY_CHANGE =
+  "User rejected the topology change. The diagram was not modified.";
+
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
   const runCommands: AgentTool<typeof runCommandsParams> = {
     name: "run_commands",
@@ -264,7 +293,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const devices = [...new Set(batches.map((b) => b.device))];
       const approval = needsApproval ? "approved" : "not_required";
       if (needsApproval) {
-        const decision = await opts.requestApproval({ batches });
+        const decision = await opts.requestApproval({ kind: "commands", batches });
         if (decision === "reject") {
           recordOperation({
             source: "agent",
@@ -388,6 +417,23 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         else if (error) errors.push(error);
       }
       const laidOut = layoutNodes(newNodes, newLinks, { direction: params.layout ?? "LR" });
+      const canvasEmpty = store.nodes.length === 0 && store.links.length === 0;
+      if (!canvasEmpty) {
+        const decision = await opts.requestApproval({
+          kind: "topology",
+          tool: "generate_topology",
+          summary: {
+            title: "Replace entire topology",
+            before: { nodes: store.nodes.length, links: store.links.length },
+            after: { nodes: laidOut.length, links: newLinks.length },
+            removedNodes: store.nodes.map((n) => n.name),
+            removedLinks: store.links.map((l) => linkLabel(l, store.nodes)),
+            addedNodes: laidOut.map((n) => n.name),
+            addedLinks: newLinks.map((l) => linkLabel(l, laidOut)),
+          },
+        });
+        if (decision === "reject") throw new Error(REJECTED_TOPOLOGY_CHANGE);
+      }
       store.replaceTopology(laidOut, newLinks, params.name);
       const summary =
         `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` +
@@ -503,8 +549,36 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         for (const m of matches) linkIdsToRemove.add(m.id);
       }
 
-      for (const id of linkIdsToRemove) store.removeLink(id);
-      for (const id of nodeIdsToRemove) store.removeNode(id);
+      if (nodeIdsToRemove.size > 0 || linkIdsToRemove.size > 0) {
+        // Full blast radius: explicitly targeted links plus links incident
+        // to a removed node.
+        const goneLinks = store.links.filter(
+          (l) =>
+            linkIdsToRemove.has(l.id) ||
+            nodeIdsToRemove.has(l.source) ||
+            nodeIdsToRemove.has(l.target),
+        );
+        const decision = await opts.requestApproval({
+          kind: "topology",
+          tool: "remove_items",
+          summary: {
+            title: "Remove items",
+            before: { nodes: store.nodes.length, links: store.links.length },
+            after: {
+              nodes: store.nodes.length - nodeIdsToRemove.size,
+              links: store.links.length - goneLinks.length,
+            },
+            removedNodes: store.nodes
+              .filter((n) => nodeIdsToRemove.has(n.id))
+              .map((n) => n.name),
+            removedLinks: goneLinks.map((l) => linkLabel(l, store.nodes)),
+            addedNodes: [],
+            addedLinks: [],
+          },
+        });
+        if (decision === "reject") throw new Error(REJECTED_TOPOLOGY_CHANGE);
+        store.removeNodesAndLinks([...nodeIdsToRemove], [...linkIdsToRemove]);
+      }
 
       const parts: string[] = [
         `Removed ${nodeIdsToRemove.size} node(s) and ${linkIdsToRemove.size} link(s).`,
@@ -528,22 +602,26 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       if (!id) throw new Error(`unknown node: ${params.name}`);
       const p = params.patch;
       const changed: string[] = [];
-
-      if (p.new_name !== undefined) {
-        store.beginHistoryEntry();
-        store.updateNode(id, { name: p.new_name });
-        changed.push(`name → ${p.new_name}`);
-      }
       const netopsPatch: Record<string, unknown> = {};
       if (p.vendor !== undefined) netopsPatch.vendor = p.vendor;
       if (p.mgmt_ip !== undefined) netopsPatch.mgmt_ip = p.mgmt_ip;
       if (p.tags !== undefined) netopsPatch.tags = p.tags;
-      if (Object.keys(netopsPatch).length > 0) {
-        store.updateNetops(id, netopsPatch);
-        for (const k of Object.keys(netopsPatch)) changed.push(k);
-      }
-      if (changed.length === 0) {
+      const willRename = p.new_name !== undefined;
+      const willPatchNetops = Object.keys(netopsPatch).length > 0;
+      if (!willRename && !willPatchNetops) {
         return { content: [{ type: "text", text: "No changes." }], details: null };
+      }
+
+      // One history entry for the whole tool call: rename via the
+      // history-free updateNode, netops with recording suppressed.
+      store.beginHistoryEntry();
+      if (willRename) {
+        store.updateNode(id, { name: p.new_name });
+        changed.push(`name → ${p.new_name}`);
+      }
+      if (willPatchNetops) {
+        store.updateNetops(id, netopsPatch, { recordHistory: false });
+        for (const k of Object.keys(netopsPatch)) changed.push(k);
       }
       return { content: [{ type: "text", text: `Updated ${params.name}: ${changed.join(", ")}` }], details: null };
     },
@@ -558,6 +636,26 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const store = opts.getStore();
       const direction: LayoutDirection = (params.direction as LayoutDirection) ?? "LR";
       const laidOut = layoutNodes(store.nodes, store.links, { direction });
+      if (store.nodes.length > 0) {
+        const counts = { nodes: store.nodes.length, links: store.links.length };
+        const decision = await opts.requestApproval({
+          kind: "topology",
+          tool: "relayout",
+          summary: {
+            title: "Re-run automatic layout",
+            before: counts,
+            after: counts,
+            removedNodes: [],
+            removedLinks: [],
+            addedNodes: [],
+            addedLinks: [],
+            note:
+              `Positions of all ${store.nodes.length} node(s) will be ` +
+              `recalculated (${direction}). Nothing is added or removed.`,
+          },
+        });
+        if (decision === "reject") throw new Error(REJECTED_TOPOLOGY_CHANGE);
+      }
       store.replaceTopology(laidOut, store.links);
       return { content: [{ type: "text", text: `Relayout complete (${direction}).` }], details: null };
     },

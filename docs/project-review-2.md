@@ -151,6 +151,7 @@ src/agent/ChatPanel.tsx(278,12): error TS2678: Type '"clear"' is not comparable 
 
 ### ONO2-04 Medium: Destructive Topology Agent Tools Still Mutate Without Approval
 
+- **Status:** Resolved (2026-07-05, after review 3, together with ONO3-04). `generate_topology` (on a non-empty canvas), `remove_items`, and `relayout` now gate on the same in-UI approval flow as config-mode `run_commands`, with a structured before/after summary rendered by `ApprovalBubble`; reject leaves the diagram untouched, approve applies as a single undo entry (new `removeNodesAndLinks` store method; `update_node` also batched into one entry).
 - **Area:** Agent safety, topology data loss prevention.
 - **Evidence:** Approval is only checked for `run_commands` config batches (`app/src/agent/tools.ts:260`, `app/src/agent/tools.ts:266`). `generate_topology` directly calls `store.replaceTopology()` (`app/src/agent/tools.ts:364`, `app/src/agent/tools.ts:391`). `remove_items` directly removes links and nodes (`app/src/agent/tools.ts:471`, `app/src/agent/tools.ts:506`, `app/src/agent/tools.ts:507`). `relayout` also calls `replaceTopology()` immediately (`app/src/agent/tools.ts:552`, `app/src/agent/tools.ts:561`).
 - **Impact:** The agent can replace or delete local diagram work without an explicit review step. Undo may help, but this still violates the prior recommendation for destructive topology edit approval.
@@ -313,8 +314,9 @@ out of scope for every thread.
   including the new timeout / per-device tests; `pytest` run from the repo root
   no longer fails on missing PyQt6.
 
-### Thread 4 — Agent destructive-edit approval — standalone
+### Thread 4 — Agent destructive-edit approval — standalone — RESOLVED (2026-07-05)
 
+- **Status:** Resolved. See ONO2-04 status above; no `app/src/app.css` changes were needed (the existing approval-bubble styles cover the new topology branch).
 - **Findings:** ONO2-04.
 - **Files:** `app/src/agent/tools.ts` (and likely a small approval UI component
   + minor `app/src/app.css` additions).

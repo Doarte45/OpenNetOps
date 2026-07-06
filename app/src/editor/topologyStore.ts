@@ -137,9 +137,17 @@ export interface TopologyState {
   // mutations
   addNode(node: OnopsNode): void;
   updateNode(id: string, patch: Partial<OnopsNode>): void;
-  updateNetops(id: string, patch: Partial<NetopsConfig>): void;
+  updateNetops(
+    id: string,
+    patch: Partial<NetopsConfig>,
+    opts?: { recordHistory?: boolean },
+  ): void;
   updateShape(id: string, patch: Partial<OnopsShape>): void;
   removeNode(id: string): void;
+  /** Remove nodes and links atomically as ONE history entry. Removing a
+   *  node also removes its incident links. Used by the agent's remove_items
+   *  tool. No-op (no history entry) when both lists are empty. */
+  removeNodesAndLinks(nodeIds: string[], linkIds: string[]): void;
   addShape(
     kind: ShapeKind,
     x: number,
@@ -493,8 +501,8 @@ export const useTopology = create<TopologyState>((set, get) => {
       dirty: true,
     }));
   },
-  updateNetops(id, patch) {
-    recordHistory();
+  updateNetops(id, patch, opts) {
+    if (opts?.recordHistory !== false) recordHistory();
     set((s) => {
       const target = s.nodes.find((n) => n.id === id);
       const oldVendor = target?.netops?.vendor ?? "fake";
@@ -634,22 +642,34 @@ export const useTopology = create<TopologyState>((set, get) => {
   clearSelection() {
     set({ selection: [] });
   },
-  removeSelected() {
-    const sel = get().selection;
-    if (sel.length === 0) return;
+  removeNodesAndLinks(nodeIds, linkIds) {
+    if (nodeIds.length === 0 && linkIds.length === 0) return;
     recordHistory();
     set((s) => {
-      const nodeIds = new Set(sel.filter((x) => x.kind === "node").map((x) => x.id));
-      const edgeIds = new Set(sel.filter((x) => x.kind === "edge").map((x) => x.id));
+      const nIds = new Set(nodeIds);
+      const lIds = new Set(linkIds);
+      const links = s.links.filter(
+        (l) => !lIds.has(l.id) && !nIds.has(l.source) && !nIds.has(l.target),
+      );
+      const liveLinkIds = new Set(links.map((l) => l.id));
       return {
-        nodes: s.nodes.filter((n) => !nodeIds.has(n.id)),
-        links: s.links.filter(
-          (l) => !edgeIds.has(l.id) && !nodeIds.has(l.source) && !nodeIds.has(l.target),
+        nodes: s.nodes.filter((n) => !nIds.has(n.id)),
+        links,
+        selection: s.selection.filter((sel) =>
+          sel.kind === "node" ? !nIds.has(sel.id) : liveLinkIds.has(sel.id),
         ),
-        selection: [],
         dirty: true,
       };
     });
+  },
+
+  removeSelected() {
+    const sel = get().selection;
+    if (sel.length === 0) return;
+    get().removeNodesAndLinks(
+      sel.filter((x) => x.kind === "node").map((x) => x.id),
+      sel.filter((x) => x.kind === "edge").map((x) => x.id),
+    );
   },
 
   setToolMode(mode) {

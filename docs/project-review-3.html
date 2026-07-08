@@ -621,7 +621,15 @@ Result after fix: 44 passed</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO3-08 <span class="badge warn">Low</span> Persisted Stores Grow Unboundedly With Full-File Rewrites</h3>
+          <h3>ONO3-08 <span class="badge warn">Low</span> Persisted Stores Grow Unboundedly With Full-File Rewrites <span class="badge ok">Resolved</span></h3>
+          <p>
+            <strong>Fix applied (2026-07-08):</strong> new pure helper
+            <code>app/electron/pruneStore.ts</code> caps retention per topology (newest 200
+            operations by <code>startedAt</code>, newest 50 chat sessions by
+            <code>updatedAt</code>); applied in the <code>save</code>/<code>rebindPath</code>/<code>list</code>
+            IPC handlers (list also writes back once to clean up legacy oversized files).
+            Vitest added as the app's first test runner; 6 unit tests cover the helper.
+          </p>
           <p>
             <code>chats.json</code> and <code>operations.json</code> are each a single file
             rewritten in full on every save (<code>app/electron/main.ts:257-262</code>,
@@ -638,7 +646,18 @@ Result after fix: 44 passed</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO3-09 <span class="badge warn">Low</span> Packaged-Build Blockers (Dev-Only Paths, <code>file://</code> CORS)</h3>
+          <h3>ONO3-09 <span class="badge warn">Low</span> Packaged-Build Blockers (Dev-Only Paths, <code>file://</code> CORS) <span class="badge ok">Partially resolved</span></h3>
+          <p>
+            <strong>Blockers fixed (2026-07-08):</strong> <code>backendDir()</code> in
+            <code>app/electron/main.ts</code> resolves the backend to
+            <code>process.resourcesPath/backend</code> when <code>app.isPackaged</code>
+            (repo layout in dev), with the packaged-layout contract documented there and in
+            the README. The sidecar CORS regex now also allows the literal <code>null</code>
+            and bare <code>file://</code> origins a packaged renderer sends
+            (<code>backend/tests/test_cors.py</code>, 5 tests). Remaining, deferred until
+            distribution is a goal: installer config and bundling the backend into
+            <code>resources/backend</code>.
+          </p>
           <p>
             Not a bug in dev, but blocks packaging:
             <code>PROJECT_ROOT = resolve(__dirname, "../../..")</code> and python discovery via
@@ -690,9 +709,11 @@ Result after fix: 44 passed</code></pre>
           <li><s>Atomic <code>.onops</code> writes (ONO3-03) &mdash; small, isolated, high value per line.</s> <span class="badge ok">Done 2026-07-08</span></li>
           <li><s>LLM proxy upstream error handling (ONO3-06) and root <code>pytest.ini</code> (ONO2-08).</s> <span class="badge ok">Done 2026-07-08</span></li>
           <li><s>Case-insensitive device lookup in the executor path (ONO3-07).</s> <span class="badge ok">Done 2026-07-08</span></li>
-          <li>History store caps/pruning (ONO3-08).</li>
-          <li>Packaging items (ONO3-09) when distribution becomes a goal; richer config
-            approval (review 1 priority 5) when it becomes testable.</li>
+          <li><s>History store caps/pruning (ONO3-08).</s> <span class="badge ok">Done 2026-07-08</span></li>
+          <li><s>Packaging items (ONO3-09) when distribution becomes a goal</s> &mdash;
+            blockers <span class="badge ok">Done 2026-07-08</span>, installer work still
+            deferred. Richer config approval (review 1 priority 5) when it becomes
+            testable.</li>
         </ol>
       </section>
 

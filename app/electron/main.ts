@@ -3,9 +3,25 @@ import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  MAX_CHAT_SESSIONS_PER_TOPOLOGY,
+  MAX_OPERATIONS_PER_TOPOLOGY,
+  pruneByTopologyPath,
+} from "./pruneStore";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
+
+// Backend location contract:
+//  - dev: <repo>/backend with backend/.venv from the Phase 1 setup
+//  - packaged: <resources>/backend with the identical internal layout
+//    (opennetops_backend/ package + .venv/). A future installer must copy
+//    the backend tree, venv included, into resources/backend.
+function backendDir(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, "backend")
+    : join(PROJECT_ROOT, "backend");
+}
 
 interface SidecarInfo {
   port: number;
@@ -86,11 +102,11 @@ function scheduleRespawn(): void {
 }
 
 function findPython(): string {
-  // Prefer the backend venv we set up in Phase 1.
+  // Prefer the backend venv (repo layout in dev, resources/backend packaged).
   const venvPython =
     process.platform === "win32"
-      ? join(PROJECT_ROOT, "backend", ".venv", "Scripts", "python.exe")
-      : join(PROJECT_ROOT, "backend", ".venv", "bin", "python");
+      ? join(backendDir(), ".venv", "Scripts", "python.exe")
+      : join(backendDir(), ".venv", "bin", "python");
   if (existsSync(venvPython)) return venvPython;
   // Fallback to PATH; user gets a helpful error if it's not netmiko-equipped.
   return process.platform === "win32" ? "python" : "python3";
@@ -100,10 +116,9 @@ function startSidecar(): Promise<SidecarInfo> {
   if (sidecarReady) return sidecarReady;
   sidecarReady = new Promise((resolveInfo, rejectInfo) => {
     const python = findPython();
-    const backendDir = join(PROJECT_ROOT, "backend");
     console.log(`[main] starting sidecar: ${python} -m opennetops_backend.main`);
     const child = spawn(python, ["-m", "opennetops_backend.main", "--port", "0"], {
-      cwd: backendDir,
+      cwd: backendDir(),
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -215,6 +230,8 @@ function createWindow(): void {
     },
   });
 
+  // ELECTRON_RENDERER_URL is set only by electron-vite dev; it must never
+  // leak into a packaged environment (which loads via file://).
   const devUrl = process.env["ELECTRON_RENDERER_URL"];
   if (devUrl) {
     mainWindow.loadURL(devUrl);
@@ -304,7 +321,10 @@ ipcMain.on("topology:reset", () => {
 // Sessions are stored in a single JSON file under userData. The renderer owns
 // session lifecycle (create, rename, delete, switch); main is the durable
 // store. Writes are atomic (tmp file + rename) so a crash mid-write won't
-// corrupt the file.
+// corrupt the file. Retention is capped per topology (newest
+// MAX_CHAT_SESSIONS_PER_TOPOLOGY by updatedAt; oldest evicted on save/list).
+// The renderer may briefly hold evicted records in memory until next launch;
+// deleting an already-evicted id is a harmless no-op.
 
 interface ChatSessionRecord {
   id: string;
@@ -363,8 +383,21 @@ function isChatSession(v: unknown): v is ChatSessionRecord {
   );
 }
 
+function pruneChatSessions(sessions: ChatSessionRecord[]) {
+  return pruneByTopologyPath(
+    sessions,
+    (s) => s.topologyPath,
+    (s) => s.updatedAt,
+    MAX_CHAT_SESSIONS_PER_TOPOLOGY,
+  );
+}
+
 ipcMain.handle("chats:list", async (): Promise<ChatSessionRecord[]> => {
-  return readChatStore().sessions;
+  const store = readChatStore();
+  const pruned = pruneChatSessions(store.sessions);
+  // One-time cleanup of legacy oversized files at hydration.
+  if (pruned.changed) writeChatStore({ sessions: pruned.items });
+  return pruned.items;
 });
 
 ipcMain.handle("chats:save", async (_e, session: unknown): Promise<void> => {
@@ -373,7 +406,7 @@ ipcMain.handle("chats:save", async (_e, session: unknown): Promise<void> => {
   const idx = store.sessions.findIndex((s) => s.id === session.id);
   if (idx === -1) store.sessions.push(session);
   else store.sessions[idx] = session;
-  writeChatStore(store);
+  writeChatStore({ sessions: pruneChatSessions(store.sessions).items });
 });
 
 ipcMain.handle("chats:delete", async (_e, id: unknown): Promise<void> => {
@@ -401,7 +434,8 @@ ipcMain.handle(
         changed = true;
       }
     }
-    if (changed) writeChatStore(store);
+    // Rebinding can merge one group into another and push it over the cap.
+    if (changed) writeChatStore({ sessions: pruneChatSessions(store.sessions).items });
   },
 );
 
@@ -410,7 +444,8 @@ ipcMain.handle(
 // Each run_commands / quick-action execution is recorded as one OperationRecord
 // in a single JSON file under userData, keyed by topology path (same scheme as
 // chats). Writes are atomic (tmp file + rename). The renderer owns lifecycle;
-// main is the durable store.
+// main is the durable store. Retention is capped per topology (newest
+// MAX_OPERATIONS_PER_TOPOLOGY by startedAt; oldest evicted on save/list).
 
 interface OperationRecord {
   id: string;
@@ -482,8 +517,21 @@ function isOperationRecord(v: unknown): v is OperationRecord {
   );
 }
 
+function pruneOperations(operations: OperationRecord[]) {
+  return pruneByTopologyPath(
+    operations,
+    (o) => o.topologyPath,
+    (o) => o.startedAt,
+    MAX_OPERATIONS_PER_TOPOLOGY,
+  );
+}
+
 ipcMain.handle("operations:list", async (): Promise<OperationRecord[]> => {
-  return readOperationStore().operations;
+  const store = readOperationStore();
+  const pruned = pruneOperations(store.operations);
+  // One-time cleanup of legacy oversized files at hydration.
+  if (pruned.changed) writeOperationStore({ operations: pruned.items });
+  return pruned.items;
 });
 
 ipcMain.handle("operations:save", async (_e, record: unknown): Promise<void> => {
@@ -492,7 +540,7 @@ ipcMain.handle("operations:save", async (_e, record: unknown): Promise<void> => 
   const idx = store.operations.findIndex((o) => o.id === record.id);
   if (idx === -1) store.operations.push(record);
   else store.operations[idx] = record;
-  writeOperationStore(store);
+  writeOperationStore({ operations: pruneOperations(store.operations).items });
 });
 
 ipcMain.handle("operations:delete", async (_e, id: unknown): Promise<void> => {
@@ -519,7 +567,8 @@ ipcMain.handle(
         changed = true;
       }
     }
-    if (changed) writeOperationStore(store);
+    // Rebinding can merge one group into another and push it over the cap.
+    if (changed) writeOperationStore({ operations: pruneOperations(store.operations).items });
   },
 );
 

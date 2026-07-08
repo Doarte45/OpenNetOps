@@ -185,15 +185,29 @@ review 2 assumed.
 - **Impact:** The same casing slip that succeeds for a diagram edit fails execution with "unknown device: r1" — inconsistent and confusing.
 - **Suggested fix:** In `TopologyStore.get`, fall back to a case-insensitive match when the exact key misses (unambiguous matches only), or normalize names in the `run_commands` tool before dispatch.
 
-### ONO3-08 Low: Persisted Stores Grow Unboundedly With Full-File Rewrites
+### ONO3-08 Low: Persisted Stores Grow Unboundedly With Full-File Rewrites — RESOLVED
 
+- **Status:** Resolved (2026-07-08). New pure helper
+  `app/electron/pruneStore.ts` caps retention per topology (newest 200
+  operations by `startedAt`, newest 50 chat sessions by `updatedAt`); applied
+  in the `save`/`rebindPath`/`list` IPC handlers (list also writes back once
+  to clean up legacy oversized files). Vitest added as the app's first test
+  runner; 6 unit tests cover the prune helper (`npm run test`).
 - **Area:** Long-term robustness.
 - **Evidence:** `chats.json` and `operations.json` are each a single file rewritten in full on every save (`app/electron/main.ts:257-262`, `main.ts:367-372`). Chat sessions embed entire transcripts; operation records embed full device output for every command (`app/src/agent/operationHistoryStore.ts:147-163`). Nothing prunes or caps either store.
 - **Impact:** Fine today; over months of real use every message/operation save rewrites megabytes, and hydration cost grows without bound.
 - **Suggested fix:** Cap retained operations per topology (e.g. last 200, oldest evicted) and/or move to per-topology files so one project's history doesn't tax the others. Same idea for chats.
 
-### ONO3-09 Low: Packaged-Build Blockers (Dev-Only Paths, `file://` CORS)
+### ONO3-09 Low: Packaged-Build Blockers (Dev-Only Paths, `file://` CORS) — PARTIALLY RESOLVED
 
+- **Status:** Blockers resolved (2026-07-08). `backendDir()` in
+  `app/electron/main.ts` resolves the backend to
+  `process.resourcesPath/backend` when `app.isPackaged` (repo layout in dev),
+  with the packaged-layout contract documented there and in the README. The
+  sidecar CORS regex now also allows the literal `null` and bare `file://`
+  origins a packaged renderer sends (`backend/tests/test_cors.py`, 5 tests).
+  Remaining (deferred until distribution is a goal): installer/electron-builder
+  config and actually bundling the backend into `resources/backend`.
 - **Area:** Packaging readiness (not a bug in dev).
 - **Evidence:** `PROJECT_ROOT = resolve(__dirname, "../../..")` and python discovery via `backend/.venv` (`app/electron/main.ts:8`, `main.ts:39-48`) only work in the repo layout. Separately, a packaged renderer loads via `loadFile` (`main.ts:135`), and Chromium sends `Origin: null` for `file:` pages — the sidecar CORS regex `^(file://|https?://(localhost|127\.0\.0\.1)(:\d+)?)$` (`backend/opennetops_backend/main.py:201`) matches neither `null` nor real `file://` origins, so every sidecar call would fail preflight in a packaged build.
 - **Suggested fix:** Defer until packaging is a goal, but track it: bundle or locate the backend properly, and decide the CORS story consciously (e.g. allow the literal `null` origin, or drop CORS reliance since the bearer token is the real gate).
@@ -214,8 +228,8 @@ review 2 assumed.
 6. ~~Atomic `.onops` writes (ONO3-03) — small, isolated, high value per line.~~ Done after this audit (2026-07-08).
 7. ~~LLM proxy upstream error handling (ONO3-06) and root `pytest.ini` (ONO2-08).~~ Done after this audit (2026-07-08).
 8. ~~Case-insensitive device lookup in the executor path (ONO3-07).~~ Done after this audit (2026-07-08).
-9. History store caps/pruning (ONO3-08).
-10. Packaging items (ONO3-09) when distribution becomes a goal; richer config approval (review 1 priority 5) when it becomes testable.
+9. ~~History store caps/pruning (ONO3-08).~~ Done after this audit (2026-07-08).
+10. ~~Packaging items (ONO3-09) when distribution becomes a goal~~ — blockers done after this audit (2026-07-08); installer work still deferred. Richer config approval (review 1 priority 5) when it becomes testable.
 
 ## Changes Made By This Audit
 

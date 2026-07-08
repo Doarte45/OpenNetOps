@@ -75,6 +75,14 @@ import work.
 4. **Credentials (real devices only):** `File → Manage credentials…` after
    unlocking/creating a credential file. Fake-vendor devices need none.
 
+### Packaged layout
+
+There is no installer yet, but the main process already resolves the backend
+in a packaged-aware way: in dev it uses `<repo>/backend` (with
+`backend/.venv`); when `app.isPackaged` it expects the backend tree — the
+`opennetops_backend/` package plus its `.venv/` — copied verbatim to
+`<resources>/backend`. A future installer must produce that layout.
+
 ## Tests
 
 ```powershell
@@ -86,4 +94,5 @@ cd backend
 # frontend
 cd app
 npm run typecheck
+npm run test   # vitest unit tests (history-store pruning)
 ```

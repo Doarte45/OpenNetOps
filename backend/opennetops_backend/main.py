@@ -196,10 +196,12 @@ app = FastAPI(title="OpenNetOps backend", lifespan=lifespan)
 # browser does a CORS preflight on every request that carries the bearer
 # token. We accept any localhost / 127.0.0.1 origin and any port — the bearer
 # token is what actually authorizes requests, and the sidecar binds to the
-# loopback interface only.
+# loopback interface only. A packaged renderer loads via loadFile, and
+# Chromium sends `Origin: null` (or bare `file://`) for file: pages, so those
+# are allowed too; the token remains the real gate.
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"^(file://|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
+    allow_origin_regex=r"^(null|file://|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
     allow_credentials=False,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],

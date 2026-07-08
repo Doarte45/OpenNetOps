@@ -57,7 +57,7 @@ Static audit reads covered: `backend/opennetops_backend/{main,executor,topology,
 | ONO2-05 — readiness dot severity | Resolved |
 | ONO2-06 — stale READMEs | **Resolved during this audit** (2026-07-04) — all three READMEs rewritten, including the now-incorrect `.env` key instructions |
 | ONO2-07 — Electron sandbox | Resolved; `sandbox: true` (`app/electron/main.ts:126`) |
-| ONO2-08 — pytest root collection | **Still open** — no root `pytest.ini`; READMEs now at least warn about it |
+| ONO2-08 — pytest root collection | **Resolved after this audit** (2026-07-08) — root `pytest.ini` limits collection to `backend/tests` (and repeats `asyncio_mode = auto`, since a root ini overrides `backend/pyproject.toml` for root-invoked runs) |
 
 ### ONO2-03 (resolved 2026-07-05) — additional evidence
 
@@ -163,14 +163,23 @@ review 2 assumed.
 - **Impact:** After the earlier hardening removed renderer-controlled paths from topology save, this is the last renderer-controlled filesystem path crossing a trust boundary. A compromised renderer gets a (constrained) file-create primitive and an existence oracle via error messages. Low likelihood, but inconsistent with the rest of the design.
 - **Suggested fix:** Let Electron main own the path: the existing `dialog:credPath` picker returns a main-validated path; main could pass a session-scoped path handle (or simply perform the unlock call itself) so the sidecar only ever receives paths a user picked in a native dialog.
 
-### ONO3-06 Low: LLM Proxy Leaks The httpx Client And Returns Raw 500s On Upstream Failure
+### ONO3-06 Low: LLM Proxy Leaks The httpx Client And Returns Raw 500s On Upstream Failure — RESOLVED
 
+- **Status:** Resolved (2026-07-08). `build_request`/`send` are wrapped in
+  try/except `httpx.HTTPError`; on failure the client is closed and a 502 with
+  a friendly detail is raised. New test asserts the 502, the message, and that
+  `aclose()` ran.
 - **Area:** Backend robustness, chat UX.
 - **Evidence:** In `chat_completions`, the `httpx.AsyncClient` is created, then `client.send(...)` is awaited before any try/except (`backend/opennetops_backend/main.py:415-419`). If the connect fails (network down, DNS, OpenRouter outage), the exception escapes — the client is never closed and the renderer receives an unhandled 500 with a Python traceback string.
 - **Suggested fix:** Wrap build/send in try/except; on failure `await client.aclose()` and raise a 502 with a friendly detail ("could not reach OpenRouter — check your connection"). Add a test with a `send` that raises.
 
-### ONO3-07 Low: Device-Name Matching Is Case-Insensitive In Diagram Tools But Exact In The Executor
+### ONO3-07 Low: Device-Name Matching Is Case-Insensitive In Diagram Tools But Exact In The Executor — RESOLVED
 
+- **Status:** Resolved (2026-07-08). `TopologyStore.get` now falls back to a
+  case-insensitive match when the exact key misses — unambiguous matches only
+  (the loader's duplicate check is exact-case, so `Edge1`/`edge1` can coexist;
+  an ambiguous lookup raises `KeyError("ambiguous device name: …")`). Covers
+  both the executor and `/test_connection`. Three new tests.
 - **Area:** Agent reliability.
 - **Evidence:** Diagram tools resolve names case-insensitively so LLM casing slips don't matter (`app/src/agent/tools.ts:183-189`), but `run_commands` passes names straight to the sidecar, where `TopologyStore.get` is exact-match (`backend/opennetops_backend/topology.py:274-278`).
 - **Impact:** The same casing slip that succeeds for a diagram edit fails execution with "unknown device: r1" — inconsistent and confusing.
@@ -203,8 +212,8 @@ review 2 assumed.
 4. ~~Approval for destructive topology tools (ONO2-04) together with batched-undo store methods (ONO3-04) — they share the fix surface in `tools.ts` / `topologyStore.ts`.~~ Done after this audit (2026-07-05).
 5. ~~Sidecar crash recovery: respawn + key re-push + renderer rebind (ONO3-02).~~ Done after this audit (2026-07-08).
 6. ~~Atomic `.onops` writes (ONO3-03) — small, isolated, high value per line.~~ Done after this audit (2026-07-08).
-7. LLM proxy upstream error handling (ONO3-06) and root `pytest.ini` (ONO2-08).
-8. Case-insensitive device lookup in the executor path (ONO3-07).
+7. ~~LLM proxy upstream error handling (ONO3-06) and root `pytest.ini` (ONO2-08).~~ Done after this audit (2026-07-08).
+8. ~~Case-insensitive device lookup in the executor path (ONO3-07).~~ Done after this audit (2026-07-08).
 9. History store caps/pruning (ONO3-08).
 10. Packaging items (ONO3-09) when distribution becomes a goal; richer config approval (review 1 priority 5) when it becomes testable.
 

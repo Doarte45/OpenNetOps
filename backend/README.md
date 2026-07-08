@@ -15,8 +15,8 @@ python -m venv .venv
 ## Run tests
 
 ```powershell
-# run from backend/ — running pytest from the repo root would collect the
-# vendored gns3-gui tests, which need PyQt6 and fail
+# also works from the repo root — the root pytest.ini limits collection to
+# backend/tests, skipping the vendored gns3-gui tests
 .venv\Scripts\python -m pytest
 ```
 

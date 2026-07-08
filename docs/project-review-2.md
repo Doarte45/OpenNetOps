@@ -181,8 +181,11 @@ src/agent/ChatPanel.tsx(278,12): error TS2678: Type '"clear"' is not comparable 
 - **Impact:** This was already called out as a follow-up in the first review. It is not a new regression, but it remains an outstanding hardening item.
 - **Suggested fix:** Test preload compatibility with `sandbox: true`, then enable it if compatible.
 
-### ONO2-08 Low: Backend Test Command Is Easy To Run From The Wrong Directory
+### ONO2-08 Low: Backend Test Command Is Easy To Run From The Wrong Directory — RESOLVED
 
+- **Status:** Resolved (2026-07-08). Root `pytest.ini` limits collection to
+  `backend/tests` (and repeats `asyncio_mode = auto`, since a root ini
+  overrides `backend/pyproject.toml` for root-invoked runs).
 - **Area:** Developer experience, CI readiness.
 - **Evidence:** Running `.\backend\.venv\Scripts\python.exe -m pytest` from the repo root collects vendored `gns3-gui/tests` and fails on missing PyQt6/sip. Running `.\.venv\Scripts\python.exe -m pytest` from `backend/` passes.
 - **Impact:** Developers and CI can get misleading failures unrelated to OpenNetOps backend code.
@@ -290,9 +293,9 @@ out of scope for every thread.
   `.onops` default; the original `.gns3` is untouched on disk. App still launches
   and all IPC works with `sandbox: true`.
 
-### Thread 3 — Backend executor reliability + test hygiene
+### Thread 3 — Backend executor reliability + test hygiene — RESOLVED
 
-- **Status:** Partially resolved (2026-07-05). ONO2-03 fixed (see status above); ONO2-08 (root `pytest.ini`) still open.
+- **Status:** Resolved. ONO2-03 fixed 2026-07-05 (see status above); ONO2-08 (root `pytest.ini`) fixed 2026-07-08.
 - **Findings:** ONO2-03 (substantial), ONO2-08.
 - **Files:** `backend/opennetops_backend/executor.py`, plus a new root
   `pytest.ini` (or `pyproject`/`conftest` collection config) and new tests under

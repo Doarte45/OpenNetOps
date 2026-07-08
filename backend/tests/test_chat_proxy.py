@@ -10,6 +10,7 @@ is touched.
 
 from __future__ import annotations
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -106,6 +107,32 @@ def test_set_and_clear_key(client):
     assert _push_key(client, "real-key") == {"hasKey": True}
     assert _push_key(client, None) == {"hasKey": False}
     assert _push_key(client, "  ") == {"hasKey": False}
+
+
+def test_502_when_upstream_unreachable(client, monkeypatch):
+    closed = []
+
+    class FailingAsyncClient(FakeAsyncClient):
+        async def send(self, request, stream=False):
+            raise httpx.ConnectError("connection refused")
+
+        async def aclose(self):
+            closed.append(True)
+
+    monkeypatch.setattr(main.httpx, "AsyncClient", FailingAsyncClient)
+    _push_key(client, "real-key")
+
+    resp = client.post(
+        "/v1/chat/completions",
+        json={"model": "x", "messages": []},
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+
+    assert resp.status_code == 502
+    assert resp.json()["detail"] == (
+        "Could not reach OpenRouter — check your network connection."
+    )
+    assert closed == [True]
 
 
 def test_injects_provider_key_and_streams_response(client, monkeypatch):

@@ -423,10 +423,17 @@ async def chat_completions(request: Request) -> StreamingResponse:
     }
 
     client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0))
-    upstream_req = client.build_request(
-        "POST", OPENROUTER_CHAT_URL, content=body, headers=headers
-    )
-    upstream = await client.send(upstream_req, stream=True)
+    try:
+        upstream_req = client.build_request(
+            "POST", OPENROUTER_CHAT_URL, content=body, headers=headers
+        )
+        upstream = await client.send(upstream_req, stream=True)
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not reach OpenRouter — check your network connection.",
+        ) from exc
 
     async def relay():
         try:

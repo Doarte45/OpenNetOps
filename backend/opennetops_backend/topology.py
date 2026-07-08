@@ -273,9 +273,20 @@ class TopologyStore:
 
     def get(self, name: str) -> Device:
         with self._lock:
-            if name not in self._devices:
-                raise KeyError(f"unknown device: {name}")
-            return self._devices[name]
+            if name in self._devices:
+                return self._devices[name]
+            # Case-insensitive fallback so LLM casing slips resolve the same
+            # way here as in the diagram tools (findNodeIdByName in tools.ts).
+            # Unambiguous matches only: the loader's duplicate check is
+            # exact-case, so e.g. "R1" and "r1" can legitimately coexist.
+            matches = [
+                d for n, d in self._devices.items() if n.lower() == name.lower()
+            ]
+            if len(matches) == 1:
+                return matches[0]
+            if len(matches) > 1:
+                raise KeyError(f"ambiguous device name: {name}")
+            raise KeyError(f"unknown device: {name}")
 
     def list(self) -> list[Device]:
         with self._lock:

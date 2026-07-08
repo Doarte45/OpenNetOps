@@ -101,6 +101,48 @@ def test_duplicate_names_emit_error_and_first_wins() -> None:
     assert dups[0].node_name == "R1"
 
 
+def test_get_falls_back_to_case_insensitive_match() -> None:
+    store = TopologyStore()
+    store.load(
+        _doc(
+            {
+                "name": "Branch1",
+                "netops": {"vendor": "vyos", "mgmt_ip": "1.1.1.1", "credential_ref": "c"},
+            }
+        )
+    )
+    assert store.get("branch1").name == "Branch1"
+    assert store.get("BRANCH1").name == "Branch1"
+
+
+def test_get_case_insensitive_ambiguity_raises() -> None:
+    store = TopologyStore()
+    store.load(
+        _doc(
+            {
+                "name": "Edge1",
+                "netops": {"vendor": "vyos", "mgmt_ip": "1.1.1.1", "credential_ref": "c"},
+            },
+            {
+                "name": "edge1",
+                "netops": {"vendor": "vyos", "mgmt_ip": "2.2.2.2", "credential_ref": "c"},
+            },
+        )
+    )
+    # Exact matches still resolve unambiguously.
+    assert store.get("Edge1").mgmt_ip == "1.1.1.1"
+    assert store.get("edge1").mgmt_ip == "2.2.2.2"
+    with pytest.raises(KeyError, match="ambiguous device name"):
+        store.get("EDGE1")
+
+
+def test_get_unknown_name_still_raises() -> None:
+    store = TopologyStore()
+    store.load(_doc({"name": "R1", "netops": {"vendor": "fake"}}))
+    with pytest.raises(KeyError, match="unknown device"):
+        store.get("R2")
+
+
 def test_missing_credential_on_real_vendor_is_error() -> None:
     store = TopologyStore()
     count, warnings = store.load(

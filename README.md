@@ -78,8 +78,8 @@ import work.
 ## Tests
 
 ```powershell
-# backend (run from backend/ — running pytest from the repo root would try to
-# collect the vendored gns3-gui tests, which need PyQt6)
+# backend (also works from the repo root — the root pytest.ini limits
+# collection to backend/tests, skipping the vendored gns3-gui tests)
 cd backend
 .venv\Scripts\python -m pytest
 

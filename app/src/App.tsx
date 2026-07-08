@@ -57,6 +57,11 @@ function latestUserText(messages: unknown[]): string {
 export function App() {
   const [sidecar, setSidecar] = useState<SidecarClient | null>(null);
   const [sidecarErr, setSidecarErr] = useState<string | null>(null);
+  // True while the sidecar has crashed and main is respawning it.
+  const [sidecarDown, setSidecarDown] = useState(false);
+  // Shown after a sidecar restart when the credential store (which lives in
+  // sidecar memory) was unlocked before the crash and is now locked again.
+  const [credLockedBanner, setCredLockedBanner] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const [credsUnlocked, setCredsUnlocked] = useState(false);
   const [, setCredPath] = useState<string | null>(null);
@@ -523,6 +528,43 @@ export function App() {
     return () => clearTimeout(handle);
   }, [sidecar, tNodes, tLinks, tName, toJSON, setBackendWarnings]);
 
+  // ---- sidecar crash recovery: rebind to a respawned sidecar ----
+  // A respawned sidecar has a new port/token and empty in-memory state, so we
+  // rebuild the client (which also recreates the agent via its effect), clear
+  // the push dedup cache so the current topology is re-sent, and mark the
+  // credential store as locked again.
+  const credsUnlockedRef = useRef(credsUnlocked);
+  credsUnlockedRef.current = credsUnlocked;
+  useEffect(() => {
+    const offDown = window.api.onSidecarDown(() => setSidecarDown(true));
+    const offRestarted = window.api.onSidecarRestarted((info) => {
+      const client = new SidecarClient(info);
+      setSidecar(client);
+      setSidecarErr(null);
+      setSidecarDown(false);
+      lastPushedRef.current = "";
+      client
+        .vendors()
+        .then(({ vendors }) => setVendors(vendors))
+        .catch(() => {});
+      // The credential store lived in the dead sidecar's memory; only nag
+      // users who actually had it unlocked.
+      if (credsUnlockedRef.current) setCredLockedBanner(true);
+      setCredsUnlocked(false);
+      setCredentialRefs([]);
+      setCredentialManagerOpen(false);
+    });
+    const offFailed = window.api.onSidecarFailed((message) => {
+      setSidecarDown(false);
+      setSidecarErr(message);
+    });
+    return () => {
+      offDown();
+      offRestarted();
+      offFailed();
+    };
+  }, []);
+
   // ---- file menu actions ----
   async function onOpen() {
     const file = await window.api.openTopologyFile();
@@ -586,12 +628,13 @@ export function App() {
   // ---- status indicator ----
   const status = useMemo(() => {
     if (sidecarErr) return { kind: "err" as const, text: sidecarErr };
+    if (sidecarDown) return { kind: "err" as const, text: "backend restarting…" };
     if (!sidecar) return { kind: "" as const, text: "starting sidecar…" };
     const filePart = tFilePath ? tFilePath.split(/[\\/]/).pop() : "(unsaved)";
     const dirtyMark = tDirty ? " •" : "";
     const credPart = unlocked ? `${credentialRefs.length} cred(s)` : "no creds";
     return { kind: "ok" as const, text: `${filePart}${dirtyMark} · ${credPart}` };
-  }, [sidecarErr, sidecar, tFilePath, tDirty, unlocked, credentialRefs.length]);
+  }, [sidecarErr, sidecarDown, sidecar, tFilePath, tDirty, unlocked, credentialRefs.length]);
 
   // Keyboard shortcuts: Ctrl/Cmd+S Save, Ctrl/Cmd+Shift+S Save As, Ctrl/Cmd+O Open, Ctrl/Cmd+N New.
   useEffect(() => {
@@ -665,7 +708,12 @@ export function App() {
   ];
 
   return (
-    <div className="app">
+    <div
+      className="app"
+      style={{
+        gridTemplateRows: credLockedBanner ? "auto auto auto 1fr" : "auto auto 1fr",
+      }}
+    >
       <div className="toolbar">
         <strong>OpenNetOps</strong>
         <FileMenu
@@ -702,6 +750,27 @@ export function App() {
         <OperationHistoryPanel />
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
+      {credLockedBanner && (
+        <div className="cred-locked-banner">
+          <span>Credential store locked — the backend restarted.</span>
+          <button
+            onClick={() => {
+              setCredLockedBanner(false);
+              // Re-shows the startup UnlockModal (it remembers the last path).
+              setUnlocked(false);
+            }}
+          >
+            Unlock
+          </button>
+          <button
+            className="cred-locked-dismiss"
+            title="Dismiss"
+            onClick={() => setCredLockedBanner(false)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <CanvasToolbar />
 
       {paletteOpen && (

@@ -107,6 +107,12 @@ export interface Api {
     supportsReasoning(id: string): Promise<boolean | null>;
   };
   onTopologyOpened(cb: (path: string) => void): () => void;
+  /** The sidecar crashed and main is respawning it. */
+  onSidecarDown(cb: () => void): () => void;
+  /** A respawned sidecar announced; rebuild the client with the new info. */
+  onSidecarRestarted(cb: (info: SidecarInfo) => void): () => void;
+  /** The sidecar could not be (re)started. */
+  onSidecarFailed(cb: (message: string) => void): () => void;
 }
 
 declare global {

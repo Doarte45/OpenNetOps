@@ -30,11 +30,60 @@ function ensureOnopsExt(p: string): string {
 
 function writeDoc(filePath: string, doc: unknown): void {
   if (!isTopologyDoc(doc)) throw new Error("Invalid topology document");
-  writeFileSync(filePath, JSON.stringify(doc, null, 2), "utf-8");
+  const tmp = `${filePath}.tmp`;
+  writeFileSync(tmp, JSON.stringify(doc, null, 2), "utf-8");
+  renameSync(tmp, filePath);
 }
 
 let sidecarProcess: ChildProcess | null = null;
 let sidecarReady: Promise<SidecarInfo> | null = null;
+let quitting = false;
+// True after the first successful announce; gates the sidecar:restarted
+// broadcast so the initial startup (which the renderer learns about via
+// sidecar:info) doesn't also fire a restart event.
+let sidecarHasStartedOnce = false;
+let respawnAttempts = 0;
+let startupFailures = 0;
+let respawnTimer: NodeJS.Timeout | null = null;
+
+const MAX_STARTUP_FAILURES = 3;
+const RESPAWN_BACKOFF_BASE_MS = 500;
+const RESPAWN_BACKOFF_CAP_MS = 10_000;
+
+function broadcast(channel: string, ...args: unknown[]): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, ...args);
+  }
+}
+
+/** Poll /healthz until the announced port is actually accepting connections
+ *  (the sidecar prints its announce line before uvicorn starts listening). */
+async function waitForSidecarListening(info: SidecarInfo): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    try {
+      await fetch(`http://127.0.0.1:${info.port}/healthz`);
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  console.warn("[main] sidecar announced but never started listening");
+}
+
+function scheduleRespawn(): void {
+  if (respawnTimer || quitting) return;
+  const delay = Math.min(
+    RESPAWN_BACKOFF_BASE_MS * 2 ** respawnAttempts,
+    RESPAWN_BACKOFF_CAP_MS,
+  );
+  respawnAttempts++;
+  console.log(`[main] respawning sidecar in ${delay}ms (attempt ${respawnAttempts})`);
+  respawnTimer = setTimeout(() => {
+    respawnTimer = null;
+    if (quitting) return;
+    startSidecar().catch((e) => console.error("[main] sidecar respawn failed:", e));
+  }, delay);
+}
 
 function findPython(): string {
   // Prefer the backend venv we set up in Phase 1.
@@ -71,8 +120,23 @@ function startSidecar(): Promise<SidecarInfo> {
           try {
             const info = JSON.parse(firstLine) as SidecarInfo;
             resolved = true;
+            respawnAttempts = 0;
+            startupFailures = 0;
             console.log(`[main] sidecar ready on port ${info.port}`);
             resolveInfo(info);
+            // The announce line is printed before uvicorn starts listening,
+            // so wait until the port answers before re-arming state that main
+            // owns (the sidecar starts with no key) and telling the renderer
+            // about the new port/token. The restart broadcast is skipped on
+            // the very first start, where the renderer gets the info via
+            // sidecar:info instead.
+            const isRestart = sidecarHasStartedOnce;
+            sidecarHasStartedOnce = true;
+            void (async () => {
+              await waitForSidecarListening(info);
+              await pushApiKeyToSidecar(info, readApiKey());
+              if (isRestart) broadcast("sidecar:restarted", info);
+            })();
           } catch (e) {
             // Not the announce line — fall through to logging
           }
@@ -90,9 +154,33 @@ function startSidecar(): Promise<SidecarInfo> {
       if (!resolved) {
         rejectInfo(new Error(`sidecar exited before announcing (code=${code})`));
       }
+      if (quitting) return;
+      if (resolved) {
+        // A healthy sidecar crashed: tell the renderer and respawn.
+        broadcast("sidecar:down");
+        scheduleRespawn();
+      } else {
+        // It never announced — likely a startup problem that won't fix
+        // itself. Retry a few times, then surface the failure.
+        startupFailures++;
+        if (startupFailures >= MAX_STARTUP_FAILURES) {
+          broadcast(
+            "sidecar:failed",
+            `sidecar exited before announcing (code=${code}) after ${startupFailures} attempts`,
+          );
+        } else {
+          scheduleRespawn();
+        }
+      }
     });
     child.on("error", (err) => {
+      // Spawn-level failure (e.g. python binary missing): "exit" never fires,
+      // so reset state here. Not retried — a missing interpreter won't appear
+      // on its own.
+      sidecarProcess = null;
+      sidecarReady = null;
       if (!resolved) rejectInfo(err);
+      if (!quitting) broadcast("sidecar:failed", `failed to start sidecar: ${err.message}`);
     });
   });
   return sidecarReady;
@@ -583,23 +671,46 @@ function clearApiKey(): void {
   if (existsSync(p)) rmSync(p);
 }
 
-async function pushApiKeyToSidecar(key: string | null): Promise<void> {
-  try {
-    const info = await startSidecar();
-    const res = await fetch(`http://127.0.0.1:${info.port}/config/openrouter-key`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${info.token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ key }),
-    });
-    if (!res.ok) {
-      console.warn(`[main] pushApiKeyToSidecar HTTP ${res.status}`);
+async function pushApiKeyToSidecar(info: SidecarInfo, key: string | null): Promise<void> {
+  // The sidecar announces its port on stdout *before* uvicorn starts
+  // listening, so the first attempt can race a fresh (re)start. Retry
+  // connection-level failures briefly; HTTP errors are not retried.
+  const attempts = 5;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${info.port}/config/openrouter-key`, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${info.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ key }),
+      });
+      if (!res.ok) {
+        console.warn(`[main] pushApiKeyToSidecar HTTP ${res.status}`);
+      }
+      return;
+    } catch (e) {
+      if (i === attempts - 1) {
+        console.warn("[main] pushApiKeyToSidecar failed:", e);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 400));
     }
-  } catch (e) {
-    console.warn("[main] pushApiKeyToSidecar failed:", e);
   }
+}
+
+/** Push the key to the sidecar, starting it if needed. Used by the set/clear
+ *  IPC handlers; the announce path in startSidecar() pushes directly. */
+async function pushApiKeyWhenReady(key: string | null): Promise<void> {
+  let info: SidecarInfo;
+  try {
+    info = await startSidecar();
+  } catch (e) {
+    console.warn("[main] cannot push API key — sidecar not running:", e);
+    return;
+  }
+  await pushApiKeyToSidecar(info, key);
 }
 
 ipcMain.handle("settings:getApiKeyStatus", async (): Promise<{ hasKey: boolean }> => {
@@ -612,12 +723,12 @@ ipcMain.handle("settings:setApiKey", async (_e, key: unknown): Promise<void> => 
   }
   const trimmed = key.trim();
   writeApiKey(trimmed);
-  await pushApiKeyToSidecar(trimmed);
+  await pushApiKeyWhenReady(trimmed);
 });
 
 ipcMain.handle("settings:clearApiKey", async (): Promise<void> => {
   clearApiKey();
-  await pushApiKeyToSidecar(null);
+  await pushApiKeyWhenReady(null);
 });
 
 // ---------------- models: reasoning-capability probe ----------------
@@ -674,11 +785,9 @@ ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
-  // Kick the sidecar off early so it's warm by the time the renderer asks, then
-  // push the stored OpenRouter key so chats work on the first message.
-  startSidecar()
-    .then(() => pushApiKeyToSidecar(readApiKey()))
-    .catch((e) => console.error("[main] sidecar start failed:", e));
+  // Kick the sidecar off early so it's warm by the time the renderer asks.
+  // The announce path pushes the stored OpenRouter key on every (re)start.
+  startSidecar().catch((e) => console.error("[main] sidecar start failed:", e));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -690,5 +799,10 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  quitting = true;
+  if (respawnTimer) {
+    clearTimeout(respawnTimer);
+    respawnTimer = null;
+  }
   stopSidecar();
 });

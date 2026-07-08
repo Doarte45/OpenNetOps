@@ -98,6 +98,24 @@ const api = {
     ipcRenderer.on("topology:opened", handler);
     return () => ipcRenderer.removeListener("topology:opened", handler);
   },
+  /** Subscribe to "the sidecar crashed and is being respawned". */
+  onSidecarDown: (cb: () => void): (() => void) => {
+    const handler = () => cb();
+    ipcRenderer.on("sidecar:down", handler);
+    return () => ipcRenderer.removeListener("sidecar:down", handler);
+  },
+  /** Subscribe to "a respawned sidecar is ready on a new port/token". */
+  onSidecarRestarted: (cb: (info: SidecarInfo) => void): (() => void) => {
+    const handler = (_e: unknown, info: SidecarInfo) => cb(info);
+    ipcRenderer.on("sidecar:restarted", handler);
+    return () => ipcRenderer.removeListener("sidecar:restarted", handler);
+  },
+  /** Subscribe to "the sidecar could not be (re)started". */
+  onSidecarFailed: (cb: (message: string) => void): (() => void) => {
+    const handler = (_e: unknown, message: string) => cb(message);
+    ipcRenderer.on("sidecar:failed", handler);
+    return () => ipcRenderer.removeListener("sidecar:failed", handler);
+  },
 };
 
 contextBridge.exposeInMainWorld("api", api);

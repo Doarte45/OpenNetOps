@@ -446,6 +446,36 @@ body, html, #root {
 .status.ok { color: var(--ok); }
 .status.err { color: var(--err); }
 
+/* credential-store-locked banner (shown after a sidecar restart) ---- */
+.cred-locked-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  background: rgba(224, 177, 90, 0.12); /* --warn at low alpha */
+  border-bottom: 1px solid var(--border);
+  color: var(--warn);
+  font-size: 12px;
+}
+.cred-locked-banner button {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  padding: 2px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.cred-locked-banner button:hover { background: var(--surface-3); }
+.cred-locked-banner .cred-locked-dismiss {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  padding: 2px 6px;
+}
+.cred-locked-banner .cred-locked-dismiss:hover { color: var(--text); background: none; }
+
 /* validation panel ---- */
 .validation-button {
   background: var(--surface-2);

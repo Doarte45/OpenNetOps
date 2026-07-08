@@ -23,8 +23,9 @@ detail: the executor still has no timeouts or per-device serialization
 (ONO2-03 — since resolved, 2026-07-05), destructive agent topology tools still mutate without approval
 (ONO2-04), the sidecar has no crash recovery — a sidecar restart silently
 loses the LLM key, the auth token, and the unlocked credential store
-(ONO3-02) — and the user's `.onops` file is the only persisted artifact
-written non-atomically (ONO3-03).
+(ONO3-02 — since resolved, 2026-07-08) — and the user's `.onops` file is the
+only persisted artifact written non-atomically (ONO3-03 — since resolved,
+2026-07-08).
 
 ## Verification Performed
 
@@ -109,15 +110,32 @@ review 2 assumed.
 - **Impact:** The backend suite was red; the regression shipped without the tests being run.
 - **Lesson:** Run `pytest` + `typecheck` before every commit that touches the key path — this is the second time in two audits a landed commit broke a suite.
 
-### ONO3-02 Medium: No Sidecar Crash Recovery — Key, Token, And Credentials Silently Lost
+### ONO3-02 Medium: No Sidecar Crash Recovery — Key, Token, And Credentials Silently Lost — RESOLVED
 
+- **Status:** Resolved (2026-07-08). Main now auto-respawns a crashed sidecar
+  with exponential backoff (500ms base, 10s cap; counter reset on a successful
+  announce) and gives up with a broadcast `sidecar:failed` after 3 consecutive
+  never-announced startups. Because the sidecar prints its announce line
+  *before* uvicorn listens, main polls `/healthz` first, then re-pushes the
+  stored OpenRouter key (with connection-retry) and broadcasts
+  `sidecar:restarted {port, token}`. The renderer rebuilds its `SidecarClient`
+  (which also recreates the agent against the new proxy URL/token), clears the
+  topology-push dedup cache so the document is re-sent, re-fetches vendors,
+  and — if the credential store was unlocked before the crash — shows a
+  non-blocking "Credential store locked" banner whose Unlock button reopens
+  the existing `UnlockModal`. Status bar shows "backend restarting…" while
+  down. Verified live: two consecutive kills of the sidecar python process
+  each recovered within ~1s, with the key push and topology re-push landing
+  on the new port.
 - **Area:** Reliability, Electron–sidecar lifecycle.
 - **Evidence:** When the sidecar exits, `sidecarProcess`/`sidecarReady` are reset (`app/electron/main.ts:86-93`), so a later `startSidecar()` spawns a fresh process with a **new port and token**. But: (1) the stored OpenRouter key is only pushed at app startup and on key change (`main.ts:679-681`, `main.ts:609-621`) — a respawned sidecar has no key, so chat 503s until app restart; (2) the renderer's `SidecarClient` is built once from `sidecar:info` and keeps the dead port/stale token; (3) the credential store is locked again with no UI indication.
 - **Impact:** Any sidecar crash (or OS kill) puts the app in a confusing half-broken state: every device call and chat message fails with opaque errors.
 - **Suggested fix:** In `child.on("exit")`, if the app is not quitting, respawn (with backoff), re-push the API key on announce, and broadcast a `sidecar:restarted` event with the new `{port, token}`; the renderer rebuilds its `SidecarClient`, re-pushes the current topology, and shows a "credential store locked — unlock again" banner.
 
-### ONO3-03 Medium: Topology Save Is The Only Non-Atomic Persisted Write
+### ONO3-03 Medium: Topology Save Is The Only Non-Atomic Persisted Write — RESOLVED
 
+- **Status:** Resolved (2026-07-08). `writeDoc()` now uses the same tmp-file +
+  `renameSync` pattern as the other persisted stores.
 - **Area:** File safety.
 - **Evidence:** `writeDoc()` writes the user's `.onops` with a plain `writeFileSync` (`app/electron/main.ts:31-34`), while chats, operations, and settings all use the tmp-file + `renameSync` pattern (`main.ts:257-262`, `main.ts:367-372`, `main.ts:508-513`).
 - **Impact:** A crash or disk-full mid-save can corrupt the one file that is real user work — the least appropriate place for the least-safe write.
@@ -183,8 +201,8 @@ review 2 assumed.
 2. ~~Update the READMEs (ONO2-06), including the obsolete `.env` key instructions.~~ Done during this audit (2026-07-04).
 3. ~~Executor timeouts + per-device serialization (ONO2-03), including the `/test_connection` probe; add tests.~~ Done after this audit (2026-07-05).
 4. ~~Approval for destructive topology tools (ONO2-04) together with batched-undo store methods (ONO3-04) — they share the fix surface in `tools.ts` / `topologyStore.ts`.~~ Done after this audit (2026-07-05).
-5. Sidecar crash recovery: respawn + key re-push + renderer rebind (ONO3-02).
-6. Atomic `.onops` writes (ONO3-03) — small, isolated, high value per line.
+5. ~~Sidecar crash recovery: respawn + key re-push + renderer rebind (ONO3-02).~~ Done after this audit (2026-07-08).
+6. ~~Atomic `.onops` writes (ONO3-03) — small, isolated, high value per line.~~ Done after this audit (2026-07-08).
 7. LLM proxy upstream error handling (ONO3-06) and root `pytest.ini` (ONO2-08).
 8. Case-insensitive device lookup in the executor path (ONO3-07).
 9. History store caps/pruning (ONO3-08).

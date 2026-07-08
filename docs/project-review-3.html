@@ -283,8 +283,9 @@
           per-device serialization (ONO2-03, top code priority for the third review in a
           row &mdash; since resolved, 2026-07-05), destructive agent topology tools still mutate without approval (ONO2-04 &mdash; since resolved, 2026-07-05, together with ONO3-04),
           a sidecar crash silently loses the LLM key, the auth token, and the unlocked
-          credential store (ONO3-02), and the user's <code>.onops</code> file is the only
-          persisted artifact written non-atomically (ONO3-03).
+          credential store (ONO3-02 &mdash; since resolved, 2026-07-08), and the user's
+          <code>.onops</code> file is the only persisted artifact written non-atomically
+          (ONO3-03 &mdash; since resolved, 2026-07-08).
         </p>
       </section>
 
@@ -462,7 +463,23 @@ Result after fix: 44 passed</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO3-02 <span class="badge warn">Medium</span> No Sidecar Crash Recovery &mdash; Key, Token, And Credentials Silently Lost</h3>
+          <h3>ONO3-02 <span class="badge warn">Medium</span> No Sidecar Crash Recovery &mdash; Key, Token, And Credentials Silently Lost <span class="badge ok">Resolved</span></h3>
+          <p>
+            <strong>Fix applied (2026-07-08):</strong> main now auto-respawns a crashed
+            sidecar with exponential backoff (500ms base, 10s cap; counter reset on a
+            successful announce) and gives up with a broadcast <code>sidecar:failed</code>
+            after 3 consecutive never-announced startups. Because the announce line is
+            printed before uvicorn listens, main polls <code>/healthz</code> first, then
+            re-pushes the stored OpenRouter key and broadcasts
+            <code>sidecar:restarted {port, token}</code>. The renderer rebuilds its
+            <code>SidecarClient</code> (recreating the agent against the new proxy
+            URL/token), clears the topology-push dedup cache so the document is re-sent,
+            re-fetches vendors, and &mdash; if the credential store was unlocked before the
+            crash &mdash; shows a non-blocking &ldquo;Credential store locked&rdquo; banner
+            whose Unlock button reopens the existing <code>UnlockModal</code>. Verified
+            live: two consecutive sidecar kills each recovered within ~1s, with the key
+            push and topology re-push landing on the new port.
+          </p>
           <p>
             When the sidecar exits, <code>sidecarProcess</code>/<code>sidecarReady</code> are
             reset (<code>app/electron/main.ts:86-93</code>), so a later
@@ -484,7 +501,11 @@ Result after fix: 44 passed</code></pre>
         </div>
 
         <div class="finding">
-          <h3>ONO3-03 <span class="badge warn">Medium</span> Topology Save Is The Only Non-Atomic Persisted Write</h3>
+          <h3>ONO3-03 <span class="badge warn">Medium</span> Topology Save Is The Only Non-Atomic Persisted Write <span class="badge ok">Resolved</span></h3>
+          <p>
+            <strong>Fix applied (2026-07-08):</strong> <code>writeDoc()</code> now uses the
+            same tmp-file + <code>renameSync</code> pattern as the other persisted stores.
+          </p>
           <p>
             <code>writeDoc()</code> writes the user's <code>.onops</code> with a plain
             <code>writeFileSync</code> (<code>app/electron/main.ts:31-34</code>), while chats,
@@ -650,8 +671,8 @@ Result after fix: 44 passed</code></pre>
           <li><s>Approval for destructive topology tools (ONO2-04) together with batched-undo
             store methods (ONO3-04) &mdash; they share the fix surface in
             <code>tools.ts</code> / <code>topologyStore.ts</code>.</s> <span class="badge ok">Done 2026-07-05</span></li>
-          <li>Sidecar crash recovery: respawn + key re-push + renderer rebind (ONO3-02).</li>
-          <li>Atomic <code>.onops</code> writes (ONO3-03) &mdash; small, isolated, high value per line.</li>
+          <li><s>Sidecar crash recovery: respawn + key re-push + renderer rebind (ONO3-02).</s> <span class="badge ok">Done 2026-07-08</span></li>
+          <li><s>Atomic <code>.onops</code> writes (ONO3-03) &mdash; small, isolated, high value per line.</s> <span class="badge ok">Done 2026-07-08</span></li>
           <li>LLM proxy upstream error handling (ONO3-06) and root <code>pytest.ini</code> (ONO2-08).</li>
           <li>Case-insensitive device lookup in the executor path (ONO3-07).</li>
           <li>History store caps/pruning (ONO3-08).</li>

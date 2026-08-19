@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Agent } from "@earendil-works/pi-agent-core";
+import type { Agent, AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
+import { Markdown } from "./Markdown";
 import { useChatSessions } from "./chatSessionStore";
 import {
   filterCommands,
@@ -14,7 +15,6 @@ import type { ApprovalDecision, ApprovalRequest } from "./tools";
 
 interface Props {
   agent: Agent;
-  disabled?: boolean;
   pendingApproval: { request: ApprovalRequest; resolve(d: ApprovalDecision): void } | null;
   /** Topology file path of the currently open document; the session list
    *  filters by this. Null when the project is unsaved. */
@@ -105,6 +105,46 @@ function ToolResultBubble({ name, content }: { name: string; content: any[] }) {
   );
 }
 
+/** What the agent is busy with right now, derived from the AgentEvent stream. */
+export type AgentStatus =
+  | { phase: "thinking" }
+  | { phase: "writing" }
+  | { phase: "tool"; toolName: string };
+
+/** Human label for the status bubble. Tool phases reuse the `label` each tool
+ *  already declares in tools.ts rather than duplicating a name map here. */
+export function statusLabel(
+  status: AgentStatus,
+  tools: AgentTool<any>[],
+): string {
+  if (status.phase === "thinking") return "Thinking…";
+  if (status.phase === "writing") return "Writing response…";
+  const tool = tools.find((t) => t.name === status.toolName);
+  return `${tool?.label ?? status.toolName}…`;
+}
+
+function StatusBubble({
+  status,
+  tools,
+  elapsed,
+}: {
+  status: AgentStatus;
+  tools: AgentTool<any>[];
+  elapsed: number;
+}) {
+  return (
+    <div className="msg assistant status" role="status" aria-live="polite">
+      <span className="status-dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      {statusLabel(status, tools)}
+      {elapsed >= 1 && <span className="status-elapsed">{elapsed}s</span>}
+    </div>
+  );
+}
+
 function renderMessage(m: any, idx: number): React.ReactNode[] {
   const role = m.role as string | undefined;
   if (!role) return [];
@@ -134,7 +174,7 @@ function renderMessage(m: any, idx: number): React.ReactNode[] {
           out.push(
             <div key={`${idx}-a-text-${i}`} className="msg assistant">
               <div className="header">assistant</div>
-              {textBuffer}
+              <Markdown text={textBuffer} />
             </div>,
           );
           textBuffer = "";
@@ -146,7 +186,7 @@ function renderMessage(m: any, idx: number): React.ReactNode[] {
       out.push(
         <div key={`${idx}-a-text-end`} className="msg assistant">
           <div className="header">assistant</div>
-          {textBuffer}
+          <Markdown text={textBuffer} />
         </div>,
       );
     }
@@ -168,7 +208,6 @@ function renderMessage(m: any, idx: number): React.ReactNode[] {
 
 export function ChatPanel({
   agent,
-  disabled,
   pendingApproval,
   topologyPath,
   transcriptTick: _transcriptTick,
@@ -178,8 +217,16 @@ export function ChatPanel({
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Live "what is the agent doing" state, fed by agent.subscribe below. Null
+  // whenever no turn is in flight.
+  const [status, setStatus] = useState<AgentStatus | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const activeItemRef = useRef<HTMLButtonElement>(null);
+  // Set when the user presses Stop, so the resulting rejection isn't surfaced
+  // as an error bubble.
+  const abortedRef = useRef(false);
 
   // Slash-command menu state. The menu opens when the composer holds a single
   // "/"-prefixed token with no whitespace; `submenu` switches the menu to an
@@ -201,11 +248,54 @@ export function ChatPanel({
   );
 
   useEffect(() => {
-    const unsubscribe = agent.subscribe(() => {
+    const unsubscribe = agent.subscribe((event: AgentEvent) => {
       setTick((n) => n + 1);
+      switch (event.type) {
+        case "agent_start":
+          setStartedAt(Date.now());
+          setElapsed(0);
+          setStatus({ phase: "thinking" });
+          break;
+        case "turn_start":
+          setStatus({ phase: "thinking" });
+          break;
+        case "message_update": {
+          // Only flip to "writing" once actual prose starts arriving —
+          // reasoning-only deltas keep it on "thinking".
+          const content = (event.message as any)?.content;
+          const hasText =
+            Array.isArray(content) &&
+            content.some((c: any) => c.type === "text" && c.text?.trim());
+          if (hasText) setStatus({ phase: "writing" });
+          break;
+        }
+        case "tool_execution_start":
+          setStatus({ phase: "tool", toolName: event.toolName });
+          break;
+        case "tool_execution_end":
+          setStatus({ phase: "thinking" });
+          break;
+        case "agent_end":
+          setStatus(null);
+          setStartedAt(null);
+          break;
+      }
     });
     return unsubscribe;
   }, [agent]);
+
+  // Elapsed-seconds counter. Kept off the render tick (which fires per token)
+  // so it ticks exactly once a second.
+  useEffect(() => {
+    if (startedAt === null) {
+      setElapsed(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [startedAt]);
 
   useEffect(() => {
     if (transcriptRef.current) {
@@ -237,13 +327,24 @@ export function ChatPanel({
     closeMenu();
     setRunning(true);
     setError(null);
+    abortedRef.current = false;
     try {
       await agent.prompt(text);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      // A user-initiated Stop rejects too; that isn't an error worth showing.
+      if (!abortedRef.current) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setRunning(false);
+      setStatus(null);
+      setStartedAt(null);
     }
+  }
+
+  function stop() {
+    abortedRef.current = true;
+    agent.abort();
   }
 
   function onInputChange(value: string) {
@@ -345,6 +446,7 @@ export function ChatPanel({
   }
 
   const messages = agent.state.messages ?? [];
+  const streamingMessage = agent.state.streamingMessage as any;
 
   return (
     <div className="chat">
@@ -360,6 +462,17 @@ export function ChatPanel({
           </div>
         )}
         {messages.flatMap((m: any, i: number) => renderMessage(m, i))}
+        {/* Partial assistant message for the in-flight turn. The agent clears
+            streamingMessage and pushes the final message in the same step, so
+            this never double-renders the completed message. */}
+        {streamingMessage && renderMessage(streamingMessage, -1)}
+        {status && !pendingApproval && (
+          <StatusBubble
+            status={status}
+            tools={agent.state.tools}
+            elapsed={elapsed}
+          />
+        )}
         {pendingApproval && (
           <ApprovalBubble
             request={pendingApproval.request}
@@ -438,12 +551,18 @@ export function ChatPanel({
           value={input}
           onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder={disabled ? "Unlock credentials to start..." : "Ask the agent..."}
-          disabled={disabled || running}
+          placeholder="Ask the agent..."
+          disabled={running}
         />
-        <button onClick={send} disabled={disabled || running || !input.trim()}>
-          {running ? "…" : "Send"}
-        </button>
+        {running ? (
+          <button className="stop" onClick={stop} title="Stop the current turn">
+            Stop
+          </button>
+        ) : (
+          <button onClick={send} disabled={!input.trim()}>
+            Send
+          </button>
+        )}
       </div>
       <div className="composer-status" title="Active model · reasoning effort">
         {activeModel.name}

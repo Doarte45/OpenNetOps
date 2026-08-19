@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 
 interface Props {
   canSave: boolean;
-  credentialsUnlocked: boolean;
   onNew(): void;
   onOpen(): void;
   onSave(): void;
@@ -12,7 +11,6 @@ interface Props {
 
 export function FileMenu({
   canSave,
-  credentialsUnlocked,
   onNew,
   onOpen,
   onSave,
@@ -69,11 +67,7 @@ export function FileMenu({
             <span>Save As…</span>
             <span className="kbd">Ctrl+Shift+S</span>
           </button>
-          <button
-            onClick={() => run(onOpenCredentialManager)}
-            disabled={!credentialsUnlocked}
-            title={credentialsUnlocked ? "" : "Unlock the credential store first"}
-          >
+          <button onClick={() => run(onOpenCredentialManager)}>
             <span>Manage credentials…</span>
           </button>
         </div>

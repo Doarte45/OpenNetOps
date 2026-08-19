@@ -70,9 +70,30 @@ interface BuildToolsOptions {
   /** Access the editor's Zustand store. Each call reads fresh state. */
   getStore: () => TopologyState;
   requestApproval: ApprovalHandler;
+  /** Whether the credential store is currently unlocked. */
+  isVaultUnlocked: () => boolean;
+  /** Prompt the user to unlock the credential store on demand. Resolves true
+   *  once unlocked, false if the user cancels. */
+  requestUnlock: (context?: string) => Promise<boolean>;
   /** Latest natural-language user request, used to label operation-history
    *  records. Optional — falls back to a generic label when unavailable. */
   getRequestContext?: () => string;
+}
+
+/** Names of batch targets that are real (non-fake) devices and therefore need
+ *  credentials. Matching is case-insensitive like findNodeIdByName; unknown
+ *  device names count as real (conservative — the backend rejects them anyway). */
+export function realDeviceTargets(
+  batches: Pick<Batch, "device">[],
+  devices: Pick<DeviceSummary, "name" | "vendor">[],
+): string[] {
+  const vendorByName = new Map(devices.map((d) => [d.name.toLowerCase(), d.vendor]));
+  const targets: string[] = [];
+  for (const b of batches) {
+    if (vendorByName.get(b.device.toLowerCase()) === "fake") continue;
+    if (!targets.includes(b.device)) targets.push(b.device);
+  }
+  return targets;
 }
 
 function formatBatchResults(results: BatchResult[]): string {
@@ -292,6 +313,23 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const request = opts.getRequestContext?.() || "Agent run_commands";
       const devices = [...new Set(batches.map((b) => b.device))];
       const approval = needsApproval ? "approved" : "not_required";
+      const realTargets = realDeviceTargets(batches, opts.getTopology().devices);
+      if (realTargets.length > 0 && !opts.isVaultUnlocked()) {
+        const ok = await opts.requestUnlock(
+          `The agent wants to run commands on real device(s): ${realTargets.join(", ")}.`,
+        );
+        if (!ok) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: "User declined to unlock the credential store; commands targeting real devices were not run.",
+              },
+            ],
+            details: null,
+          };
+        }
+      }
       if (needsApproval) {
         const decision = await opts.requestApproval({ kind: "commands", batches });
         if (decision === "reject") {

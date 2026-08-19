@@ -446,35 +446,8 @@ body, html, #root {
 .status.ok { color: var(--ok); }
 .status.err { color: var(--err); }
 
-/* credential-store-locked banner (shown after a sidecar restart) ---- */
-.cred-locked-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 12px;
-  background: rgba(224, 177, 90, 0.12); /* --warn at low alpha */
-  border-bottom: 1px solid var(--border);
-  color: var(--warn);
-  font-size: 12px;
-}
-.cred-locked-banner button {
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border-2);
-  border-radius: var(--radius);
-  padding: 2px 10px;
-  cursor: pointer;
-  font-size: 12px;
-}
-.cred-locked-banner button:hover { background: var(--surface-3); }
-.cred-locked-banner .cred-locked-dismiss {
-  margin-left: auto;
-  border: none;
-  background: none;
-  color: var(--text-dim);
-  padding: 2px 6px;
-}
-.cred-locked-banner .cred-locked-dismiss:hover { color: var(--text); background: none; }
+/* credential-store lock indicator ---- */
+.toolbar .cred-lock.locked { color: var(--warn); }
 
 /* validation panel ---- */
 .validation-button {
@@ -1218,6 +1191,44 @@ body, html, #root {
   content: "▸ ";
 }
 .msg.toolresult details[open] summary::before { content: "▾ "; }
+/* in-flight status bubble — same surface as an assistant bubble, but dimmer
+   and with a pulsing dot trio so a long LLM call never looks like a freeze */
+.msg.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 200px;
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: normal;
+}
+.status-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.status-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: status-dot 1.2s ease-in-out infinite;
+}
+.status-dots i:nth-child(2) { animation-delay: 0.16s; }
+.status-dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes status-dot {
+  0%, 100% { opacity: 0.25; }
+  50%      { opacity: 1; }
+}
+.status-elapsed {
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-dots i { animation: none; opacity: 0.6; }
+}
+
 .msg.approval  {
   align-self: stretch;
   background: rgba(224, 177, 90, 0.08);
@@ -1257,6 +1268,94 @@ body, html, #root {
   cursor: pointer;
 }
 .msg .header   { font-size: 11px; font-weight: 600; opacity: 0.7; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+/* markdown prose inside assistant bubbles — stays monospace to keep the
+   terminal feel; hierarchy comes from size, weight and rules instead of a
+   proportional typeface */
+.md {
+  /* .msg sets pre-wrap, which would turn every source newline between block
+     elements into an extra blank line. Block layout handles spacing here. */
+  white-space: normal;
+}
+.md > *:first-child { margin-top: 0; }
+.md > *:last-child  { margin-bottom: 0; }
+
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 16px 0 6px;
+  color: var(--text);
+}
+.md h1, .md h2 {
+  font-size: 15px;
+  /* --border is nearly invisible against --surface; the section rule needs
+     the stronger token to actually read as a divider */
+  border-bottom: 1px solid var(--border-2);
+  padding-bottom: 4px;
+}
+.md h3 { font-size: 14px; }
+.md h4, .md h5, .md h6 { font-size: 13px; color: var(--text-dim); }
+
+.md p { margin: 0 0 8px; }
+
+.md ul, .md ol { padding-left: 20px; margin: 0 0 8px; }
+.md li { margin: 2px 0; }
+.md li > ul, .md li > ol { margin: 2px 0; }
+.md li::marker { color: var(--text-faint); }
+
+.md strong { font-weight: 700; color: var(--text); }
+.md em { font-style: italic; }
+.md del { color: var(--text-faint); }
+
+.md code {
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 1px 4px;
+  font-size: 0.92em;
+  font-family: var(--font-mono);
+}
+/* fenced blocks mirror the tool-output <pre> treatment above */
+.md pre {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  color: var(--text);
+  overflow-x: auto;
+  white-space: pre;
+  font-family: var(--font-mono);
+}
+.md pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+}
+
+.md-table-wrap { overflow-x: auto; margin: 0 0 8px; }
+.md table { border-collapse: collapse; font-size: 12px; }
+.md th, .md td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: left;
+}
+.md th { background: var(--surface-2); font-weight: 600; }
+
+.md blockquote {
+  border-left: 2px solid var(--border-2);
+  padding-left: 10px;
+  margin: 0 0 8px;
+  color: var(--text-dim);
+}
+
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+
+.md a { color: var(--accent); }
+
+.md li.task-list-item { list-style: none; margin-left: -20px; }
+.md input[type="checkbox"] { margin-right: 6px; }
 
 .composer {
   position: relative;
@@ -1372,6 +1471,17 @@ body, html, #root {
   font-weight: 600;
 }
 .composer button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Stop replaces Send while a turn is in flight — deliberately quieter than the
+   accent-filled Send so it doesn't read as the primary action. */
+.composer button.stop {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-2);
+}
+.composer button.stop:hover {
+  border-color: var(--err);
+  color: var(--err);
+}
 
 .modal-overlay {
   position: fixed;

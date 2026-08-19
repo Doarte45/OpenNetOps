@@ -20,7 +20,9 @@
     "dagre": "^0.8.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-markdown": "^9.1.0",
     "reactflow": "^11.11.4",
+    "remark-gfm": "^4.0.1",
     "typebox": "^1.1.38",
     "zustand": "^5.0.13"
   },

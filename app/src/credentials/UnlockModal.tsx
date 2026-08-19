@@ -1,20 +1,30 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SidecarClient } from "../lib/sidecar";
 
 interface Props {
   sidecar: SidecarClient;
+  /** Why the prompt appeared, e.g. "The agent wants to run commands on r1." */
+  context?: string;
   onUnlocked(path: string, refs: string[]): void;
-  onSkip(): void;
+  onCancel(): void;
 }
 
 const STORAGE_KEY = "opennetops.credPath";
 
-export function UnlockModal({ sidecar, onUnlocked, onSkip }: Props) {
+export function UnlockModal({ sidecar, context, onUnlocked, onCancel }: Props) {
   const [path, setPath] = useState<string>(() => localStorage.getItem(STORAGE_KEY) ?? "");
   const [password, setPassword] = useState("");
   const [createIfMissing, setCreateIfMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onCancel();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onCancel]);
 
   async function pickFile() {
     const p = await window.api.pickCredPath();
@@ -37,9 +47,13 @@ export function UnlockModal({ sidecar, onUnlocked, onSkip }: Props) {
   }
 
   return (
-    <div className="modal-overlay">
+    <div
+      className="modal-overlay"
+      onMouseDown={(e) => e.target === e.currentTarget && onCancel()}
+    >
       <div className="modal">
         <h2>Unlock credential store</h2>
+        {context && <p style={{ fontSize: 12 }}>{context}</p>}
         <p style={{ fontSize: 12, opacity: 0.7 }}>
           The credential file holds SSH usernames and passwords for your devices,
           encrypted with a master password. The agent never sees these — only the
@@ -78,8 +92,8 @@ export function UnlockModal({ sidecar, onUnlocked, onSkip }: Props) {
         {error && <div className="err">{error}</div>}
 
         <div className="actions">
-          <button className="reject" onClick={onSkip}>
-            Skip — fake devices only
+          <button className="reject" onClick={onCancel}>
+            Cancel
           </button>
           <button className="approve" onClick={unlock} disabled={!path || !password || busy}>
             {busy ? "Unlocking…" : "Unlock"}

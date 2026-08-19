@@ -69,6 +69,11 @@ interface CreateAgentOptions {
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
   requestApproval: ApprovalHandler;
+  /** Whether the credential store is currently unlocked. */
+  isVaultUnlocked: () => boolean;
+  /** Prompt the user to unlock the credential store on demand. Resolves true
+   *  once unlocked, false if the user cancels. */
+  requestUnlock: (context?: string) => Promise<boolean>;
   /** Latest natural-language user request, used to label operation-history
    *  records produced by run_commands. */
   getRequestContext?: () => string;
@@ -105,6 +110,8 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     getTopology: opts.getTopology,
     getStore: () => useTopology.getState(),
     requestApproval: opts.requestApproval,
+    isVaultUnlocked: opts.isVaultUnlocked,
+    requestUnlock: opts.requestUnlock,
     getRequestContext: opts.getRequestContext,
   });
 

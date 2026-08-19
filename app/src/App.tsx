@@ -33,6 +33,13 @@ interface PendingApproval {
   resolve(decision: ApprovalDecision): void;
 }
 
+interface PendingUnlock {
+  /** Why the prompt appeared, shown in the modal. */
+  context?: string;
+  /** Resolves the awaiting caller(s) and clears the prompt. */
+  settle(ok: boolean): void;
+}
+
 /** Most recent user-authored text message in an agent transcript, used to
  *  label operation-history records. Returns a generic fallback if none. */
 function latestUserText(messages: unknown[]): string {
@@ -59,10 +66,6 @@ export function App() {
   const [sidecarErr, setSidecarErr] = useState<string | null>(null);
   // True while the sidecar has crashed and main is respawning it.
   const [sidecarDown, setSidecarDown] = useState(false);
-  // Shown after a sidecar restart when the credential store (which lives in
-  // sidecar memory) was unlocked before the crash and is now locked again.
-  const [credLockedBanner, setCredLockedBanner] = useState(false);
-  const [unlocked, setUnlocked] = useState(false);
   const [credsUnlocked, setCredsUnlocked] = useState(false);
   const [, setCredPath] = useState<string | null>(null);
   const [credentialRefs, setCredentialRefs] = useState<string[]>([]);
@@ -73,6 +76,7 @@ export function App() {
   const [vendors, setVendors] = useState<string[]>([]);
   const [agent, setAgent] = useState<Agent | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
+  const [pendingUnlock, setPendingUnlock] = useState<PendingUnlock | null>(null);
   // Bumped after each canvas quick action so ChatPanel re-renders against
   // the freshly-mutated agent.state.messages (pi-agent-core's setter does
   // not emit subscriber events on assignment).
@@ -227,7 +231,7 @@ export function App() {
           const { vendors } = await client.vendors();
           setVendors(vendors);
         } catch {
-          /* will retry once unlocked */
+          /* retried after a sidecar restart */
         }
       } catch (e) {
         setSidecarErr(e instanceof Error ? e.message : String(e));
@@ -248,6 +252,35 @@ export function App() {
         });
       });
     });
+  }, []);
+
+  // ---- on-demand unlock bridge ----
+  // The unlock modal only appears when something actually needs credentials
+  // (real-device commands, the credential manager, quick actions). Concurrent
+  // triggers share one modal via the in-flight promise; resolves true once
+  // unlocked, false on cancel.
+  const credsUnlockedRef = useRef(credsUnlocked);
+  credsUnlockedRef.current = credsUnlocked;
+  const pendingUnlockRef = useRef<PendingUnlock | null>(null);
+  const unlockPromiseRef = useRef<Promise<boolean> | null>(null);
+  const requestUnlock = useCallback((context?: string): Promise<boolean> => {
+    if (credsUnlockedRef.current) return Promise.resolve(true);
+    if (unlockPromiseRef.current) return unlockPromiseRef.current;
+    const promise = new Promise<boolean>((resolve) => {
+      const entry: PendingUnlock = {
+        context,
+        settle: (ok) => {
+          setPendingUnlock(null);
+          pendingUnlockRef.current = null;
+          unlockPromiseRef.current = null;
+          resolve(ok);
+        },
+      };
+      pendingUnlockRef.current = entry;
+      flushSync(() => setPendingUnlock(entry));
+    });
+    unlockPromiseRef.current = promise;
+    return promise;
   }, []);
 
   // ---- chat sessions: hydrate from disk on mount ----
@@ -343,7 +376,7 @@ export function App() {
   sessionInitialMessagesRef.current = activeSession?.messages ?? [];
 
   useEffect(() => {
-    if (!sidecar || !unlocked || !activeSessionId) {
+    if (!sidecar || !activeSessionId) {
       setAgent(null);
       return;
     }
@@ -351,6 +384,8 @@ export function App() {
       sidecar,
       getTopology: () => topologyViewRef.current,
       requestApproval,
+      isVaultUnlocked: () => credsUnlockedRef.current,
+      requestUnlock,
       getRequestContext: () => latestUserText(next.state.messages as unknown[]),
       model: selectedModelRef.current,
       thinkingLevel: thinkingLevelRef.current,
@@ -364,7 +399,7 @@ export function App() {
       (next.state as { messages: unknown[] }).messages = seed;
     }
     setAgent(next);
-  }, [sidecar, unlocked, activeSessionId, requestApproval]);
+  }, [sidecar, activeSessionId, requestApproval, requestUnlock]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
   // AgentState.model and .thinkingLevel are mutable and consulted for the next
@@ -533,8 +568,6 @@ export function App() {
   // rebuild the client (which also recreates the agent via its effect), clear
   // the push dedup cache so the current topology is re-sent, and mark the
   // credential store as locked again.
-  const credsUnlockedRef = useRef(credsUnlocked);
-  credsUnlockedRef.current = credsUnlocked;
   useEffect(() => {
     const offDown = window.api.onSidecarDown(() => setSidecarDown(true));
     const offRestarted = window.api.onSidecarRestarted((info) => {
@@ -547,9 +580,10 @@ export function App() {
         .vendors()
         .then(({ vendors }) => setVendors(vendors))
         .catch(() => {});
-      // The credential store lived in the dead sidecar's memory; only nag
-      // users who actually had it unlocked.
-      if (credsUnlockedRef.current) setCredLockedBanner(true);
+      // The credential store lived in the dead sidecar's memory, so it is
+      // locked again. An open unlock modal holds the dead client — cancel it;
+      // the awaiting caller gets a graceful "declined" result.
+      pendingUnlockRef.current?.settle(false);
       setCredsUnlocked(false);
       setCredentialRefs([]);
       setCredentialManagerOpen(false);
@@ -625,6 +659,17 @@ export function App() {
     newSessionForPath(null);
   }
 
+  // ---- credential manager: unlock on demand before opening ----
+  const openCredentialManager = useCallback(async () => {
+    if (!credsUnlockedRef.current) {
+      const ok = await requestUnlock(
+        "Managing credentials requires the credential store to be unlocked.",
+      );
+      if (!ok) return;
+    }
+    setCredentialManagerOpen(true);
+  }, [requestUnlock]);
+
   // ---- status indicator ----
   const status = useMemo(() => {
     if (sidecarErr) return { kind: "err" as const, text: sidecarErr };
@@ -632,9 +677,8 @@ export function App() {
     if (!sidecar) return { kind: "" as const, text: "starting sidecar…" };
     const filePart = tFilePath ? tFilePath.split(/[\\/]/).pop() : "(unsaved)";
     const dirtyMark = tDirty ? " •" : "";
-    const credPart = unlocked ? `${credentialRefs.length} cred(s)` : "no creds";
-    return { kind: "ok" as const, text: `${filePart}${dirtyMark} · ${credPart}` };
-  }, [sidecarErr, sidecarDown, sidecar, tFilePath, tDirty, unlocked, credentialRefs.length]);
+    return { kind: "ok" as const, text: `${filePart}${dirtyMark}` };
+  }, [sidecarErr, sidecarDown, sidecar, tFilePath, tDirty]);
 
   // Keyboard shortcuts: Ctrl/Cmd+S Save, Ctrl/Cmd+Shift+S Save As, Ctrl/Cmd+O Open, Ctrl/Cmd+N New.
   useEffect(() => {
@@ -702,28 +746,22 @@ export function App() {
     { id: "tool.link", group: "Tools", title: "Link tool", shortcut: "6 / L", run: () => useTopology.getState().setToolMode("link") },
     { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
     { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
-    { id: "creds.manage", group: "Credentials", title: "Manage credentials…", disabled: !credsUnlocked, run: () => setCredentialManagerOpen(true) },
+    { id: "creds.manage", group: "Credentials", title: "Manage credentials…", run: () => void openCredentialManager() },
     { id: "models.manage", group: "Models", title: "Manage models…", run: () => setModelManagerOpen(true) },
     { id: "help.shortcuts", group: "Help", title: "Keyboard shortcuts", shortcut: "?", run: () => setHelpOpen(true) },
   ];
 
   return (
-    <div
-      className="app"
-      style={{
-        gridTemplateRows: credLockedBanner ? "auto auto auto 1fr" : "auto auto 1fr",
-      }}
-    >
+    <div className="app" style={{ gridTemplateRows: "auto auto 1fr" }}>
       <div className="toolbar">
         <strong>OpenNetOps</strong>
         <FileMenu
           canSave={tDirty || !tFilePath}
-          credentialsUnlocked={credsUnlocked}
           onNew={onNew}
           onOpen={() => void onOpen()}
           onSave={() => void onSave()}
           onSaveAs={() => void onSaveAs()}
-          onOpenCredentialManager={() => setCredentialManagerOpen(true)}
+          onOpenCredentialManager={() => void openCredentialManager()}
         />
         <button
           className="toolbar-btn"
@@ -748,29 +786,19 @@ export function App() {
         </label>
         <ValidationPanel />
         <OperationHistoryPanel />
+        <button
+          className={`toolbar-btn cred-lock${credsUnlocked ? "" : " locked"}`}
+          title={
+            credsUnlocked
+              ? `Credential store unlocked (${credentialRefs.length} cred(s))`
+              : "Credential store locked — click to unlock"
+          }
+          onClick={() => void requestUnlock()}
+        >
+          {credsUnlocked ? "\u{1F513} Unlocked" : "\u{1F512} Locked"}
+        </button>
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
-      {credLockedBanner && (
-        <div className="cred-locked-banner">
-          <span>Credential store locked — the backend restarted.</span>
-          <button
-            onClick={() => {
-              setCredLockedBanner(false);
-              // Re-shows the startup UnlockModal (it remembers the last path).
-              setUnlocked(false);
-            }}
-          >
-            Unlock
-          </button>
-          <button
-            className="cred-locked-dismiss"
-            title="Dismiss"
-            onClick={() => setCredLockedBanner(false)}
-          >
-            ✕
-          </button>
-        </div>
-      )}
       <CanvasToolbar />
 
       {paletteOpen && (
@@ -791,16 +819,17 @@ export function App() {
         <ModelManagerModal onClose={() => setModelManagerOpen(false)} />
       )}
 
-      {sidecar && !unlocked && (
+      {sidecar && pendingUnlock && (
         <UnlockModal
           sidecar={sidecar}
+          context={pendingUnlock.context}
           onUnlocked={(path, refs) => {
             setCredPath(path);
             setCredentialRefs(refs);
             setCredsUnlocked(true);
-            setUnlocked(true);
+            pendingUnlock.settle(true);
           }}
-          onSkip={() => setUnlocked(true)}
+          onCancel={() => pendingUnlock.settle(false)}
         />
       )}
 
@@ -822,17 +851,28 @@ export function App() {
             if (!vendor) return;
             const action = findQuickAction(vendor, actionId);
             if (!action) return;
-            void runQuickAction(agent, sidecar, action, deviceName).finally(() => {
+            const proceed = () => {
+              void runQuickAction(agent, sidecar, action, deviceName).finally(() => {
+                setTranscriptTick((t) => t + 1);
+                // Persist the synthetic transcript entries — the agent's own
+                // subscriber doesn't fire for direct state.messages assignment,
+                // so the auto-flush in the messages-mirroring effect never
+                // sees these. Mirror to the session store + disk explicitly.
+                const msgs = (agent.state.messages ?? []) as unknown[];
+                const updated = updateActiveMessages(msgs);
+                if (updated && updated.topologyPath !== null) void persistActive();
+              });
               setTranscriptTick((t) => t + 1);
-              // Persist the synthetic transcript entries — the agent's own
-              // subscriber doesn't fire for direct state.messages assignment,
-              // so the auto-flush in the messages-mirroring effect never
-              // sees these. Mirror to the session store + disk explicitly.
-              const msgs = (agent.state.messages ?? []) as unknown[];
-              const updated = updateActiveMessages(msgs);
-              if (updated && updated.topologyPath !== null) void persistActive();
-            });
-            setTranscriptTick((t) => t + 1);
+            };
+            if (vendor !== "fake" && !credsUnlockedRef.current) {
+              void requestUnlock(
+                `Quick action "${action.label}" targets real device ${deviceName}.`,
+              ).then((ok) => {
+                if (ok) proceed();
+              });
+              return;
+            }
+            proceed();
           }}
         />
         <div className="col-resizer" onMouseDown={startColResize("right")} />
@@ -853,7 +893,6 @@ export function App() {
           {agent ? (
             <ChatPanel
               agent={agent}
-              disabled={!unlocked}
               pendingApproval={pendingApproval}
               topologyPath={tFilePath}
               transcriptTick={transcriptTick}
@@ -861,7 +900,7 @@ export function App() {
             />
           ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>
-              {sidecarErr ? `Startup error: ${sidecarErr}` : unlocked ? "Initializing agent…" : "Waiting for credentials…"}
+              {sidecarErr ? `Startup error: ${sidecarErr}` : "Initializing agent…"}
             </div>
           )}
         </div>

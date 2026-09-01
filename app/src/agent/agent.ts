@@ -1,4 +1,6 @@
 import { Agent } from "@earendil-works/pi-agent-core";
+import type { StreamFn } from "@earendil-works/pi-agent-core";
+import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import type { Model } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
@@ -65,6 +67,13 @@ Rules for topology tools:
     prose. If the tool result says the user rejected the change, acknowledge
     briefly and stop.`;
 
+/** pi's generic `StreamFn` is typed over `Model<Api>`; the concrete
+ *  openai-completions stream function narrows to `Model<"openai-completions">`.
+ *  Every model we build goes through MODEL_TEMPLATE in models.ts, which pins
+ *  `api: "openai-completions"`, so the narrowing always holds here. */
+const streamFn: StreamFn = (model, context, options) =>
+  streamSimple(model as Model<"openai-completions">, context, options);
+
 interface CreateAgentOptions {
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
@@ -85,21 +94,6 @@ interface CreateAgentOptions {
 }
 
 export function createAgent(opts: CreateAgentOptions): Agent {
-  // Route LLM traffic through the sidecar proxy. Pi's openai-completions
-  // provider builds an OpenAI client with `baseURL` + `apiKey` and sends
-  // `Authorization: Bearer <apiKey>`. We point baseURL at the sidecar's
-  // /v1 route and use the sidecar token as the apiKey — the sidecar validates
-  // that token, then injects the real OPENROUTER_API_KEY server-side. The
-  // provider resolves the apiKey from process.env.OPENROUTER_API_KEY (with an
-  // OPENAI_API_KEY fallback); in the renderer process.env is a shim, so we set
-  // both to the sidecar token. The real provider key never reaches the renderer.
-  const token = opts.sidecar.authToken;
-  const g = globalThis as unknown as { process: { env: Record<string, string> } };
-  if (!g.process) g.process = { env: {} } as any;
-  if (!g.process.env) g.process.env = {};
-  g.process.env.OPENROUTER_API_KEY = token;
-  g.process.env.OPENAI_API_KEY = token;
-
   const id = opts.model?.id ?? DEFAULT_MODEL_ID;
   const name = opts.model?.name ?? id;
   const reasoning = opts.model?.reasoning ?? false;
@@ -115,6 +109,18 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     getRequestContext: opts.getRequestContext,
   });
 
+  // Route LLM traffic through the sidecar proxy. pi no longer registers
+  // providers globally, so we hand the agent the openai-completions stream
+  // function directly — that is the only API this app talks, and importing it
+  // alone keeps the Anthropic/Bedrock/Google SDKs out of the renderer bundle.
+  //
+  // The model's baseUrl points at the sidecar's /v1 route and `getApiKey`
+  // supplies the sidecar bearer token as the OpenAI `apiKey`, so the provider
+  // sends `Authorization: Bearer <sidecar token>`. The sidecar validates that
+  // token, then injects the real OPENROUTER_API_KEY server-side — the provider
+  // key never reaches the renderer. Reading the token lazily inside the
+  // callback means a respawned sidecar's new token is picked up without
+  // rebuilding the agent.
   return new Agent({
     initialState: {
       model,
@@ -122,5 +128,7 @@ export function createAgent(opts: CreateAgentOptions): Agent {
       systemPrompt: SYSTEM_PROMPT,
       thinkingLevel: opts.thinkingLevel ?? "off",
     },
+    streamFn,
+    getApiKey: () => opts.sidecar.authToken,
   });
 }

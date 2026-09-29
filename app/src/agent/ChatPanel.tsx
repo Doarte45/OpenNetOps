@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent, AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
-import type { ImageContent } from "@earendil-works/pi-ai";
+import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
@@ -293,6 +293,15 @@ function renderMessage(
   return [];
 }
 
+/** One-line preview of a queued message. */
+function queuedLabel(m: UserMessage): string {
+  const blocks = Array.isArray(m.content) ? m.content : [];
+  const text = blocks.flatMap((c) => (c.type === "text" ? [c.text] : [])).join(" ").trim();
+  const images = blocks.filter(isImageBlock).length;
+  const imageNote = images === 0 ? "" : images === 1 ? "1 image" : `${images} images`;
+  return [text, imageNote].filter(Boolean).join(" · ");
+}
+
 /** An image waiting in the composer tray. */
 interface Attachment {
   id: number;
@@ -320,6 +329,16 @@ export function ChatPanel({
   // Set while a compaction summary is being written; Stop aborts it.
   const compactAbortRef = useRef<AbortController | null>(null);
   const [compacting, setCompacting] = useState(false);
+  // Messages sent while the agent is running. They're handed to
+  // agent.steer() and go into the conversation after the current step; each
+  // leaves this list when pi injects it. The ref mirrors the state so
+  // handlers can read it synchronously.
+  const [queued, setQueuedState] = useState<UserMessage[]>([]);
+  const queuedRef = useRef<UserMessage[]>([]);
+  function setQueued(next: UserMessage[]) {
+    queuedRef.current = next;
+    setQueuedState(next);
+  }
   // Live "what is the agent doing" state, fed by agent.subscribe below. Null
   // whenever no turn is in flight.
   const [status, setStatus] = useState<AgentStatus | null>(null);
@@ -374,8 +393,8 @@ export function ChatPanel({
   // swap them for a placeholder), so Send is blocked until the user removes
   // them or picks a vision model.
   const imagesBlocked = attachments.length > 0 && !activeModel.vision;
+  // While running, sending queues the message instead (see send()).
   const canSend =
-    !running &&
     !compacting &&
     preparing === 0 &&
     !imagesBlocked &&
@@ -405,6 +424,12 @@ export function ChatPanel({
           if (hasText) setStatus({ phase: "writing" });
           break;
         }
+        case "message_start":
+          // A queued message is being injected into the conversation.
+          if (queuedRef.current.includes(event.message as UserMessage)) {
+            setQueued(queuedRef.current.filter((m) => m !== event.message));
+          }
+          break;
         case "tool_execution_start":
           setStatus({ phase: "tool", toolName: event.toolName });
           break;
@@ -418,6 +443,11 @@ export function ChatPanel({
       }
     });
     return unsubscribe;
+  }, [agent]);
+
+  // Queued messages belong to the agent (i.e. chat) they were sent to.
+  useEffect(() => {
+    setQueued([]);
   }, [agent]);
 
   // Elapsed-seconds counter. Kept off the render tick (which fires per token)
@@ -609,9 +639,46 @@ export function ChatPanel({
     }
   }
 
+  /** Queue a message while the agent is running. */
+  function queueMessage(text: string) {
+    const message = buildUserMessage(
+      text,
+      attachments.map((a) => a.image),
+    );
+    agent.steer(message);
+    setQueued([...queuedRef.current, message]);
+    setInput("");
+    setAttachments([]);
+    setAttachNotice(null);
+    closeMenu();
+  }
+
+  /** Take queued messages back out of the agent and put their text and
+   *  images into the composer, so nothing the user typed is lost. */
+  function returnQueuedToComposer() {
+    agent.clearAllQueues();
+    const messages = queuedRef.current;
+    setQueued([]);
+    if (messages.length === 0) return;
+    const blocks = messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
+    const texts = blocks.flatMap((c) => (c.type === "text" && c.text ? [c.text] : []));
+    const images = blocks.filter(isImageBlock);
+    setInput((current) => [...texts, current.trim()].filter(Boolean).join("\n\n"));
+    setAttachments((a) =>
+      [...images.map((image) => ({ id: nextAttachmentId.current++, image })), ...a].slice(
+        0,
+        MAX_ATTACHMENTS,
+      ),
+    );
+  }
+
   async function send() {
     const text = input.trim();
     if (!canSend) return;
+    if (running) {
+      queueMessage(text);
+      return;
+    }
     // Summarize first when this turn would otherwise risk overflowing the
     // model's window. Leaves the composer untouched if the user hits Stop.
     const use = contextUse(agent.state.messages as unknown[], agent.state.model.contextWindow);
@@ -627,10 +694,14 @@ export function ChatPanel({
     abortedRef.current = false;
     try {
       await agent.prompt(buildUserMessage(text, images));
+      // pi delivers queued messages after each step, but a run that ends
+      // early (a rejected approval, a provider error) leaves them waiting.
+      while (!abortedRef.current && agent.hasQueuedMessages()) await agent.continue();
     } catch (e) {
       // A user-initiated Stop rejects too; that isn't an error worth showing.
       if (!abortedRef.current) {
         setError(e instanceof Error ? e.message : String(e));
+        returnQueuedToComposer();
       }
     } finally {
       setRunning(false);
@@ -645,6 +716,7 @@ export function ChatPanel({
       return;
     }
     abortedRef.current = true;
+    returnQueuedToComposer();
     agent.abort();
   }
 
@@ -678,8 +750,12 @@ export function ChatPanel({
         onManageModels();
         break;
       case "new":
-        useChatSessions.getState().newSessionForPath(topologyPath);
         clearInputAndMenu();
+        if (running || compacting) {
+          setNotice("Stop the current turn before starting a new chat.");
+          break;
+        }
+        useChatSessions.getState().newSessionForPath(topologyPath);
         break;
       case "compact":
         clearInputAndMenu();
@@ -794,6 +870,24 @@ export function ChatPanel({
         )}
         {notice && <div className="msg notice">{notice}</div>}
       </div>
+      {queued.length > 0 && (
+        <div className="composer-queue">
+          <div className="composer-queue-head">
+            <span>
+              {queued.length === 1 ? "1 message" : `${queued.length} messages`} queued · sent after
+              the current step
+            </span>
+            <button onClick={returnQueuedToComposer} title="Move queued messages back into the composer">
+              Edit
+            </button>
+          </div>
+          {queued.map((m, i) => (
+            <div key={i} className="composer-queue-item">
+              {queuedLabel(m)}
+            </div>
+          ))}
+        </div>
+      )}
       {(attachments.length > 0 || preparing > 0 || attachNotice) && (
         <div className="composer-attachments">
           {(attachments.length > 0 || preparing > 0) && (
@@ -883,9 +977,16 @@ export function ChatPanel({
           onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          placeholder="Ask the agent..."
-          disabled={running || compacting}
+          placeholder={
+            running ? "Add to the conversation. It's sent after the current step." : "Ask the agent..."
+          }
+          disabled={compacting}
         />
+        {running && (input.trim() || attachments.length > 0) && (
+          <button onClick={send} disabled={!canSend} title="Sent to the agent after its current step">
+            Queue
+          </button>
+        )}
         {running || compacting ? (
           <button className="stop" onClick={stop} title={compacting ? "Stop summarizing" : "Stop the current turn"}>
             Stop
@@ -921,7 +1022,7 @@ export function ChatPanel({
             setPicker(null);
             fileInputRef.current?.click();
           }}
-          disabled={!activeModel.vision || running || compacting}
+          disabled={!activeModel.vision || compacting}
           title={
             activeModel.vision
               ? "Attach images (you can also paste or drop them)"

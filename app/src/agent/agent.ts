@@ -138,6 +138,9 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     },
     streamFn,
     getApiKey: () => opts.sidecar.authToken,
+    // Messages the user sends mid-run (ChatPanel queues them with steer())
+    // all go in together after the current step, not one per turn.
+    steeringMode: "all",
     // A rejection at the approval prompt ends the run, so the model never
     // gets a turn to retry or argue. Tool results carry `terminate` too, but
     // pi only honors that when every call in the batch set it; this also

@@ -1856,6 +1856,39 @@ body, html, #root {
   font-weight: 600;
 }
 .composer button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* messages sent mid-run, waiting for the agent's current step to finish */
+.composer-queue {
+  padding: 8px 12px 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.composer-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.composer-queue-head button {
+  background: transparent;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 11px;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+.composer-queue-head button:hover { color: var(--text); }
+.composer-queue-item {
+  margin-top: 4px;
+  padding: 4px 8px;
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* Stop replaces Send while a turn is in flight — deliberately quieter than the
    accent-filled Send so it doesn't read as the primary action. */
 .composer button.stop {

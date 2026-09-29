@@ -115,3 +115,49 @@ describe("approval rejection", () => {
     expect(calls.count).toBe(2);
   });
 });
+
+describe("messages queued mid-run", () => {
+  const userTexts = (messages: unknown[]) =>
+    messages.flatMap((m) => {
+      const msg = m as { role: string; content: unknown };
+      if (msg.role !== "user" || !Array.isArray(msg.content)) return [];
+      return msg.content.flatMap((c: { type: string; text?: string }) =>
+        c.type === "text" ? [c.text] : [],
+      );
+    });
+  const steerMessage = (text: string) => ({
+    role: "user" as const,
+    content: [{ type: "text" as const, text }],
+    timestamp: Date.now(),
+  });
+
+  it("go into the conversation after the current step", async () => {
+    const { agent, calls } = agentWith("approve", [
+      assistant([listCall]),
+      assistant([{ type: "text", text: "Done." }]),
+    ]);
+    agent.subscribe((e) => {
+      if (e.type === "tool_execution_start") agent.steer(steerMessage("also check r2"));
+    });
+    await agent.prompt("what do I have?");
+    expect(calls.count).toBe(2);
+    expect(userTexts(agent.state.messages)).toEqual(["what do I have?", "also check r2"]);
+    expect(agent.hasQueuedMessages()).toBe(false);
+  });
+
+  it("survive a rejection and are sent by continue()", async () => {
+    const { agent, calls } = agentWith("reject", [
+      assistant([configCall]),
+      assistant([{ type: "text", text: "OK, only r2 then." }]),
+    ]);
+    agent.subscribe((e) => {
+      if (e.type === "tool_execution_start") agent.steer(steerMessage("just do r2"));
+    });
+    await agent.prompt("set the hostname");
+    expect(calls.count).toBe(1);
+    expect(agent.hasQueuedMessages()).toBe(true);
+    await agent.continue();
+    expect(calls.count).toBe(2);
+    expect(userTexts(agent.state.messages)).toEqual(["set the hostname", "just do r2"]);
+  });
+});

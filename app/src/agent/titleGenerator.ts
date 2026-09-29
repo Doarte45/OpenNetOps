@@ -12,8 +12,9 @@ const MAX_TRANSCRIPT_MESSAGES = 6;
 const MAX_TITLE_LENGTH = 60;
 
 /** Flatten an AgentMessage's content blocks into a single human-readable line.
- *  Tool calls collapse to `[ran <name>]` and tool results to `[result <name>]`
- *  so we don't blow the prompt with long device output. */
+ *  Tool calls collapse to `[ran <name>]`, tool results to `[result <name>]`
+ *  and images to `[image]` so we don't blow the prompt with long device
+ *  output (or send image data to the title model). */
 function summarizeMessageForTitle(msg: unknown): string | null {
   if (!msg || typeof msg !== "object") return null;
   const m = msg as { role?: unknown; content?: unknown; toolName?: unknown };
@@ -35,6 +36,8 @@ function summarizeMessageForTitle(msg: unknown): string | null {
     } else if (block.type === "toolCall") {
       const name = typeof block.name === "string" ? block.name : "tool";
       parts.push(`[ran ${name}]`);
+    } else if (block.type === "image") {
+      parts.push("[image]");
     }
   }
   const joined = parts.join(" ").trim();

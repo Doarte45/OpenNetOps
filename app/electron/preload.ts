@@ -14,6 +14,7 @@ export interface ModelOptionRecord {
   id: string;
   name: string;
   reasoning: boolean;
+  vision: boolean;
 }
 
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -35,6 +36,7 @@ export interface CatalogModel {
   reasoningDefault: string | null;
   reasoningMandatory: boolean;
   reasoningDefaultEnabled: boolean | null;
+  vision: boolean;
   inputPrice: number | null;
   outputPrice: number | null;
 }

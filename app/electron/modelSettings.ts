@@ -15,6 +15,8 @@ export interface ModelOptionRecord {
   id: string;
   name: string;
   reasoning: boolean;
+  /** Accepts image input. */
+  vision: boolean;
 }
 
 export interface SettingsFile {
@@ -33,31 +35,33 @@ export const DEFAULT_MODEL: ModelOptionRecord = {
   id: "~openai/gpt-mini-latest",
   name: "GPT Mini Latest",
   reasoning: true,
+  vision: true,
 };
 
 /** Seed favorites for new installs. OpenRouter's `~vendor/family-latest`
  *  aliases always route to the newest model in the family, so this list
  *  doesn't go stale as new versions ship. */
 export const DEFAULT_FAVORITES: ModelOptionRecord[] = [
-  { id: "~anthropic/claude-opus-latest", name: "Claude Opus Latest", reasoning: true },
-  { id: "~anthropic/claude-sonnet-latest", name: "Claude Sonnet Latest", reasoning: true },
-  { id: "~anthropic/claude-haiku-latest", name: "Claude Haiku Latest", reasoning: true },
-  { id: "~openai/gpt-sol-latest", name: "GPT Sol Latest", reasoning: true },
+  { id: "~anthropic/claude-opus-latest", name: "Claude Opus Latest", reasoning: true, vision: true },
+  { id: "~anthropic/claude-sonnet-latest", name: "Claude Sonnet Latest", reasoning: true, vision: true },
+  { id: "~anthropic/claude-haiku-latest", name: "Claude Haiku Latest", reasoning: true, vision: true },
+  { id: "~openai/gpt-sol-latest", name: "GPT Sol Latest", reasoning: true, vision: true },
   DEFAULT_MODEL,
-  { id: "~google/gemini-pro-latest", name: "Gemini Pro Latest", reasoning: true },
-  { id: "~google/gemini-flash-latest", name: "Gemini Flash Latest", reasoning: true },
-  { id: "~moonshotai/kimi-latest", name: "Kimi Latest", reasoning: true },
-  { id: "~z-ai/glm-latest", name: "GLM Latest", reasoning: true },
+  { id: "~google/gemini-pro-latest", name: "Gemini Pro Latest", reasoning: true, vision: true },
+  { id: "~google/gemini-flash-latest", name: "Gemini Flash Latest", reasoning: true, vision: true },
+  { id: "~moonshotai/kimi-latest", name: "Kimi Latest", reasoning: true, vision: true },
+  { id: "~z-ai/glm-latest", name: "GLM Latest", reasoning: true, vision: false },
 ];
 
 /** Validate a persisted model record, dropping any extra fields (legacy
- *  records carried a `builtin` flag). */
+ *  records carried a `builtin` flag). Records saved before `vision` existed
+ *  default to false; the catalog overrides it once loaded. */
 export function parseModelOption(v: unknown): ModelOptionRecord | null {
   if (!v || typeof v !== "object") return null;
   const m = v as Record<string, unknown>;
   if (typeof m.id !== "string" || !m.id.trim()) return null;
   if (typeof m.name !== "string" || typeof m.reasoning !== "boolean") return null;
-  return { id: m.id, name: m.name, reasoning: m.reasoning };
+  return { id: m.id, name: m.name, reasoning: m.reasoning, vision: m.vision === true };
 }
 
 export function parseModelOptions(v: unknown): ModelOptionRecord[] {
@@ -82,8 +86,9 @@ export function isThinkingLevel(v: unknown): v is ThinkingLevel {
  *  pre-favorites shape ({ selectedModelId, customModels }) on the way: legacy
  *  custom models are appended to the default favorites, and a legacy selected
  *  id is resolved against them. A legacy id that isn't a custom was one of the
- *  old premade models, all of which supported reasoning; the renderer swaps in
- *  the catalog's display name once it loads. */
+ *  old premade models, all of which supported reasoning and most of which
+ *  accepted images; the renderer swaps in the catalog's display name (and
+ *  real capabilities) once it loads. */
 export function normalizeSettings(raw: unknown): SettingsFile {
   const s = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const legacyCustoms = parseModelOptions(s.customModels);
@@ -95,7 +100,8 @@ export function normalizeSettings(raw: unknown): SettingsFile {
   let selectedModel = parseModelOption(s.selectedModel);
   if (!selectedModel && typeof s.selectedModelId === "string" && s.selectedModelId.trim()) {
     const id = s.selectedModelId;
-    selectedModel = legacyCustoms.find((m) => m.id === id) ?? { id, name: id, reasoning: true };
+    selectedModel =
+      legacyCustoms.find((m) => m.id === id) ?? { id, name: id, reasoning: true, vision: true };
   }
 
   return {

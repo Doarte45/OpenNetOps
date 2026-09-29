@@ -12,6 +12,7 @@ export interface ModelOptionRecord {
   id: string;
   name: string;
   reasoning: boolean;
+  vision: boolean;
 }
 
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -42,6 +43,8 @@ export interface CatalogModel {
   reasoningMandatory: boolean;
   /** Whether the model reasons when no reasoning parameter is sent. */
   reasoningDefaultEnabled: boolean | null;
+  /** Accepts image input. */
+  vision: boolean;
   inputPrice: number | null;
   outputPrice: number | null;
 }

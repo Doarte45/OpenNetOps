@@ -23,6 +23,9 @@ export interface CatalogModel {
   /** Whether the model reasons when no reasoning parameter is sent; null
    *  when OpenRouter doesn't say. */
   reasoningDefaultEnabled: boolean | null;
+  /** True if the model accepts image input (OpenRouter lists "image" in its
+   *  architecture.input_modalities). */
+  vision: boolean;
   inputPrice: number | null;
   outputPrice: number | null;
 }
@@ -52,6 +55,9 @@ export function parseCatalog(json: unknown): CatalogModel[] {
     const params: unknown[] = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
     if (!params.includes("tools")) continue;
     const r = m.reasoning && typeof m.reasoning === "object" ? m.reasoning : {};
+    const modalities: unknown[] = Array.isArray(m.architecture?.input_modalities)
+      ? m.architecture.input_modalities
+      : [];
     out.push({
       id: m.id,
       name: typeof m.name === "string" && m.name ? m.name : m.id,
@@ -65,6 +71,7 @@ export function parseCatalog(json: unknown): CatalogModel[] {
       reasoningDefault: typeof r.default_effort === "string" ? r.default_effort : null,
       reasoningMandatory: r.mandatory === true,
       reasoningDefaultEnabled: typeof r.default_enabled === "boolean" ? r.default_enabled : null,
+      vision: modalities.includes("image"),
       inputPrice: perMillion(m.pricing?.prompt),
       outputPrice: perMillion(m.pricing?.completion),
     });
@@ -89,6 +96,7 @@ export function isCatalogModel(v: unknown): v is CatalogModel {
     (m.reasoningDefault === null || typeof m.reasoningDefault === "string") &&
     typeof m.reasoningMandatory === "boolean" &&
     (m.reasoningDefaultEnabled === null || typeof m.reasoningDefaultEnabled === "boolean") &&
+    typeof m.vision === "boolean" &&
     nullableNumber(m.contextLength) &&
     nullableNumber(m.maxOutput) &&
     nullableNumber(m.inputPrice) &&

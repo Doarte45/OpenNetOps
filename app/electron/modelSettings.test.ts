@@ -12,11 +12,24 @@ describe("normalizeSettings", () => {
 
   it("keeps a current-shape file as is", () => {
     const file = {
-      selectedModel: { id: "x/y", name: "Y", reasoning: false },
-      favoriteModels: [{ id: "x/y", name: "Y", reasoning: false }],
+      selectedModel: { id: "x/y", name: "Y", reasoning: false, vision: true },
+      favoriteModels: [{ id: "x/y", name: "Y", reasoning: false, vision: true }],
       thinkingLevel: "high",
     };
     expect(normalizeSettings(file)).toEqual(file);
+  });
+
+  it("defaults vision to false for records saved before it existed", () => {
+    const s = normalizeSettings({
+      selectedModel: { id: "x/y", name: "Y", reasoning: true },
+      favoriteModels: [{ id: "x/y", name: "Y", reasoning: true }],
+    });
+    expect(s.selectedModel.vision).toBe(false);
+    expect(s.favoriteModels[0].vision).toBe(false);
+  });
+
+  it("seeds only GLM as text-only among the default favorites", () => {
+    expect(DEFAULT_FAVORITES.filter((m) => !m.vision).map((m) => m.id)).toEqual(["~z-ai/glm-latest"]);
   });
 
   it("does not re-seed favorites the user emptied", () => {
@@ -30,21 +43,27 @@ describe("normalizeSettings", () => {
       const { favoriteModels } = normalizeSettings({ customModels: [custom] });
       expect(favoriteModels).toEqual([
         ...DEFAULT_FAVORITES,
-        { id: "acme/custom-1", name: "Custom One", reasoning: false },
+        { id: "acme/custom-1", name: "Custom One", reasoning: false, vision: false },
       ]);
     });
 
     it("resolves a selected custom model to its record", () => {
       const s = normalizeSettings({ selectedModelId: custom.id, customModels: [custom] });
-      expect(s.selectedModel).toEqual({ id: "acme/custom-1", name: "Custom One", reasoning: false });
+      expect(s.selectedModel).toEqual({
+        id: "acme/custom-1",
+        name: "Custom One",
+        reasoning: false,
+        vision: false,
+      });
     });
 
-    it("keeps a selected premade id, assuming reasoning support", () => {
+    it("keeps a selected premade id, assuming reasoning and image support", () => {
       const s = normalizeSettings({ selectedModelId: "moonshotai/kimi-k2.6", customModels: [] });
       expect(s.selectedModel).toEqual({
         id: "moonshotai/kimi-k2.6",
         name: "moonshotai/kimi-k2.6",
         reasoning: true,
+        vision: true,
       });
     });
   });
@@ -64,7 +83,7 @@ describe("normalizeSettings", () => {
       ],
       thinkingLevel: "extreme",
     });
-    expect(s.favoriteModels).toEqual([{ id: "a/b", name: "B", reasoning: true }]);
+    expect(s.favoriteModels).toEqual([{ id: "a/b", name: "B", reasoning: true, vision: false }]);
     expect(s.thinkingLevel).toBe("off");
   });
 });

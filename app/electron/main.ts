@@ -1,6 +1,14 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -8,6 +16,12 @@ import {
   MAX_OPERATIONS_PER_TOPOLOGY,
   pruneByTopologyPath,
 } from "./pruneStore";
+import {
+  collectImageRefs,
+  dehydrateMessages,
+  inflateMessages,
+  refForImage,
+} from "./chatImages";
 import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
 import {
   isThinkingLevel,
@@ -334,6 +348,11 @@ ipcMain.on("topology:reset", () => {
 // MAX_CHAT_SESSIONS_PER_TOPOLOGY by updatedAt; oldest evicted on save/list).
 // The renderer may briefly hold evicted records in memory until next launch;
 // deleting an already-evicted id is a harmless no-op.
+//
+// Attached images are stored beside chats.json as content-addressed files
+// (see chatImages.ts): save swaps their data for refs, list swaps it back.
+// The renderer always sends images inline, so a save re-creates any file the
+// startup GC removed.
 
 interface ChatSessionRecord {
   id: string;
@@ -401,20 +420,73 @@ function pruneChatSessions(sessions: ChatSessionRecord[]) {
   );
 }
 
+function chatImagesDir(): string {
+  return join(app.getPath("userData"), "chat-images");
+}
+
+/** Write an image (base64) to the image store if it isn't there yet and
+ *  return its ref. */
+function putChatImage(data: string, mimeType: string): string {
+  const bytes = Buffer.from(data, "base64");
+  const ref = refForImage(bytes, mimeType);
+  const p = join(chatImagesDir(), ref);
+  if (!existsSync(p)) {
+    mkdirSync(chatImagesDir(), { recursive: true });
+    const tmp = `${p}.tmp`;
+    writeFileSync(tmp, bytes);
+    renameSync(tmp, p);
+  }
+  return ref;
+}
+
+/** Base64 data for a ref, or null if the file is gone or unreadable. Refs
+ *  are validated by inflateMessages before they get here. */
+function getChatImage(ref: string): string | null {
+  const p = join(chatImagesDir(), ref);
+  try {
+    return existsSync(p) ? readFileSync(p).toString("base64") : null;
+  } catch (e) {
+    console.warn(`[main] failed to read chat image ${ref}:`, e);
+    return null;
+  }
+}
+
+/** Delete image files no stored session references (deleted or evicted
+ *  chats, and stray .tmp files). */
+function gcChatImages(keep: Set<string>): void {
+  const dir = chatImagesDir();
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    if (keep.has(name)) continue;
+    try {
+      rmSync(join(dir, name));
+    } catch (e) {
+      console.warn(`[main] failed to remove orphaned chat image ${name}:`, e);
+    }
+  }
+}
+
 ipcMain.handle("chats:list", async (): Promise<ChatSessionRecord[]> => {
   const store = readChatStore();
   const pruned = pruneChatSessions(store.sessions);
   // One-time cleanup of legacy oversized files at hydration.
   if (pruned.changed) writeChatStore({ sessions: pruned.items });
-  return pruned.items;
+  // The renderer lists once, at startup, so this is where orphaned images
+  // are collected.
+  gcChatImages(collectImageRefs(pruned.items));
+  return pruned.items.map((s) => ({
+    ...s,
+    messages: inflateMessages(s.messages, getChatImage),
+  }));
 });
 
 ipcMain.handle("chats:save", async (_e, session: unknown): Promise<void> => {
   if (!isChatSession(session)) throw new Error("Invalid chat session payload");
+  const stored = { ...session, messages: dehydrateMessages(session.messages, putChatImage) };
   const store = readChatStore();
-  const idx = store.sessions.findIndex((s) => s.id === session.id);
-  if (idx === -1) store.sessions.push(session);
-  else store.sessions[idx] = session;
+  const idx = store.sessions.findIndex((s) => s.id === stored.id);
+  if (idx === -1) store.sessions.push(stored);
+  else store.sessions[idx] = stored;
   writeChatStore({ sessions: pruneChatSessions(store.sessions).items });
 });
 

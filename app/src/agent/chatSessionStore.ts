@@ -61,6 +61,10 @@ function deriveTitle(messages: unknown[]): string {
       .join("")
       .trim();
     if (text) return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+    // An image sent without any text.
+    if (msg.content.some((c) => !!c && typeof c === "object" && (c as { type?: unknown }).type === "image")) {
+      return "Image";
+    }
   }
   return "New chat";
 }

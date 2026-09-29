@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSupportedThinkingLevels, type Model } from "@earendil-works/pi-ai";
+import { getSupportedThinkingLevels, type Message, type Model } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import type { CatalogModel } from "../types/api";
 import {
@@ -10,10 +10,12 @@ import {
   formatTokens,
   isNewModel,
   MAX_OUTPUT_TOKENS,
+  optionFromCatalog,
   reasoningSummary,
   reasoningSupport,
   searchModels,
   vendorOf,
+  type PickerRow,
   type ThinkingLevel,
 } from "./models";
 
@@ -29,6 +31,7 @@ function cat(id: string, name: string, created: number, extra: Partial<CatalogMo
     reasoningDefault: null,
     reasoningMandatory: false,
     reasoningDefaultEnabled: null,
+    vision: true,
     inputPrice: 1,
     outputPrice: 5,
     ...extra,
@@ -42,7 +45,9 @@ const catalog = [
 ];
 
 describe("searchModels", () => {
-  const favorites = [{ id: "~anthropic/claude-opus-latest", name: "Claude Opus Latest", reasoning: true }];
+  const favorites = [
+    { id: "~anthropic/claude-opus-latest", name: "Claude Opus Latest", reasoning: true, vision: true },
+  ];
 
   it("pins favorites and lists the rest newest first", () => {
     const { favorites: fav, others } = searchModels("", favorites, catalog);
@@ -62,13 +67,58 @@ describe("searchModels", () => {
   });
 
   it("still lists favorites the catalog doesn't know about", () => {
-    const offline = searchModels("", [{ id: "x/y", name: "Y", reasoning: false }], []);
-    expect(offline.favorites).toEqual([{ option: { id: "x/y", name: "Y", reasoning: false }, info: null }]);
+    const offline = searchModels("", [{ id: "x/y", name: "Y", reasoning: false, vision: false }], []);
+    expect(offline.favorites).toEqual([
+      { option: { id: "x/y", name: "Y", reasoning: false, vision: false }, info: null },
+    ]);
+  });
+});
+
+describe("searchModels vision filter", () => {
+  const glm = cat("z-ai/glm-5.1", "Z.ai: GLM 5.1", 150, { vision: false });
+  const withGlm = [...catalog, glm];
+  const favorites = [
+    { id: "~anthropic/claude-opus-latest", name: "Claude Opus Latest", reasoning: true, vision: true },
+    // Not in the catalog, so its stored flag decides.
+    { id: "~z-ai/glm-latest", name: "GLM Latest", reasoning: true, vision: false },
+  ];
+  const ids = (rows: PickerRow[]) => rows.map((r) => r.option.id);
+
+  it("keeps only image-capable models, in both groups", () => {
+    const r = searchModels("vision", favorites, withGlm);
+    expect(ids(r.favorites)).toEqual(["~anthropic/claude-opus-latest"]);
+    expect(ids(r.others)).toEqual(["openai/gpt-5.6-sol", "anthropic/claude-haiku-4.5"]);
+  });
+
+  it("combines with name terms", () => {
+    expect(ids(searchModels("claude vision", favorites, withGlm).others)).toEqual([
+      "anthropic/claude-haiku-4.5",
+    ]);
+    expect(ids(searchModels("glm vision", favorites, withGlm).others)).toEqual([]);
+  });
+
+  it("accepts image and images in any case", () => {
+    const vision = searchModels("vision", favorites, withGlm);
+    expect(searchModels("IMAGES", favorites, withGlm)).toEqual(vision);
+    expect(searchModels("Image", favorites, withGlm)).toEqual(vision);
+  });
+
+  it("uses the stored flag for favorites the catalog doesn't know", () => {
+    const offline = [
+      { id: "x/y", name: "Y", reasoning: false, vision: true },
+      { id: "x/z", name: "Z", reasoning: false, vision: false },
+    ];
+    expect(ids(searchModels("vision", offline, []).favorites)).toEqual(["x/y"]);
+  });
+
+  it("treats partial words as a plain name search", () => {
+    const vista = cat("acme/vista", "Acme: Vista", 50, { vision: false });
+    expect(ids(searchModels("vis", [], [...withGlm, vista]).others)).toEqual(["acme/vista"]);
   });
 });
 
 describe("buildModel", () => {
-  const option = { id: "anthropic/claude-haiku-4.5", name: "Stored Name", reasoning: false };
+  const option = { id: "anthropic/claude-haiku-4.5", name: "Stored Name", reasoning: false, vision: false };
 
   it("uses the catalog's limits, pricing, reasoning flag and name", () => {
     const m = buildModel(option, { ...catalog[0], maxOutput: 8_192 }, "http://sidecar/v1");
@@ -93,6 +143,20 @@ describe("buildModel", () => {
     expect(m).toMatchObject({ name: "Stored Name", reasoning: false, contextWindow: 128_000 });
     expect(m.maxTokens).toBeLessThanOrEqual(MAX_OUTPUT_TOKENS);
   });
+
+  it("accepts images only when the model does, preferring the catalog", () => {
+    expect(buildModel(option, catalog[0], "u").input).toEqual(["text", "image"]);
+    expect(buildModel({ ...option, vision: true }, { ...catalog[0], vision: false }, "u").input).toEqual([
+      "text",
+    ]);
+    expect(buildModel({ ...option, vision: true }, null, "u").input).toEqual(["text", "image"]);
+    expect(buildModel(option, null, "u").input).toEqual(["text"]);
+  });
+
+  it("carries vision over when picking a model from the catalog", () => {
+    expect(optionFromCatalog(cat("a/b", "Acme: B", 1, { vision: false })).vision).toBe(false);
+    expect(optionFromCatalog(cat("a/b", "Acme: B", 1)).vision).toBe(true);
+  });
 });
 
 // Reasoning shapes taken from the live OpenRouter catalog.
@@ -116,7 +180,7 @@ const offByDefault = cat("acme/off-by-default", "Acme: Off", 1, {
   reasoningDefaultEnabled: false,
 });
 const unlisted = cat("acme/unlisted", "Acme: Unlisted", 1);
-const optionOf = (m: CatalogModel) => ({ id: m.id, name: m.name, reasoning: m.reasoning });
+const optionOf = (m: CatalogModel) => ({ id: m.id, name: m.name, reasoning: m.reasoning, vision: m.vision });
 const supportOf = (m: CatalogModel) => reasoningSupport(optionOf(m), m);
 
 describe("reasoningSupport", () => {
@@ -152,7 +216,7 @@ describe("reasoningSupport", () => {
     expect(supportOf(unlisted)).toMatchObject({ levels: ["off", "low", "medium", "high"], listed: false });
     expect(supportOf(cat("a/b", "B", 1, { reasoningMandatory: true })).levels).toEqual(["low", "medium", "high"]);
     // Catalog not loaded yet: trust the stored flag.
-    expect(reasoningSupport({ id: "x/y", name: "Y", reasoning: true }, null).levels).toEqual([
+    expect(reasoningSupport({ id: "x/y", name: "Y", reasoning: true, vision: false }, null).levels).toEqual([
       "off", "low", "medium", "high",
     ]);
   });
@@ -196,11 +260,15 @@ describe("reasoningSummary", () => {
 
 /** The request body pi would send for `level`, captured via onPayload and
  *  aborted before anything goes over the network. */
-async function payloadFor(model: Model<any>, level: ThinkingLevel): Promise<Record<string, any>> {
+async function payloadFor(
+  model: Model<any>,
+  level: ThinkingLevel,
+  messages: Message[] = [{ role: "user", content: "hi", timestamp: 0 }],
+): Promise<Record<string, any>> {
   let captured: Record<string, any> | undefined;
   const stream = streamSimple(
     model,
-    { messages: [{ role: "user", content: "hi", timestamp: 0 }] },
+    { messages },
     {
       apiKey: "test",
       // Mirrors pi-agent-core: "off" is passed as no reasoning option.
@@ -241,6 +309,32 @@ describe("buildModel reasoning wiring (through pi)", () => {
   it("never sends reasoning for models without it", async () => {
     const plain = build(cat("a/b", "B", 1, { reasoning: false }));
     expect((await payloadFor(plain, "high")).reasoning).toBeUndefined();
+  });
+});
+
+describe("buildModel image wiring (through pi)", () => {
+  const withImage: Message[] = [
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "what is this?" },
+        { type: "image", data: "AAAA", mimeType: "image/png" },
+      ],
+      timestamp: 0,
+    },
+  ];
+  const build = (m: CatalogModel) => buildModel(optionOf(m), m, "http://127.0.0.1:1/v1");
+
+  it("sends images to vision models", async () => {
+    const body = JSON.stringify((await payloadFor(build(opus), "high", withImage)).messages);
+    expect(body).toContain("data:image/png;base64,AAAA");
+  });
+
+  it("replaces images with pi's placeholder for text-only models", async () => {
+    const textOnly = cat("z-ai/glm-5.1", "Z.ai: GLM 5.1", 1, { vision: false });
+    const body = JSON.stringify((await payloadFor(build(textOnly), "high", withImage)).messages);
+    expect(body).not.toContain("base64");
+    expect(body).toContain("image omitted");
   });
 });
 

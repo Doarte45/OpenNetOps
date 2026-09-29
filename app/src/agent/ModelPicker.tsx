@@ -7,6 +7,7 @@ import {
   reasoningSummary,
   reasoningSupport,
   searchModels,
+  supportsImages,
   vendorOf,
   type ModelOption,
   type PickerRow,
@@ -18,6 +19,19 @@ interface Props {
    *  pick; "inline" (Models modal) stays open. */
   variant: "popover" | "inline";
   onClose?(): void;
+}
+
+/** Picture icon marking models that accept images. */
+function VisionBadge() {
+  return (
+    <span className="model-badge vision" title="Accepts images" aria-label="Accepts images">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+        <circle cx="5.5" cy="6.5" r="1.25" />
+        <path d="M2 12l4-4 3 3 2-2 3.5 3.5" />
+      </svg>
+    </span>
+  );
 }
 
 /** Searchable list of every tool-capable OpenRouter model, favorites pinned on
@@ -117,6 +131,7 @@ export function ModelPicker({ variant, onClose }: Props) {
         <div className="model-row-main">
           <div className="model-row-name">
             {labelFor(option, info)}
+            {supportsImages(option, info) && <VisionBadge />}
             {info && isNewModel(info) && <span className="model-badge">New</span>}
           </div>
           <div className="model-row-meta">{meta.join(" · ")}</div>
@@ -143,7 +158,7 @@ export function ModelPicker({ variant, onClose }: Props) {
     <div className={`model-picker ${variant}`} onKeyDown={onKeyDown}>
       <input
         className="model-picker-search"
-        placeholder="Search models…"
+        placeholder='Search models… (try "vision")'
         value={query}
         autoFocus={variant === "popover"}
         onChange={(e) => {

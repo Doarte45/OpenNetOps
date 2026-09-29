@@ -11,6 +11,8 @@ export interface ModelOption {
   name: string;
   /** True if the model accepts a reasoning/thinking effort parameter. */
   reasoning: boolean;
+  /** True if the model accepts image input. */
+  vision: boolean;
 }
 
 /** Reasoning effort levels, weakest first. Apart from "off" these match
@@ -38,6 +40,7 @@ export const DEFAULT_MODEL: ModelOption = {
   id: "~openai/gpt-mini-latest",
   name: "GPT Mini Latest",
   reasoning: true,
+  vision: true,
 };
 export const DEFAULT_MODEL_ID = DEFAULT_MODEL.id;
 
@@ -52,10 +55,9 @@ export const MAX_OUTPUT_TOKENS = 32_000;
  *  traffic is routed through the sidecar proxy (whose port is dynamic) — the
  *  renderer never holds the real provider key. The cost/contextWindow/maxTokens
  *  values here are only fallbacks for when the catalog hasn't loaded. */
-const MODEL_TEMPLATE: Omit<Model<any>, "baseUrl" | "id" | "name" | "reasoning"> = {
+const MODEL_TEMPLATE: Omit<Model<any>, "baseUrl" | "id" | "name" | "reasoning" | "input"> = {
   api: "openai-completions",
   provider: "openrouter",
-  input: ["text"],
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   contextWindow: 128_000,
   maxTokens: 16_384,
@@ -116,6 +118,12 @@ export function reasoningSupport(option: ModelOption, info: CatalogModel | null)
   };
 }
 
+/** Whether the model accepts images. The catalog wins when loaded; otherwise
+ *  the flag persisted with the option. */
+export function supportsImages(option: ModelOption, info: CatalogModel | null): boolean {
+  return info?.vision ?? option.vision;
+}
+
 /** The level actually used for a model: the user's preference when the model
  *  supports it, otherwise the nearest supported level, trying stronger levels
  *  first (the same order pi's clampThinkingLevel uses). A preference of "off"
@@ -149,8 +157,9 @@ function thinkingLevelMap(support: ReasoningSupport): LevelMap {
 }
 
 /** Build a full pi-ai Model pointed at the sidecar proxy. When the model's
- *  catalog entry is available its real context window, output limit, pricing
- *  and reasoning levels replace MODEL_TEMPLATE's fallbacks. */
+ *  catalog entry is available its real context window, output limit, pricing,
+ *  reasoning levels and image support replace MODEL_TEMPLATE's fallbacks.
+ *  Without "image" in `input`, pi replaces image blocks with a placeholder. */
 export function buildModel(
   option: ModelOption,
   info: CatalogModel | null,
@@ -164,6 +173,7 @@ export function buildModel(
     baseUrl,
     reasoning: support.levels.length > 0,
     thinkingLevelMap: thinkingLevelMap(support),
+    input: supportsImages(option, info) ? ["text", "image"] : ["text"],
     contextWindow: info?.contextLength ?? MODEL_TEMPLATE.contextWindow,
     maxTokens: Math.min(info?.maxOutput ?? MODEL_TEMPLATE.maxTokens, MAX_OUTPUT_TOKENS),
     cost: {
@@ -191,7 +201,7 @@ export function labelFor(option: ModelOption, info: CatalogModel | null): string
 }
 
 export function optionFromCatalog(m: CatalogModel): ModelOption {
-  return { id: m.id, name: displayName(m.name), reasoning: m.reasoning };
+  return { id: m.id, name: displayName(m.name), reasoning: m.reasoning, vision: m.vision };
 }
 
 /** Short description for the picker's meta line, e.g. "reasoning low–max"
@@ -230,18 +240,26 @@ export interface PickerRow {
   info: CatalogModel | null;
 }
 
+/** Search words that filter to image-capable models instead of matching
+ *  names. Whole words only, so typing "vi" is still a plain name search. */
+const VISION_TERMS = new Set(["vision", "image", "images"]);
+
 /** Rows for the model picker, filtered by `query` (every whitespace-separated
- *  term must appear in the id or display name). Favorites keep their starred
- *  order; the rest of the catalog follows, newest first. */
+ *  term must appear in the id or display name, except VISION_TERMS, which
+ *  keep only models that accept images). Favorites keep their starred order;
+ *  the rest of the catalog follows, newest first. */
 export function searchModels(
   query: string,
   favorites: ModelOption[],
   catalog: CatalogModel[],
 ): { favorites: PickerRow[]; others: PickerRow[] } {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const nameTerms = terms.filter((t) => !VISION_TERMS.has(t));
+  const visionOnly = nameTerms.length < terms.length;
   const matches = (row: PickerRow) => {
+    if (visionOnly && !supportsImages(row.option, row.info)) return false;
     const haystack = `${row.option.id} ${labelFor(row.option, row.info)}`.toLowerCase();
-    return terms.every((t) => haystack.includes(t));
+    return nameTerms.every((t) => haystack.includes(t));
   };
 
   const byId = new Map(catalog.map((m) => [m.id, m]));

@@ -66,7 +66,13 @@ Rules for topology tools:
     remove_items, relayout) are gated behind the same in-UI approval button
     as config commands — call the tool directly without asking permission in
     prose. If the tool result says the user rejected the change, acknowledge
-    briefly and stop.`;
+    briefly and stop.
+
+The user may attach screenshots — topology diagrams, CLI output, error
+messages. Read them carefully and treat what they show as part of the
+request. If an image shows a topology the user wants built, recreate it with
+generate_topology using the node names and links it shows (and the port
+names, when the image labels them).`;
 
 /** pi's generic `StreamFn` is typed over `Model<Api>`; the concrete
  *  openai-completions stream function narrows to `Model<"openai-completions">`.

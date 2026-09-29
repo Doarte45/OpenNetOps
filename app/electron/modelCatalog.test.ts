@@ -10,6 +10,7 @@ function raw(overrides: Record<string, unknown> = {}) {
     pricing: { prompt: "0.000002", completion: "0.00001" },
     top_provider: { context_length: 1_000_000, max_completion_tokens: 128_000 },
     supported_parameters: ["tools", "reasoning", "temperature"],
+    architecture: { input_modalities: ["text", "image", "file"] },
     reasoning: {
       mandatory: true,
       supported_efforts: ["max", "xhigh", "high", "medium", "low"],
@@ -33,6 +34,7 @@ describe("parseCatalog", () => {
         reasoningDefault: "high",
         reasoningMandatory: true,
         reasoningDefaultEnabled: null,
+        vision: true,
         inputPrice: 2,
         outputPrice: 10,
       },
@@ -73,6 +75,13 @@ describe("parseCatalog", () => {
     expect(m.reasoning).toBe(false);
   });
 
+  it("marks models without image input as non-vision", () => {
+    const [textOnly] = parseCatalog({ data: [raw({ architecture: { input_modalities: ["text"] } })] });
+    expect(textOnly.vision).toBe(false);
+    const [missing] = parseCatalog({ data: [raw({ architecture: undefined })] });
+    expect(missing.vision).toBe(false);
+  });
+
   it("nulls out negative ('varies') prices and missing limits", () => {
     const [m] = parseCatalog({
       data: [
@@ -101,5 +110,8 @@ describe("parseCatalog", () => {
     const [m] = parseCatalog({ data: [raw()] });
     expect(isCatalogModel(m)).toBe(true);
     expect(isCatalogModel({ ...m, contextLength: "big" })).toBe(false);
+    // A cache written before `vision` existed is dropped and refetched.
+    const { vision: _vision, ...withoutVision } = m;
+    expect(isCatalogModel(withoutVision)).toBe(false);
   });
 });

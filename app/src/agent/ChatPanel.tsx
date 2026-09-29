@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent, AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
 import { Markdown } from "./Markdown";
@@ -9,11 +10,23 @@ import {
   LEVEL_LABEL,
   type SlashCommand,
 } from "./chatCommands";
+import {
+  ACCEPTED_IMAGE_TYPES,
+  buildUserMessage,
+  filesFrom,
+  imageSrc,
+  isAcceptedImage,
+  isImageBlock,
+  MAX_ATTACHMENTS,
+  MAX_FILE_BYTES,
+  prepareImage,
+} from "./imageAttachments";
 import { ModelPicker } from "./ModelPicker";
 import {
   effectiveThinkingLevel,
   labelFor,
   reasoningSupport,
+  supportsImages,
   type ThinkingLevel,
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
@@ -151,7 +164,11 @@ function StatusBubble({
   );
 }
 
-function renderMessage(m: any, idx: number): React.ReactNode[] {
+function renderMessage(
+  m: any,
+  idx: number,
+  onOpenImage: (image: ImageContent) => void,
+): React.ReactNode[] {
   const role = m.role as string | undefined;
   if (!role) return [];
 
@@ -160,10 +177,25 @@ function renderMessage(m: any, idx: number): React.ReactNode[] {
       .filter((c: any) => c.type === "text")
       .map((c: any) => c.text)
       .join("");
+    const images = ((m.content ?? []) as unknown[]).filter(isImageBlock);
     return [
       <div key={`${idx}-u`} className="msg user">
         <div className="header">you</div>
         {text}
+        {images.length > 0 && (
+          <div className="msg-images">
+            {images.map((image, i) => (
+              <button
+                key={i}
+                className="msg-image"
+                onClick={() => onOpenImage(image)}
+                title="View full size"
+              >
+                <img src={imageSrc(image)} alt={`Attached image ${i + 1}`} />
+              </button>
+            ))}
+          </div>
+        )}
       </div>,
     ];
   }
@@ -212,6 +244,16 @@ function renderMessage(m: any, idx: number): React.ReactNode[] {
   return [];
 }
 
+/** An image waiting in the composer tray. */
+interface Attachment {
+  id: number;
+  image: ImageContent;
+}
+
+function isFileDrag(e: React.DragEvent): boolean {
+  return e.dataTransfer.types.includes("Files");
+}
+
 export function ChatPanel({
   agent,
   pendingApproval,
@@ -246,6 +288,16 @@ export function ChatPanel({
   const barRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Images attached to the next message. `preparing` counts images still
+  // being downscaled, so Send waits for them.
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [preparing, setPreparing] = useState(0);
+  const [attachNotice, setAttachNotice] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [lightbox, setLightbox] = useState<ImageContent | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const nextAttachmentId = useRef(0);
+
   const selectedModel = useModels((s) => s.selectedModel);
   const thinkingLevel = useModels((s) => s.thinkingLevel);
   const selectedInfo = useCatalogInfo(selectedModel.id);
@@ -256,7 +308,18 @@ export function ChatPanel({
     name: labelFor(selectedModel, selectedInfo),
     reasoning: reasoning.levels.length > 0,
     level: effectiveThinkingLevel(thinkingLevel, reasoning),
+    vision: supportsImages(selectedModel, selectedInfo),
   };
+
+  // Attached images can't go to a model that doesn't read them (pi would
+  // swap them for a placeholder), so Send is blocked until the user removes
+  // them or picks a vision model.
+  const imagesBlocked = attachments.length > 0 && !activeModel.vision;
+  const canSend =
+    !running &&
+    preparing === 0 &&
+    !imagesBlocked &&
+    (input.trim().length > 0 || attachments.length > 0);
 
   const commandMatches = useMemo(() => filterCommands(query), [query]);
 
@@ -333,6 +396,20 @@ export function ChatPanel({
     return () => document.removeEventListener("mousedown", onMouseDown);
   }, [picker]);
 
+  // A notice like "X can't read images" is stale once the model changes.
+  useEffect(() => {
+    setAttachNotice(null);
+  }, [selectedModel.id]);
+
+  useEffect(() => {
+    if (!lightbox) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setLightbox(null);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [lightbox]);
+
   function closePicker() {
     setPicker(null);
     textareaRef.current?.focus();
@@ -349,16 +426,95 @@ export function ChatPanel({
     closeMenu();
   }
 
+  /** Validate, downscale and queue images from the picker, a paste or a drop. */
+  async function addFiles(files: File[]) {
+    if (files.length === 0) return;
+    setAttachNotice(null);
+    if (!activeModel.vision) {
+      setAttachNotice(
+        `${activeModel.name} can't read images. Pick a vision model from the model chip (/model).`,
+      );
+      return;
+    }
+    const problems: string[] = [];
+    const accepted = files.filter(isAcceptedImage);
+    if (accepted.length < files.length) {
+      problems.push("Only PNG, JPEG, WebP and GIF images can be attached.");
+    }
+    const small = accepted.filter((f) => f.size <= MAX_FILE_BYTES);
+    if (small.length < accepted.length) {
+      problems.push(`Images must be under ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
+    }
+    const room = Math.max(0, MAX_ATTACHMENTS - attachments.length - preparing);
+    const batch = small.slice(0, room);
+    if (batch.length < small.length) {
+      problems.push(`Up to ${MAX_ATTACHMENTS} images per message.`);
+    }
+    if (batch.length > 0) {
+      setPreparing((n) => n + batch.length);
+      const results = await Promise.allSettled(batch.map(prepareImage));
+      setPreparing((n) => n - batch.length);
+      const ready: Attachment[] = [];
+      for (const r of results) {
+        if (r.status === "fulfilled") ready.push({ id: nextAttachmentId.current++, image: r.value });
+      }
+      if (ready.length < batch.length) problems.push("Some images couldn't be read.");
+      setAttachments((a) => [...a, ...ready].slice(0, MAX_ATTACHMENTS));
+    }
+    if (problems.length > 0) setAttachNotice(problems.join(" "));
+  }
+
+  function removeAttachment(id: number) {
+    setAttachments((a) => a.filter((x) => x.id !== id));
+    setAttachNotice(null);
+  }
+
+  function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    // Office apps put a picture of the copied text on the clipboard too; only
+    // treat a paste as an attachment when there's no text to paste instead.
+    if (e.clipboardData.types.includes("text/plain")) return;
+    const files = filesFrom(e.clipboardData.items);
+    if (files.length === 0) return;
+    e.preventDefault();
+    void addFiles(files);
+  }
+
+  function onDragOver(e: React.DragEvent) {
+    if (!isFileDrag(e)) return;
+    // Accepting the drag here also keeps Electron from navigating to the
+    // dropped file.
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDragging(true);
+  }
+
+  function onDragLeave(e: React.DragEvent) {
+    // dragleave also fires when moving between children; only clear the
+    // highlight once the pointer leaves the panel itself.
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setDragging(false);
+  }
+
+  function onDrop(e: React.DragEvent) {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    setDragging(false);
+    void addFiles(filesFrom(e.dataTransfer.files));
+  }
+
   async function send() {
     const text = input.trim();
-    if (!text || running) return;
+    if (!canSend) return;
+    const images = attachments.map((a) => a.image);
     setInput("");
+    setAttachments([]);
+    setAttachNotice(null);
     closeMenu();
     setRunning(true);
     setError(null);
     abortedRef.current = false;
     try {
-      await agent.prompt(text);
+      await agent.prompt(buildUserMessage(text, images));
     } catch (e) {
       // A user-initiated Stop rejects too; that isn't an error worth showing.
       if (!abortedRef.current) {
@@ -470,7 +626,13 @@ export function ChatPanel({
   const streamingMessage = agent.state.streamingMessage as any;
 
   return (
-    <div className="chat">
+    <div
+      className={`chat${dragging ? " dragging" : ""}`}
+      onDragEnter={onDragOver}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       <ChatSessionList topologyPath={topologyPath} />
       <div ref={transcriptRef} className="transcript">
         {messages.length === 0 && (
@@ -482,11 +644,11 @@ export function ChatPanel({
             <code>/model</code> and <code>/reasoning</code>.
           </div>
         )}
-        {messages.flatMap((m: any, i: number) => renderMessage(m, i))}
+        {messages.flatMap((m: any, i: number) => renderMessage(m, i, setLightbox))}
         {/* Partial assistant message for the in-flight turn. The agent clears
             streamingMessage and pushes the final message in the same step, so
             this never double-renders the completed message. */}
-        {streamingMessage && renderMessage(streamingMessage, -1)}
+        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox)}
         {status && !pendingApproval && (
           <StatusBubble
             status={status}
@@ -507,6 +669,44 @@ export function ChatPanel({
           </div>
         )}
       </div>
+      {(attachments.length > 0 || preparing > 0 || attachNotice) && (
+        <div className="composer-attachments">
+          {(attachments.length > 0 || preparing > 0) && (
+            <div className="attachment-thumbs">
+              {attachments.map((a) => (
+                <div key={a.id} className="attachment-thumb">
+                  <img
+                    src={imageSrc(a.image)}
+                    alt="Attached image"
+                    onClick={() => setLightbox(a.image)}
+                  />
+                  <button
+                    className="attachment-remove"
+                    onClick={() => removeAttachment(a.id)}
+                    title="Remove image"
+                    aria-label="Remove image"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              {Array.from({ length: preparing }, (_, i) => (
+                <div
+                  key={`pending-${i}`}
+                  className="attachment-thumb pending"
+                  aria-label="Preparing image"
+                />
+              ))}
+            </div>
+          )}
+          {imagesBlocked && (
+            <div className="composer-notice warn">
+              {activeModel.name} can't read images. Remove them or pick a vision model.
+            </div>
+          )}
+          {attachNotice && <div className="composer-notice">{attachNotice}</div>}
+        </div>
+      )}
       <div className="composer">
         {menuOpen && (
           <div className="slash-menu" role="menu">
@@ -557,6 +757,7 @@ export function ChatPanel({
           value={input}
           onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
           placeholder="Ask the agent..."
           disabled={running}
         />
@@ -565,7 +766,7 @@ export function ChatPanel({
             Stop
           </button>
         ) : (
-          <button onClick={send} disabled={!input.trim()}>
+          <button onClick={send} disabled={!canSend}>
             Send
           </button>
         )}
@@ -589,6 +790,36 @@ export function ChatPanel({
             <span aria-hidden="true">▾</span>
           </button>
         )}
+        <button
+          className="composer-chip attach"
+          onClick={() => {
+            setPicker(null);
+            fileInputRef.current?.click();
+          }}
+          disabled={!activeModel.vision || running}
+          title={
+            activeModel.vision
+              ? "Attach images (you can also paste or drop them)"
+              : `${activeModel.name} can't read images`
+          }
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M13.5 7.5l-5.6 5.6a3.5 3.5 0 01-5-5l6-6a2.3 2.3 0 013.3 3.3l-6 6a1.2 1.2 0 01-1.7-1.7l5.3-5.3" />
+          </svg>
+          <span className="composer-chip-label">Image</span>
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={ACCEPTED_IMAGE_TYPES.join(",")}
+          multiple
+          hidden
+          onChange={(e) => {
+            if (e.target.files) void addFiles(filesFrom(e.target.files));
+            // Reset so picking the same file again still fires onChange.
+            e.target.value = "";
+          }}
+        />
         {picker === "model" && (
           <div className="composer-popover">
             <ModelPicker variant="popover" onClose={closePicker} />
@@ -619,6 +850,11 @@ export function ChatPanel({
           </div>
         )}
       </div>
+      {lightbox && (
+        <div className="modal-overlay image-lightbox" onMouseDown={() => setLightbox(null)}>
+          <img src={imageSrc(lightbox)} alt="Attached image, full size" />
+        </div>
+      )}
     </div>
   );
 }

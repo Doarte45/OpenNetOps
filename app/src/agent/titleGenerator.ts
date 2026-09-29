@@ -1,5 +1,6 @@
 import type { SidecarClient } from "../lib/sidecar";
 import { DEFAULT_MODEL_ID } from "./models";
+import { sidecarComplete } from "./sidecarComplete";
 
 // Auto-titling is pinned to the cheap default model regardless of the user's
 // selected chat model — it's a frequent one-shot call and shouldn't inflate
@@ -74,38 +75,14 @@ export async function generateChatTitle(
   const transcript = buildTranscript(messages);
   if (!transcript) return null;
 
-  try {
-    const res = await fetch(`${sidecar.chatBaseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${sidecar.authToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: TITLE_MODEL,
-        max_tokens: 20,
-        temperature: 0.3,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: transcript },
-        ],
-      }),
-    });
-    if (!res.ok) {
-      console.warn(`[titleGenerator] HTTP ${res.status}: ${await res.text()}`);
-      return null;
-    }
-    const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-    };
-    const raw = json?.choices?.[0]?.message?.content;
-    if (typeof raw !== "string") return null;
-    let title = stripWrappingQuotes(raw.trim());
-    if (!title) return null;
-    if (title.length > MAX_TITLE_LENGTH) title = title.slice(0, MAX_TITLE_LENGTH).trim();
-    return title;
-  } catch (e) {
-    console.warn("[titleGenerator] request failed:", e);
-    return null;
-  }
+  const result = await sidecarComplete(
+    sidecar,
+    { model: TITLE_MODEL, system: SYSTEM_PROMPT, user: transcript, maxTokens: 20, temperature: 0.3 },
+    "titleGenerator",
+  );
+  if (!result) return null;
+  let title = stripWrappingQuotes(result.text);
+  if (!title) return null;
+  if (title.length > MAX_TITLE_LENGTH) title = title.slice(0, MAX_TITLE_LENGTH).trim();
+  return title;
 }

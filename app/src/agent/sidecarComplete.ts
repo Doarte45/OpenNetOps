@@ -1,0 +1,73 @@
+import type { SidecarClient } from "../lib/sidecar";
+import type { SessionUsage } from "./sessionUsage";
+
+export interface CompletionRequest {
+  model: string;
+  system: string;
+  user: string;
+  maxTokens: number;
+  temperature?: number;
+}
+
+export interface CompletionResult {
+  text: string;
+  /** Tokens and spend as reported by OpenRouter; zeros when it reports none. */
+  usage: SessionUsage;
+}
+
+function num(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : 0;
+}
+
+/** One-shot, non-streaming chat completion through the sidecar's LLM proxy,
+ *  for internal side calls (chat titles, compaction summaries) that don't go
+ *  through the Agent. Returns null on any error (network, HTTP, bad JSON,
+ *  empty content); `label` prefixes the logged warning. */
+export async function sidecarComplete(
+  sidecar: SidecarClient,
+  req: CompletionRequest,
+  label: string,
+  signal?: AbortSignal,
+): Promise<CompletionResult | null> {
+  try {
+    const res = await fetch(`${sidecar.chatBaseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${sidecar.authToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: req.model,
+        max_tokens: req.maxTokens,
+        ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+        messages: [
+          { role: "system", content: req.system },
+          { role: "user", content: req.user },
+        ],
+      }),
+      signal,
+    });
+    if (!res.ok) {
+      console.warn(`[${label}] HTTP ${res.status}: ${await res.text()}`);
+      return null;
+    }
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: unknown } }>;
+      usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; cost?: unknown };
+    };
+    const text = json?.choices?.[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) return null;
+    return {
+      text: text.trim(),
+      usage: {
+        input: num(json.usage?.prompt_tokens),
+        output: num(json.usage?.completion_tokens),
+        cost: num(json.usage?.cost),
+      },
+    };
+  } catch (e) {
+    if (signal?.aborted) return null;
+    console.warn(`[${label}] request failed:`, e);
+    return null;
+  }
+}

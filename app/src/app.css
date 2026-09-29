@@ -1088,6 +1088,25 @@ body, html, #root {
   font-size: 11px;
   color: var(--text-dim);
 }
+.context-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.context-meter-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.context-meter-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.context-meter.warn { color: var(--warn); }
+.context-meter.warn .context-meter-bar > span { background: var(--warn); }
 .chat-menu-action {
   background: transparent;
   border: none;
@@ -1256,6 +1275,24 @@ body, html, #root {
 /* a change the user turned down at the approval prompt — the run ends here */
 .msg.toolresult.rejected { border-left-color: var(--err); }
 .msg.toolresult.rejected .pill { color: var(--err); }
+/* compacted history — a collapsed divider that expands to the summary */
+.msg.compaction {
+  align-self: stretch;
+  border-top: 1px dashed var(--border-2);
+  border-bottom: 1px dashed var(--border-2);
+  padding: 6px 2px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.msg.compaction summary { cursor: pointer; }
+.msg.compaction details[open] summary { margin-bottom: 6px; }
+/* informational line, e.g. after an automatic compaction */
+.msg.notice {
+  align-self: stretch;
+  font-size: 12px;
+  color: var(--text-dim);
+  padding: 2px 0;
+}
 .msg.toolresult .rejected-note {
   margin-top: 4px;
   color: var(--text-dim);

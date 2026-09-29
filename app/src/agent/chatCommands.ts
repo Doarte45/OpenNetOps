@@ -8,7 +8,7 @@ export interface SlashCommand {
   name: string;
   /** Short description shown to the right of the name in the menu. */
   hint: string;
-  kind: "model" | "reasoning" | "manage" | "new";
+  kind: "model" | "reasoning" | "manage" | "new" | "compact";
   /** Aliases are still matched when typed explicitly but hidden from the
    *  default (empty-query) menu so they don't clutter it. */
   alias?: boolean;
@@ -19,6 +19,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "reasoning", hint: "Set reasoning effort", kind: "reasoning" },
   { name: "manage-models", hint: "Browse models and set the API key", kind: "manage" },
   { name: "new", hint: "Start a new chat", kind: "new" },
+  { name: "compact", hint: "Summarize older messages to free up context", kind: "compact" },
   // /clear is redundant with /new (a new chat starts empty); keep it as a
   // hidden alias so the familiar command still works and redirects to /new.
   { name: "clear", hint: "Start a new chat", kind: "new", alias: true },

@@ -894,9 +894,10 @@ export function App() {
           {tSelection.length > 0 && (
             <div className="row-resizer" onMouseDown={startRowResize} />
           )}
-          {agent ? (
+          {agent && sidecar ? (
             <ChatPanel
               agent={agent}
+              sidecar={sidecar}
               pendingApproval={pendingApproval}
               topologyPath={tFilePath}
               transcriptTick={transcriptTick}

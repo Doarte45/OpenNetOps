@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type { ChatSessionRecord } from "../types/api";
+import { isSummaryMessage } from "./compaction";
+import { addUsage, NO_USAGE, type SessionUsage } from "./sessionUsage";
 
 /** Local in-renderer copy of a persisted chat session. Mirrors the main-process
  *  ChatSessionRecord exactly; `messages` is opaque to this store (the Agent
@@ -28,6 +30,9 @@ interface ChatSessionState {
    *  title from the first user message if still "New chat". Returns the
    *  updated session (or null if no active session). */
   updateActiveMessages(messages: unknown[]): ChatSession | null;
+  /** Swap a session's transcript for its compacted form, adding the usage of
+   *  the replaced messages to its carried totals, and persist it. */
+  applyCompaction(id: string, messages: unknown[], carried: SessionUsage): Promise<void>;
   /** Persist the active session to disk (no-op if ephemeral). */
   persistActive(): Promise<void>;
   /** When an ephemeral (path === null) session becomes persistent — i.e. the
@@ -48,7 +53,7 @@ function uuid(): string {
 
 function deriveTitle(messages: unknown[]): string {
   for (const m of messages) {
-    if (!m || typeof m !== "object") continue;
+    if (!m || typeof m !== "object" || isSummaryMessage(m)) continue;
     const msg = m as { role?: string; content?: unknown };
     if (msg.role !== "user") continue;
     if (!Array.isArray(msg.content)) continue;
@@ -162,6 +167,29 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
       }),
     });
     return updated;
+  },
+
+  async applyCompaction(id, messages, carried) {
+    let updated: ChatSession | undefined;
+    set((s) => ({
+      sessions: s.sessions.map((sess) => {
+        if (sess.id !== id) return sess;
+        updated = {
+          ...sess,
+          messages,
+          carriedUsage: addUsage(sess.carriedUsage ?? NO_USAGE, carried),
+          updatedAt: Date.now(),
+        };
+        return updated;
+      }),
+    }));
+    if (updated && updated.topologyPath !== null && updated.messages.length > 0) {
+      try {
+        await window.api.chats.save(updated);
+      } catch (e) {
+        console.warn("[chats] applyCompaction save failed:", e);
+      }
+    }
   },
 
   async persistActive() {

@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent, AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
+import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
 import { ChatStats } from "./ChatStats";
 import { Markdown } from "./Markdown";
 import { useChatSessions } from "./chatSessionStore";
+import {
+  compactConversation,
+  contextUse,
+  isSummaryMessage,
+  needsCompaction,
+  summaryText,
+} from "./compaction";
 import {
   filterCommands,
   LEVEL_LABEL,
@@ -36,6 +44,8 @@ import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools
 
 interface Props {
   agent: Agent;
+  /** For side calls that don't go through the agent (compaction). */
+  sidecar: SidecarClient;
   pendingApproval: { request: ApprovalRequest; resolve(d: ApprovalDecision): void } | null;
   /** Topology file path of the currently open document; the session list
    *  filters by this. Null when the project is unsaved. */
@@ -144,6 +154,7 @@ function RejectedBubble({ name, content }: { name: string; content: any[] }) {
 
 /** What the agent is busy with right now, derived from the AgentEvent stream. */
 export type AgentStatus =
+  | { phase: "compacting" }
   | { phase: "thinking" }
   | { phase: "writing" }
   | { phase: "tool"; toolName: string };
@@ -154,6 +165,7 @@ export function statusLabel(
   status: AgentStatus,
   tools: AgentTool<any>[],
 ): string {
+  if (status.phase === "compacting") return "Summarizing earlier conversation…";
   if (status.phase === "thinking") return "Thinking…";
   if (status.phase === "writing") return "Writing response…";
   const tool = tools.find((t) => t.name === status.toolName);
@@ -189,6 +201,20 @@ function renderMessage(
 ): React.ReactNode[] {
   const role = m.role as string | undefined;
   if (!role) return [];
+
+  if (isSummaryMessage(m)) {
+    return [
+      <div key={`${idx}-summary`} className="msg compaction">
+        <details>
+          <summary>
+            Earlier conversation summarized · {m.compaction.replaced} message
+            {m.compaction.replaced === 1 ? "" : "s"}
+          </summary>
+          <Markdown text={summaryText(m)} />
+        </details>
+      </div>,
+    ];
+  }
 
   if (role === "user") {
     const text = (m.content ?? [])
@@ -279,6 +305,7 @@ function isFileDrag(e: React.DragEvent): boolean {
 
 export function ChatPanel({
   agent,
+  sidecar,
   pendingApproval,
   topologyPath,
   transcriptTick: _transcriptTick,
@@ -288,6 +315,11 @@ export function ChatPanel({
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Informational line under the transcript (e.g. compaction results).
+  const [notice, setNotice] = useState<string | null>(null);
+  // Set while a compaction summary is being written; Stop aborts it.
+  const compactAbortRef = useRef<AbortController | null>(null);
+  const [compacting, setCompacting] = useState(false);
   // Live "what is the agent doing" state, fed by agent.subscribe below. Null
   // whenever no turn is in flight.
   const [status, setStatus] = useState<AgentStatus | null>(null);
@@ -344,6 +376,7 @@ export function ChatPanel({
   const imagesBlocked = attachments.length > 0 && !activeModel.vision;
   const canSend =
     !running &&
+    !compacting &&
     preparing === 0 &&
     !imagesBlocked &&
     (input.trim().length > 0 || attachments.length > 0);
@@ -529,9 +562,60 @@ export function ChatPanel({
     void addFiles(filesFrom(e.dataTransfer.files));
   }
 
+  /** Summarize older messages into one, freeing context. Returns false if
+   *  it was aborted with Stop. */
+  async function compact(auto: boolean): Promise<boolean> {
+    const sessionId = useChatSessions.getState().activeSessionId;
+    const before = agent.state.messages as unknown[];
+    const controller = new AbortController();
+    compactAbortRef.current = controller;
+    setCompacting(true);
+    setError(null);
+    setNotice(null);
+    setStatus({ phase: "compacting" });
+    setStartedAt(Date.now());
+    try {
+      const outcome = await compactConversation(
+        sidecar,
+        before,
+        agent.state.model.contextWindow,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return false;
+      if (!outcome.ok) {
+        // An automatic attempt that finds nothing to do stays quiet.
+        if (outcome.reason === "failed") {
+          setNotice("Couldn't summarize the conversation. Try /compact again.");
+        } else if (!auto) {
+          setNotice("Nothing to summarize yet: only the latest exchange is in the chat.");
+        }
+        return true;
+      }
+      // The chat may have been switched while the summary was being written.
+      if (sessionId === null || useChatSessions.getState().activeSessionId !== sessionId) return true;
+      (agent.state as { messages: unknown[] }).messages = outcome.messages;
+      await useChatSessions.getState().applyCompaction(sessionId, outcome.messages, outcome.carried);
+      setNotice(
+        auto
+          ? "The chat was close to the model's context limit, so earlier messages were summarized."
+          : null,
+      );
+      return true;
+    } finally {
+      compactAbortRef.current = null;
+      setCompacting(false);
+      setStatus(null);
+      setStartedAt(null);
+    }
+  }
+
   async function send() {
     const text = input.trim();
     if (!canSend) return;
+    // Summarize first when this turn would otherwise risk overflowing the
+    // model's window. Leaves the composer untouched if the user hits Stop.
+    const use = contextUse(agent.state.messages as unknown[], agent.state.model.contextWindow);
+    if (needsCompaction(use) && !(await compact(true))) return;
     const images = attachments.map((a) => a.image);
     setInput("");
     setAttachments([]);
@@ -539,6 +623,7 @@ export function ChatPanel({
     closeMenu();
     setRunning(true);
     setError(null);
+    setNotice(null);
     abortedRef.current = false;
     try {
       await agent.prompt(buildUserMessage(text, images));
@@ -555,6 +640,10 @@ export function ChatPanel({
   }
 
   function stop() {
+    if (compactAbortRef.current) {
+      compactAbortRef.current.abort();
+      return;
+    }
     abortedRef.current = true;
     agent.abort();
   }
@@ -591,6 +680,10 @@ export function ChatPanel({
       case "new":
         useChatSessions.getState().newSessionForPath(topologyPath);
         clearInputAndMenu();
+        break;
+      case "compact":
+        clearInputAndMenu();
+        if (!running && !compacting) void compact(false);
         break;
     }
   }
@@ -654,6 +747,7 @@ export function ChatPanel({
   // Read from the live transcript rather than the persisted session, which
   // is only mirrored after a debounce.
   const usage = sessionUsage(messages, carriedUsage);
+  const context = contextUse(messages, agent.state.model.contextWindow);
 
   return (
     <div
@@ -663,7 +757,7 @@ export function ChatPanel({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} />} />
+      <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} context={context} />} />
       <div ref={transcriptRef} className="transcript">
         {messages.length === 0 && (
           <div className="msg assistant">
@@ -698,6 +792,7 @@ export function ChatPanel({
             {error}
           </div>
         )}
+        {notice && <div className="msg notice">{notice}</div>}
       </div>
       {(attachments.length > 0 || preparing > 0 || attachNotice) && (
         <div className="composer-attachments">
@@ -789,10 +884,10 @@ export function ChatPanel({
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           placeholder="Ask the agent..."
-          disabled={running}
+          disabled={running || compacting}
         />
-        {running ? (
-          <button className="stop" onClick={stop} title="Stop the current turn">
+        {running || compacting ? (
+          <button className="stop" onClick={stop} title={compacting ? "Stop summarizing" : "Stop the current turn"}>
             Stop
           </button>
         ) : (
@@ -826,7 +921,7 @@ export function ChatPanel({
             setPicker(null);
             fileInputRef.current?.click();
           }}
-          disabled={!activeModel.vision || running}
+          disabled={!activeModel.vision || running || compacting}
           title={
             activeModel.vision
               ? "Attach images (you can also paste or drop them)"

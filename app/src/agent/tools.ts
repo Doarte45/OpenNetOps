@@ -1,4 +1,4 @@
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Static, TSchema } from "typebox";
 import { Type } from "typebox";
 import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
@@ -293,6 +293,29 @@ function linkLabel(l: OnopsLink, nodes: OnopsNode[]): string {
 
 const REJECTED_TOPOLOGY_CHANGE =
   "User rejected the topology change. The diagram was not modified.";
+const REJECTED_COMMANDS = "User rejected the config batch. No commands were executed.";
+
+/** `details` of a tool result the user rejected at the approval prompt. */
+export interface RejectedDetails {
+  rejected: true;
+}
+
+/** True for the details of a rejected tool result. agent.ts ends the run on
+ *  these, and ChatPanel renders them as a rejection instead of output. */
+export function isRejected(details: unknown): details is RejectedDetails {
+  return (
+    !!details && typeof details === "object" && (details as { rejected?: unknown }).rejected === true
+  );
+}
+
+/** Result for a change the user rejected. Returned rather than thrown, so the
+ *  model gets a plain answer instead of a tool error. `terminate` ends the run
+ *  when every call in the batch was rejected; shouldStopAfterTurn in agent.ts
+ *  covers batches where another tool ran alongside. Either way the model gets
+ *  no further turn to retry or argue. */
+export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {
+  return { content: [{ type: "text", text }], details: { rejected: true }, terminate: true };
+}
 
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
   const runCommands: AgentTool<typeof runCommandsParams> = {
@@ -343,7 +366,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             devices,
             batches: null,
           });
-          throw new Error("User rejected the config batch. No commands were executed.");
+          return rejectedResult(REJECTED_COMMANDS);
         }
       }
       const status = useRuntimeStatus.getState();
@@ -470,7 +493,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             addedLinks: newLinks.map((l) => linkLabel(l, laidOut)),
           },
         });
-        if (decision === "reject") throw new Error(REJECTED_TOPOLOGY_CHANGE);
+        if (decision === "reject") return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       }
       store.replaceTopology(laidOut, newLinks, params.name);
       const summary =
@@ -614,7 +637,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             addedLinks: [],
           },
         });
-        if (decision === "reject") throw new Error(REJECTED_TOPOLOGY_CHANGE);
+        if (decision === "reject") return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
         store.removeNodesAndLinks([...nodeIdsToRemove], [...linkIdsToRemove]);
       }
 
@@ -692,7 +715,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
               `recalculated (${direction}). Nothing is added or removed.`,
           },
         });
-        if (decision === "reject") throw new Error(REJECTED_TOPOLOGY_CHANGE);
+        if (decision === "reject") return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       }
       store.replaceTopology(laidOut, store.links);
       return { content: [{ type: "text", text: `Relayout complete (${direction}).` }], details: null };

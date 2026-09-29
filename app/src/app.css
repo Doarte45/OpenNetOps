@@ -1241,6 +1241,13 @@ body, html, #root {
   content: "▸ ";
 }
 .msg.toolresult details[open] summary::before { content: "▾ "; }
+/* a change the user turned down at the approval prompt — the run ends here */
+.msg.toolresult.rejected { border-left-color: var(--err); }
+.msg.toolresult.rejected .pill { color: var(--err); }
+.msg.toolresult .rejected-note {
+  margin-top: 4px;
+  color: var(--text-dim);
+}
 /* in-flight status bubble — same surface as an assistant bubble, but dimmer
    and with a pulsing dot trio so a long LLM call never looks like a freeze */
 .msg.status {

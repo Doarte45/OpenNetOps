@@ -4,7 +4,7 @@ import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import type { Model } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
-import { buildTools, type ApprovalHandler, type TopologyView } from "./tools";
+import { buildTools, isRejected, type ApprovalHandler, type TopologyView } from "./tools";
 import type { CatalogModel } from "../types/api";
 import { buildModel, DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
 
@@ -24,9 +24,7 @@ in-UI approval button — your prose confirmation is redundant and creates a
 double-approval flow. When the user asks for a change:
   1. Call run_commands directly with mode="config" — no preamble, no
      "shall I proceed?", no listing the commands first in plain text.
-  2. If the run_commands tool result indicates the user rejected the batch,
-     acknowledge that briefly and stop. Do not retry or argue.
-  3. If the batch ran, summarize the relevant output.
+  2. If the batch ran, summarize the relevant output.
 
 Output from devices comes back as raw CLI text. Read it carefully and
 summarize the relevant parts for the user — do not blindly paste back long
@@ -65,8 +63,7 @@ Rules for topology tools:
   - Destructive edits (generate_topology over an existing diagram,
     remove_items, relayout) are gated behind the same in-UI approval button
     as config commands — call the tool directly without asking permission in
-    prose. If the tool result says the user rejected the change, acknowledge
-    briefly and stop.
+    prose.
 
 The user may attach screenshots — topology diagrams, CLI output, error
 messages. Read them carefully and treat what they show as part of the
@@ -141,5 +138,10 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     },
     streamFn,
     getApiKey: () => opts.sidecar.authToken,
+    // A rejection at the approval prompt ends the run, so the model never
+    // gets a turn to retry or argue. Tool results carry `terminate` too, but
+    // pi only honors that when every call in the batch set it; this also
+    // covers a rejection alongside, say, a list_devices call.
+    shouldStopAfterTurn: ({ toolResults }) => toolResults.some((r) => isRejected(r.details)),
   });
 }

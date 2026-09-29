@@ -30,7 +30,7 @@ import {
   type ThinkingLevel,
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
-import type { ApprovalDecision, ApprovalRequest } from "./tools";
+import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools";
 
 interface Props {
   agent: Agent;
@@ -120,6 +120,22 @@ function ToolResultBubble({ name, content }: { name: string; content: any[] }) {
       ) : (
         <pre>{text}</pre>
       )}
+    </div>
+  );
+}
+
+function RejectedBubble({ name, content }: { name: string; content: any[] }) {
+  const text = content
+    .filter((c) => c.type === "text")
+    .map((c) => c.text)
+    .join(" ");
+  return (
+    <div className="msg toolresult rejected">
+      <span className="pill">
+        <span className="verb">rejected</span>
+        <span>{name}</span>
+      </span>
+      <div className="rejected-note">{text}</div>
     </div>
   );
 }
@@ -232,6 +248,11 @@ function renderMessage(
   }
 
   if (role === "toolResult") {
+    // A rejection ends the run with no closing assistant message (see
+    // shouldStopAfterTurn in agent.ts), so the bubble itself has to say so.
+    if (isRejected(m.details)) {
+      return [<RejectedBubble key={`${idx}-tr`} name={m.toolName ?? "tool"} content={m.content ?? []} />];
+    }
     return [
       <ToolResultBubble
         key={`${idx}-tr`}

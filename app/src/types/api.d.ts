@@ -11,16 +11,45 @@ export interface OpenedFile {
 export interface ModelOptionRecord {
   id: string;
   name: string;
-  builtin: boolean;
   reasoning: boolean;
 }
 
-export type ThinkingLevel = "off" | "low" | "medium" | "high";
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ModelSettings {
-  selectedModelId: string;
-  customModels: ModelOptionRecord[];
+  selectedModel: ModelOptionRecord;
+  favoriteModels: ModelOptionRecord[];
   thinkingLevel: ThinkingLevel;
+}
+
+/** One entry of the OpenRouter catalog (see electron/modelCatalog.ts). Prices
+ *  are USD per million tokens; null when OpenRouter has no fixed value. */
+export interface CatalogModel {
+  id: string;
+  /** Vendor-prefixed display name, e.g. "Anthropic: Claude Sonnet 5.5". */
+  name: string;
+  /** Unix seconds when the model was listed on OpenRouter. */
+  created: number;
+  contextLength: number | null;
+  maxOutput: number | null;
+  reasoning: boolean;
+  /** OpenRouter's `reasoning.supported_efforts` as listed (may include
+   *  "none"); null when not listed. */
+  reasoningEfforts: string[] | null;
+  /** Effort used when none is sent; "none" = off by default. */
+  reasoningDefault: string | null;
+  /** Reasoning can't be turned off. */
+  reasoningMandatory: boolean;
+  /** Whether the model reasons when no reasoning parameter is sent. */
+  reasoningDefaultEnabled: boolean | null;
+  inputPrice: number | null;
+  outputPrice: number | null;
+}
+
+export interface CatalogSnapshot {
+  /** Epoch ms of the last successful fetch; 0 if none ever succeeded. */
+  fetchedAt: number;
+  models: CatalogModel[];
 }
 
 export interface ChatSessionRecord {
@@ -92,8 +121,8 @@ export interface Api {
   };
   settings: {
     get(): Promise<ModelSettings>;
-    setSelectedModel(id: string): Promise<void>;
-    setCustomModels(models: ModelOptionRecord[]): Promise<void>;
+    setSelectedModel(model: ModelOptionRecord): Promise<void>;
+    setFavoriteModels(models: ModelOptionRecord[]): Promise<void>;
     setThinkingLevel(level: ThinkingLevel): Promise<void>;
     /** Whether an OpenRouter key is configured. The key itself is never
      *  returned to the renderer. */
@@ -102,9 +131,10 @@ export interface Api {
     clearApiKey(): Promise<void>;
   };
   models: {
-    /** Probe the live OpenRouter catalog for whether `id` supports reasoning.
-     *  Returns null if the id is unknown or the catalog can't be reached. */
-    supportsReasoning(id: string): Promise<boolean | null>;
+    /** OpenRouter's tool-capable models. Cached for 10 minutes unless `force`;
+     *  falls back to the last copy saved on disk when OpenRouter is
+     *  unreachable (empty `models` if there has never been one). */
+    catalog(force?: boolean): Promise<CatalogSnapshot>;
   };
   onTopologyOpened(cb: (path: string) => void): () => void;
   /** The sidecar crashed and main is respawning it. */

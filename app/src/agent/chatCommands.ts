@@ -17,7 +17,7 @@ export interface SlashCommand {
 export const SLASH_COMMANDS: SlashCommand[] = [
   { name: "model", hint: "Change the active model", kind: "model" },
   { name: "reasoning", hint: "Set reasoning effort", kind: "reasoning" },
-  { name: "manage-models", hint: "Add or remove custom models", kind: "manage" },
+  { name: "manage-models", hint: "Browse models and set the API key", kind: "manage" },
   { name: "new", hint: "Start a new chat", kind: "new" },
   // /clear is redundant with /new (a new chat starts empty); keep it as a
   // hidden alias so the familiar command still works and redirects to /new.
@@ -36,7 +36,10 @@ export function filterCommands(query: string): SlashCommand[] {
 /** Display labels for the reasoning submenu (shared with the status line). */
 export const LEVEL_LABEL: Record<ThinkingLevel, string> = {
   off: "No reasoning",
+  minimal: "Reasoning: minimal",
   low: "Reasoning: low",
   medium: "Reasoning: medium",
   high: "Reasoning: high",
+  xhigh: "Reasoning: extra high",
+  max: "Reasoning: max",
 };

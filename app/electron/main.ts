@@ -8,6 +8,15 @@ import {
   MAX_OPERATIONS_PER_TOPOLOGY,
   pruneByTopologyPath,
 } from "./pruneStore";
+import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
+import {
+  isThinkingLevel,
+  normalizeSettings,
+  THINKING_LEVELS,
+  parseModelOption,
+  parseModelOptions,
+  type SettingsFile,
+} from "./modelSettings";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
@@ -576,70 +585,22 @@ ipcMain.handle(
 //
 // Non-secret preferences (currently just LLM model selection) live in a single
 // JSON file under userData, separate from the encrypted credential store. Same
-// atomic-write + tolerant-read approach as chats.json.
-
-type ThinkingLevel = "off" | "low" | "medium" | "high";
-const THINKING_LEVELS: ThinkingLevel[] = ["off", "low", "medium", "high"];
-
-interface ModelOptionRecord {
-  id: string;
-  name: string;
-  builtin: boolean;
-  reasoning: boolean;
-}
-
-interface SettingsFile {
-  selectedModelId: string;
-  customModels: ModelOptionRecord[];
-  thinkingLevel: ThinkingLevel;
-}
-
-const DEFAULT_MODEL_ID = "openai/gpt-5.4-mini";
+// atomic-write + tolerant-read approach as chats.json. Validation and the
+// migration from the old premade/custom shape live in modelSettings.ts.
 
 function settingsFilePath(): string {
   return join(app.getPath("userData"), "settings.json");
 }
 
-function isModelOption(v: unknown): v is ModelOptionRecord {
-  if (!v || typeof v !== "object") return false;
-  const m = v as Record<string, unknown>;
-  return (
-    typeof m.id === "string" &&
-    typeof m.name === "string" &&
-    typeof m.builtin === "boolean" &&
-    typeof m.reasoning === "boolean"
-  );
-}
-
-function isThinkingLevel(v: unknown): v is ThinkingLevel {
-  return typeof v === "string" && (THINKING_LEVELS as string[]).includes(v);
-}
-
 function readSettings(): SettingsFile {
-  const fallback: SettingsFile = {
-    selectedModelId: DEFAULT_MODEL_ID,
-    customModels: [],
-    thinkingLevel: "off",
-  };
   const p = settingsFilePath();
-  if (!existsSync(p)) return fallback;
+  if (!existsSync(p)) return normalizeSettings(null);
   try {
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as unknown;
-    if (parsed && typeof parsed === "object") {
-      const s = parsed as Record<string, unknown>;
-      return {
-        selectedModelId:
-          typeof s.selectedModelId === "string" ? s.selectedModelId : DEFAULT_MODEL_ID,
-        customModels: Array.isArray(s.customModels)
-          ? s.customModels.filter(isModelOption)
-          : [],
-        thinkingLevel: isThinkingLevel(s.thinkingLevel) ? s.thinkingLevel : "off",
-      };
-    }
+    return normalizeSettings(JSON.parse(readFileSync(p, "utf-8")));
   } catch (e) {
     console.warn("[main] failed to parse settings.json; using defaults:", e);
+    return normalizeSettings(null);
   }
-  return fallback;
 }
 
 function writeSettings(settings: SettingsFile): void {
@@ -653,25 +614,26 @@ ipcMain.handle("settings:get", async (): Promise<SettingsFile> => {
   return readSettings();
 });
 
-ipcMain.handle("settings:setSelectedModel", async (_e, id: unknown): Promise<void> => {
-  if (typeof id !== "string") throw new Error("settings:setSelectedModel requires a string id");
+ipcMain.handle("settings:setSelectedModel", async (_e, model: unknown): Promise<void> => {
+  const parsed = parseModelOption(model);
+  if (!parsed) throw new Error("settings:setSelectedModel requires {id,name,reasoning}");
   const settings = readSettings();
-  settings.selectedModelId = id;
+  settings.selectedModel = parsed;
   writeSettings(settings);
 });
 
-ipcMain.handle("settings:setCustomModels", async (_e, models: unknown): Promise<void> => {
-  if (!Array.isArray(models) || !models.every(isModelOption)) {
-    throw new Error("settings:setCustomModels requires an array of {id,name,builtin,reasoning}");
+ipcMain.handle("settings:setFavoriteModels", async (_e, models: unknown): Promise<void> => {
+  if (!Array.isArray(models) || models.some((m) => !parseModelOption(m))) {
+    throw new Error("settings:setFavoriteModels requires an array of {id,name,reasoning}");
   }
   const settings = readSettings();
-  settings.customModels = models;
+  settings.favoriteModels = parseModelOptions(models);
   writeSettings(settings);
 });
 
 ipcMain.handle("settings:setThinkingLevel", async (_e, level: unknown): Promise<void> => {
   if (!isThinkingLevel(level)) {
-    throw new Error("settings:setThinkingLevel requires one of off|low|medium|high");
+    throw new Error(`settings:setThinkingLevel requires one of ${THINKING_LEVELS.join("|")}`);
   }
   const settings = readSettings();
   settings.thinkingLevel = level;
@@ -780,44 +742,74 @@ ipcMain.handle("settings:clearApiKey", async (): Promise<void> => {
   await pushApiKeyWhenReady(null);
 });
 
-// ---------------- models: reasoning-capability probe ----------------
+// ---------------- models: OpenRouter catalog ----------------
 //
-// The renderer can't reach openrouter.ai directly (and shouldn't hold the key),
-// so the main process probes the public model catalog to tell whether a custom
-// model id supports reasoning. The catalog is cached briefly to avoid hammering
-// the endpoint while the user types/adds models.
+// The model picker searches OpenRouter's public catalog (no key needed). It's
+// fetched here rather than in the renderer so it can be cached in memory and
+// on disk: the disk copy keeps the picker (and per-model limits) working when
+// OpenRouter is unreachable.
 
 const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
-const MODELS_CACHE_TTL_MS = 10 * 60 * 1000;
-let modelsCache: { fetchedAt: number; reasoningById: Map<string, boolean> } | null = null;
+const CATALOG_TTL_MS = 10 * 60 * 1000;
 
-async function getReasoningCatalog(): Promise<Map<string, boolean>> {
-  if (modelsCache && Date.now() - modelsCache.fetchedAt < MODELS_CACHE_TTL_MS) {
-    return modelsCache.reasoningById;
-  }
-  const res = await fetch(OPENROUTER_MODELS_URL);
-  if (!res.ok) throw new Error(`OpenRouter catalog HTTP ${res.status}`);
-  const json = (await res.json()) as { data?: Array<{ id?: unknown; supported_parameters?: unknown }> };
-  const map = new Map<string, boolean>();
-  for (const m of json.data ?? []) {
-    if (typeof m.id !== "string") continue;
-    const params = Array.isArray(m.supported_parameters) ? m.supported_parameters : [];
-    map.set(m.id, params.includes("reasoning"));
-  }
-  modelsCache = { fetchedAt: Date.now(), reasoningById: map };
-  return map;
+interface CatalogSnapshot {
+  /** Epoch ms of the successful fetch; 0 when no catalog was ever fetched. */
+  fetchedAt: number;
+  models: CatalogModel[];
 }
 
-ipcMain.handle("models:supportsReasoning", async (_e, id: unknown): Promise<boolean | null> => {
-  if (typeof id !== "string" || !id.trim()) return null;
+let catalogCache: CatalogSnapshot | null = null;
+
+function catalogFilePath(): string {
+  return join(app.getPath("userData"), "openrouter-models.json");
+}
+
+function readCatalogFile(): CatalogSnapshot | null {
+  const p = catalogFilePath();
+  if (!existsSync(p)) return null;
   try {
-    const catalog = await getReasoningCatalog();
-    const hit = catalog.get(id.trim());
-    return hit === undefined ? null : hit;
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as Partial<CatalogSnapshot>;
+    if (typeof parsed.fetchedAt !== "number" || !Array.isArray(parsed.models)) return null;
+    return { fetchedAt: parsed.fetchedAt, models: parsed.models.filter(isCatalogModel) };
   } catch (e) {
-    console.warn("[main] models:supportsReasoning failed:", e);
+    console.warn("[main] failed to read openrouter-models.json:", e);
     return null;
   }
+}
+
+function writeCatalogFile(snapshot: CatalogSnapshot): void {
+  const p = catalogFilePath();
+  const tmp = `${p}.tmp`;
+  writeFileSync(tmp, JSON.stringify(snapshot), "utf-8");
+  renameSync(tmp, p);
+}
+
+async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
+  if (!force && catalogCache && Date.now() - catalogCache.fetchedAt < CATALOG_TTL_MS) {
+    return catalogCache;
+  }
+  try {
+    const res = await fetch(OPENROUTER_MODELS_URL);
+    if (!res.ok) throw new Error(`OpenRouter catalog HTTP ${res.status}`);
+    const models = parseCatalog(await res.json());
+    if (models.length === 0) throw new Error("OpenRouter catalog was empty");
+    catalogCache = { fetchedAt: Date.now(), models };
+    try {
+      writeCatalogFile(catalogCache);
+    } catch (e) {
+      console.warn("[main] failed to write openrouter-models.json:", e);
+    }
+    return catalogCache;
+  } catch (e) {
+    console.warn("[main] models:catalog fetch failed; using cached copy:", e);
+    // Keep the stale fetchedAt so the next call retries the network.
+    catalogCache = catalogCache ?? readCatalogFile();
+    return catalogCache ?? { fetchedAt: 0, models: [] };
+  }
+}
+
+ipcMain.handle("models:catalog", async (_e, force: unknown): Promise<CatalogSnapshot> => {
+  return getCatalog(force === true);
 });
 
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {

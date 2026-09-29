@@ -9,8 +9,14 @@ import {
   LEVEL_LABEL,
   type SlashCommand,
 } from "./chatCommands";
-import { resolveModel, THINKING_LEVELS } from "./models";
-import { availableModels, useModels } from "./modelStore";
+import { ModelPicker } from "./ModelPicker";
+import {
+  effectiveThinkingLevel,
+  labelFor,
+  reasoningSupport,
+  type ThinkingLevel,
+} from "./models";
+import { useCatalogInfo, useModels } from "./modelStore";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 
 interface Props {
@@ -230,22 +236,29 @@ export function ChatPanel({
 
   // Slash-command menu state. The menu opens when the composer holds a single
   // "/"-prefixed token with no whitespace; `submenu` switches the menu to an
-  // inline value picker for /model and /reasoning.
+  // inline value picker for /reasoning. (/model opens the model chip's picker.)
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [submenu, setSubmenu] = useState<null | "model" | "reasoning">(null);
+  const [submenu, setSubmenu] = useState<null | "reasoning">(null);
+  // Popover opened from the model / reasoning chips under the composer.
+  const [picker, setPicker] = useState<null | "model" | "reasoning">(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const selectedModelId = useModels((s) => s.selectedModelId);
-  const customModels = useModels((s) => s.customModels);
+  const selectedModel = useModels((s) => s.selectedModel);
   const thinkingLevel = useModels((s) => s.thinkingLevel);
-  const activeModel = resolveModel(selectedModelId, customModels);
+  const selectedInfo = useCatalogInfo(selectedModel.id);
+  // Reasoning levels this model accepts; the stored preference is clamped to
+  // them, so `activeModel.level` is what the next turn actually sends.
+  const reasoning = reasoningSupport(selectedModel, selectedInfo);
+  const activeModel = {
+    name: labelFor(selectedModel, selectedInfo),
+    reasoning: reasoning.levels.length > 0,
+    level: effectiveThinkingLevel(thinkingLevel, reasoning),
+  };
 
   const commandMatches = useMemo(() => filterCommands(query), [query]);
-  const modelOptions = useMemo(
-    () => availableModels(customModels),
-    [customModels],
-  );
 
   useEffect(() => {
     const unsubscribe = agent.subscribe((event: AgentEvent) => {
@@ -309,6 +322,22 @@ export function ChatPanel({
     activeItemRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, submenu, menuOpen]);
 
+  // Close the chip popover on any click outside the chip bar (the popover
+  // lives inside it, so clicks within the picker don't count).
+  useEffect(() => {
+    if (!picker) return;
+    function onMouseDown(e: MouseEvent) {
+      if (!barRef.current?.contains(e.target as Node)) setPicker(null);
+    }
+    document.addEventListener("mousedown", onMouseDown);
+    return () => document.removeEventListener("mousedown", onMouseDown);
+  }, [picker]);
+
+  function closePicker() {
+    setPicker(null);
+    textareaRef.current?.focus();
+  }
+
   function closeMenu() {
     setMenuOpen(false);
     setSubmenu(null);
@@ -365,8 +394,8 @@ export function ChatPanel({
   function runCommand(cmd: SlashCommand) {
     switch (cmd.kind) {
       case "model":
-        setSubmenu("model");
-        setActiveIndex(0);
+        clearInputAndMenu();
+        setPicker("model");
         break;
       case "reasoning":
         setSubmenu("reasoning");
@@ -383,30 +412,22 @@ export function ChatPanel({
     }
   }
 
-  function pickModel(id: string) {
-    useModels.getState().setSelected(id);
-    clearInputAndMenu();
-  }
-
-  function pickReasoning(level: (typeof THINKING_LEVELS)[number]) {
+  function pickReasoning(level: ThinkingLevel) {
     if (!activeModel.reasoning) return;
     useModels.getState().setThinkingLevel(level);
     clearInputAndMenu();
+    if (picker) closePicker();
   }
 
   /** Number of selectable rows in whichever menu view is showing. */
   function menuLength(): number {
-    if (submenu === "model") return modelOptions.length;
-    if (submenu === "reasoning") return THINKING_LEVELS.length;
+    if (submenu === "reasoning") return reasoning.levels.length;
     return commandMatches.length;
   }
 
   function selectActive() {
-    if (submenu === "model") {
-      const m = modelOptions[activeIndex];
-      if (m) pickModel(m.id);
-    } else if (submenu === "reasoning") {
-      const lvl = THINKING_LEVELS[activeIndex];
+    if (submenu === "reasoning") {
+      const lvl = reasoning.levels[activeIndex];
       if (lvl) pickReasoning(lvl);
     } else {
       const cmd = commandMatches[activeIndex];
@@ -489,45 +510,29 @@ export function ChatPanel({
       <div className="composer">
         {menuOpen && (
           <div className="slash-menu" role="menu">
-            {submenu === "model" ? (
-              modelOptions.map((m, i) => (
-                <button
-                  key={m.id}
-                  ref={i === activeIndex ? activeItemRef : undefined}
-                  className={`slash-menu-item${i === activeIndex ? " active" : ""}`}
-                  onMouseEnter={() => setActiveIndex(i)}
-                  onClick={() => pickModel(m.id)}
-                  role="menuitem"
-                >
-                  <span className="slash-menu-name">
-                    {m.id === selectedModelId ? "✓ " : ""}
-                    {m.name}
-                  </span>
-                  {!m.builtin && <span className="slash-menu-hint">custom</span>}
-                </button>
-              ))
-            ) : submenu === "reasoning" ? (
-              THINKING_LEVELS.map((lvl, i) => (
-                <button
-                  key={lvl}
-                  ref={i === activeIndex ? activeItemRef : undefined}
-                  className={`slash-menu-item${i === activeIndex ? " active" : ""}`}
-                  onMouseEnter={() => setActiveIndex(i)}
-                  onClick={() => pickReasoning(lvl)}
-                  disabled={!activeModel.reasoning}
-                  role="menuitem"
-                  title={
-                    activeModel.reasoning
-                      ? undefined
-                      : "This model doesn't support reasoning"
-                  }
-                >
-                  <span className="slash-menu-name">
-                    {lvl === thinkingLevel ? "✓ " : ""}
-                    {LEVEL_LABEL[lvl]}
-                  </span>
-                </button>
-              ))
+            {submenu === "reasoning" ? (
+              !activeModel.reasoning ? (
+                <div className="slash-menu-empty">This model doesn't support reasoning</div>
+              ) : (
+                reasoning.levels.map((lvl, i) => (
+                  <button
+                    key={lvl}
+                    ref={i === activeIndex ? activeItemRef : undefined}
+                    className={`slash-menu-item${i === activeIndex ? " active" : ""}`}
+                    onMouseEnter={() => setActiveIndex(i)}
+                    onClick={() => pickReasoning(lvl)}
+                    role="menuitem"
+                  >
+                    <span className="slash-menu-name">
+                      {lvl === activeModel.level ? "✓ " : ""}
+                      {LEVEL_LABEL[lvl]}
+                    </span>
+                    {lvl === reasoning.defaultLevel && (
+                      <span className="slash-menu-hint">model default</span>
+                    )}
+                  </button>
+                ))
+              )
             ) : commandMatches.length === 0 ? (
               <div className="slash-menu-empty">No matching commands</div>
             ) : (
@@ -548,6 +553,7 @@ export function ChatPanel({
           </div>
         )}
         <textarea
+          ref={textareaRef}
           value={input}
           onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={onKeyDown}
@@ -564,10 +570,53 @@ export function ChatPanel({
           </button>
         )}
       </div>
-      <div className="composer-status" title="Active model · reasoning effort">
-        {activeModel.name}
-        {activeModel.reasoning && thinkingLevel !== "off" && (
-          <> · {thinkingLevel}</>
+      <div className="composer-bar" ref={barRef}>
+        <button
+          className={`composer-chip${picker === "model" ? " open" : ""}`}
+          onClick={() => setPicker((p) => (p === "model" ? null : "model"))}
+          title="Change model (/model)"
+        >
+          <span className="composer-chip-label">{activeModel.name}</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        {activeModel.reasoning && (
+          <button
+            className={`composer-chip${picker === "reasoning" ? " open" : ""}`}
+            onClick={() => setPicker((p) => (p === "reasoning" ? null : "reasoning"))}
+            title="Reasoning effort (/reasoning)"
+          >
+            <span className="composer-chip-label">{LEVEL_LABEL[activeModel.level]}</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+        )}
+        {picker === "model" && (
+          <div className="composer-popover">
+            <ModelPicker variant="popover" onClose={closePicker} />
+          </div>
+        )}
+        {picker === "reasoning" && activeModel.reasoning && (
+          <div className="composer-popover reasoning" role="menu">
+            {reasoning.levels.map((lvl) => (
+              <button
+                key={lvl}
+                className={`chip-menu-item${lvl === activeModel.level ? " selected" : ""}`}
+                onClick={() => pickReasoning(lvl)}
+                role="menuitemradio"
+                aria-checked={lvl === activeModel.level}
+              >
+                <span>
+                  {lvl === activeModel.level ? "✓ " : ""}
+                  {LEVEL_LABEL[lvl]}
+                </span>
+                {lvl === reasoning.defaultLevel && (
+                  <span className="chip-menu-hint">model default</span>
+                )}
+              </button>
+            ))}
+            {!reasoning.levels.includes("off") && (
+              <div className="chip-menu-note">This model always reasons.</div>
+            )}
+          </div>
         )}
       </div>
     </div>

@@ -13,16 +13,35 @@ export interface OpenedFile {
 export interface ModelOptionRecord {
   id: string;
   name: string;
-  builtin: boolean;
   reasoning: boolean;
 }
 
-export type ThinkingLevel = "off" | "low" | "medium" | "high";
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ModelSettings {
-  selectedModelId: string;
-  customModels: ModelOptionRecord[];
+  selectedModel: ModelOptionRecord;
+  favoriteModels: ModelOptionRecord[];
   thinkingLevel: ThinkingLevel;
+}
+
+export interface CatalogModel {
+  id: string;
+  name: string;
+  created: number;
+  contextLength: number | null;
+  maxOutput: number | null;
+  reasoning: boolean;
+  reasoningEfforts: string[] | null;
+  reasoningDefault: string | null;
+  reasoningMandatory: boolean;
+  reasoningDefaultEnabled: boolean | null;
+  inputPrice: number | null;
+  outputPrice: number | null;
+}
+
+export interface CatalogSnapshot {
+  fetchedAt: number;
+  models: CatalogModel[];
 }
 
 export interface ChatSessionRecord {
@@ -76,10 +95,10 @@ const api = {
   },
   settings: {
     get: (): Promise<ModelSettings> => ipcRenderer.invoke("settings:get"),
-    setSelectedModel: (id: string): Promise<void> =>
-      ipcRenderer.invoke("settings:setSelectedModel", id),
-    setCustomModels: (models: ModelOptionRecord[]): Promise<void> =>
-      ipcRenderer.invoke("settings:setCustomModels", models),
+    setSelectedModel: (model: ModelOptionRecord): Promise<void> =>
+      ipcRenderer.invoke("settings:setSelectedModel", model),
+    setFavoriteModels: (models: ModelOptionRecord[]): Promise<void> =>
+      ipcRenderer.invoke("settings:setFavoriteModels", models),
     setThinkingLevel: (level: ThinkingLevel): Promise<void> =>
       ipcRenderer.invoke("settings:setThinkingLevel", level),
     getApiKeyStatus: (): Promise<{ hasKey: boolean }> =>
@@ -89,8 +108,8 @@ const api = {
     clearApiKey: (): Promise<void> => ipcRenderer.invoke("settings:clearApiKey"),
   },
   models: {
-    supportsReasoning: (id: string): Promise<boolean | null> =>
-      ipcRenderer.invoke("models:supportsReasoning", id),
+    catalog: (force?: boolean): Promise<CatalogSnapshot> =>
+      ipcRenderer.invoke("models:catalog", force),
   },
   /** Subscribe to "a topology file was opened in main". Returns an unsubscribe. */
   onTopologyOpened: (cb: (path: string) => void): (() => void) => {

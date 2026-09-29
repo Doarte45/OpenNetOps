@@ -43,8 +43,10 @@ server-side. The provider key never reaches the renderer.
   decision, status, duration, and full output.
 - **Chat sessions** — persisted per-topology chats with rename/delete and
   auto-generated titles.
-- **Model settings** — pick the OpenRouter model, reasoning level, and store
-  your API key in-app (encrypted with the OS keyring via Electron
+- **Model settings** — search every tool-capable OpenRouter model from the
+  chat's model chip (favorites default to OpenRouter's `-latest` aliases, so
+  they track new versions), pick a reasoning level, and store your API key
+  in-app (encrypted with the OS keyring via Electron
   `safeStorage`). No `.env` needed.
 - **Discoverability** — `Ctrl/Cmd+K` command palette, `?` / `F1` shortcut
   overlay, tooltips, and canvas empty-state hints.

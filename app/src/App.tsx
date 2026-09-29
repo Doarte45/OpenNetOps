@@ -7,9 +7,9 @@ import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
 import { createAgent } from "./agent/agent";
 import { useChatSessions } from "./agent/chatSessionStore";
-import { useModels } from "./agent/modelStore";
+import { useCatalogInfo, useModels } from "./agent/modelStore";
 import { ModelManagerModal } from "./agent/ModelManagerModal";
-import { buildModel, resolveModel } from "./agent/models";
+import { buildModel, effectiveThinkingLevel, reasoningSupport } from "./agent/models";
 import { generateChatTitle } from "./agent/titleGenerator";
 import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/tools";
 import { NodePalette } from "./editor/NodePalette";
@@ -307,26 +307,30 @@ export function App() {
   }, [hydrateOperations]);
 
   // ---- model selection: hydrate from settings.json on mount ----
-  const selectedModelId = useModels((s) => s.selectedModelId);
-  const customModels = useModels((s) => s.customModels);
+  const selectedModel = useModels((s) => s.selectedModel);
   const thinkingLevel = useModels((s) => s.thinkingLevel);
   const hydrateModels = useModels((s) => s.hydrate);
   useEffect(() => {
     void hydrateModels();
   }, [hydrateModels]);
 
-  // Resolve the selected id to a concrete ModelOption (falls back to default).
-  // Kept in a ref so the agent-build effect reads the current model at
-  // construction time without listing it as a dependency (which would tear
-  // down a running agent on every model switch).
-  const selectedModel = useMemo(
-    () => resolveModel(selectedModelId, customModels),
-    [selectedModelId, customModels],
-  );
+  // The selected model's catalog entry (real limits/pricing), null until the
+  // OpenRouter catalog loads. Both are kept in refs so the agent-build effect
+  // reads the current model at construction time without listing it as a
+  // dependency (which would tear down a running agent on every model switch).
+  const selectedInfo = useCatalogInfo(selectedModel.id);
   const selectedModelRef = useRef(selectedModel);
   selectedModelRef.current = selectedModel;
-  const thinkingLevelRef = useRef(thinkingLevel);
-  thinkingLevelRef.current = thinkingLevel;
+  const selectedInfoRef = useRef(selectedInfo);
+  selectedInfoRef.current = selectedInfo;
+  // The stored level is a preference; clamp it to what this model accepts
+  // (e.g. "off" on a model that always reasons becomes its lightest level).
+  const effectiveLevel = useMemo(
+    () => effectiveThinkingLevel(thinkingLevel, reasoningSupport(selectedModel, selectedInfo)),
+    [thinkingLevel, selectedModel, selectedInfo],
+  );
+  const thinkingLevelRef = useRef(effectiveLevel);
+  thinkingLevelRef.current = effectiveLevel;
 
   // ---- chat sessions: when this file is opened from main (or anywhere
   // else), start a fresh empty chat for it. Always-new-on-open per design. ----
@@ -388,6 +392,7 @@ export function App() {
       requestUnlock,
       getRequestContext: () => latestUserText(next.state.messages as unknown[]),
       model: selectedModelRef.current,
+      modelInfo: selectedInfoRef.current,
       thinkingLevel: thinkingLevelRef.current,
     });
     // Seed transcript from persisted session messages. Assignment is supported
@@ -408,13 +413,12 @@ export function App() {
   useEffect(() => {
     if (!agent || !sidecar) return;
     (agent.state as { model: unknown }).model = buildModel(
-      selectedModel.id,
-      selectedModel.name,
+      selectedModel,
+      selectedInfo,
       sidecar.chatBaseUrl,
-      selectedModel.reasoning,
     );
-    (agent.state as { thinkingLevel: unknown }).thinkingLevel = thinkingLevel;
-  }, [agent, sidecar, selectedModel, thinkingLevel]);
+    (agent.state as { thinkingLevel: unknown }).thinkingLevel = effectiveLevel;
+  }, [agent, sidecar, selectedModel, selectedInfo, effectiveLevel]);
 
   // ---- title generation: dedup in-flight requests across renders ----
   const titleInFlightRef = useRef<Set<string>>(new Set());

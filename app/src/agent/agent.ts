@@ -5,7 +5,8 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
 import { buildTools, type ApprovalHandler, type TopologyView } from "./tools";
-import { buildModel, DEFAULT_MODEL_ID, type ModelOption, type ThinkingLevel } from "./models";
+import type { CatalogModel } from "../types/api";
+import { buildModel, DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
 
 const SYSTEM_PROMPT = `You are an assistant for network engineers. The user
 owns a network of devices described in the topology you can inspect with the
@@ -86,18 +87,22 @@ interface CreateAgentOptions {
   /** Latest natural-language user request, used to label operation-history
    *  records produced by run_commands. */
   getRequestContext?: () => string;
-  /** Model to use for this agent. Defaults to DEFAULT_MODEL_ID if omitted. */
+  /** Model to use for this agent. Defaults to DEFAULT_MODEL if omitted. */
   model?: ModelOption;
+  /** The model's OpenRouter catalog entry, if loaded — supplies its real
+   *  context window, output limit and pricing. */
+  modelInfo?: CatalogModel | null;
   /** Reasoning effort for the next turns. "off" (default) disables it. Only
    *  has an effect when the model supports reasoning. */
   thinkingLevel?: ThinkingLevel;
 }
 
 export function createAgent(opts: CreateAgentOptions): Agent {
-  const id = opts.model?.id ?? DEFAULT_MODEL_ID;
-  const name = opts.model?.name ?? id;
-  const reasoning = opts.model?.reasoning ?? false;
-  const model: Model<any> = buildModel(id, name, opts.sidecar.chatBaseUrl, reasoning);
+  const model: Model<any> = buildModel(
+    opts.model ?? DEFAULT_MODEL,
+    opts.modelInfo ?? null,
+    opts.sidecar.chatBaseUrl,
+  );
 
   const tools = buildTools({
     sidecar: opts.sidecar,

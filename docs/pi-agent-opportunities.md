@@ -10,9 +10,24 @@ use. Each entry notes whether it is genuinely new in 0.84 or was available in
 Suggested order: **#3** is the smallest contained win, **#2** is a live bug
 affecting output quality today, **#1 + #2** together are the highest value.
 
+> **Status:** all five are now implemented. Each section below has a note on
+> how, and where the result differs from the original proposal.
+
 ---
 
 ## 1. Context budget + compaction
+
+> **Done.** `app/src/agent/compaction.ts` wraps `estimateContextTokens` and
+> `shouldCompact`. The reserve drops to a quarter of the window for small
+> models. Usage from replies kept through a compaction is ignored until a
+> fresh reply reports real numbers. `ChatStats` shows a context meter in the
+> chat header. `/compact` summarizes everything except the most recent turns
+> with the default model: pi's `serializeConversation` plus our own
+> network-focused prompt. The cut lands on a user message, so tool calls stay
+> with their results. `send()` compacts automatically when `needsCompaction`
+> fires. The summary is a user message with a `compaction` marker, rendered as
+> a collapsible divider. The one-shot fetch from `titleGenerator.ts` moved to a
+> shared `sidecarComplete.ts`.
 
 **Why.** Chat sessions are persisted per topology and pruned at 50 sessions
 (`app/electron/pruneStore.ts`), but nothing bounds a *single* conversation.
@@ -45,6 +60,15 @@ default model), so it is a small amount of new code.
 
 ## 2. Fix the hardcoded model limits
 
+> **Done (in commit 2c11959, before the rest of this list).** `buildModel()`
+> takes `contextLength` and `maxOutput` from the OpenRouter catalog. Output is
+> capped at `MAX_OUTPUT_TOKENS` (32k), because OpenRouter checks the account
+> balance against `max_tokens`. The no-catalog fallback is 128k / 16k.
+> `App.tsx` reapplies the model when the catalog loads. `thinkingBudgets` was
+> left alone: we send OpenRouter's `reasoning.effort`, not token budgets, so
+> pi's budget clamping doesn't apply. The description below of a fixed
+> `maxTokens: 4_096` is historical.
+
 **Why.** `app/src/agent/models.ts:46-65` pins `contextWindow: 128_000` and
 `maxTokens: 4_096` for **every** model via `MODEL_TEMPLATE`. That is wrong in
 both directions — Claude Opus is 200k, Gemini is far larger — and any
@@ -71,6 +95,15 @@ those into `buildModel()`.
 
 ## 3. Enforce approval rejection mechanically instead of by prose
 
+> **Done, with a correction.** `terminate` only ends the run when *every* tool
+> result in the batch sets it (`shouldTerminateToolBatch` in pi's
+> `agent-loop.js`). A rejection next to a parallel `list_devices` call would
+> not stop it. So rejections now return `rejectedResult()` (`details: {
+> rejected: true }`, `terminate: true`), and `createAgent` passes
+> `shouldStopAfterTurn` to stop on any rejected result in the turn. The
+> system-prompt paragraphs are gone. With no closing assistant message, the
+> transcript renders its own "rejected" bubble. Covered by `agent.test.ts`.
+
 **Why.** Every rejection path currently *throws* — `app/src/agent/tools.ts:346`,
 `:473`, `:617`, `:695` — which pi turns into an error tool result. The
 `SYSTEM_PROMPT` in `app/src/agent/agent.ts` then spends a paragraph asking the
@@ -90,6 +123,14 @@ stop relying on instruction-following for a safety-adjacent behaviour.
 
 ## 4. Cost and token display
 
+> **Done.** Spend is summed from the persisted messages (`sessionUsage.ts`),
+> not accumulated separately, so existing chats show totals too. Compaction
+> moves the replaced messages' totals into `ChatSessionRecord.carriedUsage`.
+> The catalog now includes OpenRouter's prompt-cache read/write prices, which
+> `buildModel` passes to pi; before, cached tokens were costed at $0. Spend
+> appears in the chat header and on each chat-list row. It is pi's estimate
+> from listed prices, not OpenRouter's bill.
+
 **Why.** Every assistant message carries `usage` with a computed `cost.total`,
 and pi exports `calculateCost()`. Nothing under `app/src/agent/` reads either.
 The app already treats cost as a first-class concern — the model picker lists
@@ -105,6 +146,12 @@ and render it in the chat header or session list.
 ---
 
 ## 5. Let the user type while the agent is running
+
+> **Done.** While running, Send (or the Queue button) calls `agent.steer()`
+> with `steeringMode: "all"`. Queued messages show above the composer until
+> pi injects them. Edit and Stop move them back into the composer. A run that
+> ends early (rejection, provider error) leaves the queue waiting, so `send()`
+> drains it with `agent.continue()`. `/new` is refused mid-run.
 
 **Why.** `app/src/agent/ChatPanel.tsx:555` disables the composer whenever
 `running` is true; the only escape is Stop. During a long `show running-config`

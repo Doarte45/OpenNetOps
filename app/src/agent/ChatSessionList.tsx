@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useChatSessions, type ChatSession } from "./chatSessionStore";
+import { formatCost, sessionUsage } from "./sessionUsage";
 
 interface Props {
   /** Currently open topology file path; null for an unsaved project. Sessions
    *  whose topologyPath matches (string equality) are shown. */
   topologyPath: string | null;
+  /** Readouts for the active chat (spend, context use), shown in the header
+   *  between the title and the buttons. */
+  stats?: ReactNode;
 }
 
 function formatTime(ts: number): string {
@@ -20,7 +24,17 @@ function formatTime(ts: number): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export function ChatSessionList({ topologyPath }: Props) {
+/** Spend for a row in the chat list; nothing for chats that cost nothing. */
+function SessionCost({ session }: { session: ChatSession }) {
+  const cost = useMemo(
+    () => sessionUsage(session.messages, session.carriedUsage).cost,
+    [session.messages, session.carriedUsage],
+  );
+  if (cost <= 0) return null;
+  return <span className="chat-menu-cost">{formatCost(cost)}</span>;
+}
+
+export function ChatSessionList({ topologyPath, stats }: Props) {
   const sessions = useChatSessions((s) => s.sessions);
   const activeSessionId = useChatSessions((s) => s.activeSessionId);
   const newSessionForPath = useChatSessions((s) => s.newSessionForPath);
@@ -110,6 +124,7 @@ export function ChatSessionList({ topologyPath }: Props) {
         <span className="chat-header-title" title={title}>
           {title}
         </span>
+        {stats}
         <button
           className={`chat-icon-button ${open ? "active" : ""}`}
           onClick={() => setOpen((v) => !v)}
@@ -163,6 +178,7 @@ export function ChatSessionList({ topologyPath }: Props) {
                     {s.title}
                   </span>
                 )}
+                <SessionCost session={s} />
                 <span className="chat-menu-time">{formatTime(s.updatedAt)}</span>
                 <button
                   className="chat-menu-action"

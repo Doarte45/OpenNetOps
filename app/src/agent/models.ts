@@ -54,7 +54,8 @@ export const MAX_OUTPUT_TOKENS = 32_000;
 /** Shared model defaults. `baseUrl` is filled in per-agent in createAgent so LLM
  *  traffic is routed through the sidecar proxy (whose port is dynamic) — the
  *  renderer never holds the real provider key. The cost/contextWindow/maxTokens
- *  values here are only fallbacks for when the catalog hasn't loaded. */
+ *  values here are only fallbacks for when the catalog hasn't loaded. pi
+ *  computes each reply's `usage.cost` from `cost`, so those turns show as free. */
 const MODEL_TEMPLATE: Omit<Model<any>, "baseUrl" | "id" | "name" | "reasoning" | "input"> = {
   api: "openai-completions",
   provider: "openrouter",
@@ -180,6 +181,8 @@ export function buildModel(
       ...MODEL_TEMPLATE.cost,
       input: info?.inputPrice ?? MODEL_TEMPLATE.cost.input,
       output: info?.outputPrice ?? MODEL_TEMPLATE.cost.output,
+      cacheRead: info?.cacheReadPrice ?? MODEL_TEMPLATE.cost.cacheRead,
+      cacheWrite: info?.cacheWritePrice ?? MODEL_TEMPLATE.cost.cacheWrite,
     },
   };
 }

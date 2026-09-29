@@ -28,6 +28,10 @@ export interface CatalogModel {
   vision: boolean;
   inputPrice: number | null;
   outputPrice: number | null;
+  /** Prices for cached prompt tokens (read from / written to the provider's
+   *  prompt cache); null when the model has no prompt caching. */
+  cacheReadPrice: number | null;
+  cacheWritePrice: number | null;
 }
 
 function positiveNumber(v: unknown): number | null {
@@ -74,6 +78,8 @@ export function parseCatalog(json: unknown): CatalogModel[] {
       vision: modalities.includes("image"),
       inputPrice: perMillion(m.pricing?.prompt),
       outputPrice: perMillion(m.pricing?.completion),
+      cacheReadPrice: perMillion(m.pricing?.input_cache_read),
+      cacheWritePrice: perMillion(m.pricing?.input_cache_write),
     });
   }
   return out;
@@ -100,6 +106,8 @@ export function isCatalogModel(v: unknown): v is CatalogModel {
     nullableNumber(m.contextLength) &&
     nullableNumber(m.maxOutput) &&
     nullableNumber(m.inputPrice) &&
-    nullableNumber(m.outputPrice)
+    nullableNumber(m.outputPrice) &&
+    nullableNumber(m.cacheReadPrice) &&
+    nullableNumber(m.cacheWritePrice)
   );
 }

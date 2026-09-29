@@ -39,6 +39,8 @@ export interface CatalogModel {
   vision: boolean;
   inputPrice: number | null;
   outputPrice: number | null;
+  cacheReadPrice: number | null;
+  cacheWritePrice: number | null;
 }
 
 export interface CatalogSnapshot {
@@ -54,6 +56,7 @@ export interface ChatSessionRecord {
   updatedAt: number;
   messages: unknown[];
   titleGenerated?: boolean;
+  carriedUsage?: { input: number; output: number; cost: number };
 }
 
 export interface OperationRecord {

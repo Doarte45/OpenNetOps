@@ -7,7 +7,12 @@ function raw(overrides: Record<string, unknown> = {}) {
     name: "Anthropic: Claude Sonnet 5.5",
     created: 1790618686,
     context_length: 1_000_000,
-    pricing: { prompt: "0.000002", completion: "0.00001" },
+    pricing: {
+      prompt: "0.000002",
+      completion: "0.00001",
+      input_cache_read: "0.0000002",
+      input_cache_write: "0.0000025",
+    },
     top_provider: { context_length: 1_000_000, max_completion_tokens: 128_000 },
     supported_parameters: ["tools", "reasoning", "temperature"],
     architecture: { input_modalities: ["text", "image", "file"] },
@@ -37,6 +42,8 @@ describe("parseCatalog", () => {
         vision: true,
         inputPrice: 2,
         outputPrice: 10,
+        cacheReadPrice: 0.2,
+        cacheWritePrice: 2.5,
       },
     ]);
   });
@@ -92,7 +99,14 @@ describe("parseCatalog", () => {
         }),
       ],
     });
-    expect(m).toMatchObject({ inputPrice: null, outputPrice: null, contextLength: null, maxOutput: null });
+    expect(m).toMatchObject({
+      inputPrice: null,
+      outputPrice: null,
+      cacheReadPrice: null,
+      cacheWritePrice: null,
+      contextLength: null,
+      maxOutput: null,
+    });
   });
 
   it("falls back to the id when the name is missing and skips junk entries", () => {

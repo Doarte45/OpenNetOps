@@ -1071,10 +1071,22 @@ body, html, #root {
   padding: 2px 4px;
   border-radius: 3px;
 }
-.chat-menu-time {
+.chat-menu-time,
+.chat-menu-cost {
   color: var(--text-dim);
   font-size: 11px;
   font-family: var(--font-mono);
+}
+.chat-menu-cost { color: var(--text-faint); }
+/* spend / context readouts next to the chat title */
+.chat-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
 }
 .chat-menu-action {
   background: transparent;

@@ -47,6 +47,9 @@ export interface CatalogModel {
   vision: boolean;
   inputPrice: number | null;
   outputPrice: number | null;
+  /** Prompt-cache read/write prices; null without prompt caching. */
+  cacheReadPrice: number | null;
+  cacheWritePrice: number | null;
 }
 
 export interface CatalogSnapshot {
@@ -65,6 +68,9 @@ export interface ChatSessionRecord {
   /** True once we've made (or attempted) the one-shot LLM title call.
    *  Missing/false means the session is eligible for backfill. */
   titleGenerated?: boolean;
+  /** Token and spend totals of messages that compaction replaced with a
+   *  summary, so the chat's running total survives it. */
+  carriedUsage?: { input: number; output: number; cost: number };
 }
 
 /** One per-command result inside an operation batch. Mirrors the sidecar's

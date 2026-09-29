@@ -3,6 +3,7 @@ import type { Agent, AgentEvent, AgentTool } from "@earendil-works/pi-agent-core
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
+import { ChatStats } from "./ChatStats";
 import { Markdown } from "./Markdown";
 import { useChatSessions } from "./chatSessionStore";
 import {
@@ -30,6 +31,7 @@ import {
   type ThinkingLevel,
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
+import { sessionUsage } from "./sessionUsage";
 import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools";
 
 interface Props {
@@ -318,6 +320,10 @@ export function ChatPanel({
   const [lightbox, setLightbox] = useState<ImageContent | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nextAttachmentId = useRef(0);
+
+  const carriedUsage = useChatSessions(
+    (s) => s.sessions.find((c) => c.id === s.activeSessionId)?.carriedUsage,
+  );
 
   const selectedModel = useModels((s) => s.selectedModel);
   const thinkingLevel = useModels((s) => s.thinkingLevel);
@@ -645,6 +651,9 @@ export function ChatPanel({
 
   const messages = agent.state.messages ?? [];
   const streamingMessage = agent.state.streamingMessage as any;
+  // Read from the live transcript rather than the persisted session, which
+  // is only mirrored after a debounce.
+  const usage = sessionUsage(messages, carriedUsage);
 
   return (
     <div
@@ -654,7 +663,7 @@ export function ChatPanel({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <ChatSessionList topologyPath={topologyPath} />
+      <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} />} />
       <div ref={transcriptRef} className="transcript">
         {messages.length === 0 && (
           <div className="msg assistant">

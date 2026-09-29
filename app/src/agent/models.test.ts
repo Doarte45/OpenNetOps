@@ -34,6 +34,8 @@ function cat(id: string, name: string, created: number, extra: Partial<CatalogMo
     vision: true,
     inputPrice: 1,
     outputPrice: 5,
+    cacheReadPrice: 0.1,
+    cacheWritePrice: null,
     ...extra,
   };
 }
@@ -130,7 +132,7 @@ describe("buildModel", () => {
       contextWindow: 200_000,
       maxTokens: 8_192,
     });
-    expect(m.cost).toMatchObject({ input: 1, output: 5 });
+    expect(m.cost).toMatchObject({ input: 1, output: 5, cacheRead: 0.1, cacheWrite: 0 });
   });
 
   it("caps the requested output tokens", () => {

@@ -407,8 +407,15 @@ function isChatSession(v: unknown): v is ChatSessionRecord {
     typeof s.createdAt === "number" &&
     typeof s.updatedAt === "number" &&
     Array.isArray(s.messages) &&
-    (s.titleGenerated === undefined || typeof s.titleGenerated === "boolean")
+    (s.titleGenerated === undefined || typeof s.titleGenerated === "boolean") &&
+    (s.carriedUsage === undefined || isUsageTotals(s.carriedUsage))
   );
+}
+
+function isUsageTotals(v: unknown): boolean {
+  if (!v || typeof v !== "object") return false;
+  const u = v as Record<string, unknown>;
+  return typeof u.input === "number" && typeof u.output === "number" && typeof u.cost === "number";
 }
 
 function pruneChatSessions(sessions: ChatSessionRecord[]) {

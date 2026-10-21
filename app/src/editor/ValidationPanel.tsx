@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useTopology } from "./topologyStore";
 import type { TopologyWarning, WarningSeverity } from "../lib/sidecar";
 
@@ -10,21 +10,28 @@ const SEVERITY_LABEL: Record<WarningSeverity, string> = {
   info: "Info",
 };
 
+/** Errors + warnings (info excluded) for the activity-bar badge, and
+ *  whether any are errors (which turns the badge red). */
+export function useIssueCount(): { count: number; hasErrors: boolean } {
+  const warnings = useTopology((s) => s.backendWarnings);
+  return useMemo(() => {
+    let count = 0;
+    let hasErrors = false;
+    for (const w of warnings) {
+      if (w.severity === "error") hasErrors = true;
+      if (w.severity !== "info") count += 1;
+    }
+    return { count, hasErrors };
+  }, [warnings]);
+}
+
 /** Central list of topology issues returned by the sidecar's /topology
- *  validation. Clicking a row selects the offending node on the canvas. */
-export function ValidationPanel() {
+ *  validation, shown as a side-panel view. Clicking a row selects the
+ *  offending node on the canvas. */
+export function ValidationPanel({ header }: { header: ReactNode }) {
   const warnings = useTopology((s) => s.backendWarnings);
   const setSelection = useTopology((s) => s.setSelection);
   const nodes = useTopology((s) => s.nodes);
-  const [open, setOpen] = useState(false);
-
-  const counts = useMemo(() => {
-    const c: Record<WarningSeverity, number> = { error: 0, warning: 0, info: 0 };
-    for (const w of warnings) c[w.severity] += 1;
-    return c;
-  }, [warnings]);
-
-  const total = counts.error + counts.warning;
 
   const grouped = useMemo(() => {
     const out: Record<WarningSeverity, TopologyWarning[]> = {
@@ -45,54 +52,40 @@ export function ValidationPanel() {
   };
 
   return (
-    <>
-      <button
-        className={`validation-button ${total > 0 ? "has-issues" : ""}`}
-        onClick={() => setOpen((v) => !v)}
-        title="Topology validation issues"
-      >
-        Issues{total > 0 ? ` (${total})` : ""}
-      </button>
-      {open && (
-        <div className="validation-panel">
-          <div className="validation-header">
-            <strong>Topology issues</strong>
-            <button className="link-button" onClick={() => setOpen(false)}>
-              close
-            </button>
+    <div className="side-panel">
+      {header}
+      <div className="side-panel-body validation-body">
+        {warnings.length === 0 ? (
+          <div className="hint">
+            No issues. Every device on the canvas is either ready or
+            intentionally unconfigured.
           </div>
-          {warnings.length === 0 ? (
-            <div className="hint">
-              No issues. Every device on the canvas is either ready or
-              intentionally unconfigured.
-            </div>
-          ) : (
-            SEVERITY_ORDER.map((sev) =>
-              grouped[sev].length === 0 ? null : (
-                <div key={sev} className={`validation-group ${sev}`}>
-                  <div className="validation-group-title">
-                    {SEVERITY_LABEL[sev]} ({grouped[sev].length})
-                  </div>
-                  <ul>
-                    {grouped[sev].map((w, i) => (
-                      <li
-                        key={`${w.code}-${w.node_id ?? w.node_name ?? "_"}-${i}`}
-                        onClick={() => focusNode(w)}
-                        className={w.node_id || w.node_name ? "clickable" : ""}
-                      >
-                        {w.node_name && (
-                          <span className="validation-node">{w.node_name}</span>
-                        )}
-                        <span className="validation-message">{w.message}</span>
-                      </li>
-                    ))}
-                  </ul>
+        ) : (
+          SEVERITY_ORDER.map((sev) =>
+            grouped[sev].length === 0 ? null : (
+              <div key={sev} className={`validation-group ${sev}`}>
+                <div className="validation-group-title">
+                  {SEVERITY_LABEL[sev]} ({grouped[sev].length})
                 </div>
-              ),
-            )
-          )}
-        </div>
-      )}
-    </>
+                <ul>
+                  {grouped[sev].map((w, i) => (
+                    <li
+                      key={`${w.code}-${w.node_id ?? w.node_name ?? "_"}-${i}`}
+                      onClick={() => focusNode(w)}
+                      className={w.node_id || w.node_name ? "clickable" : ""}
+                    >
+                      {w.node_name && (
+                        <span className="validation-node">{w.node_name}</span>
+                      )}
+                      <span className="validation-message">{w.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ),
+          )
+        )}
+      </div>
+    </div>
   );
 }

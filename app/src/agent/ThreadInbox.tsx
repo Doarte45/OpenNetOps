@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import { MOD } from "../editor/shortcuts";
+import { useMemo, useState, type ReactNode } from "react";
 import { useChatSessions, type ChatSession } from "./chatSessionStore";
 import { buildInbox, isSettled, topologyLabel, useThreadActivity, type LivePhase } from "./threads";
 
@@ -9,10 +8,8 @@ interface Props {
   /** Open a thread. App switches topology first when the thread belongs to
    *  another file. */
   onOpenThread(session: ChatSession): void;
-  /** Start a new thread on the current topology. */
-  onNewThread(): void;
-  /** Hide the sidebar. */
-  onCollapse(): void;
+  /** Panel title row (owned by the side panel, with the new-thread action). */
+  header: ReactNode;
 }
 
 /** Compact age like the coding-agent inboxes: "now", "4m", "3h", "2d". */
@@ -121,7 +118,7 @@ function ThreadRow({
   );
 }
 
-export function ThreadInbox({ topologyPath, onOpenThread, onNewThread, onCollapse }: Props) {
+export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
   const sessions = useChatSessions((s) => s.sessions);
   const activeSessionId = useChatSessions((s) => s.activeSessionId);
   const remove = useChatSessions((s) => s.remove);
@@ -138,7 +135,6 @@ export function ThreadInbox({ topologyPath, onOpenThread, onNewThread, onCollaps
   );
 
   const phaseOf = (s: ChatSession) => (live?.sessionId === s.id ? live.phase : null);
-  const needsYou = live?.phase === "approval" ? 1 : 0;
 
   async function onDelete(s: ChatSession) {
     if (!confirm(`Delete thread "${s.title}"? This cannot be undone.`)) return;
@@ -160,23 +156,9 @@ export function ThreadInbox({ topologyPath, onOpenThread, onNewThread, onCollaps
   }
 
   return (
-    <div className="thread-inbox">
-      <div className="thread-inbox-header">
-        <span>Threads</span>
-        {needsYou > 0 && <span className="thread-badge" title="Threads waiting on you">{needsYou}</span>}
-        <button className="chat-icon-button" onClick={onNewThread} title="New thread" aria-label="New thread">
-          ＋
-        </button>
-        <button
-          className="chat-icon-button"
-          onClick={onCollapse}
-          title={`Hide threads (${MOD}+B)`}
-          aria-label="Hide threads"
-        >
-          «
-        </button>
-      </div>
-      <div className="thread-inbox-scroll">
+    <div className="side-panel thread-inbox">
+      {header}
+      <div className="side-panel-body thread-inbox-scroll">
         {inbox.groups.map((g) => (
           <div key={g.topologyPath ?? "(unsaved)"} className={`thread-group${g.current ? " current" : ""}`}>
             <div className="thread-group-label" title={g.topologyPath ?? "Not saved yet"}>

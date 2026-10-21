@@ -1460,6 +1460,49 @@ body, html, #root {
 
 .md a { color: var(--accent); }
 
+/* clickable references to canvas things (agent/EntityLink.tsx) — a quiet
+   chip that reads as part of the sentence until hovered */
+.entity-ref {
+  display: inline;
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+  color: var(--accent-2);
+  background: var(--accent-weak);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  margin: 0 1px;
+  cursor: pointer;
+  line-height: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.entity-ref:hover { border-color: var(--accent); color: var(--text); }
+.entity-ref:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+.entity-ref.device::before,
+.entity-ref.link::before,
+.entity-ref.interface::before,
+.entity-ref.ip::before {
+  color: var(--accent);
+  opacity: 0.75;
+  margin-right: 4px;
+  font-size: 0.85em;
+}
+.entity-ref.device::before    { content: "◆"; }
+.entity-ref.link::before      { content: "↔"; }
+.entity-ref.interface::before { content: "◦"; }
+.entity-ref.ip::before        { content: "@"; }
+.entity-ref.missing {
+  color: var(--text-faint);
+  background: transparent;
+  border: 1px dashed var(--border-2);
+  text-decoration: line-through;
+  cursor: default;
+}
+.entity-ref.missing::before { color: var(--text-faint); }
+.entity-ref code { background: none; padding: 0; }
+
 .md li.task-list-item { list-style: none; margin-left: -20px; }
 .md input[type="checkbox"] { margin-right: 6px; }
 

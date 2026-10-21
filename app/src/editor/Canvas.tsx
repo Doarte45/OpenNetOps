@@ -32,7 +32,7 @@ import {
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 import { deriveReadiness } from "./readiness";
 import { quickActionsFor } from "../agent/quickActions";
-import { registerFitView } from "./canvasBridge";
+import { registerFitView, registerFocusNodes } from "./canvasBridge";
 import { MOD } from "./shortcuts";
 
 const nodeTypes = {
@@ -735,6 +735,15 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
   useEffect(() => {
     registerFitView(() => rf.fitView({ padding: 0.3 }));
     return () => registerFitView(null);
+  }, [rf]);
+
+  // Publish a focus action so chat entity references can bring what they
+  // point at into view. Capped zoom so a single device doesn't fill the screen.
+  useEffect(() => {
+    registerFocusNodes((ids) =>
+      rf.fitView({ nodes: ids.map((id) => ({ id })), padding: 0.6, maxZoom: 1.2, duration: 300 }),
+    );
+    return () => registerFocusNodes(null);
   }, [rf]);
 
   // panOnDrag/selectionOnDrag depend on toolMode. In "pan" mode left-drag pans.

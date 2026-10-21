@@ -5,6 +5,7 @@ import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
 import { ChatStats } from "./ChatStats";
+import { EntityLink } from "./EntityLink";
 import { Markdown } from "./Markdown";
 import { useChatSessions } from "./chatSessionStore";
 import {
@@ -58,21 +59,54 @@ interface Props {
   onManageModels(): void;
 }
 
+/** Device names in a tool call as clickable chips, comma-separated. */
+function DeviceChips({ names }: { names: string[] }) {
+  return (
+    <>
+      {names.map((name, i) => (
+        <span key={`${name}-${i}`}>
+          {i > 0 && ", "}
+          <EntityLink entity={{ kind: "device", name }} />
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** Build a one-line summary of a tool call's args for the chip — domain-aware
- *  so the common case (run_commands) shows something useful at a glance. */
-function summarizeToolArgs(name: string, args: unknown): string | null {
+ *  so the common case (run_commands) shows something useful at a glance, with
+ *  the target devices clickable. */
+function summarizeToolArgs(name: string, args: unknown): React.ReactNode {
   if (!args || typeof args !== "object") return null;
   const a = args as Record<string, unknown>;
   if (name === "run_commands" && Array.isArray(a.batches)) {
-    const n = a.batches.length;
-    const first = a.batches[0] as Record<string, unknown> | undefined;
+    const batches = a.batches as Record<string, unknown>[];
+    const n = batches.length;
+    const first = batches[0];
     const mode = first?.mode as string | undefined;
+    const devices = batches
+      .map((b) => b?.device)
+      .filter((d): d is string => typeof d === "string" && d.length > 0);
     if (n === 1 && first) {
-      const device = first.device as string | undefined;
       const cmds = (first.commands as string[] | undefined) ?? [];
-      return `${mode ?? "show"} on ${device ?? "?"} (${cmds.length} cmd${cmds.length === 1 ? "" : "s"})`;
+      return (
+        <>
+          {mode ?? "show"} on {devices.length ? <DeviceChips names={devices} /> : "?"} (
+          {cmds.length} cmd{cmds.length === 1 ? "" : "s"})
+        </>
+      );
     }
-    return `${n} batches in parallel${mode === "config" ? " (config)" : ""}`;
+    return (
+      <>
+        {n} batches in parallel{mode === "config" ? " (config)" : ""}
+        {devices.length > 0 && (
+          <>
+            {" on "}
+            <DeviceChips names={[...new Set(devices)]} />
+          </>
+        )}
+      </>
+    );
   }
   if (name === "list_devices") return null;
   // Generic fallback: list keys.

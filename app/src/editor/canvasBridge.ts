@@ -16,3 +16,17 @@ export function registerFitView(fn: FitViewFn | null): void {
 export function fitView(): void {
   fitViewFn?.();
 }
+
+type FocusNodesFn = (ids: string[]) => void;
+
+let focusNodesFn: FocusNodesFn | null = null;
+
+/** Called by CanvasInner to publish a "bring these nodes into view" action. */
+export function registerFocusNodes(fn: FocusNodesFn | null): void {
+  focusNodesFn = fn;
+}
+
+/** Pan/zoom the canvas so the given nodes are in view, if a canvas is mounted. */
+export function focusNodes(ids: string[]): void {
+  if (ids.length > 0) focusNodesFn?.(ids);
+}

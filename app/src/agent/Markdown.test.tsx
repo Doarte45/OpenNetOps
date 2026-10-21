@@ -58,4 +58,17 @@ describe("Markdown", () => {
     // mid-stream state: the closing fence has not arrived yet
     expect(() => render("text\n\n```\nshow ver")).not.toThrow();
   });
+
+  it("renders onops:// references as entity chips", () => {
+    const html = render("Check [r1](onops://device/r1) and [r1 ↔ r2](onops://link/r1/r2).");
+    expect(html).toContain('class="entity-ref device missing"');
+    expect(html).toContain('class="entity-ref link missing"');
+    expect(html).toContain(">r1</button>");
+    expect(html).not.toContain("href=");
+  });
+
+  it("still sanitizes dangerous schemes", () => {
+    const html = render("[x](javascript:alert(1))");
+    expect(html).not.toContain("javascript:");
+  });
 });

@@ -436,6 +436,34 @@ body, html, #root {
 .status.ok { color: var(--ok); }
 .status.err { color: var(--err); }
 
+/* agent panel toggle: right-aligned, just before the file status */
+.toolbar button.agent-panel-toggle {
+  position: relative;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+.toolbar button.agent-panel-toggle:hover { background: var(--surface-2); color: var(--text); }
+.toolbar button.agent-panel-toggle.active { color: var(--text); }
+.toolbar .agent-panel-toggle + .status { margin-left: 4px; }
+/* the agent is still working while its panel is hidden */
+.agent-panel-toggle-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: thread-working-pulse 1.2s ease-in-out infinite;
+}
+
 /* credential-store lock indicator ---- */
 .toolbar .cred-lock.locked { color: var(--warn); }
 

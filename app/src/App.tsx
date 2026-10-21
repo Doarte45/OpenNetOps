@@ -123,6 +123,13 @@ export function App() {
     setPanelOpen(true);
   }, []);
   const togglePanel = useCallback(() => setPanelOpen((v) => !v), []);
+  // The right column (inspector + agent chat) can be hidden too, like VS
+  // Code's secondary sidebar. It stays mounted while hidden so a running
+  // turn, queued messages and the composer draft survive.
+  const [agentPanelOpen, setAgentPanelOpen] = useState<boolean>(
+    () => localStorage.getItem("opennetops.agentPanelOpen") !== "false",
+  );
+  const toggleAgentPanel = useCallback(() => setAgentPanelOpen((v) => !v), []);
 
   const [rightWidth, setRightWidth] = useState<number>(() => {
     const v = Number(localStorage.getItem("opennetops.rightWidth"));
@@ -144,6 +151,9 @@ export function App() {
   useEffect(() => {
     localStorage.setItem("opennetops.panelWidth", String(panelWidth));
   }, [panelWidth]);
+  useEffect(() => {
+    localStorage.setItem("opennetops.agentPanelOpen", String(agentPanelOpen));
+  }, [agentPanelOpen]);
   useEffect(() => {
     localStorage.setItem("opennetops.rightWidth", String(rightWidth));
   }, [rightWidth]);
@@ -593,6 +603,9 @@ export function App() {
   // Awaiting approval outranks working: it's the state that needs the user.
   const [agentRunning, setAgentRunning] = useState(false);
   const needsApproval = pendingApproval !== null;
+  useEffect(() => {
+    if (needsApproval) setAgentPanelOpen(true);
+  }, [needsApproval]);
   const issues = useIssueCount();
   useEffect(() => {
     if (!agent) return;
@@ -821,7 +834,8 @@ export function App() {
           target.isContentEditable);
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "b") {
         e.preventDefault();
-        togglePanel();
+        if (e.altKey) toggleAgentPanel();
+        else togglePanel();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -839,7 +853,7 @@ export function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [togglePanel]);
+  }, [togglePanel, toggleAgentPanel]);
 
   // Command palette entries. Store actions are read lazily via getState() so
   // each run uses the live store; file ops close over the handlers above.
@@ -860,6 +874,7 @@ export function App() {
     { id: "tool.text", group: "Tools", title: "Text tool", shortcut: "5", run: () => useTopology.getState().setToolMode("text") },
     { id: "tool.link", group: "Tools", title: "Link tool", shortcut: "6 / L", run: () => useTopology.getState().setToolMode("link") },
     { id: "view.panel", group: "View", title: "Toggle side panel", shortcut: `${MOD}+B`, run: togglePanel },
+    { id: "view.agent", group: "View", title: "Toggle agent panel", shortcut: `${MOD}+Alt+B`, run: toggleAgentPanel },
     { id: "view.threads", group: "View", title: "Show threads", run: () => showSideView("threads") },
     { id: "view.devices", group: "View", title: "Show devices", run: () => showSideView("devices") },
     { id: "view.issues", group: "View", title: "Show issues", run: () => showSideView("issues") },
@@ -917,6 +932,20 @@ export function App() {
         >
           {credsUnlocked ? "\u{1F513} Unlocked" : "\u{1F512} Locked"}
         </button>
+        <button
+          className={`agent-panel-toggle${agentPanelOpen ? " active" : ""}`}
+          title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
+          aria-label="Toggle agent panel"
+          aria-pressed={agentPanelOpen}
+          onClick={toggleAgentPanel}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+            <line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
+            {agentPanelOpen && <rect x="10" y="3" width="4" height="10" fill="currentColor" opacity="0.35" />}
+          </svg>
+          {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
+        </button>
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
       <CanvasToolbar />
@@ -957,7 +986,7 @@ export function App() {
         className="workspace"
         ref={workspaceRef}
         style={{
-          gridTemplateColumns: `${ACTIVITY_BAR_WIDTH}px ${panelOpen ? `${panelWidth}px 6px ` : ""}1fr 6px ${rightWidth}px`,
+          gridTemplateColumns: `${ACTIVITY_BAR_WIDTH}px ${panelOpen ? `${panelWidth}px 6px ` : ""}1fr${agentPanelOpen ? ` 6px ${rightWidth}px` : ""}`,
         }}
       >
         <ActivityBar
@@ -1042,11 +1071,14 @@ export function App() {
             proceed();
           }}
         />
-        <div className="col-resizer" onMouseDown={startColResize("right")} />
+        {agentPanelOpen && (
+          <div className="col-resizer" onMouseDown={startColResize("right")} />
+        )}
         <div
           className="right-col"
           ref={rightColRef}
           style={{
+            display: agentPanelOpen ? undefined : "none",
             gridTemplateRows:
               tSelection.length > 0
                 ? `${inspectorHeight}px 6px 1fr`

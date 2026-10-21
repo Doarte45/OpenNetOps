@@ -4,6 +4,7 @@ import { symbolByKind } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";
+import { useThreadActivity } from "../agent/threads";
 
 export interface DeviceNodeData {
   name: string;
@@ -19,6 +20,8 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   const isLinkSource = useTopology((s) => s.linkSourceId === id);
   const isUnconfigured = data.status === "unconfigured";
   const runtimeStatus = useRuntimeStatus((s) => s.byName[data.name]);
+  // How the open thread used this device (show commands vs config).
+  const threadTouch = useThreadActivity((s) => s.devices[data.name]);
   return (
     <div
       className={[
@@ -27,11 +30,17 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
         isUnconfigured ? "unconfigured" : "",
         isLinkSource ? "linking-source" : "",
         runtimeStatus ? `agent-${runtimeStatus}` : "",
+        threadTouch ? `thread-${threadTouch}` : "",
       ]
         .filter(Boolean)
         .join(" ")}
       style={{ width: size, height: size + 22 }}
-      title={data.reason}
+      title={
+        threadTouch
+          ? `${data.reason}
+${threadTouch === "config" ? "This thread ran config here" : "This thread inspected this device"}`
+          : data.reason
+      }
     >
       {/* Single hidden handle anchored at the icon center. Edges always
           render from device-center to device-center. The handle isn't
@@ -60,6 +69,11 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
           <img src={sym.symbol} alt={sym.label} draggable={false} />
         ) : (
           <div className="device-fallback">?</div>
+        )}
+        {threadTouch && (
+          <span className={`thread-touch-badge ${threadTouch}`} aria-hidden="true">
+            {threadTouch === "config" ? "✎" : "◉"}
+          </span>
         )}
         {data.status !== "ready" && (
           <span

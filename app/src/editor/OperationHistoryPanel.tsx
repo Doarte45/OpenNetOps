@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useTopology } from "./topologyStore";
 import {
   useOperationHistory,
@@ -31,13 +31,12 @@ function formatDuration(ms: number): string {
 }
 
 /** Central, durable audit log of every device-command execution (agent +
- *  canvas quick actions) for the currently open topology. Mirrors the
- *  ValidationPanel toolbar-button + side-panel pattern. */
-export function OperationHistoryPanel() {
+ *  canvas quick actions) for the currently open topology, shown as a
+ *  side-panel view. */
+export function OperationHistoryPanel({ header }: { header: ReactNode }) {
   const topologyPath = useTopology((s) => s.filePath);
   const allRecords = useOperationHistory((s) => s.records);
   const removeRecord = useOperationHistory((s) => s.remove);
-  const [open, setOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [deviceFilter, setDeviceFilter] = useState<string>("");
   const [modeFilter, setModeFilter] = useState<"all" | Mode>("all");
@@ -68,145 +67,130 @@ export function OperationHistoryPanel() {
   );
 
   return (
-    <>
-      <button
-        className="validation-button"
-        onClick={() => setOpen((v) => !v)}
-        title="Operation history"
-      >
-        Operations{records.length > 0 ? ` (${records.length})` : ""}
-      </button>
-      {open && (
-        <div className="validation-panel ophistory-panel">
-          <div className="validation-header">
-            <strong>Operation history</strong>
-            <button className="link-button" onClick={() => setOpen(false)}>
-              close
-            </button>
+    <div className="side-panel">
+      {header}
+      <div className="side-panel-body ophistory-body">
+        {records.length === 0 ? (
+          <div className="hint">
+            No operations recorded yet for this topology. Commands run by the
+            agent or via canvas quick actions will appear here.
           </div>
-
-          {records.length === 0 ? (
-            <div className="hint">
-              No operations recorded yet for this topology. Commands run by the
-              agent or via canvas quick actions will appear here.
+        ) : (
+          <>
+            <div className="ophistory-filters">
+              <select
+                value={deviceFilter}
+                onChange={(e) => setDeviceFilter(e.target.value)}
+              >
+                <option value="">All devices</option>
+                {deviceOptions.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={modeFilter}
+                onChange={(e) => setModeFilter(e.target.value as "all" | Mode)}
+              >
+                <option value="all">All modes</option>
+                <option value="show">show</option>
+                <option value="config">config</option>
+              </select>
+              <select
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as "all" | OperationRecord["status"])
+                }
+              >
+                <option value="all">All statuses</option>
+                <option value="ok">OK</option>
+                <option value="partial">Partial</option>
+                <option value="failed">Failed</option>
+                <option value="rejected">Rejected</option>
+              </select>
             </div>
-          ) : (
-            <>
-              <div className="ophistory-filters">
-                <select
-                  value={deviceFilter}
-                  onChange={(e) => setDeviceFilter(e.target.value)}
-                >
-                  <option value="">All devices</option>
-                  {deviceOptions.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={modeFilter}
-                  onChange={(e) => setModeFilter(e.target.value as "all" | Mode)}
-                >
-                  <option value="all">All modes</option>
-                  <option value="show">show</option>
-                  <option value="config">config</option>
-                </select>
-                <select
-                  value={statusFilter}
-                  onChange={(e) =>
-                    setStatusFilter(e.target.value as "all" | OperationRecord["status"])
-                  }
-                >
-                  <option value="all">All statuses</option>
-                  <option value="ok">OK</option>
-                  <option value="partial">Partial</option>
-                  <option value="failed">Failed</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-              </div>
 
-              {filtered.length === 0 ? (
-                <div className="hint">No operations match the current filters.</div>
-              ) : (
-                <ul className="ophistory-list">
-                  {filtered.map((r) => {
-                    const expanded = expandedId === r.id;
-                    return (
-                      <li key={r.id} className="ophistory-item">
-                        <div
-                          className="ophistory-row"
-                          onClick={() => setExpandedId(expanded ? null : r.id)}
-                        >
-                          <span className={`ophistory-status ${r.status}`}>
-                            {STATUS_LABEL[r.status]}
+            {filtered.length === 0 ? (
+              <div className="hint">No operations match the current filters.</div>
+            ) : (
+              <ul className="ophistory-list">
+                {filtered.map((r) => {
+                  const expanded = expandedId === r.id;
+                  return (
+                    <li key={r.id} className="ophistory-item">
+                      <div
+                        className="ophistory-row"
+                        onClick={() => setExpandedId(expanded ? null : r.id)}
+                      >
+                        <span className={`ophistory-status ${r.status}`}>
+                          {STATUS_LABEL[r.status]}
+                        </span>
+                        <span className="ophistory-main">
+                          <span className="ophistory-request">{r.request}</span>
+                          <span className="ophistory-meta">
+                            {formatTime(r.startedAt)} · {r.devices.join(", ") || "—"}{" "}
+                            · {recordMode(r)} · {formatDuration(r.durationMs)} ·{" "}
+                            {r.source === "quick_action" ? "quick action" : "agent"}
+                            {r.approval === "approved" ? " · approved" : ""}
                           </span>
-                          <span className="ophistory-main">
-                            <span className="ophistory-request">{r.request}</span>
-                            <span className="ophistory-meta">
-                              {formatTime(r.startedAt)} · {r.devices.join(", ") || "—"}{" "}
-                              · {recordMode(r)} · {formatDuration(r.durationMs)} ·{" "}
-                              {r.source === "quick_action" ? "quick action" : "agent"}
-                              {r.approval === "approved" ? " · approved" : ""}
-                            </span>
-                          </span>
-                        </div>
-                        {expanded && (
-                          <div className="ophistory-detail">
-                            {r.error && (
-                              <div className="ophistory-error">error: {r.error}</div>
-                            )}
-                            {r.batches === null ? (
-                              <div className="hint">
-                                {r.approval === "rejected"
-                                  ? "Config batch rejected — nothing was executed."
-                                  : "No output (the command failed before producing results)."}
-                              </div>
-                            ) : (
-                              r.batches.map((b, bi) => (
-                                <div key={`${b.device}-${bi}`} className="ophistory-batch">
-                                  <div className="ophistory-batch-title">
-                                    {b.device} [{b.mode}] {b.ok ? "OK" : "FAIL"}
-                                    {b.error ? ` — ${b.error}` : ""}
-                                  </div>
-                                  {b.results.map((c, ci) => (
-                                    <div key={ci} className="ophistory-cmd">
-                                      <div className="ophistory-cmd-line">
-                                        $ {c.command}{" "}
-                                        <span className="ophistory-cmd-dur">
-                                          ({c.duration_ms} ms
-                                          {c.truncated ? ", truncated" : ""})
-                                        </span>
-                                      </div>
-                                      {c.output && (
-                                        <pre className="ophistory-output">{c.output}</pre>
-                                      )}
-                                    </div>
-                                  ))}
+                        </span>
+                      </div>
+                      {expanded && (
+                        <div className="ophistory-detail">
+                          {r.error && (
+                            <div className="ophistory-error">error: {r.error}</div>
+                          )}
+                          {r.batches === null ? (
+                            <div className="hint">
+                              {r.approval === "rejected"
+                                ? "Config batch rejected — nothing was executed."
+                                : "No output (the command failed before producing results)."}
+                            </div>
+                          ) : (
+                            r.batches.map((b, bi) => (
+                              <div key={`${b.device}-${bi}`} className="ophistory-batch">
+                                <div className="ophistory-batch-title">
+                                  {b.device} [{b.mode}] {b.ok ? "OK" : "FAIL"}
+                                  {b.error ? ` — ${b.error}` : ""}
                                 </div>
-                              ))
-                            )}
-                            <button
-                              className="link-button ophistory-delete"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void removeRecord(r.id);
-                                if (expandedId === r.id) setExpandedId(null);
-                              }}
-                            >
-                              delete entry
-                            </button>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
-          )}
-        </div>
-      )}
-    </>
+                                {b.results.map((c, ci) => (
+                                  <div key={ci} className="ophistory-cmd">
+                                    <div className="ophistory-cmd-line">
+                                      $ {c.command}{" "}
+                                      <span className="ophistory-cmd-dur">
+                                        ({c.duration_ms} ms
+                                        {c.truncated ? ", truncated" : ""})
+                                      </span>
+                                    </div>
+                                    {c.output && (
+                                      <pre className="ophistory-output">{c.output}</pre>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            ))
+                          )}
+                          <button
+                            className="link-button ophistory-delete"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void removeRecord(r.id);
+                              if (expandedId === r.id) setExpandedId(null);
+                            }}
+                          >
+                            delete entry
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }

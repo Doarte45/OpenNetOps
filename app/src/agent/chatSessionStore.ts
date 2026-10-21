@@ -23,6 +23,8 @@ interface ChatSessionState {
   newSessionForPath(topologyPath: string | null): string;
   switchTo(id: string): void;
   rename(id: string, title: string): void;
+  /** Move a thread to (or back out of) the Settled section and persist. */
+  setSettled(id: string, settled: boolean): void;
   /** Remove a session (locally + on disk). If it was active, the caller is
    *  responsible for choosing a replacement. */
   remove(id: string): Promise<void>;
@@ -137,6 +139,26 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
     }
   },
 
+  setSettled(id, settled) {
+    let updated: ChatSession | undefined;
+    set((s) => ({
+      sessions: s.sessions.map((sess) => {
+        if (sess.id !== id) return sess;
+        // updatedAt is left alone: settling isn't activity, and bumping it
+        // would reorder the inbox under the cursor.
+        updated = settled
+          ? { ...sess, status: "settled", settledAt: Date.now() }
+          : { ...sess, status: "open" };
+        return updated;
+      }),
+    }));
+    if (updated && updated.topologyPath !== null && updated.messages.length > 0) {
+      void window.api.chats.save(updated).catch((e) =>
+        console.warn("[chats] save (settle) failed:", e),
+      );
+    }
+  },
+
   async remove(id) {
     const target = get().sessions.find((s) => s.id === id);
     set((s) => ({
@@ -162,7 +184,15 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
       sessions: sessions.map((sess) => {
         if (sess.id !== activeSessionId) return sess;
         const title = sess.title === "New chat" ? deriveTitle(messages) : sess.title;
-        updated = { ...sess, messages, title, updatedAt: Date.now() };
+        // New activity in a settled thread reopens it.
+        const reopened = sess.status === "settled" && messages.length > sess.messages.length;
+        updated = {
+          ...sess,
+          messages,
+          title,
+          updatedAt: Date.now(),
+          ...(reopened ? { status: "open" as const } : {}),
+        };
         return updated;
       }),
     });

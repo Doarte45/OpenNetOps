@@ -6,7 +6,9 @@ import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
 import { createAgent } from "./agent/agent";
-import { useChatSessions } from "./agent/chatSessionStore";
+import { useChatSessions, type ChatSession } from "./agent/chatSessionStore";
+import { ThreadInbox } from "./agent/ThreadInbox";
+import { threadDevices, useThreadActivity } from "./agent/threads";
 import { useCatalogInfo, useModels } from "./agent/modelStore";
 import { ModelManagerModal } from "./agent/ModelManagerModal";
 import { buildModel, effectiveThinkingLevel, reasoningSupport } from "./agent/models";
@@ -17,7 +19,8 @@ import { Canvas } from "./editor/Canvas";
 import { CanvasToolbar } from "./editor/CanvasToolbar";
 import { FileMenu } from "./editor/FileMenu";
 import { Inspector } from "./editor/Inspector";
-import { ValidationPanel } from "./editor/ValidationPanel";
+import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
+import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { useOperationHistory } from "./agent/operationHistoryStore";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
@@ -61,6 +64,9 @@ function latestUserText(messages: unknown[]): string {
   return "Agent run_commands";
 }
 
+/** Width of the activity bar column (matches .activity-bar in app.css). */
+const ACTIVITY_BAR_WIDTH = 44;
+
 export function App() {
   const [sidecar, setSidecar] = useState<SidecarClient | null>(null);
   const [sidecarErr, setSidecarErr] = useState<string | null>(null);
@@ -86,11 +92,45 @@ export function App() {
     return stored === null ? true : stored === "true";
   });
 
-  // ---- resizable side panels ----
-  const [leftWidth, setLeftWidth] = useState<number>(() => {
-    const v = Number(localStorage.getItem("opennetops.leftWidth"));
-    return Number.isFinite(v) && v > 0 ? v : 160;
+  // ---- side panel: one view at a time, chosen from the activity bar ----
+  const [sideView, setSideView] = useState<SideView>(() => {
+    const v = localStorage.getItem("opennetops.sideView");
+    return SIDE_VIEWS.includes(v as SideView) ? (v as SideView) : "threads";
   });
+  const [panelOpen, setPanelOpen] = useState<boolean>(
+    () => localStorage.getItem("opennetops.panelOpen") !== "false",
+  );
+  const [panelWidth, setPanelWidth] = useState<number>(() => {
+    const v = Number(localStorage.getItem("opennetops.panelWidth"));
+    return Number.isFinite(v) && v > 0 ? v : 260;
+  });
+  // VS Code behaviour: clicking the open view's icon hides the panel; any
+  // other icon switches to it (opening the panel if hidden).
+  const sideViewRef = useRef(sideView);
+  sideViewRef.current = sideView;
+  const panelOpenRef = useRef(panelOpen);
+  panelOpenRef.current = panelOpen;
+  const selectSideView = useCallback((view: SideView) => {
+    if (panelOpenRef.current && sideViewRef.current === view) {
+      setPanelOpen(false);
+    } else {
+      setSideView(view);
+      setPanelOpen(true);
+    }
+  }, []);
+  const showSideView = useCallback((view: SideView) => {
+    setSideView(view);
+    setPanelOpen(true);
+  }, []);
+  const togglePanel = useCallback(() => setPanelOpen((v) => !v), []);
+  // The right column (inspector + agent chat) can be hidden too, like VS
+  // Code's secondary sidebar. It stays mounted while hidden so a running
+  // turn, queued messages and the composer draft survive.
+  const [agentPanelOpen, setAgentPanelOpen] = useState<boolean>(
+    () => localStorage.getItem("opennetops.agentPanelOpen") !== "false",
+  );
+  const toggleAgentPanel = useCallback(() => setAgentPanelOpen((v) => !v), []);
+
   const [rightWidth, setRightWidth] = useState<number>(() => {
     const v = Number(localStorage.getItem("opennetops.rightWidth"));
     return Number.isFinite(v) && v > 0 ? v : 420;
@@ -103,8 +143,17 @@ export function App() {
   const rightColRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    localStorage.setItem("opennetops.leftWidth", String(leftWidth));
-  }, [leftWidth]);
+    localStorage.setItem("opennetops.sideView", sideView);
+  }, [sideView]);
+  useEffect(() => {
+    localStorage.setItem("opennetops.panelOpen", String(panelOpen));
+  }, [panelOpen]);
+  useEffect(() => {
+    localStorage.setItem("opennetops.panelWidth", String(panelWidth));
+  }, [panelWidth]);
+  useEffect(() => {
+    localStorage.setItem("opennetops.agentPanelOpen", String(agentPanelOpen));
+  }, [agentPanelOpen]);
   useEffect(() => {
     localStorage.setItem("opennetops.rightWidth", String(rightWidth));
   }, [rightWidth]);
@@ -113,7 +162,7 @@ export function App() {
   }, [inspectorHeight]);
 
   const startColResize = useCallback(
-    (side: "left" | "right") => (e: React.MouseEvent) => {
+    (side: "panel" | "right") => (e: React.MouseEvent) => {
       e.preventDefault();
       const rect = workspaceRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -123,9 +172,9 @@ export function App() {
       document.body.style.userSelect = "none";
 
       const onMove = (ev: MouseEvent) => {
-        if (side === "left") {
-          const next = Math.max(120, Math.min(400, ev.clientX - rect.left));
-          setLeftWidth(next);
+        if (side === "panel") {
+          const x = ev.clientX - rect.left - ACTIVITY_BAR_WIDTH;
+          setPanelWidth(Math.max(180, Math.min(480, x)));
         } else {
           const next = Math.max(280, Math.min(720, rect.right - ev.clientX));
           setRightWidth(next);
@@ -549,6 +598,64 @@ export function App() {
     };
   }, [agent, activeSessionId, sidecar, updateActiveMessages, persistActive, markTitleGenerated]);
 
+  // ---- thread inbox: publish what the active thread is doing ----
+  // Only one agent exists at a time, so only the active thread can be live.
+  // Awaiting approval outranks working: it's the state that needs the user.
+  const [agentRunning, setAgentRunning] = useState(false);
+  const needsApproval = pendingApproval !== null;
+  useEffect(() => {
+    if (needsApproval) setAgentPanelOpen(true);
+  }, [needsApproval]);
+  const issues = useIssueCount();
+  useEffect(() => {
+    if (!agent) return;
+    setAgentRunning(agent.state.isStreaming);
+    return agent.subscribe((event) => {
+      if (event.type === "agent_start") setAgentRunning(true);
+      else if (event.type === "agent_end") setAgentRunning(false);
+    });
+  }, [agent]);
+  useEffect(() => {
+    const setLive = useThreadActivity.getState().setLive;
+    if (!activeSessionId) setLive(null);
+    else if (pendingApproval) setLive({ sessionId: activeSessionId, phase: "approval" });
+    else if (agentRunning) setLive({ sessionId: activeSessionId, phase: "working" });
+    else setLive(null);
+  }, [activeSessionId, pendingApproval, agentRunning]);
+
+  // ---- canvas scope: mark the devices the active thread has touched ----
+  const activeMessages = activeSession?.messages;
+  useEffect(() => {
+    useThreadActivity.getState().setDevices(threadDevices(activeMessages ?? []));
+  }, [activeMessages]);
+
+  // ---- thread inbox: open a thread, switching topology if it needs to ----
+  async function onOpenThread(session: ChatSession) {
+    if (session.id === activeSessionId) return;
+    if (session.topologyPath === tFilePath) {
+      switchTo(session.id);
+      return;
+    }
+    if (session.topologyPath === null) {
+      alert("This thread belongs to an unsaved project that is no longer open.");
+      return;
+    }
+    // A running agent reads whatever topology is on the canvas, so it must
+    // not outlive a switch to another file.
+    if (agentRunning) {
+      if (!confirm("The agent is still running in this thread. Stop it and switch?")) return;
+      agent?.abort();
+    }
+    if (tDirty && !confirm("Discard unsaved changes to this topology?")) return;
+    try {
+      const file = await window.api.openTopologyPath(session.topologyPath);
+      loadFromJSON(JSON.parse(file.contents), file.path);
+      switchTo(session.id);
+    } catch (e) {
+      alert(`Couldn't open ${session.topologyPath}: ${e}`);
+    }
+  }
+
   // ---- push topology to sidecar whenever the document changes ----
   // Debounced so that dragging a node doesn't fire one HTTP request per frame.
   const lastPushedRef = useRef<string>("");
@@ -725,6 +832,12 @@ export function App() {
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        if (e.altKey) toggleAgentPanel();
+        else togglePanel();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setHelpOpen(false);
@@ -740,7 +853,7 @@ export function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [togglePanel, toggleAgentPanel]);
 
   // Command palette entries. Store actions are read lazily via getState() so
   // each run uses the live store; file ops close over the handlers above.
@@ -760,6 +873,12 @@ export function App() {
     { id: "tool.circle", group: "Tools", title: "Ellipse tool", shortcut: "4", run: () => useTopology.getState().setToolMode("circle") },
     { id: "tool.text", group: "Tools", title: "Text tool", shortcut: "5", run: () => useTopology.getState().setToolMode("text") },
     { id: "tool.link", group: "Tools", title: "Link tool", shortcut: "6 / L", run: () => useTopology.getState().setToolMode("link") },
+    { id: "view.panel", group: "View", title: "Toggle side panel", shortcut: `${MOD}+B`, run: togglePanel },
+    { id: "view.agent", group: "View", title: "Toggle agent panel", shortcut: `${MOD}+Alt+B`, run: toggleAgentPanel },
+    { id: "view.threads", group: "View", title: "Show threads", run: () => showSideView("threads") },
+    { id: "view.devices", group: "View", title: "Show devices", run: () => showSideView("devices") },
+    { id: "view.issues", group: "View", title: "Show issues", run: () => showSideView("issues") },
+    { id: "view.operations", group: "View", title: "Show operation history", run: () => showSideView("operations") },
     { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
     { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
     { id: "creds.manage", group: "Credentials", title: "Manage credentials…", run: () => void openCredentialManager() },
@@ -802,8 +921,6 @@ export function App() {
           />
           Interfaces
         </label>
-        <ValidationPanel />
-        <OperationHistoryPanel />
         <button
           className={`toolbar-btn cred-lock${credsUnlocked ? "" : " locked"}`}
           title={
@@ -814,6 +931,20 @@ export function App() {
           onClick={() => void requestUnlock()}
         >
           {credsUnlocked ? "\u{1F513} Unlocked" : "\u{1F512} Locked"}
+        </button>
+        <button
+          className={`agent-panel-toggle${agentPanelOpen ? " active" : ""}`}
+          title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
+          aria-label="Toggle agent panel"
+          aria-pressed={agentPanelOpen}
+          onClick={toggleAgentPanel}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+            <line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
+            {agentPanelOpen && <rect x="10" y="3" width="4" height="10" fill="currentColor" opacity="0.35" />}
+          </svg>
+          {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
         </button>
         <span className={`status ${status.kind}`}>{status.text}</span>
       </div>
@@ -854,10 +985,57 @@ export function App() {
       <div
         className="workspace"
         ref={workspaceRef}
-        style={{ gridTemplateColumns: `${leftWidth}px 6px 1fr 6px ${rightWidth}px` }}
+        style={{
+          gridTemplateColumns: `${ACTIVITY_BAR_WIDTH}px ${panelOpen ? `${panelWidth}px 6px ` : ""}1fr${agentPanelOpen ? ` 6px ${rightWidth}px` : ""}`,
+        }}
       >
-        <NodePalette />
-        <div className="col-resizer" onMouseDown={startColResize("left")} />
+        <ActivityBar
+          active={sideView}
+          panelOpen={panelOpen}
+          badges={{
+            threads: { count: needsApproval ? 1 : 0, tone: "warn" },
+            issues: { count: issues.count, tone: issues.hasErrors ? "err" : "warn" },
+          }}
+          onSelect={selectSideView}
+        />
+        {panelOpen && (
+          <>
+            {sideView === "threads" && (
+              <ThreadInbox
+                topologyPath={tFilePath}
+                onOpenThread={(s) => void onOpenThread(s)}
+                header={
+                  <PanelHeader
+                    view="threads"
+                    onCollapse={togglePanel}
+                    actions={
+                      <button
+                        className="chat-icon-button"
+                        onClick={() => newSessionForPath(tFilePath)}
+                        title="New thread"
+                        aria-label="New thread"
+                      >
+                        ＋
+                      </button>
+                    }
+                  />
+                }
+              />
+            )}
+            {sideView === "devices" && (
+              <NodePalette header={<PanelHeader view="devices" onCollapse={togglePanel} />} />
+            )}
+            {sideView === "issues" && (
+              <ValidationPanel header={<PanelHeader view="issues" onCollapse={togglePanel} />} />
+            )}
+            {sideView === "operations" && (
+              <OperationHistoryPanel
+                header={<PanelHeader view="operations" onCollapse={togglePanel} />}
+              />
+            )}
+            <div className="col-resizer" onMouseDown={startColResize("panel")} />
+          </>
+        )}
         <Canvas
           showInterfaceLabels={showInterfaceLabels}
           onQuickAction={(deviceName, actionId) => {
@@ -893,11 +1071,14 @@ export function App() {
             proceed();
           }}
         />
-        <div className="col-resizer" onMouseDown={startColResize("right")} />
+        {agentPanelOpen && (
+          <div className="col-resizer" onMouseDown={startColResize("right")} />
+        )}
         <div
           className="right-col"
           ref={rightColRef}
           style={{
+            display: agentPanelOpen ? undefined : "none",
             gridTemplateRows:
               tSelection.length > 0
                 ? `${inspectorHeight}px 6px 1fr`

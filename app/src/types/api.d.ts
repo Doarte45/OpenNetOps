@@ -71,6 +71,11 @@ export interface ChatSessionRecord {
   /** Token and spend totals of messages that compaction replaced with a
    *  summary, so the chat's running total survives it. */
   carriedUsage?: { input: number; output: number; cost: number };
+  /** Thread lifecycle. Missing means "open" (chats saved before threads
+   *  existed). Settled threads drop to the inbox's Settled section. */
+  status?: "open" | "settled";
+  /** Epoch ms the thread was last settled. */
+  settledAt?: number;
 }
 
 /** One per-command result inside an operation batch. Mirrors the sidecar's
@@ -117,6 +122,10 @@ export interface Api {
   resetTopologyPath(): void;
   /** Open the bundled example topology as an unsaved project. */
   openExampleTopology(): Promise<OpenedFile>;
+  /** Open a known .onops file without a dialog (e.g. jumping to a thread that
+   *  belongs to another topology). Does not broadcast topology:opened, so no
+   *  fresh chat is started. */
+  openTopologyPath(path: string): Promise<OpenedFile>;
   appInfo(): Promise<{ version: string; logsDir: string }>;
   openLogsFolder(): Promise<void>;
   pickCredPath(): Promise<string | null>;

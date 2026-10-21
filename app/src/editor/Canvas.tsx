@@ -34,6 +34,11 @@ import { deriveReadiness } from "./readiness";
 import { quickActionsFor } from "../agent/quickActions";
 import { registerFitView, registerFocusNodes } from "./canvasBridge";
 import { MOD } from "./shortcuts";
+import { planFocus, unionBox } from "./focusPlan";
+import { prefersReducedMotion } from "../motion";
+
+/** How long an entity-chip pan takes. */
+const FOCUS_PAN_MS = 300;
 
 const nodeTypes = {
   device: DeviceNode,
@@ -738,11 +743,31 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
   }, [rf]);
 
   // Publish a focus action so chat entity references can bring what they
-  // point at into view. Capped zoom so a single device doesn't fill the screen.
+  // point at into view — moving the camera as little as possible (see
+  // focusPlan.ts), since chips get clicked a lot.
   useEffect(() => {
-    registerFocusNodes((ids) =>
-      rf.fitView({ nodes: ids.map((id) => ({ id })), padding: 0.6, maxZoom: 1.2, duration: 300 }),
-    );
+    registerFocusNodes((ids) => {
+      const el = wrapperRef.current;
+      const box = unionBox(
+        rf
+          .getNodes()
+          .filter((n) => ids.includes(n.id))
+          .map((n) => ({
+            x: n.positionAbsolute?.x ?? n.position.x,
+            y: n.positionAbsolute?.y ?? n.position.y,
+            width: n.width ?? 0,
+            height: n.height ?? 0,
+          })),
+      );
+      if (!el || !box) return 0;
+      const viewport = rf.getViewport();
+      const plan = planFocus(box, viewport, { width: el.clientWidth, height: el.clientHeight });
+      if (plan.kind === "none") return 0;
+      const duration = prefersReducedMotion() ? 0 : FOCUS_PAN_MS;
+      if (plan.kind === "pan") rf.setCenter(plan.x, plan.y, { zoom: viewport.zoom, duration });
+      else rf.fitView({ nodes: ids.map((id) => ({ id })), padding: 0.3, maxZoom: viewport.zoom, duration });
+      return duration;
+    });
     return () => registerFocusNodes(null);
   }, [rf]);
 

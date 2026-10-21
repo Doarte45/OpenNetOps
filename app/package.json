@@ -20,6 +20,7 @@
     "@earendil-works/pi-ai": "^0.84.4",
     "@fontsource-variable/manrope": "^5.1.0",
     "@fontsource/ibm-plex-mono": "^5.1.0",
+    "@formkit/auto-animate": "^0.10.0",
     "@types/dagre": "^0.7.54",
     "dagre": "^0.8.5",
     "react": "^18.3.1",

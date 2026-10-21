@@ -80,7 +80,8 @@ export function ActivityBar({ active, panelOpen, badges, onSelect }: Props) {
           >
             {ICON[view]}
             {badge && badge.count > 0 && (
-              <span className={`activity-badge ${badge.tone}`}>
+              // Keyed by count so it pops again when the number changes.
+              <span key={badge.count} className={`activity-badge ${badge.tone}`}>
                 {badge.count > 99 ? "99+" : badge.count}
               </span>
             )}

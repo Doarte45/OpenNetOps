@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import autoAnimate from "@formkit/auto-animate";
 import { useChatSessions, type ChatSession } from "./chatSessionStore";
 import { buildInbox, isSettled, topologyLabel, useThreadActivity, type LivePhase } from "./threads";
 
@@ -20,6 +21,13 @@ function age(ts: number): string {
   const hours = Math.floor(mins / 60);
   if (hours < 24) return `${hours}h`;
   return `${Math.floor(hours / 24)}d`;
+}
+
+/** Rows slide in, out and between positions, so a thread you settle or that
+ *  moves to the top is easy to follow. A module-level function so React calls
+ *  it once per element rather than on every render. Honors reduced motion. */
+function animateList(el: HTMLElement | null) {
+  if (el) autoAnimate(el, { duration: 160, easing: "ease-out" });
 }
 
 const PHASE_LABEL: Record<LivePhase, string> = {
@@ -158,9 +166,12 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
   return (
     <div className="side-panel thread-inbox">
       {header}
-      <div className="side-panel-body thread-inbox-scroll">
+      <div ref={animateList} className="side-panel-body thread-inbox-scroll">
         {inbox.groups.map((g) => (
-          <div key={g.topologyPath ?? "(unsaved)"} className={`thread-group${g.current ? " current" : ""}`}>
+          <div
+            key={g.topologyPath ?? "(unsaved)"}
+            ref={animateList}
+            className={`thread-group${g.current ? " current" : ""}`}>
             <div className="thread-group-label" title={g.topologyPath ?? "Not saved yet"}>
               <span className="thread-group-icon" aria-hidden="true">
                 {g.label.slice(0, 2).toUpperCase()}
@@ -181,7 +192,7 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
           </div>
         ))}
         {inbox.settled.length > 0 && (
-          <div className="thread-settled">
+          <div ref={animateList} className="thread-settled">
             <button className="thread-settled-toggle" onClick={toggleSettled} aria-expanded={settledOpen}>
               <span>Settled</span>
               <span className="thread-settled-rule" />

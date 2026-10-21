@@ -61,6 +61,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     group: "General",
     items: [
       { keys: `${MOD}+K`, desc: "Open command palette" },
+      { keys: `${MOD}+B`, desc: "Show / hide thread sidebar" },
       { keys: "? / F1", desc: "Keyboard shortcuts" },
     ],
   },

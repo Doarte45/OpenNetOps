@@ -2126,3 +2126,290 @@ body, html, #root {
   font-size: 13px;
   line-height: 1.9;
 }
+
+/* thread inbox ---- */
+/* Chats as units of network work, listed across every topology. Mirrors the
+   palette column's surface so the two left columns read as one sidebar. */
+.toolbar button.active {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+.thread-inbox {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+.thread-inbox-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 6px 14px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+}
+.thread-inbox-header > span:first-child { flex: 1; }
+.thread-badge {
+  background: var(--warn);
+  color: var(--accent-contrast);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: var(--radius-pill);
+  padding: 0 6px;
+  letter-spacing: 0;
+}
+.thread-inbox-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 6px 10px;
+}
+.thread-group { margin-top: 8px; }
+.thread-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.thread-group.current .thread-group-label { color: var(--text); }
+.thread-group-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--surface-3);
+  color: var(--text-dim);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.thread-group.current .thread-group-icon {
+  background: var(--accent-weak);
+  color: var(--accent-2);
+}
+.thread-group-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread-empty {
+  padding: 4px 10px 4px 32px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  font-style: italic;
+}
+.thread-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text);
+}
+.thread-row:hover { background: var(--surface-2); }
+.thread-row.active { background: var(--accent-weak); }
+.thread-row.settled { color: var(--text-dim); }
+.thread-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-2);
+}
+.thread-row.active .thread-dot { background: var(--accent); }
+.thread-row.settled .thread-dot { background: transparent; border: 1px solid var(--border-2); }
+.thread-dot.working {
+  background: var(--accent);
+  animation: thread-working-pulse 1.2s ease-in-out infinite;
+}
+.thread-dot.approval { background: var(--warn); }
+@keyframes thread-working-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(143, 155, 255, 0.6); }
+  50%      { box-shadow: 0 0 0 4px rgba(143, 155, 255, 0); }
+}
+.thread-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.thread-title-text,
+.thread-topo {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread-topo {
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+.thread-age {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+.thread-phase {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.thread-phase.working { color: var(--accent-2); }
+.thread-phase.approval { color: var(--warn); }
+.thread-action {
+  display: none;
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1;
+  border-radius: 4px;
+}
+.thread-row:hover .thread-action { display: block; }
+.thread-row:hover .thread-age { display: none; }
+.thread-action:hover { background: var(--surface-3); color: var(--ok); }
+.thread-settled { margin-top: 14px; }
+.thread-settled-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 8px;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.thread-settled-toggle:hover { color: var(--text); }
+.thread-settled-rule {
+  flex: 1;
+  height: 1px;
+  background: var(--border-2);
+}
+
+/* settle control in the chat header */
+.chat-settle-button {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid var(--border-2);
+  color: var(--text-dim);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+}
+.chat-settle-button:hover { color: var(--ok); border-color: var(--ok); }
+.chat-settle-button.settled { color: var(--ok); border-color: transparent; }
+
+/* devices the open thread touched: a corner badge, so it never fights the
+   agent-* runtime outlines or the selection ring */
+.thread-touch-badge {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  border: 2px solid var(--canvas-bg);
+  pointer-events: none;
+}
+.thread-touch-badge.show { background: var(--accent); color: var(--accent-contrast); }
+.thread-touch-badge.config { background: var(--warn); color: var(--accent-contrast); }
+/* soft halo behind touched devices; drawn as background so it stacks with the
+   outline/box-shadow states above instead of replacing them */
+.device-node.thread-show .device-symbol {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(143, 155, 255, 0.28) 0 55%, transparent 72%);
+}
+.device-node.thread-config .device-symbol {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(224, 177, 90, 0.3) 0 55%, transparent 72%);
+}
+
+/* sidebar toggle (left end of the toolbar), T3-style panel icon */
+.toolbar button.sidebar-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+}
+.toolbar button.sidebar-toggle:hover { background: var(--surface-2); color: var(--text); }
+.toolbar button.sidebar-toggle.active { color: var(--text); }
+/* something is waiting on the user while the sidebar is hidden */
+.sidebar-toggle-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+/* narrow windows: the inbox slides over the workspace instead of docking */
+.workspace { position: relative; }
+.thread-drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.32);
+}
+.thread-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 41;
+  display: flex;
+  box-shadow: var(--shadow);
+  animation: thread-drawer-in 0.14s ease-out;
+}
+.thread-drawer > .thread-inbox { flex: 1; }
+@keyframes thread-drawer-in {
+  from { transform: translateX(-12px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+
+/* compact (icons-only) device palette for narrow windows */
+.palette.compact { padding: 8px 6px; align-items: center; }
+.palette.compact .palette-item { justify-content: center; padding: 6px; width: 44px; }
+.col-resizer.fixed { cursor: default; }
+.col-resizer.fixed:hover { background: var(--border); }
+
+/* inline rename + delete in inbox rows */
+.thread-rename {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  font: inherit;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.thread-action.delete:hover { color: var(--err); }

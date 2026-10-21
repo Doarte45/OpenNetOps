@@ -378,6 +378,21 @@ ipcMain.handle("topology:openExample", async (): Promise<{ path: string; content
   return { path, contents };
 });
 
+// Opening a thread from the inbox that belongs to another topology loads that
+// file directly. Only .onops files are accepted: chats are only ever bound to
+// native files, and this must not become a generic file-read channel.
+ipcMain.handle(
+  "topology:openPath",
+  async (_e, path: unknown): Promise<{ path: string; contents: string }> => {
+    if (typeof path !== "string" || !path.toLowerCase().endsWith(".onops")) {
+      throw new Error("topology:openPath requires an .onops path");
+    }
+    const contents = readFileSync(path, "utf-8");
+    currentTopologyPath = path;
+    return { path, contents };
+  },
+);
+
 // ---------------- app info / diagnostics ----------------
 
 ipcMain.handle("app:info", async (): Promise<{ version: string; logsDir: string }> => {
@@ -458,7 +473,9 @@ function isChatSession(v: unknown): v is ChatSessionRecord {
     typeof s.updatedAt === "number" &&
     Array.isArray(s.messages) &&
     (s.titleGenerated === undefined || typeof s.titleGenerated === "boolean") &&
-    (s.carriedUsage === undefined || isUsageTotals(s.carriedUsage))
+    (s.carriedUsage === undefined || isUsageTotals(s.carriedUsage)) &&
+    (s.status === undefined || s.status === "open" || s.status === "settled") &&
+    (s.settledAt === undefined || typeof s.settledAt === "number")
   );
 }
 

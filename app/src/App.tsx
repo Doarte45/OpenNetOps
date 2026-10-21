@@ -6,7 +6,9 @@ import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
 import { createAgent } from "./agent/agent";
-import { useChatSessions } from "./agent/chatSessionStore";
+import { useChatSessions, type ChatSession } from "./agent/chatSessionStore";
+import { ThreadInbox } from "./agent/ThreadInbox";
+import { threadDevices, useThreadActivity } from "./agent/threads";
 import { useCatalogInfo, useModels } from "./agent/modelStore";
 import { ModelManagerModal } from "./agent/ModelManagerModal";
 import { buildModel, effectiveThinkingLevel, reasoningSupport } from "./agent/models";
@@ -61,6 +63,11 @@ function latestUserText(messages: unknown[]): string {
   return "Agent run_commands";
 }
 
+/** Below this window width the thread sidebar becomes a drawer and the device
+ *  palette shows icons only. ~1400 CSS px is a 13-15" laptop at 125-150%. */
+const NARROW_WIDTH = 1400;
+const COMPACT_PALETTE_WIDTH = 60;
+
 export function App() {
   const [sidecar, setSidecar] = useState<SidecarClient | null>(null);
   const [sidecarErr, setSidecarErr] = useState<string | null>(null);
@@ -87,6 +94,13 @@ export function App() {
   });
 
   // ---- resizable side panels ----
+  const [threadsOpen, setThreadsOpen] = useState<boolean>(
+    () => localStorage.getItem("opennetops.threadsOpen") !== "false",
+  );
+  const [threadsWidth, setThreadsWidth] = useState<number>(() => {
+    const v = Number(localStorage.getItem("opennetops.threadsWidth"));
+    return Number.isFinite(v) && v > 0 ? v : 240;
+  });
   const [leftWidth, setLeftWidth] = useState<number>(() => {
     const v = Number(localStorage.getItem("opennetops.leftWidth"));
     return Number.isFinite(v) && v > 0 ? v : 160;
@@ -99,9 +113,40 @@ export function App() {
     const v = Number(localStorage.getItem("opennetops.inspectorHeight"));
     return Number.isFinite(v) && v > 0 ? v : 320;
   });
+  // On narrow windows (a 13" laptop) a docked inbox would squeeze the canvas,
+  // so the sidebar becomes a drawer over the workspace and the device palette
+  // drops to icons. The docked preference is kept for when the window widens.
+  const [narrow, setNarrow] = useState(() => window.innerWidth < NARROW_WIDTH);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerOpenRef = useRef(drawerOpen);
+  drawerOpenRef.current = drawerOpen;
+  useEffect(() => {
+    const onResize = () => setNarrow(window.innerWidth < NARROW_WIDTH);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  useEffect(() => {
+    if (!narrow) setDrawerOpen(false);
+  }, [narrow]);
+  const sidebarDocked = threadsOpen && !narrow;
+  const sidebarVisible = narrow ? drawerOpen : threadsOpen;
+  const toggleSidebar = useCallback(() => {
+    if (window.innerWidth < NARROW_WIDTH) setDrawerOpen((v) => !v);
+    else setThreadsOpen((v) => !v);
+  }, []);
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const threadsOpenRef = useRef(sidebarDocked);
+  threadsOpenRef.current = sidebarDocked;
+  const threadsWidthRef = useRef(threadsWidth);
+  threadsWidthRef.current = threadsWidth;
   const rightColRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    localStorage.setItem("opennetops.threadsOpen", String(threadsOpen));
+  }, [threadsOpen]);
+  useEffect(() => {
+    localStorage.setItem("opennetops.threadsWidth", String(threadsWidth));
+  }, [threadsWidth]);
   useEffect(() => {
     localStorage.setItem("opennetops.leftWidth", String(leftWidth));
   }, [leftWidth]);
@@ -113,7 +158,7 @@ export function App() {
   }, [inspectorHeight]);
 
   const startColResize = useCallback(
-    (side: "left" | "right") => (e: React.MouseEvent) => {
+    (side: "threads" | "left" | "right") => (e: React.MouseEvent) => {
       e.preventDefault();
       const rect = workspaceRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -122,9 +167,15 @@ export function App() {
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
 
+      // The palette's left edge moves with the thread rail.
+      const paletteLeft =
+        rect.left + (threadsOpenRef.current ? threadsWidthRef.current + 6 : 0);
       const onMove = (ev: MouseEvent) => {
-        if (side === "left") {
-          const next = Math.max(120, Math.min(400, ev.clientX - rect.left));
+        if (side === "threads") {
+          const next = Math.max(180, Math.min(420, ev.clientX - rect.left));
+          setThreadsWidth(next);
+        } else if (side === "left") {
+          const next = Math.max(120, Math.min(400, ev.clientX - paletteLeft));
           setLeftWidth(next);
         } else {
           const next = Math.max(280, Math.min(720, rect.right - ev.clientX));
@@ -549,6 +600,60 @@ export function App() {
     };
   }, [agent, activeSessionId, sidecar, updateActiveMessages, persistActive, markTitleGenerated]);
 
+  // ---- thread inbox: publish what the active thread is doing ----
+  // Only one agent exists at a time, so only the active thread can be live.
+  // Awaiting approval outranks working: it's the state that needs the user.
+  const [agentRunning, setAgentRunning] = useState(false);
+  const needsApproval = pendingApproval !== null;
+  useEffect(() => {
+    if (!agent) return;
+    setAgentRunning(agent.state.isStreaming);
+    return agent.subscribe((event) => {
+      if (event.type === "agent_start") setAgentRunning(true);
+      else if (event.type === "agent_end") setAgentRunning(false);
+    });
+  }, [agent]);
+  useEffect(() => {
+    const setLive = useThreadActivity.getState().setLive;
+    if (!activeSessionId) setLive(null);
+    else if (pendingApproval) setLive({ sessionId: activeSessionId, phase: "approval" });
+    else if (agentRunning) setLive({ sessionId: activeSessionId, phase: "working" });
+    else setLive(null);
+  }, [activeSessionId, pendingApproval, agentRunning]);
+
+  // ---- canvas scope: mark the devices the active thread has touched ----
+  const activeMessages = activeSession?.messages;
+  useEffect(() => {
+    useThreadActivity.getState().setDevices(threadDevices(activeMessages ?? []));
+  }, [activeMessages]);
+
+  // ---- thread inbox: open a thread, switching topology if it needs to ----
+  async function onOpenThread(session: ChatSession) {
+    if (session.id === activeSessionId) return;
+    if (session.topologyPath === tFilePath) {
+      switchTo(session.id);
+      return;
+    }
+    if (session.topologyPath === null) {
+      alert("This thread belongs to an unsaved project that is no longer open.");
+      return;
+    }
+    // A running agent reads whatever topology is on the canvas, so it must
+    // not outlive a switch to another file.
+    if (agentRunning) {
+      if (!confirm("The agent is still running in this thread. Stop it and switch?")) return;
+      agent?.abort();
+    }
+    if (tDirty && !confirm("Discard unsaved changes to this topology?")) return;
+    try {
+      const file = await window.api.openTopologyPath(session.topologyPath);
+      loadFromJSON(JSON.parse(file.contents), file.path);
+      switchTo(session.id);
+    } catch (e) {
+      alert(`Couldn't open ${session.topologyPath}: ${e}`);
+    }
+  }
+
   // ---- push topology to sidecar whenever the document changes ----
   // Debounced so that dragging a node doesn't fire one HTTP request per frame.
   const lastPushedRef = useRef<string>("");
@@ -725,6 +830,15 @@ export function App() {
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+      if (e.key === "Escape" && drawerOpenRef.current) {
+        setDrawerOpen(false);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setHelpOpen(false);
@@ -740,7 +854,7 @@ export function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [toggleSidebar]);
 
   // Command palette entries. Store actions are read lazily via getState() so
   // each run uses the live store; file ops close over the handlers above.
@@ -760,6 +874,7 @@ export function App() {
     { id: "tool.circle", group: "Tools", title: "Ellipse tool", shortcut: "4", run: () => useTopology.getState().setToolMode("circle") },
     { id: "tool.text", group: "Tools", title: "Text tool", shortcut: "5", run: () => useTopology.getState().setToolMode("text") },
     { id: "tool.link", group: "Tools", title: "Link tool", shortcut: "6 / L", run: () => useTopology.getState().setToolMode("link") },
+    { id: "view.threads", group: "View", title: "Toggle thread sidebar", shortcut: `${MOD}+B`, run: toggleSidebar },
     { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
     { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
     { id: "creds.manage", group: "Credentials", title: "Manage credentials…", run: () => void openCredentialManager() },
@@ -771,6 +886,18 @@ export function App() {
   return (
     <div className="app" style={{ gridTemplateRows: "auto auto 1fr" }}>
       <div className="toolbar">
+        <button
+          className={`sidebar-toggle${sidebarVisible ? " active" : ""}`}
+          title={`${sidebarVisible ? "Hide" : "Show"} threads (${MOD}+B)`}
+          aria-label="Toggle thread sidebar"
+          onClick={toggleSidebar}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
+            <line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
+          </svg>
+          {!sidebarVisible && needsApproval && <span className="sidebar-toggle-dot" />}
+        </button>
         <strong>OpenNetOps</strong>
         <FileMenu
           canSave={tDirty || !tFilePath}
@@ -854,10 +981,45 @@ export function App() {
       <div
         className="workspace"
         ref={workspaceRef}
-        style={{ gridTemplateColumns: `${leftWidth}px 6px 1fr 6px ${rightWidth}px` }}
+        style={{
+          gridTemplateColumns: `${sidebarDocked ? `${threadsWidth}px 6px ` : ""}${narrow ? COMPACT_PALETTE_WIDTH : leftWidth}px 6px 1fr 6px ${rightWidth}px`,
+        }}
       >
-        <NodePalette />
-        <div className="col-resizer" onMouseDown={startColResize("left")} />
+        {sidebarDocked && (
+          <>
+            <ThreadInbox
+              topologyPath={tFilePath}
+              onOpenThread={(s) => void onOpenThread(s)}
+              onNewThread={() => newSessionForPath(tFilePath)}
+              onCollapse={() => setThreadsOpen(false)}
+            />
+            <div className="col-resizer" onMouseDown={startColResize("threads")} />
+          </>
+        )}
+        {narrow && drawerOpen && (
+          <>
+            <div className="thread-drawer-scrim" onClick={() => setDrawerOpen(false)} />
+            <div className="thread-drawer" style={{ width: threadsWidth }}>
+              <ThreadInbox
+                topologyPath={tFilePath}
+                onOpenThread={(s) => {
+                  setDrawerOpen(false);
+                  void onOpenThread(s);
+                }}
+                onNewThread={() => {
+                  setDrawerOpen(false);
+                  newSessionForPath(tFilePath);
+                }}
+                onCollapse={() => setDrawerOpen(false)}
+              />
+            </div>
+          </>
+        )}
+        <NodePalette compact={narrow} />
+        <div
+          className={`col-resizer${narrow ? " fixed" : ""}`}
+          onMouseDown={narrow ? undefined : startColResize("left")}
+        />
         <Canvas
           showInterfaceLabels={showInterfaceLabels}
           onQuickAction={(deviceName, actionId) => {

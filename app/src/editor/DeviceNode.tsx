@@ -5,6 +5,7 @@ import { useTopology } from "./topologyStore";
 import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";
 import { useThreadActivity } from "../agent/threads";
+import { useCanvasHighlight } from "./canvasHighlight";
 
 export interface DeviceNodeData {
   name: string;
@@ -22,6 +23,10 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   const runtimeStatus = useRuntimeStatus((s) => s.byName[data.name]);
   // How the open thread used this device (show commands vs config).
   const threadTouch = useThreadActivity((s) => s.devices[data.name]);
+  // Emphasis from a chat entity chip: hover highlight, and a pulse on click
+  // (keyed by nonce so a repeat click restarts it).
+  const hovered = useCanvasHighlight((s) => s.hovered.includes(id));
+  const pulseNonce = useCanvasHighlight((s) => (s.pulse?.ids.includes(id) ? s.pulse.nonce : 0));
   return (
     <div
       className={[
@@ -69,6 +74,13 @@ ${threadTouch === "config" ? "This thread ran config here" : "This thread inspec
           <img src={sym.symbol} alt={sym.label} draggable={false} />
         ) : (
           <div className="device-fallback">?</div>
+        )}
+        {(hovered || pulseNonce > 0) && (
+          <span
+            key={pulseNonce}
+            className={`focus-ring${hovered ? " hovered" : ""}${pulseNonce ? " pulse" : ""}`}
+            aria-hidden="true"
+          />
         )}
         {threadTouch && (
           <span className={`thread-touch-badge ${threadTouch}`} aria-hidden="true">

@@ -114,7 +114,7 @@ function summarizeToolArgs(name: string, args: unknown): React.ReactNode {
   return keys.length === 0 ? null : keys.join(", ");
 }
 
-function ToolCallBubble({ name, args }: { name: string; args: unknown }) {
+function ToolCallBubble({ name, args, enter }: { name: string; args: unknown; enter?: boolean }) {
   const summary = summarizeToolArgs(name, args);
   const hasArgs = Boolean(
     args && typeof args === "object" && Object.keys(args as object).length > 0,
@@ -122,7 +122,7 @@ function ToolCallBubble({ name, args }: { name: string; args: unknown }) {
   const pretty =
     typeof args === "string" ? args : JSON.stringify(args, null, 2);
   return (
-    <div className="msg toolcall">
+    <div className={`msg toolcall${enter ? " enter" : ""}`}>
       <span className="pill">
         <span className="verb">called</span>
         <span>{name}</span>
@@ -143,7 +143,7 @@ function ToolCallBubble({ name, args }: { name: string; args: unknown }) {
   );
 }
 
-function ToolResultBubble({ name, content }: { name: string; content: any[] }) {
+function ToolResultBubble({ name, content, enter }: { name: string; content: any[]; enter?: boolean }) {
   const text = content
     .filter((c) => c.type === "text")
     .map((c) => c.text)
@@ -151,7 +151,7 @@ function ToolResultBubble({ name, content }: { name: string; content: any[] }) {
   const lineCount = text.split("\n").length;
   const long = lineCount > 12;
   return (
-    <div className="msg toolresult">
+    <div className={`msg toolresult${enter ? " enter" : ""}`}>
       <span className="pill">
         <span className="verb">result</span>
         <span>{name}</span>
@@ -170,13 +170,13 @@ function ToolResultBubble({ name, content }: { name: string; content: any[] }) {
   );
 }
 
-function RejectedBubble({ name, content }: { name: string; content: any[] }) {
+function RejectedBubble({ name, content, enter }: { name: string; content: any[]; enter?: boolean }) {
   const text = content
     .filter((c) => c.type === "text")
     .map((c) => c.text)
     .join(" ");
   return (
-    <div className="msg toolresult rejected">
+    <div className={`msg toolresult rejected${enter ? " enter" : ""}`}>
       <span className="pill">
         <span className="verb">rejected</span>
         <span>{name}</span>
@@ -228,17 +228,21 @@ function StatusBubble({
   );
 }
 
+/** `enter` plays the arrival animation — only for messages that arrive live,
+ *  not for a transcript being opened. */
 function renderMessage(
   m: any,
   idx: number,
   onOpenImage: (image: ImageContent) => void,
+  enter = false,
 ): React.ReactNode[] {
   const role = m.role as string | undefined;
   if (!role) return [];
+  const enterCls = enter ? " enter" : "";
 
   if (isSummaryMessage(m)) {
     return [
-      <div key={`${idx}-summary`} className="msg compaction">
+      <div key={`${idx}-summary`} className={`msg compaction${enterCls}`}>
         <details>
           <summary>
             Earlier conversation summarized · {m.compaction.replaced} message
@@ -257,7 +261,7 @@ function renderMessage(
       .join("");
     const images = ((m.content ?? []) as unknown[]).filter(isImageBlock);
     return [
-      <div key={`${idx}-u`} className="msg user">
+      <div key={`${idx}-u`} className={`msg user${enterCls}`}>
         <div className="header">you</div>
         {text}
         {images.length > 0 && (
@@ -281,31 +285,32 @@ function renderMessage(
   if (role === "assistant") {
     const out: React.ReactNode[] = [];
     let textBuffer = "";
+    // Text segments are keyed by where they start, so a streaming segment
+    // keeps its element (and doesn't replay its entrance) once a tool call
+    // follows it.
+    let textStart = 0;
+    const flushText = () => {
+      if (textBuffer.trim()) {
+        out.push(
+          <div key={`${idx}-a-text-${textStart}`} className={`msg assistant${enterCls}`}>
+            <div className="header">assistant</div>
+            <Markdown text={textBuffer} />
+          </div>,
+        );
+      }
+      textBuffer = "";
+    };
     const contents = (m.content ?? []) as any[];
     contents.forEach((c, i) => {
       if (c.type === "text") {
+        if (!textBuffer) textStart = i;
         textBuffer += c.text;
       } else if (c.type === "toolCall") {
-        if (textBuffer.trim()) {
-          out.push(
-            <div key={`${idx}-a-text-${i}`} className="msg assistant">
-              <div className="header">assistant</div>
-              <Markdown text={textBuffer} />
-            </div>,
-          );
-          textBuffer = "";
-        }
-        out.push(<ToolCallBubble key={`${idx}-tc-${i}`} name={c.name} args={c.arguments} />);
+        flushText();
+        out.push(<ToolCallBubble key={`${idx}-tc-${i}`} name={c.name} args={c.arguments} enter={enter} />);
       }
     });
-    if (textBuffer.trim()) {
-      out.push(
-        <div key={`${idx}-a-text-end`} className="msg assistant">
-          <div className="header">assistant</div>
-          <Markdown text={textBuffer} />
-        </div>,
-      );
-    }
+    flushText();
     return out;
   }
 
@@ -313,13 +318,14 @@ function renderMessage(
     // A rejection ends the run with no closing assistant message (see
     // shouldStopAfterTurn in agent.ts), so the bubble itself has to say so.
     if (isRejected(m.details)) {
-      return [<RejectedBubble key={`${idx}-tr`} name={m.toolName ?? "tool"} content={m.content ?? []} />];
+      return [<RejectedBubble key={`${idx}-tr`} name={m.toolName ?? "tool"} content={m.content ?? []} enter={enter} />];
     }
     return [
       <ToolResultBubble
         key={`${idx}-tr`}
         name={m.toolName ?? "tool"}
         content={m.content ?? []}
+        enter={enter}
       />,
     ];
   }
@@ -379,6 +385,14 @@ export function ChatPanel({
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const transcriptRef = useRef<HTMLDivElement>(null);
+  // Arrival-animation bookkeeping, per agent (i.e. thread): `index` is where
+  // live messages start; `streamed` holds the indexes of finished assistant
+  // messages that replaced a streamed partial.
+  const liveFrom = useRef<{ agent: unknown; index: number; streamed: Set<number> }>({
+    agent: null,
+    index: 0,
+    streamed: new Set(),
+  });
   const activeItemRef = useRef<HTMLButtonElement>(null);
   // Set when the user presses Stop, so the resulting rejection isn't surfaced
   // as an error bubble.
@@ -853,6 +867,18 @@ export function ChatPanel({
   }
 
   const messages = agent.state.messages ?? [];
+  // Messages at or past this index arrived while the thread was open and get
+  // the arrival animation; the ones it opened with don't. Shrinks with
+  // compaction, which rewrites the transcript in place.
+  if (liveFrom.current.agent !== agent) {
+    liveFrom.current = { agent, index: messages.length, streamed: new Set() };
+  } else if (messages.length < liveFrom.current.index) {
+    liveFrom.current.index = messages.length;
+    liveFrom.current.streamed.clear();
+  }
+  // The in-flight partial becomes the message at the end of the transcript.
+  if (agent.state.streamingMessage) liveFrom.current.streamed.add(messages.length);
+  const { index: liveIndex, streamed } = liveFrom.current;
   const streamingMessage = agent.state.streamingMessage as any;
   // Read from the live transcript rather than the persisted session, which
   // is only mirrored after a debounce.
@@ -878,11 +904,15 @@ export function ChatPanel({
             <code>/model</code> and <code>/reasoning</code>.
           </div>
         )}
-        {messages.flatMap((m: any, i: number) => renderMessage(m, i, setLightbox))}
+        {messages.flatMap((m: any, i: number) =>
+          // A finished assistant message replaces its streamed partial, which
+          // already animated in — don't play it twice.
+          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i)),
+        )}
         {/* Partial assistant message for the in-flight turn. The agent clears
             streamingMessage and pushes the final message in the same step, so
             this never double-renders the completed message. */}
-        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox)}
+        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true)}
         {status && !pendingApproval && (
           <StatusBubble
             status={status}
@@ -897,12 +927,12 @@ export function ChatPanel({
           />
         )}
         {error && (
-          <div className="msg tool">
+          <div className="msg tool enter">
             <div className="header">error</div>
             {error}
           </div>
         )}
-        {notice && <div className="msg notice">{notice}</div>}
+        {notice && <div className="msg notice enter">{notice}</div>}
       </div>
       {queued.length > 0 && (
         <div className="composer-queue">

@@ -17,7 +17,8 @@ export function fitView(): void {
   fitViewFn?.();
 }
 
-type FocusNodesFn = (ids: string[]) => void;
+/** Returns how long (ms) the viewport will be moving — 0 if it stayed put. */
+type FocusNodesFn = (ids: string[]) => number;
 
 let focusNodesFn: FocusNodesFn | null = null;
 
@@ -26,7 +27,9 @@ export function registerFocusNodes(fn: FocusNodesFn | null): void {
   focusNodesFn = fn;
 }
 
-/** Pan/zoom the canvas so the given nodes are in view, if a canvas is mounted. */
-export function focusNodes(ids: string[]): void {
-  if (ids.length > 0) focusNodesFn?.(ids);
+/** Bring the given nodes into view if they aren't already, if a canvas is
+ *  mounted. Returns how long the viewport will be moving (0 if it didn't). */
+export function focusNodes(ids: string[]): number {
+  if (ids.length === 0) return 0;
+  return focusNodesFn?.(ids) ?? 0;
 }

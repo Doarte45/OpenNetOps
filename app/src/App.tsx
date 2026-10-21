@@ -620,6 +620,17 @@ export function App() {
       alert(`Failed to parse topology JSON: ${e}`);
     }
   }
+  async function onOpenExample() {
+    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    try {
+      const file = await window.api.openExampleTopology();
+      // Unsaved, like an import: main cleared its path so Save goes to Save As.
+      loadFromJSON(JSON.parse(file.contents), null);
+      newSessionForPath(null);
+    } catch (e) {
+      alert(`Failed to open the example topology: ${e}`);
+    }
+  }
   async function onSave(): Promise<boolean> {
     try {
       const saved = await window.api.saveTopology(toJSON(), `${tName}.onops`);
@@ -736,6 +747,7 @@ export function App() {
   const commands: Command[] = [
     { id: "file.new", group: "File", title: "New topology", shortcut: `${MOD}+N`, run: onNew },
     { id: "file.open", group: "File", title: "Open topology…", shortcut: `${MOD}+O`, run: () => void onOpen() },
+    { id: "file.openExample", group: "File", title: "Open example topology", run: () => void onOpenExample() },
     { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
     { id: "edit.undo", group: "Edit", title: "Undo", shortcut: `${MOD}+Z`, run: () => useTopology.getState().undo() },
@@ -753,6 +765,7 @@ export function App() {
     { id: "creds.manage", group: "Credentials", title: "Manage credentials…", run: () => void openCredentialManager() },
     { id: "models.manage", group: "Models", title: "Manage models…", run: () => setModelManagerOpen(true) },
     { id: "help.shortcuts", group: "Help", title: "Keyboard shortcuts", shortcut: "?", run: () => setHelpOpen(true) },
+    { id: "help.logs", group: "Help", title: "Open logs folder", run: () => void window.api.openLogsFolder() },
   ];
 
   return (
@@ -763,6 +776,7 @@ export function App() {
           canSave={tDirty || !tFilePath}
           onNew={onNew}
           onOpen={() => void onOpen()}
+          onOpenExample={() => void onOpenExample()}
           onSave={() => void onSave()}
           onSaveAs={() => void onSaveAs()}
           onOpenCredentialManager={() => void openCredentialManager()}
@@ -905,7 +919,16 @@ export function App() {
             />
           ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>
-              {sidecarErr ? `Startup error: ${sidecarErr}` : "Initializing agent…"}
+              {sidecarErr ? (
+                <span>
+                  Startup error: {sidecarErr}.{" "}
+                  <a href="#" onClick={(e) => { e.preventDefault(); void window.api.openLogsFolder(); }}>
+                    Open logs folder
+                  </a>
+                </span>
+              ) : (
+                "Initializing agent…"
+              )}
             </div>
           )}
         </div>

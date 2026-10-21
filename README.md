@@ -79,11 +79,37 @@ import work.
 
 ### Packaged layout
 
-There is no installer yet, but the main process already resolves the backend
-in a packaged-aware way: in dev it uses `<repo>/backend` (with
-`backend/.venv`); when `app.isPackaged` it expects the backend tree — the
-`opennetops_backend/` package plus its `.venv/` — copied verbatim to
-`<resources>/backend`. A future installer must produce that layout.
+In a packaged build the sidecar is a PyInstaller one-folder executable, so
+testers don't need Python. `backend/packaging/` holds the spec and a build
+script that freezes it to `backend/dist/opennetops-backend/` and smoke-tests
+the result. electron-builder copies that folder to `<resources>/backend`, and
+`main.ts` runs `opennetops-backend.exe` from there when `app.isPackaged`. In
+dev, it still runs `python -m opennetops_backend.main` from `backend/.venv`.
+
+Packaged builds also log main-process and sidecar output to
+`<userData>/logs/main.log` (Help overlay → **Open logs folder**).
+
+## Building a release
+
+```powershell
+cd backend
+.venv\Scripts\python -m pip install -e ".[package]"   # PyInstaller, once
+cd ..\app
+npm run dist        # freeze sidecar + build app + installers
+npm run dist:app    # same, reusing the last sidecar build
+```
+
+Output goes to `app/dist/`: an NSIS per-user installer
+(`OpenNetOps-Setup-<version>.exe`) and a portable exe. The version comes from
+`app/package.json`. Builds are unsigned (see `docs/ALPHA.md` for what testers
+will see).
+
+To publish, push a tag such as `v0.1.0-alpha.1`. `.github/workflows/release.yml`
+runs the tests, builds on `windows-latest`, and creates a GitHub prerelease
+with the installers attached and `docs/ALPHA.md` as the release notes.
+
+The app icon is `app/build/icon.svg`. After editing it, run `npm run icon` to
+regenerate `icon.png`, which electron-builder turns into the `.ico`.
 
 ## Tests
 

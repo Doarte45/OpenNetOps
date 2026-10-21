@@ -81,6 +81,9 @@ const api = {
   saveTopologyAs: (doc: unknown, defaultName?: string): Promise<string | null> =>
     ipcRenderer.invoke("topology:saveAs", doc, defaultName),
   resetTopologyPath: (): void => ipcRenderer.send("topology:reset"),
+  openExampleTopology: (): Promise<OpenedFile> => ipcRenderer.invoke("topology:openExample"),
+  appInfo: (): Promise<{ version: string; logsDir: string }> => ipcRenderer.invoke("app:info"),
+  openLogsFolder: (): Promise<void> => ipcRenderer.invoke("app:openLogs"),
   pickCredPath: (): Promise<string | null> => ipcRenderer.invoke("dialog:credPath"),
   chats: {
     list: (): Promise<ChatSessionRecord[]> => ipcRenderer.invoke("chats:list"),

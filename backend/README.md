@@ -20,6 +20,17 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 ```
 
+## Freeze for packaging
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[package]"
+.venv\Scripts\python packaging\build_sidecar.py
+```
+
+This writes a PyInstaller one-folder build to `dist/opennetops-backend/`, then
+checks that it announces a port and can import netmiko (`--self-test`). The
+app's `npm run dist` runs this step for you.
+
 ## Run the sidecar standalone
 
 ```powershell

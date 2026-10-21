@@ -1,6 +1,6 @@
 {
   "name": "opennetops-app",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.1",
   "private": true,
   "type": "module",
   "main": "out/main/main.js",
@@ -9,7 +9,11 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "icon": "electron scripts/render-icon.cjs",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "dist": "npm run build:sidecar && npm run dist:app",
+    "dist:app": "electron-vite build && electron-builder --win"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "^0.84.4",
@@ -32,9 +36,12 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.2",
     "electron": "^33.0.0",
+    "electron-builder": "^26.15.3",
     "electron-vite": "^2.3.0",
     "typescript": "^5.6.2",
     "vite": "^5.4.8",
     "vitest": "^2.1.9"
-  }
+  },
+  "description": "Agent-driven network operations harness",
+  "author": "OpenNetOps"
 }

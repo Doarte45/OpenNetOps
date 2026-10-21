@@ -4,6 +4,7 @@ interface Props {
   canSave: boolean;
   onNew(): void;
   onOpen(): void;
+  onOpenExample(): void;
   onSave(): void;
   onSaveAs(): void;
   onOpenCredentialManager(): void;
@@ -13,6 +14,7 @@ export function FileMenu({
   canSave,
   onNew,
   onOpen,
+  onOpenExample,
   onSave,
   onSaveAs,
   onOpenCredentialManager,
@@ -58,6 +60,9 @@ export function FileMenu({
           <button onClick={() => run(onOpen)}>
             <span>Open…</span>
             <span className="kbd">Ctrl+O</span>
+          </button>
+          <button onClick={() => run(onOpenExample)}>
+            <span>Open example topology</span>
           </button>
           <button onClick={() => run(onSave)} disabled={!canSave}>
             <span>Save</span>

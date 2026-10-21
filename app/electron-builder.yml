@@ -1,0 +1,43 @@
+# Packaging config. `npm run dist` freezes the sidecar, builds the app, and
+# writes installers to app/dist/.
+appId: com.opennetops.app
+productName: OpenNetOps
+directories:
+  output: dist
+  buildResources: build
+
+# Main and preload only import electron + node builtins, and the renderer is
+# fully bundled by Vite, so node_modules is not needed at runtime.
+files:
+  - out/**/*
+  - package.json
+  - "!node_modules/**/*"
+
+extraResources:
+  # PyInstaller one-folder build from backend/packaging/build_sidecar.py.
+  # main.ts runs <resources>/backend/opennetops-backend(.exe).
+  - from: ../backend/dist/opennetops-backend
+    to: backend
+  - from: ../samples/Setup.onops
+    to: samples/Setup.onops
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: x64
+    - target: portable
+      arch: x64
+
+nsis:
+  # Per-user install (%LOCALAPPDATA%\Programs): no admin prompt.
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: ${productName}-Setup-${version}.${ext}
+
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}
+
+# Releases are uploaded by .github/workflows/release.yml, not electron-builder.
+publish: null

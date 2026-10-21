@@ -115,6 +115,10 @@ export interface Api {
   saveTopology(doc: unknown, defaultName?: string): Promise<string | null>;
   saveTopologyAs(doc: unknown, defaultName?: string): Promise<string | null>;
   resetTopologyPath(): void;
+  /** Open the bundled example topology as an unsaved project. */
+  openExampleTopology(): Promise<OpenedFile>;
+  appInfo(): Promise<{ version: string; logsDir: string }>;
+  openLogsFolder(): Promise<void>;
   pickCredPath(): Promise<string | null>;
   chats: {
     list(): Promise<ChatSessionRecord[]>;

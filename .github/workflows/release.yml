@@ -1,0 +1,69 @@
+# Builds the Windows installers and attaches them to a GitHub Release.
+# Trigger: push a tag like v0.1.0-alpha.1 (or run manually for a test build,
+# which uploads the installers as a workflow artifact instead).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Backend venv
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install -e ".[dev,package]"
+
+      - name: Backend tests
+        working-directory: backend
+        run: .venv\Scripts\python -m pytest
+
+      - name: App install
+        working-directory: app
+        run: npm ci
+
+      - name: App checks
+        working-directory: app
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build installers
+        working-directory: app
+        run: npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers
+          path: |
+            app/dist/*.exe
+            app/dist/*.blockmap
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body_path: docs/ALPHA.md
+          files: |
+            app/dist/OpenNetOps-Setup-*.exe
+            app/dist/OpenNetOps-*-portable.exe

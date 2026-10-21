@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage } from "electron";
+import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
 import {
   existsSync,
@@ -22,6 +22,7 @@ import {
   inflateMessages,
   refForImage,
 } from "./chatImages";
+import { appendLog, initLogFile } from "./logFile";
 import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
 import {
   isThinkingLevel,
@@ -35,11 +36,17 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
 
+const LOGS_DIR = join(app.getPath("userData"), "logs");
+initLogFile(LOGS_DIR);
+console.log(
+  `[main] OpenNetOps ${app.getVersion()} starting (packaged=${app.isPackaged}, userData=${app.getPath("userData")})`,
+);
+
 // Backend location contract:
-//  - dev: <repo>/backend with backend/.venv from the Phase 1 setup
-//  - packaged: <resources>/backend with the identical internal layout
-//    (opennetops_backend/ package + .venv/). A future installer must copy
-//    the backend tree, venv included, into resources/backend.
+//  - dev: <repo>/backend, run as `python -m opennetops_backend.main` with the
+//    backend/.venv interpreter
+//  - packaged: <resources>/backend holds the PyInstaller one-folder build
+//    (backend/packaging/), run directly as opennetops-backend(.exe)
 function backendDir(): string {
   return app.isPackaged
     ? join(process.resourcesPath, "backend")
@@ -124,8 +131,23 @@ function scheduleRespawn(): void {
   }, delay);
 }
 
+// Bundled read-only resources (the example topology). Packaged builds get them
+// via electron-builder's extraResources.
+function resourceDir(name: string): string {
+  return app.isPackaged ? join(process.resourcesPath, name) : join(PROJECT_ROOT, name);
+}
+
+function sidecarCommand(): { command: string; args: string[] } {
+  const args = ["--port", "0"];
+  if (app.isPackaged) {
+    const exe = process.platform === "win32" ? "opennetops-backend.exe" : "opennetops-backend";
+    return { command: join(backendDir(), exe), args };
+  }
+  return { command: findPython(), args: ["-m", "opennetops_backend.main", ...args] };
+}
+
 function findPython(): string {
-  // Prefer the backend venv (repo layout in dev, resources/backend packaged).
+  // Prefer the dev venv.
   const venvPython =
     process.platform === "win32"
       ? join(backendDir(), ".venv", "Scripts", "python.exe")
@@ -138,12 +160,14 @@ function findPython(): string {
 function startSidecar(): Promise<SidecarInfo> {
   if (sidecarReady) return sidecarReady;
   sidecarReady = new Promise((resolveInfo, rejectInfo) => {
-    const python = findPython();
-    console.log(`[main] starting sidecar: ${python} -m opennetops_backend.main`);
-    const child = spawn(python, ["-m", "opennetops_backend.main", "--port", "0"], {
+    const { command, args } = sidecarCommand();
+    console.log(`[main] starting sidecar: ${command} ${args.join(" ")}`);
+    const child = spawn(command, args, {
       cwd: backendDir(),
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
       stdio: ["ignore", "pipe", "pipe"],
+      // The frozen sidecar is a console exe; don't flash a window for it.
+      windowsHide: true,
     });
     sidecarProcess = child;
 
@@ -182,8 +206,12 @@ function startSidecar(): Promise<SidecarInfo> {
       }
       // Echo subsequent stdout for diagnostics.
       process.stdout.write(`[sidecar] ${chunk}`);
+      appendLog(`[sidecar] ${chunk}`);
     });
-    child.stderr?.on("data", (chunk) => process.stderr.write(`[sidecar] ${chunk}`));
+    child.stderr?.on("data", (chunk) => {
+      process.stderr.write(`[sidecar] ${chunk}`);
+      appendLog(`[sidecar] ${chunk}`);
+    });
 
     child.on("exit", (code, signal) => {
       console.log(`[main] sidecar exited (code=${code} signal=${signal})`);
@@ -237,6 +265,8 @@ function createWindow(): void {
     width: 1280,
     height: 800,
     backgroundColor: "#161618",
+    // Packaged builds take the icon from the exe; this covers dev.
+    icon: app.isPackaged ? undefined : join(PROJECT_ROOT, "app", "build", "icon.png"),
     titleBarStyle: "hidden",
     titleBarOverlay: {
       color: "#202023", // matches .toolbar background so the row is one color
@@ -337,6 +367,26 @@ ipcMain.handle(
 
 ipcMain.on("topology:reset", () => {
   currentTopologyPath = null;
+});
+
+// The bundled example is opened as an unsaved project: its packaged location is
+// read-only, so Save must go through Save As.
+ipcMain.handle("topology:openExample", async (): Promise<{ path: string; contents: string }> => {
+  const path = join(resourceDir("samples"), "Setup.onops");
+  const contents = readFileSync(path, "utf-8");
+  currentTopologyPath = null;
+  return { path, contents };
+});
+
+// ---------------- app info / diagnostics ----------------
+
+ipcMain.handle("app:info", async (): Promise<{ version: string; logsDir: string }> => {
+  return { version: app.getVersion(), logsDir: LOGS_DIR };
+});
+
+ipcMain.handle("app:openLogs", async (): Promise<void> => {
+  const error = await shell.openPath(LOGS_DIR);
+  if (error) console.error(`[main] failed to open logs folder: ${error}`);
 });
 
 // ---------------- chats: persisted agent sessions ----------------
@@ -893,9 +943,13 @@ ipcMain.handle("models:catalog", async (_e, force: unknown): Promise<CatalogSnap
 
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
   if (!mainWindow) return null;
+  // Default to Documents rather than the working directory, which for an
+  // installed build is under Program Files / the install dir.
+  const defaultDir = join(app.getPath("documents"), "OpenNetOps");
+  mkdirSync(defaultDir, { recursive: true });
   const result = await dialog.showSaveDialog(mainWindow, {
     title: "Select / create credential file",
-    defaultPath: "creds.enc",
+    defaultPath: join(defaultDir, "creds.enc"),
     filters: [{ name: "Encrypted credentials", extensions: ["enc"] }],
   });
   return result.canceled ? null : result.filePath ?? null;

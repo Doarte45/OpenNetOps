@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { MOD, SHORTCUT_GROUPS } from "./shortcuts";
 
 interface Props {
@@ -8,6 +8,11 @@ interface Props {
 /** Read-only reference of every keyboard shortcut, grouped by category.
  *  Reuses the shared `.modal-overlay` shell; Esc or backdrop click closes. */
 export function HelpOverlay({ onClose }: Props) {
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    window.api.appInfo().then((info) => setVersion(info.version)).catch(() => {});
+  }, []);
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -42,6 +47,10 @@ export function HelpOverlay({ onClose }: Props) {
           Tip: press <span className="kbd">{MOD}+K</span> for the command palette.
           Right-click the canvas or a device for more actions.
         </p>
+        <div className="help-overlay-footer">
+          <span>OpenNetOps {version ?? ""}</span>
+          <button onClick={() => void window.api.openLogsFolder()}>Open logs folder</button>
+        </div>
       </div>
     </div>
   );

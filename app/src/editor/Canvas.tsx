@@ -791,6 +791,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
           <ul>
             <li>Drag a device from the palette on the left onto the canvas.</li>
             <li>Or ask the agent on the right to generate a topology.</li>
+            <li>New here? Try File → Open example topology (simulated devices).</li>
             <li>
               Press <span className="kbd">{MOD}+K</span> for commands,{" "}
               <span className="kbd">?</span> for shortcuts.

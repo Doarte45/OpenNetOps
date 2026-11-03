@@ -27,6 +27,7 @@
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
 import {
   claudeCliStatus,
+  pathToStore,
   requireClaudeCli,
   writeConfiguredPath,
   type ClaudeCliStatus,
@@ -466,12 +467,13 @@ export function registerClaudeIpc(): void {
       properties: ["openFile"],
       filters:
         process.platform === "win32"
-          ? [{ name: "Claude Code", extensions: ["exe"] }]
+          ? // claude.cmd is npm's shim; it's stored as the binary it launches.
+            [{ name: "Claude Code", extensions: ["exe", "cmd"] }]
           : [{ name: "All files", extensions: ["*"] }],
     };
     const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (result.canceled || !result.filePaths[0]) return null;
-    writeConfiguredPath(result.filePaths[0]);
+    writeConfiguredPath(pathToStore(result.filePaths[0]));
     modelCache = null;
     return claudeCliStatus(true);
   });

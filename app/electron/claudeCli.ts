@@ -4,12 +4,27 @@
 // whichever `claude` the user installed and signed in to themselves. This
 // module finds it (a path the user picked, then PATH, then the installers'
 // default locations) and checks that it runs.
+//
+// On Windows, `npm i -g @anthropic-ai/claude-code` puts no claude.exe on
+// PATH, only npm's shims (claude.cmd, claude.ps1, claude). Those need a
+// shell, and main never runs the stored path through one, so a claude.cmd is
+// resolved to the binary it launches (resolveNpmShim), and that binary is
+// what gets run and handed to the SDK.
 
 import { app } from "electron";
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
 
 /** The Claude Code version the Agent SDK in package.json was built against
  *  (its manifest.json). Older installs may lack options the harness uses. */
@@ -30,7 +45,12 @@ export type ClaudeCliStatus =
   | { state: "missing"; searched: string[] }
   | { state: "invalid"; path: string; source: "configured" | "path" | "default"; error: string };
 
-const exe = process.platform === "win32" ? "claude.exe" : "claude";
+const isWindows = process.platform === "win32";
+const exe = isWindows ? "claude.exe" : "claude";
+/** npm's Windows shim for a global install. */
+const npmShim = "claude.cmd";
+
+type Source = "configured" | "path" | "default";
 
 function configFilePath(): string {
   return join(app.getPath("userData"), "claude-cli.json");
@@ -71,14 +91,122 @@ function defaultLocations(): string[] {
   const locations = [join(home, ".local", "bin", exe), join(home, ".claude", "local", exe)];
   if (process.platform === "darwin") locations.push("/opt/homebrew/bin/claude", "/usr/local/bin/claude");
   if (process.platform === "linux") locations.push("/usr/local/bin/claude", "/usr/bin/claude");
+  if (isWindows) for (const prefix of npmPrefixes()) locations.push(join(prefix, npmShim));
   return locations;
 }
 
+/** Where `npm i -g` puts its shims on Windows (the prefix directory itself).
+ *  Read from npm's own settings rather than by running npm: npm.cmd would
+ *  need a shell. */
+function npmPrefixes(): string[] {
+  const prefixes: string[] = [];
+  const fromEnv = process.env.npm_config_prefix ?? process.env.NPM_CONFIG_PREFIX;
+  if (fromEnv) prefixes.push(fromEnv);
+  try {
+    const npmrc = readFileSync(join(homedir(), ".npmrc"), "utf-8");
+    const m = /^\s*prefix\s*=\s*(.+?)\s*$/m.exec(npmrc);
+    if (m) prefixes.push(m[1]!.replace(/^["']|["']$/g, ""));
+  } catch {
+    // no user .npmrc
+  }
+  if (process.env.APPDATA) prefixes.push(join(process.env.APPDATA, "npm"));
+  return [...new Set(prefixes)];
+}
+
 function pathLocations(): string[] {
-  return (process.env.PATH ?? "")
-    .split(delimiter)
-    .filter(Boolean)
-    .map((dir) => join(dir, exe));
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
+  return dirs.flatMap((dir) => (isWindows ? [join(dir, exe), join(dir, npmShim)] : [join(dir, exe)]));
+}
+
+function isShim(path: string): boolean {
+  return isWindows && extname(path).toLowerCase() === ".cmd";
+}
+
+/** A real Windows executable starts with the "MZ" header. The npm package's
+ *  bin/claude.exe is a text placeholder until its postinstall replaces it. */
+function isNativeExe(path: string): boolean {
+  try {
+    const fd = openSync(path, "r");
+    try {
+      const head = Buffer.alloc(2);
+      return readSync(fd, head, 0, 2, 0) === 2 && head.toString("latin1") === "MZ";
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+}
+
+export type ShimResolution = { ok: true; path: string } | { ok: false; error: string };
+
+const REINSTALL_HINT =
+  "Reinstall it with `npm i -g @anthropic-ai/claude-code` (without --ignore-scripts or --omit=optional), " +
+  `or use the native installer: ${CLAUDE_CODE_INSTALL_URL}.`;
+
+/**
+ * Resolve npm's claude.cmd to the binary it launches, without running it.
+ *
+ * The shim runs `"%dp0%\node_modules\@anthropic-ai\claude-code\bin\claude.exe" %*`,
+ * %dp0% being the shim's directory. The package's postinstall replaces that
+ * claude.exe placeholder with the native binary from its platform package
+ * (@anthropic-ai/claude-code-win32-<arch>); if the postinstall didn't run,
+ * the platform package's own claude.exe is used instead. Releases up to
+ * 2.1.110 ran cli.js with node; those are reported, not run.
+ */
+export function resolveNpmShim(shimPath: string): ShimResolution {
+  let text: string;
+  try {
+    if (statSync(shimPath).size > 64 * 1024) return { ok: false, error: "Not an npm shim (file too large)." };
+    text = readFileSync(shimPath, "utf-8");
+  } catch {
+    return { ok: false, error: "File not found." };
+  }
+  // Quoted paths relative to the shim's directory: "%dp0%\…" (npm's
+  // cmd-shim) or "%~dp0\…". Skip node.exe, which old shims ran the JS with.
+  const targets = [...text.matchAll(/"%~?dp0%?\\?([^"%]+)"/gi)]
+    .map((m) => resolve(dirname(shimPath), m[1]!))
+    .filter((t) => /\.(exe|js|cjs|mjs)$/i.test(t) && basename(t).toLowerCase() !== "node.exe");
+  const target = targets.at(-1);
+  if (!target) {
+    return { ok: false, error: "Couldn't tell what this .cmd file runs: it doesn't look like npm's Claude Code shim." };
+  }
+  if (!/\.exe$/i.test(target)) {
+    return {
+      ok: false,
+      error:
+        "This is an old npm install of Claude Code (2.1.110 or earlier) that runs a JavaScript file with Node, " +
+        "which OpenNetOps doesn't support. Update it with `npm i -g @anthropic-ai/claude-code`, " +
+        `or use the native installer: ${CLAUDE_CODE_INSTALL_URL}.`,
+    };
+  }
+  if (isNativeExe(target)) return { ok: true, path: target };
+
+  // The placeholder, or nothing: look for the platform package, nested in the
+  // wrapper package or hoisted next to it.
+  const binDir = dirname(target);
+  const pkgRoot = basename(binDir).toLowerCase() === "bin" ? dirname(binDir) : binDir;
+  const platformPkg = `claude-code-win32-${process.arch}`;
+  const native = [
+    join(pkgRoot, "node_modules", "@anthropic-ai", platformPkg, "claude.exe"),
+    join(dirname(pkgRoot), platformPkg, "claude.exe"),
+  ].find(isNativeExe);
+  if (native) return { ok: true, path: native };
+  return {
+    ok: false,
+    error: isFile(target)
+      ? `This npm install of Claude Code is incomplete: its native binary wasn't installed. ${REINSTALL_HINT}`
+      : `This shim runs ${target}, which doesn't exist. ${REINSTALL_HINT}`,
+  };
+}
+
+/** What to store for a file picked in main's Locate… dialog: an npm shim is
+ *  stored as the binary it launches. One that can't be resolved is stored as
+ *  is, so the status says what's wrong with the user's choice. */
+export function pathToStore(picked: string): string {
+  if (!isShim(picked)) return picked;
+  const r = resolveNpmShim(picked);
+  return r.ok ? r.path : picked;
 }
 
 /** "2.1.317 (Claude Code)" → "2.1.317". */
@@ -114,13 +242,16 @@ let cached: ClaudeCliStatus | null = null;
 export async function claudeCliStatus(force = false): Promise<ClaudeCliStatus> {
   if (!force && cached?.state === "ok") return cached;
   const configured = readConfiguredPath();
-  const candidates: Array<{ path: string; source: "configured" | "path" | "default" }> = [];
+  const candidates: Array<{ path: string; source: Source }> = [];
   if (configured) candidates.push({ path: configured, source: "configured" });
   for (const p of pathLocations()) candidates.push({ path: p, source: "path" });
   for (const p of defaultLocations()) candidates.push({ path: p, source: "default" });
 
   // A configured path is used even when broken: the user chose it, so say
   // what's wrong with it rather than silently picking another install.
+  // Otherwise the order is a terminal's: PATH first, and claude.exe before
+  // claude.cmd in the same directory; then the native installer's default
+  // locations before npm's.
   const found = configured
     ? candidates[0]!
     : candidates.find((c) => isFile(c.path));
@@ -128,11 +259,21 @@ export async function claudeCliStatus(force = false): Promise<ClaudeCliStatus> {
     cached = { state: "missing", searched: [...new Set(candidates.map((c) => c.path))] };
     return cached;
   }
+  // What actually runs, here and in the SDK: an npm shim's target binary.
+  let runnable = found.path;
+  if (isShim(found.path)) {
+    const r = resolveNpmShim(found.path);
+    if (!r.ok) {
+      cached = { state: "invalid", path: found.path, source: found.source, error: r.error };
+      return cached;
+    }
+    runnable = r.path;
+  }
   try {
-    const version = await runVersion(found.path);
+    const version = await runVersion(runnable);
     cached = {
       state: "ok",
-      path: found.path,
+      path: runnable,
       version,
       source: found.source,
       outdated: olderThan(version, TESTED_CLAUDE_CODE_VERSION),
@@ -141,7 +282,7 @@ export async function claudeCliStatus(force = false): Promise<ClaudeCliStatus> {
     const code = (e as NodeJS.ErrnoException).code;
     cached = {
       state: "invalid",
-      path: found.path,
+      path: runnable,
       source: found.source,
       error:
         code === "ENOENT"

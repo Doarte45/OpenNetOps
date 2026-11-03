@@ -140,9 +140,9 @@ export interface TopologyState {
   updateNetops(
     id: string,
     patch: Partial<NetopsConfig>,
-    opts?: { recordHistory?: boolean },
+    opts?: { recordHistory?: boolean } & EditOpts,
   ): void;
-  updateShape(id: string, patch: Partial<OnopsShape>): void;
+  updateShape(id: string, patch: Partial<OnopsShape>, opts?: EditOpts): void;
   removeNode(id: string): void;
   /** Remove nodes and links atomically as ONE history entry. Removing a
    *  node also removes its incident links. Used by the agent's remove_items
@@ -156,7 +156,7 @@ export interface TopologyState {
   ): string;
 
   addLink(link: OnopsLink): void;
-  updateLink(id: string, patch: Partial<OnopsLink>): void;
+  updateLink(id: string, patch: Partial<OnopsLink>, opts?: EditOpts): void;
   removeLink(id: string): void;
 
   setSelection(items: SelectionItem[]): void;
@@ -336,10 +336,32 @@ function dedupeLinkInterfaces(nodes: OnopsNode[], links: OnopsLink[]): OnopsLink
   });
 }
 
+/** Edits that arrive as a stream (typing in an Inspector field, dragging a
+ *  slider or colour picker) pass a `coalesceKey` naming the field; repeated
+ *  edits with the same key, each within COALESCE_MS of the last, share one
+ *  undo entry instead of recording one per keystroke. */
+export interface EditOpts {
+  coalesceKey?: string;
+}
+const COALESCE_MS = 1500;
+
 export const useTopology = create<TopologyState>((set, get) => {
+  let lastCoalesce: { key: string; at: number } | null = null;
+
   /** Capture current state into past, clear future, cap at HISTORY_LIMIT.
    *  Called at the top of every discrete mutation. */
-  function recordHistory() {
+  function recordHistory(coalesceKey?: string) {
+    const now = Date.now();
+    if (
+      coalesceKey &&
+      lastCoalesce &&
+      lastCoalesce.key === coalesceKey &&
+      now - lastCoalesce.at < COALESCE_MS
+    ) {
+      lastCoalesce.at = now;
+      return;
+    }
+    lastCoalesce = coalesceKey ? { key: coalesceKey, at: now } : null;
     const s = get();
     const entry: Snapshot = {
       nodes: s.nodes.slice(),
@@ -502,7 +524,7 @@ export const useTopology = create<TopologyState>((set, get) => {
     }));
   },
   updateNetops(id, patch, opts) {
-    if (opts?.recordHistory !== false) recordHistory();
+    if (opts?.recordHistory !== false) recordHistory(opts?.coalesceKey);
     set((s) => {
       const target = s.nodes.find((n) => n.id === id);
       const oldVendor = target?.netops?.vendor ?? "fake";
@@ -548,8 +570,8 @@ export const useTopology = create<TopologyState>((set, get) => {
       };
     });
   },
-  updateShape(id, patch) {
-    recordHistory();
+  updateShape(id, patch, opts) {
+    recordHistory(opts?.coalesceKey);
     set((s) => ({
       nodes: s.nodes.map((n) =>
         n.id === id && n.shape ? { ...n, shape: { ...n.shape, ...patch } } : n,
@@ -602,8 +624,8 @@ export const useTopology = create<TopologyState>((set, get) => {
       dirty: true,
     }));
   },
-  updateLink(id, patch) {
-    recordHistory();
+  updateLink(id, patch, opts) {
+    recordHistory(opts?.coalesceKey);
     set((s) => ({
       links: dedupeLinkInterfaces(
         s.nodes,
@@ -710,6 +732,7 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
 
   undo() {
+    lastCoalesce = null;
     const s = get();
     if (s.past.length === 0) return;
     const prev = s.past[s.past.length - 1];
@@ -732,6 +755,7 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
 
   redo() {
+    lastCoalesce = null;
     const s = get();
     if (s.future.length === 0) return;
     const next = s.future[s.future.length - 1];

@@ -57,6 +57,13 @@ interface Props {
   transcriptTick?: number;
   /** Open the model manager modal (owned by App). */
   onManageModels(): void;
+  /** Called when the user presses Stop, before the agent is aborted, so the
+   *  owner can reject a pending approval / cancel a pending unlock. Without
+   *  this the tool stays parked on the prompt and the run never ends. */
+  onStop(): void;
+  /** Reports compaction starting/ending so the owner can hold off writes to
+   *  the transcript (quick actions) that the summary would overwrite. */
+  onCompactingChange?(compacting: boolean): void;
 }
 
 /** Device names in a tool call as clickable chips, comma-separated. */
@@ -359,6 +366,8 @@ export function ChatPanel({
   topologyPath,
   transcriptTick: _transcriptTick,
   onManageModels,
+  onStop,
+  onCompactingChange,
 }: Props) {
   const [, setTick] = useState(0);
   const [input, setInput] = useState("");
@@ -511,11 +520,30 @@ export function ChatPanel({
     return () => clearInterval(id);
   }, [startedAt]);
 
+  // Follow new output only while the user is already at the bottom, so
+  // scrolling up to read earlier output isn't yanked back on every token.
+  const stickToBottomRef = useRef(true);
+  function onTranscriptScroll() {
+    const el = transcriptRef.current;
+    if (!el) return;
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  }
   useEffect(() => {
-    if (transcriptRef.current) {
+    if (transcriptRef.current && stickToBottomRef.current) {
       transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
     }
   });
+
+  useEffect(() => {
+    onCompactingChange?.(compacting);
+    return () => {
+      if (compacting) onCompactingChange?.(false);
+    };
+  }, [compacting, onCompactingChange]);
+
+  // This panel is remounted per agent; a summary still being written for
+  // the previous one must not land afterwards.
+  useEffect(() => () => compactAbortRef.current?.abort(), []);
 
   // Keep the keyboard-highlighted menu row visible as the selection moves
   // past the popover's scroll edge.
@@ -645,6 +673,7 @@ export function ChatPanel({
   async function compact(auto: boolean): Promise<boolean> {
     const sessionId = useChatSessions.getState().activeSessionId;
     const before = agent.state.messages as unknown[];
+    const beforeLength = before.length;
     const controller = new AbortController();
     compactAbortRef.current = controller;
     setCompacting(true);
@@ -669,8 +698,12 @@ export function ChatPanel({
         }
         return true;
       }
-      // The chat may have been switched while the summary was being written.
-      if (sessionId === null || useChatSessions.getState().activeSessionId !== sessionId) return true;
+      // The chat may have been switched while the summary was being written;
+      // the caller must not go on to prompt this (now detached) agent.
+      if (sessionId === null || useChatSessions.getState().activeSessionId !== sessionId) return false;
+      // Something else wrote to the transcript meanwhile (e.g. a quick
+      // action); the summary no longer covers it, so drop the summary.
+      if (agent.state.messages !== before || before.length !== beforeLength) return true;
       (agent.state as { messages: unknown[] }).messages = outcome.messages;
       await useChatSessions.getState().applyCompaction(sessionId, outcome.messages, outcome.carried);
       setNotice(
@@ -765,6 +798,7 @@ export function ChatPanel({
     }
     abortedRef.current = true;
     returnQueuedToComposer();
+    onStop();
     agent.abort();
   }
 
@@ -894,7 +928,7 @@ export function ChatPanel({
       onDrop={onDrop}
     >
       <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} context={context} />} />
-      <div ref={transcriptRef} className="transcript">
+      <div ref={transcriptRef} className="transcript" onScroll={onTranscriptScroll}>
         {messages.length === 0 && (
           <div className="msg assistant">
             <div className="header">assistant</div>

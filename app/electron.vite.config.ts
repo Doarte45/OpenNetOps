@@ -1,6 +1,38 @@
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
+import type { Plugin } from "vite";
+
+// Content-Security-Policy for the packaged renderer. Model output is
+// rendered in this page, so nothing may load from or report to the network
+// except the local sidecar. Build-only: the dev server needs inline scripts
+// (React Refresh) and a websocket that this policy would block.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src http://127.0.0.1:*",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
+
+function cspPlugin(): Plugin {
+  return {
+    name: "opennetops-csp",
+    apply: "build",
+    transformIndexHtml: () => [
+      {
+        tag: "meta",
+        attrs: { "http-equiv": "Content-Security-Policy", content: CSP },
+        injectTo: "head-prepend",
+      },
+    ],
+  };
+}
 
 export default defineConfig({
   main: {
@@ -24,7 +56,7 @@ export default defineConfig({
   },
   renderer: {
     root: ".",
-    plugins: [react()],
+    plugins: [react(), cspPlugin()],
     build: {
       outDir: "out/renderer",
       rollupOptions: { input: resolve(__dirname, "index.html") },

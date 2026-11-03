@@ -289,18 +289,40 @@ export function App() {
   }, []);
 
   // ---- approval bridge (with flushSync so the bubble renders immediately) ----
+  // Requests are serialized so a second one can never replace (and orphan)
+  // the bubble on screen, and every request made before the latest
+  // cancelApprovals() resolves "reject" without ever being shown.
+  const pendingApprovalRef = useRef<PendingApproval | null>(null);
+  const approvalQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const approvalEpochRef = useRef(0);
   const requestApproval = useCallback((request: ApprovalRequest): Promise<ApprovalDecision> => {
-    return new Promise((resolve) => {
-      flushSync(() => {
-        setPendingApproval({
+    const epoch = approvalEpochRef.current;
+    const show = () =>
+      new Promise<ApprovalDecision>((resolve) => {
+        if (approvalEpochRef.current !== epoch) {
+          resolve("reject");
+          return;
+        }
+        const entry: PendingApproval = {
           request,
           resolve: (decision) => {
+            if (pendingApprovalRef.current !== entry) return; // already settled
+            pendingApprovalRef.current = null;
             setPendingApproval(null);
             resolve(decision);
           },
-        });
+        };
+        pendingApprovalRef.current = entry;
+        flushSync(() => setPendingApproval(entry));
       });
-    });
+    const result = approvalQueueRef.current.then(show, show);
+    approvalQueueRef.current = result.catch(() => {});
+    return result;
+  }, []);
+  /** Reject the approval on screen and every one still queued behind it. */
+  const cancelApprovals = useCallback(() => {
+    approvalEpochRef.current++;
+    pendingApprovalRef.current?.resolve("reject");
   }, []);
 
   // ---- on-demand unlock bridge ----
@@ -339,8 +361,8 @@ export function App() {
   const hydrateChats = useChatSessions((s) => s.hydrate);
   const newSessionForPath = useChatSessions((s) => s.newSessionForPath);
   const switchTo = useChatSessions((s) => s.switchTo);
-  const updateActiveMessages = useChatSessions((s) => s.updateActiveMessages);
-  const persistActive = useChatSessions((s) => s.persistActive);
+  const updateSessionMessages = useChatSessions((s) => s.updateSessionMessages);
+  const persistSession = useChatSessions((s) => s.persistSession);
   const rebindEphemeralToPath = useChatSessions((s) => s.rebindEphemeralToPath);
   const markTitleGenerated = useChatSessions((s) => s.markTitleGenerated);
 
@@ -410,10 +432,9 @@ export function App() {
     }
   }, [chatHydrated, activeSessionId, tFilePath, chatSessions, switchTo, newSessionForPath]);
 
-  // ---- approvals belong to a single conversation; drop pending bubble on
-  // session switch so it doesn't get answered against the new agent. ----
+  // ---- device run-status dots belong to the conversation that set them ----
+  // (Pending approvals are rejected by the agent effect's cleanup below.)
   useEffect(() => {
-    setPendingApproval(null);
     useRuntimeStatus.getState().clearAll();
   }, [activeSessionId]);
 
@@ -426,6 +447,12 @@ export function App() {
   // every message edit to that session — otherwise streaming would tear down
   // the running agent. Capture the messages-at-construction-time via a ref.
   const sessionInitialMessagesRef = useRef<unknown[]>([]);
+  // Bumped per agent so ChatPanel remounts with fresh run state for each one.
+  const agentKeyRef = useRef(0);
+  // Which chat each agent was built for. For one commit after a chat switch,
+  // activeSessionId is already the new chat while `agent` is still the old
+  // one; anything that writes a transcript must check they belong together.
+  const agentSessionRef = useRef(new WeakMap<Agent, string>());
   sessionInitialMessagesRef.current = activeSession?.messages ?? [];
 
   useEffect(() => {
@@ -452,8 +479,18 @@ export function App() {
       // cast without conversion.
       (next.state as { messages: unknown[] }).messages = seed;
     }
+    agentKeyRef.current++;
+    agentSessionRef.current.set(next, activeSessionId);
     setAgent(next);
-  }, [sidecar, activeSessionId, requestApproval, requestUnlock]);
+    // The agent belongs to one chat on one sidecar. When either changes, its
+    // run must end here: otherwise it keeps running unseen, its approvals pop
+    // up in the next chat (where Approve would run *its* commands), and Stop
+    // no longer reaches it.
+    return () => {
+      next.abort();
+      cancelApprovals();
+    };
+  }, [sidecar, activeSessionId, requestApproval, requestUnlock, cancelApprovals]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
   // AgentState.model and .thinkingLevel are mutable and consulted for the next
@@ -478,6 +515,9 @@ export function App() {
   //      and trigger one-shot LLM title generation when ready. ----
   useEffect(() => {
     if (!agent || !activeSessionId || !sidecar) return;
+    // Stale pairing (old agent, new chat): its abort events must not be
+    // mirrored into the new chat. The old agent's own flush already ran.
+    if (agentSessionRef.current.get(agent) !== activeSessionId) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const sessionId = activeSessionId;
@@ -576,9 +616,11 @@ export function App() {
     const flush = () => {
       timer = null;
       const messages = (agent.state.messages ?? []) as unknown[];
-      const updated = updateActiveMessages(messages);
+      // By id, not "active": this also runs from the cleanup after a chat
+      // switch, when the active chat is already the new one.
+      const updated = updateSessionMessages(sessionId, messages);
       if (updated && updated.topologyPath !== null) {
-        void persistActive();
+        void persistSession(sessionId);
       }
       maybeScheduleTitle(messages);
     };
@@ -596,7 +638,7 @@ export function App() {
       if (idleTimer) clearTimeout(idleTimer);
       unsubscribe();
     };
-  }, [agent, activeSessionId, sidecar, updateActiveMessages, persistActive, markTitleGenerated]);
+  }, [agent, activeSessionId, sidecar, updateSessionMessages, persistSession, markTitleGenerated]);
 
   // ---- thread inbox: publish what the active thread is doing ----
   // Only one agent exists at a time, so only the active thread can be live.
@@ -629,10 +671,39 @@ export function App() {
     useThreadActivity.getState().setDevices(threadDevices(activeMessages ?? []));
   }, [activeMessages]);
 
+  // ---- leaving the current run (chat switch, open, new) ----
+  const [compacting, setCompacting] = useState(false);
+  const compactingRef = useRef(false);
+  compactingRef.current = compacting;
+  const agentBusy = agentRunning || pendingApproval !== null || compacting;
+  /** Ask before abandoning a live run; true means go ahead. */
+  function confirmStopRun(): boolean {
+    if (!agentBusy) return true;
+    return confirm("The agent is still running in this thread. Stop it and continue?");
+  }
+  /** End the live run now (the agent effect's cleanup would also do this on a
+   *  chat switch, but some callers change the topology first). */
+  function stopRun() {
+    agent?.abort();
+    cancelApprovals();
+  }
+  const onChatStop = useCallback(() => {
+    cancelApprovals();
+    pendingUnlockRef.current?.settle(false);
+  }, [cancelApprovals]);
+
+  function onNewThread() {
+    if (!confirmStopRun()) return;
+    stopRun();
+    newSessionForPath(tFilePath);
+  }
+
   // ---- thread inbox: open a thread, switching topology if it needs to ----
   async function onOpenThread(session: ChatSession) {
     if (session.id === activeSessionId) return;
     if (session.topologyPath === tFilePath) {
+      if (!confirmStopRun()) return;
+      stopRun();
       switchTo(session.id);
       return;
     }
@@ -642,11 +713,9 @@ export function App() {
     }
     // A running agent reads whatever topology is on the canvas, so it must
     // not outlive a switch to another file.
-    if (agentRunning) {
-      if (!confirm("The agent is still running in this thread. Stop it and switch?")) return;
-      agent?.abort();
-    }
+    if (!confirmStopRun()) return;
     if (tDirty && !confirm("Discard unsaved changes to this topology?")) return;
+    stopRun();
     try {
       const file = await window.api.openTopologyPath(session.topologyPath);
       loadFromJSON(JSON.parse(file.contents), file.path);
@@ -695,6 +764,9 @@ export function App() {
       // locked again. An open unlock modal holds the dead client — cancel it;
       // the awaiting caller gets a graceful "declined" result.
       pendingUnlockRef.current?.settle(false);
+      // Likewise an approval bubble: Approve would resume a tool bound to the
+      // dead sidecar.
+      cancelApprovals();
       setCredsUnlocked(false);
       setCredentialRefs([]);
       setCredentialManagerOpen(false);
@@ -708,12 +780,20 @@ export function App() {
       offRestarted();
       offFailed();
     };
-  }, []);
+  }, [cancelApprovals]);
+
+  // ---- closing the window asks first when there are unsaved changes ----
+  useEffect(() => {
+    window.api.setTopologyDirty(tDirty);
+  }, [tDirty]);
 
   // ---- file menu actions ----
   async function onOpen() {
+    if (!confirmStopRun()) return;
+    if (tDirty && !confirm("Discard unsaved changes?")) return;
     const file = await window.api.openTopologyFile();
     if (!file) return;
+    stopRun();
     try {
       const doc = JSON.parse(file.contents);
       // Non-.onops files (e.g. an imported .gns3) are import-only: treat them as
@@ -728,7 +808,9 @@ export function App() {
     }
   }
   async function onOpenExample() {
+    if (!confirmStopRun()) return;
     if (tDirty && !confirm("Discard unsaved changes?")) return;
+    stopRun();
     try {
       const file = await window.api.openExampleTopology();
       // Unsaved, like an import: main cleared its path so Save goes to Save As.
@@ -774,7 +856,9 @@ export function App() {
     }
   }
   function onNew() {
+    if (!confirmStopRun()) return;
     if (tDirty && !confirm("Discard unsaved changes?")) return;
+    stopRun();
     window.api.resetTopologyPath();
     newProject();
     // Start a fresh ephemeral chat for the new project.
@@ -807,6 +891,15 @@ export function App() {
     function onKey(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
+      const target = e.target as HTMLElement | null;
+      const inField =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      // New/Open would throw away the project (and the run) from under the
+      // user's typing; Save is harmless anywhere.
+      if (inField && (key === "n" || key === "o")) return;
       if (key === "s") {
         e.preventDefault();
         if (e.shiftKey) void onSaveAs();
@@ -1011,7 +1104,7 @@ export function App() {
                     actions={
                       <button
                         className="chat-icon-button"
-                        onClick={() => newSessionForPath(tFilePath)}
+                        onClick={onNewThread}
                         title="New thread"
                         aria-label="New thread"
                       >
@@ -1047,16 +1140,33 @@ export function App() {
             if (!vendor) return;
             const action = findQuickAction(vendor, actionId);
             if (!action) return;
+            // Quick actions append to the transcript directly; doing that
+            // mid-turn would interleave with the streaming assistant message
+            // (or be overwritten by a summary being written).
+            if (agent.state.isStreaming || pendingApprovalRef.current || compactingRef.current) {
+              alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+              return;
+            }
+            const sessionId = agentSessionRef.current.get(agent) ?? null;
+            const busy = () =>
+              agent.state.isStreaming || !!pendingApprovalRef.current || compactingRef.current;
             const proceed = () => {
+              // Re-checked here: an unlock prompt may have been open while a
+              // run or approval started.
+              if (busy()) {
+                alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+                return;
+              }
               void runQuickAction(agent, sidecar, action, deviceName).finally(() => {
                 setTranscriptTick((t) => t + 1);
                 // Persist the synthetic transcript entries — the agent's own
                 // subscriber doesn't fire for direct state.messages assignment,
                 // so the auto-flush in the messages-mirroring effect never
                 // sees these. Mirror to the session store + disk explicitly.
+                if (!sessionId) return;
                 const msgs = (agent.state.messages ?? []) as unknown[];
-                const updated = updateActiveMessages(msgs);
-                if (updated && updated.topologyPath !== null) void persistActive();
+                const updated = updateSessionMessages(sessionId, msgs);
+                if (updated && updated.topologyPath !== null) void persistSession(sessionId);
               });
               setTranscriptTick((t) => t + 1);
             };
@@ -1091,12 +1201,15 @@ export function App() {
           )}
           {agent && sidecar ? (
             <ChatPanel
+              key={agentKeyRef.current}
               agent={agent}
               sidecar={sidecar}
               pendingApproval={pendingApproval}
               topologyPath={tFilePath}
               transcriptTick={transcriptTick}
               onManageModels={() => setModelManagerOpen(true)}
+              onStop={onChatStop}
+              onCompactingChange={setCompacting}
             />
           ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>

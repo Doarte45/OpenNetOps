@@ -110,9 +110,21 @@ function NodeInspector({
         value={name}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => {
-          if (name === node.name) return;
+          const next = name.trim();
+          if (next === node.name) return;
+          const lower = next.toLowerCase();
+          const clash = useTopology
+            .getState()
+            .nodes.some((n) => n.id !== node.id && n.name.toLowerCase() === lower);
+          if (!next || clash) {
+            // Device names are how the agent and the sidecar address nodes;
+            // a duplicate would make commands ambiguous.
+            if (clash) alert(`A node named "${next}" already exists.`);
+            setName(node.name);
+            return;
+          }
           useTopology.getState().beginHistoryEntry();
-          updateNode(node.id, { name });
+          updateNode(node.id, { name: next });
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();
@@ -122,7 +134,7 @@ function NodeInspector({
       <label>Vendor / OS</label>
       <select
         value={netops.vendor}
-        onChange={(e) => updateNetops(node.id, { vendor: e.target.value })}
+        onChange={(e) => updateNetops(node.id, { vendor: e.target.value }, { coalesceKey: `${node.id}:vendor` })}
       >
         {vendors.map((v) => (
           <option key={v} value={v}>
@@ -137,7 +149,7 @@ function NodeInspector({
       <label>Management IP</label>
       <input
         value={netops.mgmt_ip ?? ""}
-        onChange={(e) => updateNetops(node.id, { mgmt_ip: e.target.value })}
+        onChange={(e) => updateNetops(node.id, { mgmt_ip: e.target.value }, { coalesceKey: `${node.id}:mgmt_ip` })}
         disabled={fakeMode}
         placeholder={fakeMode ? "(not used in fake mode)" : "10.0.0.1"}
       />
@@ -146,7 +158,7 @@ function NodeInspector({
       <input
         type="number"
         value={netops.mgmt_port ?? 22}
-        onChange={(e) => updateNetops(node.id, { mgmt_port: Number(e.target.value) || 22 })}
+        onChange={(e) => updateNetops(node.id, { mgmt_port: Number(e.target.value) || 22 }, { coalesceKey: `${node.id}:mgmt_port` })}
         disabled={fakeMode}
       />
 
@@ -155,7 +167,7 @@ function NodeInspector({
           <label>Credential</label>
           <select
             value={netops.credential_ref ?? ""}
-            onChange={(e) => updateNetops(node.id, { credential_ref: e.target.value })}
+            onChange={(e) => updateNetops(node.id, { credential_ref: e.target.value }, { coalesceKey: `${node.id}:credential_ref` })}
           >
             <option value="">(none)</option>
             {credentialRefs.map((ref) => (
@@ -176,12 +188,16 @@ function NodeInspector({
       <input
         value={(netops.tags ?? []).join(", ")}
         onChange={(e) =>
-          updateNetops(node.id, {
-            tags: e.target.value
-              .split(",")
-              .map((t) => t.trim())
-              .filter(Boolean),
-          })
+          updateNetops(
+            node.id,
+            {
+              tags: e.target.value
+                .split(",")
+                .map((t) => t.trim())
+                .filter(Boolean),
+            },
+            { coalesceKey: `${node.id}:tags` },
+          )
         }
       />
     </div>
@@ -209,7 +225,7 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
           <label>Text</label>
           <input
             value={shape.text ?? ""}
-            onChange={(e) => updateShape(node.id, { text: e.target.value })}
+            onChange={(e) => updateShape(node.id, { text: e.target.value }, { coalesceKey: `${node.id}:text` })}
           />
           <label>Font size</label>
           <input
@@ -217,13 +233,13 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             min={8}
             max={96}
             value={shape.fontSize ?? 16}
-            onChange={(e) => updateShape(node.id, { fontSize: Number(e.target.value) || 16 })}
+            onChange={(e) => updateShape(node.id, { fontSize: Number(e.target.value) || 16 }, { coalesceKey: `${node.id}:fontSize` })}
           />
           <label>Color</label>
           <input
             type="color"
             value={normalizeColor(shape.color ?? "#e6e6e6")}
-            onChange={(e) => updateShape(node.id, { color: e.target.value })}
+            onChange={(e) => updateShape(node.id, { color: e.target.value }, { coalesceKey: `${node.id}:color` })}
           />
         </>
       ) : (
@@ -231,7 +247,7 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
           <label>Label (optional)</label>
           <input
             value={shape.text ?? ""}
-            onChange={(e) => updateShape(node.id, { text: e.target.value })}
+            onChange={(e) => updateShape(node.id, { text: e.target.value }, { coalesceKey: `${node.id}:text` })}
             placeholder="e.g. DMZ"
           />
           <div className="dim-grid">
@@ -242,14 +258,14 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
               type="number"
               min={20}
               value={Math.round(shape.width)}
-              onChange={(e) => updateShape(node.id, { width: Number(e.target.value) || shape.width })}
+              onChange={(e) => updateShape(node.id, { width: Number(e.target.value) || shape.width }, { coalesceKey: `${node.id}:width` })}
             />
             <input
               id={`h-${node.id}`}
               type="number"
               min={20}
               value={Math.round(shape.height)}
-              onChange={(e) => updateShape(node.id, { height: Number(e.target.value) || shape.height })}
+              onChange={(e) => updateShape(node.id, { height: Number(e.target.value) || shape.height }, { coalesceKey: `${node.id}:height` })}
             />
           </div>
           <label>Fill</label>
@@ -257,11 +273,11 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             <input
               type="color"
               value={normalizeColor(shape.fill ?? "#1f6feb")}
-              onChange={(e) => updateShape(node.id, { fill: e.target.value })}
+              onChange={(e) => updateShape(node.id, { fill: e.target.value }, { coalesceKey: `${node.id}:fill` })}
             />
             <OpacitySlider
               value={shape.fillOpacity ?? 0.12}
-              onChange={(v) => updateShape(node.id, { fillOpacity: v })}
+              onChange={(v) => updateShape(node.id, { fillOpacity: v }, { coalesceKey: `${node.id}:fillOpacity` })}
             />
           </div>
           <label>Stroke</label>
@@ -269,11 +285,11 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             <input
               type="color"
               value={normalizeColor(shape.stroke ?? "#1f6feb")}
-              onChange={(e) => updateShape(node.id, { stroke: e.target.value })}
+              onChange={(e) => updateShape(node.id, { stroke: e.target.value }, { coalesceKey: `${node.id}:stroke` })}
             />
             <OpacitySlider
               value={shape.strokeOpacity ?? 1}
-              onChange={(v) => updateShape(node.id, { strokeOpacity: v })}
+              onChange={(v) => updateShape(node.id, { strokeOpacity: v }, { coalesceKey: `${node.id}:strokeOpacity` })}
             />
           </div>
           <label>Stroke width</label>
@@ -284,7 +300,7 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             step={0.5}
             value={shape.strokeWidth ?? 1.5}
             onChange={(e) =>
-              updateShape(node.id, { strokeWidth: Number(e.target.value) || 0 })
+              updateShape(node.id, { strokeWidth: Number(e.target.value) || 0 }, { coalesceKey: `${node.id}:strokeWidth` })
             }
           />
         </>
@@ -363,13 +379,13 @@ function EdgeInspector({ edge }: { edge: OnopsLink }) {
       <InterfaceField
         label={`${sourceName} interface`}
         value={edge.source_interface ?? ""}
-        onChange={(v) => updateLink(edge.id, { source_interface: v })}
+        onChange={(v) => updateLink(edge.id, { source_interface: v }, { coalesceKey: `${edge.id}:source_interface` })}
       />
 
       <InterfaceField
         label={`${targetName} interface`}
         value={edge.target_interface ?? ""}
-        onChange={(v) => updateLink(edge.id, { target_interface: v })}
+        onChange={(v) => updateLink(edge.id, { target_interface: v }, { coalesceKey: `${edge.id}:target_interface` })}
       />
 
       <div className="hint">

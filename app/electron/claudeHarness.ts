@@ -173,6 +173,8 @@ class ClaudeSession {
   private pendingTools = new Map<string, (r: ToolCallResult) => void>();
   /** True once this chat has a Claude Code transcript on disk to resume. */
   private hasTranscript = false;
+  /** Set by close(): the session is gone and must never start a CLI again. */
+  private closed = false;
 
   constructor(
     private readonly req: StartRequest,
@@ -265,7 +267,11 @@ class ClaudeSession {
   }
 
   async send(uuid: string, content: UserContent): Promise<void> {
-    this.ensureRunning(await requireClaudeCli());
+    const cli = await requireClaudeCli();
+    // The thread may have been closed while the CLI check ran; starting a
+    // process now would leave it running with nothing tracking it.
+    if (this.closed) throw new Error("The Claude session was closed.");
+    this.ensureRunning(cli);
     this.input!.push({
       type: "user",
       uuid: uuid as SDKUserMessage["uuid"],
@@ -285,6 +291,12 @@ class ClaudeSession {
     if (config.model === this.req.model && config.thinkingLevel === this.req.thinkingLevel) return;
     this.req.model = config.model;
     this.req.thinkingLevel = config.thinkingLevel;
+    this.stop();
+  }
+
+  /** Stop for good (thread closed or replaced, app quitting). */
+  close(): void {
+    this.closed = true;
     this.stop();
   }
 
@@ -423,7 +435,7 @@ async function complete(
 
 export function registerClaudeIpc(): void {
   ipcMain.handle("claude:start", async (e, req: StartRequest): Promise<{ resumed: boolean }> => {
-    sessions.get(req.key)?.stop();
+    sessions.get(req.key)?.close();
     const resumed = await transcriptExists(req.key);
     sessions.set(req.key, new ClaudeSession(req, e.sender, resumed));
     return { resumed };
@@ -437,9 +449,12 @@ export function registerClaudeIpc(): void {
 
   ipcMain.handle("claude:cliStatus", (_e, force: unknown) => claudeCliStatus(force === true));
 
-  /** Point OpenNetOps at a specific `claude` executable (null: auto-detect). */
-  ipcMain.handle("claude:setCliPath", async (_e, path: unknown): Promise<ClaudeCliStatus> => {
-    writeConfiguredPath(typeof path === "string" && path.trim() ? path : null);
+  /** Forget a picked executable and go back to auto-detection. A specific
+   *  path can only come from main's own file dialog (claude:pickCliPath):
+   *  main runs whatever is stored, so the renderer must not be able to name
+   *  an arbitrary file. */
+  ipcMain.handle("claude:useAutoDetect", async (): Promise<ClaudeCliStatus> => {
+    writeConfiguredPath(null);
     modelCache = null;
     return claudeCliStatus(true);
   });
@@ -470,7 +485,7 @@ export function registerClaudeIpc(): void {
   });
 
   ipcMain.handle("claude:close", (_e, key: string) => {
-    sessions.get(key)?.stop();
+    sessions.get(key)?.close();
     sessions.delete(key);
   });
 
@@ -482,6 +497,6 @@ export function registerClaudeIpc(): void {
 }
 
 export function stopAllClaudeSessions(): void {
-  for (const s of sessions.values()) s.stop();
+  for (const s of sessions.values()) s.close();
   sessions.clear();
 }

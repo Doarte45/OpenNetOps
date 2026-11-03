@@ -128,6 +128,16 @@ function stopReason(raw: unknown): AssistantMessage["stopReason"] {
   return "stop";
 }
 
+/** JSON with object keys sorted, so equal arguments compare equal whatever
+ *  order the model and the MCP schema parser put the keys in. */
+function stableJson(v: unknown): string {
+  return JSON.stringify(v, (_k, val) =>
+    val && typeof val === "object" && !Array.isArray(val)
+      ? Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : val,
+  );
+}
+
 function toolName(raw: string): string {
   return raw.startsWith(TOOL_PREFIX) ? raw.slice(TOOL_PREFIX.length) : raw;
 }
@@ -164,6 +174,12 @@ export class ClaudeAgent {
   private heldResults: ToolResultMessage[] = [];
   private usedToolCallIds = new Set<string>();
   private configured: { model: string; thinkingLevel: ThinkingLevel };
+  /** A model/reasoning change made mid-run, applied once the run ends:
+   *  main restarts the CLI to apply it, which would cut the turn short. */
+  private configurePending = false;
+  /** Uuids of user messages whose turn was cut off (Stop or rejection). Their
+   *  late result frame, even after the drain timeout, is ignored. */
+  private staleIds = new Set<string>();
 
   constructor(opts: ClaudeAgentOptions) {
     this.opts = opts;
@@ -237,7 +253,16 @@ export class ClaudeAgent {
     this.state.thinkingLevel = thinkingLevel;
     if (model.id === this.configured.model && thinkingLevel === this.configured.thinkingLevel) return;
     this.configured = { model: model.id, thinkingLevel };
-    if (this.started) void window.api.claude.configure(this.opts.key, this.configured);
+    if (this.run) this.configurePending = true;
+    else this.applyConfigure();
+  }
+
+  private applyConfigure(): void {
+    this.configurePending = false;
+    if (!this.started) return; // start() sends the current config
+    void window.api.claude.configure(this.opts.key, this.configured);
+    // The restart ends whatever the old process was still winding down.
+    this.endDrain?.();
   }
 
   /** Have Claude Code compact its own context (its /compact command). The
@@ -249,14 +274,22 @@ export class ClaudeAgent {
     return new Promise<void>((resolve, reject) => {
       const id = uuid();
       this.run = { resolve, reject, pending: new Set([id]) };
-      void window.api.claude.send(this.opts.key, id, [{ type: "text", text: "/compact" }]);
+      window.api.claude.send(this.opts.key, id, [{ type: "text", text: "/compact" }]).catch((e) => this.failRun(e));
     });
   }
 
   dispose(): void {
     for (const off of this.offIpc) off();
     this.offIpc = [];
+    // Stop listeners first: the transcript must not be written into whatever
+    // thread is active now. Then settle a run in flight, so whoever awaits
+    // prompt() (ChatPanel's send loop) doesn't stay "running" forever.
     this.listeners.clear();
+    this.queue = [];
+    const run = this.run;
+    this.run = null;
+    this.state.isStreaming = false;
+    run?.resolve();
     void window.api.claude.close(this.opts.key);
   }
 
@@ -320,6 +353,7 @@ export class ClaudeAgent {
 
   private deliver(messages: UserMessage[], resumed: boolean): void {
     const run = this.run!;
+    const topologyBefore = this.lastTopology;
     messages.forEach((user, i) => {
       const content: ClaudeUserContent = [];
       if (i === 0) for (const text of this.preamble(resumed)) content.push({ type: "text", text });
@@ -339,11 +373,25 @@ export class ClaudeAgent {
       this.emit({ type: "message_end", message: user });
       const id = uuid();
       run.pending.add(id);
-      window.api.claude.send(this.opts.key, id, content).catch((e) => this.failRun(e));
+      window.api.claude.send(this.opts.key, id, content).catch((e) => {
+        // Claude never got it: leave it (and the topology) for the next
+        // prompt's replay instead of marking it seen.
+        delete (user as Synced<UserMessage>).claudeSynced;
+        this.lastTopology = topologyBefore;
+        if (this.run === run) this.failRun(e);
+      });
     });
   }
 
   private onFrame(m: Record<string, any>): void {
+    if (m.type === "result") {
+      const ids: string[] = Array.isArray(m.user_message_uuids) ? m.user_message_uuids : [];
+      if (ids.length > 0 && ids.every((id) => this.staleIds.has(id))) {
+        for (const id of ids) this.staleIds.delete(id);
+        this.endDrain?.();
+        return;
+      }
+    }
     if (this.draining) {
       if (m.type === "result") this.endDrain?.();
       return;
@@ -486,19 +534,32 @@ export class ClaudeAgent {
     const scan = (m: AgentMessage | undefined) => {
       if ((m as AssistantMessage | undefined)?.role !== "assistant") return;
       for (const c of (m as AssistantMessage).content) {
-        if (c.type === "toolCall" && c.name === name && !this.usedToolCallIds.has(c.id)) candidates.push(c);
+        // Quick-action blocks carry no `id` (they use toolCallId) and aren't
+        // Claude's: only its own tool_use blocks can be claimed.
+        if (c.type === "toolCall" && typeof c.id === "string" && c.name === name && !this.usedToolCallIds.has(c.id)) {
+          candidates.push(c);
+        }
       }
     };
     for (const m of this.state.messages.slice(-4)) scan(m);
     scan(this.state.streamingMessage);
-    const argsJson = JSON.stringify(args);
-    const hit = candidates.find((c) => JSON.stringify(c.arguments) === argsJson) ?? candidates[0];
+    const argsJson = stableJson(args);
+    const hit = candidates.find((c) => stableJson(c.arguments) === argsJson) ?? candidates[0];
     const id = hit?.id ?? `claude-${uuid()}`;
     this.usedToolCallIds.add(id);
     return id;
   }
 
   private async onToolCall(call: ClaudeToolCall): Promise<void> {
+    // A call that arrives after Stop or a rejection must not run: it could
+    // pop an approval or touch devices after the user stopped the agent.
+    if (!this.run || this.draining) {
+      await window.api.claude.toolResult(this.opts.key, call.callId, {
+        content: [{ type: "text", text: "Stopped by the user." }],
+        isError: true,
+      });
+      return;
+    }
     const tool = this.opts.tools.find((t) => t.name === call.name);
     const toolCallId = this.toolCallIdFor(call.name, call.args);
     this.emit({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args });
@@ -596,6 +657,7 @@ export class ClaudeAgent {
   /** Stop the in-flight turn and ignore its remaining frames. */
   private cutTurn(): void {
     if (!this.run || this.draining) return;
+    for (const id of this.run.pending) this.staleIds.add(id);
     let done!: () => void;
     const drained = new Promise<void>((r) => (done = r));
     const timer = setTimeout(() => done(), DRAIN_TIMEOUT_MS);
@@ -622,6 +684,7 @@ export class ClaudeAgent {
     }
     this.flushResults();
     this.state.isStreaming = false;
+    if (this.configurePending) this.applyConfigure();
     if (run) this.emit({ type: "agent_end", messages: this.state.messages });
     return run;
   }

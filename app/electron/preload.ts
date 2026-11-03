@@ -101,7 +101,7 @@ const api = {
       ipcRenderer.invoke("claude:toolResult", key, callId, result),
     complete: (req: unknown): Promise<unknown> => ipcRenderer.invoke("claude:complete", req),
     cliStatus: (force?: boolean): Promise<unknown> => ipcRenderer.invoke("claude:cliStatus", force),
-    setCliPath: (path: string | null): Promise<unknown> => ipcRenderer.invoke("claude:setCliPath", path),
+    useAutoDetect: (): Promise<unknown> => ipcRenderer.invoke("claude:useAutoDetect"),
     pickCliPath: (): Promise<unknown> => ipcRenderer.invoke("claude:pickCliPath"),
     onEvent: (cb: (key: string, message: unknown) => void) => onKeyed("claude:event", cb),
     onToolCall: (cb: (key: string, call: unknown) => void) => onKeyed("claude:toolCall", cb),

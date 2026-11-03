@@ -199,8 +199,9 @@ export interface Api {
     complete(req: { system: string; user: string }): Promise<ClaudeCompletion | null>;
     /** Find and check the Claude Code executable (`force` skips the cache). */
     cliStatus(force?: boolean): Promise<ClaudeCliStatus>;
-    /** Use a specific executable; null goes back to auto-detection. */
-    setCliPath(path: string | null): Promise<ClaudeCliStatus>;
+    /** Forget a picked executable and auto-detect again. (A specific path can
+     *  only be chosen through pickCliPath's dialog.) */
+    useAutoDetect(): Promise<ClaudeCliStatus>;
     /** File dialog to locate the executable; null if cancelled. */
     pickCliPath(): Promise<ClaudeCliStatus | null>;
     /** Raw SDKMessage frames for session `key`. */

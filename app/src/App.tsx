@@ -431,7 +431,8 @@ export function App() {
   // The thread's harness picks the agent implementation, and the model
   // settings shown (each harness keeps its own).
   const activeHarness = harnessOf(activeSession);
-  const modelsHarness = useModels((s) => s.harness);
+  // The harness whose model settings are loaded (lags during a switch).
+  const modelsHarness = useModels((s) => s.settingsFor);
   useEffect(() => {
     void useModels.getState().setHarness(activeHarness);
   }, [activeHarness]);

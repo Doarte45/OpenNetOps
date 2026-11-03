@@ -41,6 +41,6 @@ export const useClaudeCli = create<ClaudeCliState>((set, get) => {
     checking: false,
     refresh: () => run(() => window.api.claude.cliStatus(true)),
     locate: () => run(() => window.api.claude.pickCliPath()),
-    useAutoDetect: () => run(() => window.api.claude.setCliPath(null)),
+    useAutoDetect: () => run(() => window.api.claude.useAutoDetect()),
   };
 });

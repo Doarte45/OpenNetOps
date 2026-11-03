@@ -204,4 +204,93 @@ describe("ClaudeAgent", () => {
     expect(text).toContain("Gi0/0 up");
     expect(text).not.toContain("<topology>");
   });
+
+  it("holds a model change made mid-run until the run ends", async () => {
+    const agent = makeAgent();
+    const done = agent.prompt(user("hi"));
+    await flush();
+    agent.configure({ id: "opus", name: "Opus", reasoning: true, vision: true }, "high");
+    expect(fake.api.configure).not.toHaveBeenCalled();
+    fake.textMessage("t1", "Hello.");
+    fake.result([fake.sent[0]!.uuid], 0.001);
+    await done;
+    expect(fake.api.configure).toHaveBeenCalledWith("chat-1", { model: "opus", thinkingLevel: "high" });
+  });
+
+  it("settles a run in flight when disposed (thread switched mid-reply)", async () => {
+    const agent = makeAgent();
+    const done = agent.prompt(user("hi"));
+    await flush();
+    agent.dispose();
+    await expect(done).resolves.toBeUndefined();
+    expect(fake.api.close).toHaveBeenCalledWith("chat-1");
+  });
+
+  it("refuses tool calls that arrive after Stop", async () => {
+    const agent = makeAgent();
+    const done = agent.prompt(user("list"));
+    await flush();
+    agent.abort();
+    await done;
+    const callsBefore = vi.mocked(listDevices.execute).mock.calls.length;
+    fake.toolCall({ callId: "c9", name: "list_devices", args: {} });
+    await flush();
+    expect(vi.mocked(listDevices.execute).mock.calls.length).toBe(callsBefore);
+    expect(fake.toolResults.at(-1)).toMatchObject({ isError: true });
+  });
+
+  it("ignores a cut-off turn's result that arrives after the drain timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const agent = makeAgent();
+      const first = agent.prompt(user("slow one"));
+      await vi.advanceTimersByTimeAsync(0);
+      const staleId = fake.sent[0]!.uuid;
+      agent.abort();
+      await first;
+      await vi.advanceTimersByTimeAsync(6_000); // drain gives up
+      const second = agent.prompt(user("next"));
+      await vi.advanceTimersByTimeAsync(0);
+      // The old turn's error result lands late; it must not fail this run.
+      fake.frame({ type: "result", subtype: "error_during_execution", is_error: true, user_message_uuids: [staleId] });
+      fake.textMessage("t2", "Done.");
+      fake.result([fake.sent[1]!.uuid], 0.002);
+      await expect(second).resolves.toBeUndefined();
+      expect((agent.state.messages.at(-1) as any).content[0].text).toBe("Done.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("matches tool results to their call whatever the argument key order", async () => {
+    const agent = makeAgent();
+    const done = agent.prompt(user("two lists"));
+    await flush();
+    fake.stream({ type: "message_start", message: { id: "m1", model: "claude-x", usage: {} } });
+    for (const [i, id, input] of [[0, "a", { x: 1, y: 2 }], [1, "b", { x: 3, y: 4 }]] as const) {
+      fake.stream({ type: "content_block_start", index: i, content_block: { type: "tool_use", id, name: "mcp__opennetops__list_devices" } });
+      fake.stream({ type: "content_block_delta", index: i, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } });
+      fake.stream({ type: "content_block_stop", index: i });
+    }
+    fake.stream({ type: "message_stop" });
+    // MCP hands the args back with keys in another order.
+    fake.toolCall({ callId: "c2", name: "list_devices", args: { y: 4, x: 3 } });
+    fake.toolCall({ callId: "c1", name: "list_devices", args: { y: 2, x: 1 } });
+    await flush();
+    const ids = agent.state.messages.filter((m: any) => m.role === "toolResult").map((m: any) => m.toolCallId);
+    expect(ids).toEqual(["b", "a"]);
+    fake.result([fake.sent[0]!.uuid], 0.001);
+    await done;
+  });
+
+  it("doesn't mark a message seen when it never reached Claude", async () => {
+    const agent = makeAgent();
+    fake.api.send.mockRejectedValueOnce(new Error("Claude Code isn't installed"));
+    await expect(agent.prompt(user("first"))).rejects.toThrow("isn't installed");
+    void agent.prompt(user("second"));
+    await flush();
+    const text = fake.sent[0]!.content.map((c) => c.text).join(" ");
+    expect(text).toContain("first"); // replayed
+    expect(text).toContain("<topology>"); // still never delivered before
+  });
 });

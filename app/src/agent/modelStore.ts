@@ -21,6 +21,11 @@ interface ModelState {
   hasApiKey: boolean;
   /** True once hydrate() has finished reading settings.json. */
   hydrated: boolean;
+  /** Harness whose settings selectedModel / favoriteModels / thinkingLevel
+   *  hold. Lags `harness` while a switch is loading (null until the first
+   *  load); writes are ignored and the agent isn't reconfigured until they
+   *  match, so one harness's model never leaks into the other's. */
+  settingsFor: AgentHarness | null;
 
   /** OpenRouter's tool-capable models; empty until loaded (or if OpenRouter
    *  has never been reachable). */
@@ -47,6 +52,7 @@ export const useModels = create<ModelState>((set, get) => ({
   thinkingLevel: "off",
   hasApiKey: false,
   hydrated: false,
+  settingsFor: null,
   catalog: [],
   catalogFetchedAt: 0,
   catalogLoading: false,
@@ -69,6 +75,7 @@ export const useModels = create<ModelState>((set, get) => ({
         thinkingLevel: settings.thinkingLevel ?? "off",
         hasApiKey: apiKeyStatus.hasKey,
         hydrated: true,
+        settingsFor: harness,
       });
     } catch (e) {
       console.warn("[models] hydrate failed:", e);
@@ -98,6 +105,7 @@ export const useModels = create<ModelState>((set, get) => ({
   },
 
   select(model) {
+    if (get().settingsFor !== get().harness) return;
     if (get().selectedModel.id === model.id) return;
     set({ selectedModel: model });
     void window.api.settings
@@ -106,6 +114,7 @@ export const useModels = create<ModelState>((set, get) => ({
   },
 
   toggleFavorite(model) {
+    if (get().settingsFor !== get().harness) return;
     const { favoriteModels } = get();
     const next = favoriteModels.some((m) => m.id === model.id)
       ? favoriteModels.filter((m) => m.id !== model.id)
@@ -117,6 +126,7 @@ export const useModels = create<ModelState>((set, get) => ({
   },
 
   setThinkingLevel(level) {
+    if (get().settingsFor !== get().harness) return;
     if (get().thinkingLevel === level) return;
     set({ thinkingLevel: level });
     void window.api.settings

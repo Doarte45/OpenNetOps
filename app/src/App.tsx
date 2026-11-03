@@ -395,7 +395,9 @@ export function App() {
   // hydrated. If a topology is already open with no chats, start one. ----
   useEffect(() => {
     if (!chatHydrated) return;
-    if (activeSessionId) return;
+    // An id with no session behind it counts as none: the panel would show a
+    // thread that the list, the harness chip and persistence can't see.
+    if (activeSessionId && chatSessions.some((s) => s.id === activeSessionId)) return;
     if (tFilePath) {
       // Prefer the most recently used chat for this file; otherwise create one.
       const candidate = chatSessions

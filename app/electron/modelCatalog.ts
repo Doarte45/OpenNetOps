@@ -32,6 +32,10 @@ export interface CatalogModel {
    *  prompt cache); null when the model has no prompt caching. */
   cacheReadPrice: number | null;
   cacheWritePrice: number | null;
+  /** An older, pinned version kept for compatibility (Claude Code lists
+   *  these alongside the aliases for the newest of each family). The picker
+   *  tucks them under "Legacy models". */
+  legacy?: boolean;
 }
 
 function positiveNumber(v: unknown): number | null {

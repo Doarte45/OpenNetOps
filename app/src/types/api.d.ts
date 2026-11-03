@@ -50,6 +50,10 @@ export interface CatalogModel {
   /** Prompt-cache read/write prices; null without prompt caching. */
   cacheReadPrice: number | null;
   cacheWritePrice: number | null;
+  /** An older, pinned version kept for compatibility (Claude Code lists
+   *  these alongside the aliases for the newest of each family). The picker
+   *  tucks them under "Legacy models". */
+  legacy?: boolean;
 }
 
 export interface CatalogSnapshot {

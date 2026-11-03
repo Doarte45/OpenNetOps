@@ -1768,6 +1768,25 @@ body, html, #root {
   text-transform: uppercase;
   color: var(--text-faint);
 }
+/* Folded "Legacy models" row (Claude Code's pinned older versions). */
+.model-legacy-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 2px;
+  padding: 7px 8px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.model-legacy-toggle:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+.model-legacy-toggle:disabled { cursor: default; }
+.model-legacy-chevron { flex-shrink: 0; width: 22px; text-align: center; font-size: 14px; color: var(--text-dim); }
 .model-picker-empty {
   padding: 16px;
   text-align: center;

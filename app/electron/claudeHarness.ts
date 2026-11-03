@@ -312,6 +312,13 @@ async function transcriptExists(key: string): Promise<boolean> {
 
 let modelCache: { fetchedAt: number; models: CatalogModel[] } | null = null;
 
+/** Claude Code lists a family alias ("opus", "sonnet", ...) that always
+ *  points at the newest version, then pinned ids ("claude-opus-4-8", ...) for
+ *  older ones. The pinned ids are the legacy models. */
+function isPinned(m: ModelInfo): boolean {
+  return m.value.startsWith("claude-");
+}
+
 function toCatalogModel(m: ModelInfo): CatalogModel {
   const efforts = m.supportsEffort === false ? null : (m.supportedEffortLevels ?? null);
   return {
@@ -333,6 +340,7 @@ function toCatalogModel(m: ModelInfo): CatalogModel {
     outputPrice: null,
     cacheReadPrice: null,
     cacheWritePrice: null,
+    legacy: isPinned(m),
   };
 }
 
@@ -344,7 +352,10 @@ export async function claudeCatalog(force: boolean): Promise<{ fetchedAt: number
   const idle = new InputQueue();
   const q = query({ prompt: idle, options: { ...isolatedOptions(status.path), persistSession: false } });
   try {
-    const models = (await q.supportedModels()).filter((m) => m.value !== "default");
+    const all = (await q.supportedModels()).filter((m) => m.value !== "default");
+    // A pinned id an alias already points at would list the same model twice.
+    const aliased = new Set(all.filter((m) => !isPinned(m)).map((m) => m.resolvedModel));
+    const models = all.filter((m) => !(isPinned(m) && aliased.has(m.value)));
     modelCache = { fetchedAt: Date.now(), models: models.map(toCatalogModel) };
     return modelCache;
   } catch (e) {

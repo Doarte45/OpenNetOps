@@ -41,6 +41,7 @@ export interface CatalogModel {
   outputPrice: number | null;
   cacheReadPrice: number | null;
   cacheWritePrice: number | null;
+  legacy?: boolean;
 }
 
 export interface CatalogSnapshot {

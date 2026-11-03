@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import autoAnimate from "@formkit/auto-animate";
-import { useChatSessions, type ChatSession } from "./chatSessionStore";
+import { harnessOf, useChatSessions, type ChatSession } from "./chatSessionStore";
+import type { AgentHarness } from "../types/api";
 import { buildInbox, isSettled, topologyLabel, useThreadActivity, type LivePhase } from "./threads";
 
 interface Props {
@@ -30,6 +31,12 @@ function animateList(el: HTMLElement | null) {
   if (el) autoAnimate(el, { duration: 160, easing: "ease-out" });
 }
 
+/** Which harness a thread runs on, fixed once it has messages. */
+const HARNESS_BADGE: Record<AgentHarness, { short: string; title: string }> = {
+  claude: { short: "CC", title: "Claude Code" },
+  pi: { short: "OR", title: "OpenRouter (pi agent)" },
+};
+
 const PHASE_LABEL: Record<LivePhase, string> = {
   working: "Working",
   approval: "Needs approval",
@@ -55,6 +62,7 @@ function ThreadRow({
   const rename = useChatSessions((s) => s.rename);
   const [draft, setDraft] = useState<string | null>(null);
   const settled = isSettled(session);
+  const harness = harnessOf(session);
 
   function commitRename() {
     if (draft !== null) rename(session.id, draft);
@@ -90,6 +98,13 @@ function ThreadRow({
           <span className="thread-title-text">{session.title}</span>
         )}
         {showTopology && <span className="thread-topo">{topologyLabel(session.topologyPath)}</span>}
+      </span>
+      <span
+        className={`thread-harness ${harness}`}
+        title={HARNESS_BADGE[harness].title}
+        aria-label={HARNESS_BADGE[harness].title}
+      >
+        {HARNESS_BADGE[harness].short}
       </span>
       {phase ? (
         <span className={`thread-phase ${phase}`}>{PHASE_LABEL[phase]}</span>

@@ -2342,6 +2342,26 @@ body, html, #root {
   font-size: 10.5px;
   color: var(--text-faint);
 }
+/* Harness badge: which agent backend the thread runs on. */
+.thread-harness {
+  flex-shrink: 0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+.thread-harness.claude {
+  color: #e0896b;
+  background: rgba(217, 119, 87, 0.14);
+}
+.thread-harness.pi {
+  color: var(--text-dim);
+  background: var(--surface-3);
+}
+.thread-row.settled .thread-harness { opacity: 0.6; }
 .thread-age {
   flex-shrink: 0;
   font-family: var(--font-mono);

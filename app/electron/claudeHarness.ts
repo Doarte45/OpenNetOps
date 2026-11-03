@@ -321,6 +321,10 @@ function isPinned(m: ModelInfo): boolean {
 
 function toCatalogModel(m: ModelInfo): CatalogModel {
   const efforts = m.supportsEffort === false ? null : (m.supportedEffortLevels ?? null);
+  // Newer Claude Code versions report this, but the SDK's ModelInfo type
+  // doesn't declare it yet. false = the model always thinks, so the picker
+  // must not offer "No reasoning".
+  const thinkingOff = (m as ModelInfo & { supportsThinkingOff?: boolean }).supportsThinkingOff;
   return {
     id: m.value,
     name: m.displayName,
@@ -332,7 +336,7 @@ function toCatalogModel(m: ModelInfo): CatalogModel {
     reasoning: !!efforts?.length,
     reasoningEfforts: efforts,
     reasoningDefault: null,
-    reasoningMandatory: false,
+    reasoningMandatory: thinkingOff === false,
     reasoningDefaultEnabled: false,
     vision: true,
     // Spend comes from Claude Code's own accounting (result.total_cost_usd).
@@ -385,7 +389,9 @@ async function complete(
       ...isolatedOptions(status.path),
       model: "haiku",
       systemPrompt: req.system,
-      thinking: { type: "disabled" },
+      // Current Haiku can't turn thinking off ("disabled" is ignored), so
+      // keep it as light as it goes.
+      effort: "low",
       maxTurns: 1,
       persistSession: false,
     },

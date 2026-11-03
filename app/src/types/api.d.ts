@@ -165,6 +165,8 @@ export interface Api {
   onSidecarRestarted(cb: (info: SidecarInfo) => void): () => void;
   /** The sidecar could not be (re)started. */
   onSidecarFailed(cb: (message: string) => void): () => void;
+  /** Report unsaved topology changes to main (window-close prompt). */
+  setTopologyDirty(dirty: boolean): void;
 }
 
 declare global {

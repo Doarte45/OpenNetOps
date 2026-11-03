@@ -93,6 +93,10 @@ let startupFailures = 0;
 let respawnTimer: NodeJS.Timeout | null = null;
 
 const MAX_STARTUP_FAILURES = 3;
+// A sidecar that dies this soon after announcing is treated like one that
+// never started, so a crash-on-first-request loop eventually gives up
+// instead of respawning forever.
+const STABLE_UPTIME_MS = 30_000;
 const RESPAWN_BACKOFF_BASE_MS = 500;
 const RESPAWN_BACKOFF_CAP_MS = 10_000;
 
@@ -171,42 +175,74 @@ function startSidecar(): Promise<SidecarInfo> {
     });
     sidecarProcess = child;
 
+    // Buffered only until the announce line arrives; after that stdout is
+    // just echoed (uvicorn logs every request there, so keeping it would
+    // grow without bound).
     let stdoutBuf = "";
     let resolved = false;
-    child.stdout?.on("data", (chunk: Buffer) => {
-      stdoutBuf += chunk.toString();
-      if (!resolved) {
-        const nl = stdoutBuf.indexOf("\n");
-        if (nl !== -1) {
-          const firstLine = stdoutBuf.slice(0, nl).trim();
-          try {
-            const info = JSON.parse(firstLine) as SidecarInfo;
-            resolved = true;
-            respawnAttempts = 0;
-            startupFailures = 0;
-            console.log(`[main] sidecar ready on port ${info.port}`);
-            resolveInfo(info);
-            // The announce line is printed before uvicorn starts listening,
-            // so wait until the port answers before re-arming state that main
-            // owns (the sidecar starts with no key) and telling the renderer
-            // about the new port/token. The restart broadcast is skipped on
-            // the very first start, where the renderer gets the info via
-            // sidecar:info instead.
-            const isRestart = sidecarHasStartedOnce;
-            sidecarHasStartedOnce = true;
-            void (async () => {
-              await waitForSidecarListening(info);
-              await pushApiKeyToSidecar(info, readApiKey());
-              if (isRestart) broadcast("sidecar:restarted", info);
-            })();
-          } catch (e) {
-            // Not the announce line — fall through to logging
-          }
-        }
+    let announcedAt = 0;
+    const echoStdout = (text: string) => {
+      if (!text) return;
+      process.stdout.write(`[sidecar] ${text}`);
+      appendLog(`[sidecar] ${text}`);
+    };
+    const parseAnnounce = (line: string): SidecarInfo | null => {
+      try {
+        const v = JSON.parse(line) as Partial<SidecarInfo>;
+        return v && typeof v.port === "number" && typeof v.token === "string"
+          ? (v as SidecarInfo)
+          : null;
+      } catch {
+        return null;
       }
-      // Echo subsequent stdout for diagnostics.
-      process.stdout.write(`[sidecar] ${chunk}`);
-      appendLog(`[sidecar] ${chunk}`);
+    };
+    child.stdout?.on("data", (chunk: Buffer) => {
+      const text = chunk.toString();
+      if (resolved) {
+        echoStdout(text);
+        return;
+      }
+      stdoutBuf += text;
+      // Scan complete lines for the announce; anything before it (a stray
+      // print, a library banner) is echoed and dropped.
+      let nl: number;
+      while (!resolved && (nl = stdoutBuf.indexOf("\n")) !== -1) {
+        const line = stdoutBuf.slice(0, nl + 1);
+        stdoutBuf = stdoutBuf.slice(nl + 1);
+        const info = parseAnnounce(line.trim());
+        if (!info) {
+          echoStdout(line);
+          continue;
+        }
+        // The announce line carries the session's bearer token: it is never
+        // echoed to the console or main.log.
+        resolved = true;
+        announcedAt = Date.now();
+        respawnAttempts = 0;
+        console.log(`[main] sidecar ready on port ${info.port}`);
+        resolveInfo(info);
+        // The announce line is printed before uvicorn starts listening,
+        // so wait until the port answers before re-arming state that main
+        // owns (the sidecar starts with no key) and telling the renderer
+        // about the new port/token. The restart broadcast is skipped on
+        // the very first start, where the renderer gets the info via
+        // sidecar:info instead.
+        const isRestart = sidecarHasStartedOnce;
+        sidecarHasStartedOnce = true;
+        void (async () => {
+          await waitForSidecarListening(info);
+          await pushApiKeyToSidecar(info, readApiKey());
+          if (isRestart) broadcast("sidecar:restarted", info);
+        })();
+      }
+      if (resolved) {
+        echoStdout(stdoutBuf);
+        stdoutBuf = "";
+      } else if (stdoutBuf.length > 64 * 1024) {
+        // A partial line this long isn't the announce; don't hoard it.
+        echoStdout(stdoutBuf);
+        stdoutBuf = "";
+      }
     });
     child.stderr?.on("data", (chunk) => {
       process.stderr.write(`[sidecar] ${chunk}`);
@@ -221,13 +257,15 @@ function startSidecar(): Promise<SidecarInfo> {
         rejectInfo(new Error(`sidecar exited before announcing (code=${code})`));
       }
       if (quitting) return;
-      if (resolved) {
+      if (resolved && Date.now() - announcedAt >= STABLE_UPTIME_MS) {
         // A healthy sidecar crashed: tell the renderer and respawn.
+        startupFailures = 0;
         broadcast("sidecar:down");
         scheduleRespawn();
       } else {
-        // It never announced — likely a startup problem that won't fix
-        // itself. Retry a few times, then surface the failure.
+        // It never announced, or died right after — likely a startup problem
+        // that won't fix itself. Retry a few times, then surface the failure.
+        if (resolved) broadcast("sidecar:down");
         startupFailures++;
         if (startupFailures >= MAX_STARTUP_FAILURES) {
           broadcast(
@@ -283,16 +321,40 @@ function createWindow(): void {
     },
   });
 
-  // ELECTRON_RENDERER_URL is set only by electron-vite dev; it must never
-  // leak into a packaged environment (which loads via file://).
-  const devUrl = process.env["ELECTRON_RENDERER_URL"];
+  // ELECTRON_RENDERER_URL is set only by electron-vite dev. A packaged build
+  // ignores it: honouring it would load an arbitrary URL with the full
+  // preload API (and DevTools) attached.
+  const devUrl = app.isPackaged ? undefined : process.env["ELECTRON_RENDERER_URL"];
   if (devUrl) {
     mainWindow.loadURL(devUrl);
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
     mainWindow.loadFile(join(__dirname, "..", "renderer", "index.html"));
   }
+
+  // The renderer reports whether the open topology has unsaved changes
+  // (topology:setDirty). Asking here with a native dialog, rather than
+  // round-tripping to the renderer, means a hung renderer can't make the
+  // window impossible to close.
+  mainWindow.on("close", (e) => {
+    if (!documentDirty || !mainWindow) return;
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: "warning",
+      buttons: ["Discard changes", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      message: "This topology has unsaved changes.",
+      detail: "Close without saving them?",
+    });
+    if (choice === 1) e.preventDefault();
+    else documentDirty = false;
+  });
 }
+
+let documentDirty = false;
+ipcMain.on("topology:setDirty", (_e, dirty: unknown) => {
+  documentDirty = dirty === true;
+});
 
 // ---------------- IPC ----------------
 
@@ -387,6 +449,17 @@ ipcMain.handle(
     if (typeof path !== "string" || !path.toLowerCase().endsWith(".onops")) {
       throw new Error("topology:openPath requires an .onops path");
     }
+    // UNC paths (\\host\share) would make Windows authenticate to that host.
+    if (/^[\\/]{2}/.test(path)) {
+      throw new Error("topology:openPath does not open network paths");
+    }
+    // Only a file some persisted thread is bound to — the inbox is the sole
+    // caller, so anything else is not a request the UI could have made.
+    const norm = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
+    const known = readChatStore().sessions.some(
+      (s) => typeof s.topologyPath === "string" && norm(s.topologyPath) === norm(path),
+    );
+    if (!known) throw new Error("topology:openPath: not a thread's topology");
     const contents = readFileSync(path, "utf-8");
     currentTopologyPath = path;
     return { path, contents };
@@ -935,7 +1008,7 @@ async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
     return catalogCache;
   }
   try {
-    const res = await fetch(OPENROUTER_MODELS_URL);
+    const res = await fetch(OPENROUTER_MODELS_URL, { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) throw new Error(`OpenRouter catalog HTTP ${res.status}`);
     const models = parseCatalog(await res.json());
     if (models.length === 0) throw new Error("OpenRouter catalog was empty");
@@ -985,11 +1058,28 @@ app.whenReady().then(() => {
   });
 });
 
+// Nothing in the app opens windows or navigates; a link that tries to (say,
+// one in model output) must not load a remote page in a window that carries
+// the preload API.
+app.on("web-contents-created", (_e, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.on("will-navigate", (event, url) => {
+    const devUrl = app.isPackaged ? undefined : process.env["ELECTRON_RENDERER_URL"];
+    const sameApp = devUrl
+      ? url.startsWith(new URL(devUrl).origin)
+      : url === contents.getURL();
+    if (!sameApp) event.preventDefault();
+  });
+  contents.on("will-attach-webview", (event) => event.preventDefault());
+});
+
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 
-app.on("before-quit", () => {
+// will-quit, not before-quit: a window's close handler (unsaved changes) can
+// still cancel the quit after before-quit, and the sidecar must survive that.
+app.on("will-quit", () => {
   quitting = true;
   if (respawnTimer) {
     clearTimeout(respawnTimer);

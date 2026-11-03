@@ -320,6 +320,8 @@ export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
   const runCommands: AgentTool<typeof runCommandsParams> = {
     name: "run_commands",
+    // Gated on a user decision: only one approval can be on screen at a time.
+    executionMode: "sequential",
     label: "Run commands on devices",
     description:
       "Run one or more command batches on network devices over SSH. " +
@@ -328,7 +330,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       "(config-mode batches will be shown to the user for approval before execution). " +
       "Do NOT write Python scripts — emit command batches with this tool instead.",
     parameters: runCommandsParams,
-    execute: async (_toolCallId, params: Static<typeof runCommandsParams>) => {
+    execute: async (_toolCallId, params: Static<typeof runCommandsParams>, signal) => {
       const batches = params.batches as Batch[];
       const needsApproval = batches.some((b) => b.mode === "config");
       const startedAt = Date.now();
@@ -341,7 +343,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         const ok = await opts.requestUnlock(
           `The agent wants to run commands on real device(s): ${realTargets.join(", ")}.`,
         );
-        if (!ok) {
+        if (!ok || signal?.aborted) {
           return {
             content: [
               {
@@ -355,7 +357,9 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       }
       if (needsApproval) {
         const decision = await opts.requestApproval({ kind: "commands", batches });
-        if (decision === "reject") {
+        // A run stopped while the bubble was up must never execute, whatever
+        // the bubble later resolved to.
+        if (decision === "reject" || signal?.aborted) {
           recordOperation({
             source: "agent",
             request,
@@ -452,6 +456,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
 
   const generateTopology: AgentTool<typeof generateTopologyParams> = {
     name: "generate_topology",
+    // Gated on a user decision: only one approval can be on screen at a time.
+    executionMode: "sequential",
     label: "Generate a topology",
     description:
       "Replace the current topology with a freshly generated one. Use when the user asks for a topology " +
@@ -459,7 +465,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       "Do NOT supply coordinates — node positions are computed automatically. " +
       "Interface names are auto-assigned per the target node's vendor convention if you omit them.",
     parameters: generateTopologyParams,
-    execute: async (_id, params: Static<typeof generateTopologyParams>) => {
+    execute: async (_id, params: Static<typeof generateTopologyParams>, signal) => {
       const store = opts.getStore();
       const names = new Set<string>();
       for (const ns of params.nodes) {
@@ -493,7 +499,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             addedLinks: newLinks.map((l) => linkLabel(l, laidOut)),
           },
         });
-        if (decision === "reject") return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
+        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       }
       store.replaceTopology(laidOut, newLinks, params.name);
       const summary =
@@ -576,12 +582,14 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
 
   const removeItems: AgentTool<typeof removeItemsParams> = {
     name: "remove_items",
+    // Gated on a user decision: only one approval can be on screen at a time.
+    executionMode: "sequential",
     label: "Remove nodes and/or links",
     description:
       "Remove nodes (by name) and/or links (by endpoint pair) from the topology. " +
       "Removing a node also removes its incident links.",
     parameters: removeItemsParams,
-    execute: async (_id, params: Static<typeof removeItemsParams>) => {
+    execute: async (_id, params: Static<typeof removeItemsParams>, signal) => {
       const store = opts.getStore();
       const nodeNames = params.nodes ?? [];
       const linkPairs = params.links ?? [];
@@ -637,7 +645,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             addedLinks: [],
           },
         });
-        if (decision === "reject") return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
+        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
         store.removeNodesAndLinks([...nodeIdsToRemove], [...linkIdsToRemove]);
       }
 
@@ -675,6 +683,12 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
 
       // One history entry for the whole tool call: rename via the
       // history-free updateNode, netops with recording suppressed.
+      if (willRename) {
+        const clash = findNodeIdByName(store.nodes, p.new_name!);
+        if (clash && clash !== id) {
+          throw new Error(`a node named ${p.new_name} already exists`);
+        }
+      }
       store.beginHistoryEntry();
       if (willRename) {
         store.updateNode(id, { name: p.new_name });
@@ -690,10 +704,12 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
 
   const relayout: AgentTool<typeof relayoutParams> = {
     name: "relayout",
+    // Gated on a user decision: only one approval can be on screen at a time.
+    executionMode: "sequential",
     label: "Re-run automatic layout",
     description: "Re-run automatic layout on the current topology. Use when nodes overlap or the diagram looks cluttered.",
     parameters: relayoutParams,
-    execute: async (_id, params: Static<typeof relayoutParams>) => {
+    execute: async (_id, params: Static<typeof relayoutParams>, signal) => {
       const store = opts.getStore();
       const direction: LayoutDirection = (params.direction as LayoutDirection) ?? "LR";
       const laidOut = layoutNodes(store.nodes, store.links, { direction });
@@ -715,7 +731,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
               `recalculated (${direction}). Nothing is added or removed.`,
           },
         });
-        if (decision === "reject") return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
+        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       }
       store.replaceTopology(laidOut, store.links);
       return { content: [{ type: "text", text: `Relayout complete (${direction}).` }], details: null };

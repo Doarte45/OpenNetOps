@@ -1449,7 +1449,8 @@ body, html, #root {
 
 .md hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 
-.md a { color: var(--accent); }
+.md a, .md .md-link { color: var(--accent); }
+.md .md-link { text-decoration: underline; cursor: help; }
 
 /* clickable references to canvas things (agent/EntityLink.tsx) — a quiet
    chip that reads as part of the sentence until hovered */

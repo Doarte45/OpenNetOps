@@ -38,4 +38,4 @@ spike
 gns3-gui
 style-lab
 favicon-mockups
-.log
+*.log

@@ -7,6 +7,16 @@ import { useTopology } from "../editor/topologyStore";
 import { buildTools, isRejected, type ApprovalHandler, type TopologyView } from "./tools";
 import type { CatalogModel } from "../types/api";
 import { buildModel, DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
+import { ClaudeAgent } from "./claudeAgent";
+
+/** Either harness's agent. ClaudeAgent mirrors the parts of pi's Agent the
+ *  UI uses, so most code can treat them alike; narrow on `harness` where
+ *  they differ (model config, compaction). */
+export type ChatAgent = Agent | ClaudeAgent;
+
+export function isClaudeAgent(agent: ChatAgent): agent is ClaudeAgent {
+  return (agent as { harness?: unknown }).harness === "claude";
+}
 
 const SYSTEM_PROMPT = `You are an assistant for network engineers, working
 inside OpenNetOps: a topology canvas on one side, this chat on the other. The
@@ -104,6 +114,25 @@ request. If an image shows a topology the user wants built, recreate it with
 generate_topology using the node names and links it shows (and the port
 names, when the image labels them).`;
 
+/** Added under the Claude Code harness, which puts the canvas state into the
+ *  conversation itself (see claudeAgent.ts). */
+const CLAUDE_CONTEXT_PROMPT = `
+
+## Canvas context
+
+A user message may start with context blocks the app adds automatically:
+  - <topology>: the canvas as it was when the user sent the message
+    (devices, links with per-end interface names, and the current
+    selection), in the same format list_devices returns. It's only sent
+    when the canvas changed, so the most recent block stays current until
+    you edit the diagram. Use it instead of calling list_devices; call
+    list_devices when you need a fresh view mid-task, e.g. after an edit.
+  - <canvas_activity>: things the user did outside this chat since your
+    last reply, such as quick actions run on a device and their output.
+  - <earlier_conversation>: a replay of a conversation you don't have in
+    your own history (it was started elsewhere). Treat it as context.
+Never mention these blocks or quote them back; just use what they say.`;
+
 /** pi's generic `StreamFn` is typed over `Model<Api>`; the concrete
  *  openai-completions stream function narrows to `Model<"openai-completions">`.
  *  Every model we build goes through MODEL_TEMPLATE in models.ts, which pins
@@ -112,6 +141,9 @@ const streamFn: StreamFn = (model, context, options) =>
   streamSimple(model as Model<"openai-completions">, context, options);
 
 interface CreateAgentOptions {
+  /** Chat session id. The Claude harness uses it as the Claude Code session
+   *  id, so the chat resumes its transcript across restarts. */
+  sessionId?: string;
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
   requestApproval: ApprovalHandler;
@@ -133,14 +165,23 @@ interface CreateAgentOptions {
   thinkingLevel?: ThinkingLevel;
 }
 
-export function createAgent(opts: CreateAgentOptions): Agent {
-  const model: Model<any> = buildModel(
-    opts.model ?? DEFAULT_MODEL,
-    opts.modelInfo ?? null,
-    opts.sidecar.chatBaseUrl,
-  );
+export function createAgent(opts: CreateAgentOptions): ChatAgent {
+  const tools = toolsFor(opts);
+  if (typeof window !== "undefined" && window.api?.harness === "claude") {
+    return new ClaudeAgent({
+      key: opts.sessionId ?? crypto.randomUUID(),
+      systemPrompt: SYSTEM_PROMPT + CLAUDE_CONTEXT_PROMPT,
+      tools,
+      getTopology: opts.getTopology,
+      model: opts.model ?? DEFAULT_MODEL,
+      thinkingLevel: opts.thinkingLevel ?? "off",
+    });
+  }
+  return createPiAgent(opts, tools);
+}
 
-  const tools = buildTools({
+function toolsFor(opts: CreateAgentOptions) {
+  return buildTools({
     sidecar: opts.sidecar,
     getTopology: opts.getTopology,
     getStore: () => useTopology.getState(),
@@ -149,6 +190,15 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     requestUnlock: opts.requestUnlock,
     getRequestContext: opts.getRequestContext,
   });
+}
+
+/** The original harness: pi-agent-core over OpenRouter via the sidecar. */
+export function createPiAgent(opts: CreateAgentOptions, tools = toolsFor(opts)): Agent {
+  const model: Model<any> = buildModel(
+    opts.model ?? DEFAULT_MODEL,
+    opts.modelInfo ?? null,
+    opts.sidecar.chatBaseUrl,
+  );
 
   // Route LLM traffic through the sidecar proxy. pi no longer registers
   // providers globally, so we hand the agent the openai-completions stream

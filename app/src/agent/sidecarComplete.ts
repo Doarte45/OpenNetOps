@@ -29,6 +29,17 @@ export async function sidecarComplete(
   label: string,
   signal?: AbortSignal,
 ): Promise<CompletionResult | null> {
+  // Under the Claude harness there's no OpenRouter key; main runs the call
+  // through Claude Code instead (Haiku, no tools; `req.model` is ignored).
+  if (typeof window !== "undefined" && window.api?.harness === "claude") {
+    try {
+      const result = await window.api.claude.complete({ system: req.system, user: req.user });
+      return signal?.aborted ? null : result;
+    } catch (e) {
+      console.warn(`[${label}] Claude completion failed:`, e);
+      return null;
+    }
+  }
   try {
     const res = await fetch(`${sidecar.chatBaseUrl}/chat/completions`, {
       method: "POST",

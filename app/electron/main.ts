@@ -24,7 +24,9 @@ import {
 } from "./chatImages";
 import { appendLog, initLogFile } from "./logFile";
 import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
+import { claudeCatalog, registerClaudeIpc, stopAllClaudeSessions } from "./claudeHarness";
 import {
+  CLAUDE_DEFAULTS,
   isThinkingLevel,
   normalizeSettings,
   THINKING_LEVELS,
@@ -36,10 +38,15 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
 
+/** Which agent harness the renderer drives: Claude Code through the Claude
+ *  Agent SDK (default on this branch), or pi-agent-core over OpenRouter.
+ *  Set OPENNETOPS_HARNESS=pi to use the original path. */
+const HARNESS: "claude" | "pi" = process.env.OPENNETOPS_HARNESS === "pi" ? "pi" : "claude";
+
 const LOGS_DIR = join(app.getPath("userData"), "logs");
 initLogFile(LOGS_DIR);
 console.log(
-  `[main] OpenNetOps ${app.getVersion()} starting (packaged=${app.isPackaged}, userData=${app.getPath("userData")})`,
+  `[main] OpenNetOps ${app.getVersion()} starting (packaged=${app.isPackaged}, harness=${HARNESS}, userData=${app.getPath("userData")})`,
 );
 
 // Backend location contract:
@@ -734,18 +741,21 @@ ipcMain.handle(
 // atomic-write + tolerant-read approach as chats.json. Validation and the
 // migration from the old premade/custom shape live in modelSettings.ts.
 
+// Each harness keeps its own model picks: OpenRouter ids and Claude Code
+// aliases don't mean anything to the other one.
 function settingsFilePath(): string {
-  return join(app.getPath("userData"), "settings.json");
+  return join(app.getPath("userData"), HARNESS === "claude" ? "settings-claude.json" : "settings.json");
 }
 
 function readSettings(): SettingsFile {
   const p = settingsFilePath();
-  if (!existsSync(p)) return normalizeSettings(null);
+  const defaults = HARNESS === "claude" ? CLAUDE_DEFAULTS : undefined;
+  if (!existsSync(p)) return normalizeSettings(null, defaults);
   try {
-    return normalizeSettings(JSON.parse(readFileSync(p, "utf-8")));
+    return normalizeSettings(JSON.parse(readFileSync(p, "utf-8")), defaults);
   } catch (e) {
-    console.warn("[main] failed to parse settings.json; using defaults:", e);
-    return normalizeSettings(null);
+    console.warn("[main] failed to parse settings; using defaults:", e);
+    return normalizeSettings(null, defaults);
   }
 }
 
@@ -955,8 +965,14 @@ async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
 }
 
 ipcMain.handle("models:catalog", async (_e, force: unknown): Promise<CatalogSnapshot> => {
-  return getCatalog(force === true);
+  return HARNESS === "claude" ? claudeCatalog(force === true) : getCatalog(force === true);
 });
+
+ipcMain.on("app:harness", (e) => {
+  e.returnValue = HARNESS;
+});
+
+registerClaudeIpc();
 
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
   if (!mainWindow) return null;
@@ -996,4 +1012,5 @@ app.on("before-quit", () => {
     respawnTimer = null;
   }
   stopSidecar();
+  stopAllClaudeSessions();
 });

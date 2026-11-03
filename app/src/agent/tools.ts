@@ -317,6 +317,37 @@ export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {
   return { content: [{ type: "text", text }], details: { rejected: true }, terminate: true };
 }
 
+/** The topology as the agent reads it: devices, links with per-end interface
+ *  names, and the canvas selection. list_devices returns this, and the Claude
+ *  harness injects it into user messages (claudeAgent.ts). */
+export function formatTopology(topo: TopologyView): string {
+  const lines: string[] = [];
+  if (topo.devices.length === 0) {
+    lines.push("(no topology loaded)");
+  } else {
+    lines.push("Devices:");
+    for (const d of topo.devices) {
+      const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
+      const ip = d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
+      lines.push(`- ${d.name} (${d.vendor}${ip})${tag}`);
+    }
+  }
+  if (topo.links.length > 0) {
+    lines.push("");
+    lines.push("Links:");
+    for (const l of topo.links) {
+      const a = l.source_interface ? `${l.source}:${l.source_interface}` : l.source;
+      const b = l.target_interface ? `${l.target}:${l.target_interface}` : l.target;
+      lines.push(`- ${a} ↔ ${b}`);
+    }
+  }
+  if (topo.selected_devices.length > 0) {
+    lines.push("");
+    lines.push(`Selected on canvas: ${topo.selected_devices.join(", ")}`);
+  }
+  return lines.join("\n");
+}
+
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
   const runCommands: AgentTool<typeof runCommandsParams> = {
     name: "run_commands",
@@ -418,35 +449,9 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: listDevicesParams,
     execute: async () => {
       const topo = opts.getTopology();
-      const lines: string[] = [];
-      if (topo.devices.length === 0) {
-        lines.push("(no topology loaded)");
-      } else {
-        lines.push("Devices:");
-        for (const d of topo.devices) {
-          const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
-          const ip = d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
-          lines.push(`- ${d.name} (${d.vendor}${ip})${tag}`);
-        }
-      }
-      if (topo.links.length > 0) {
-        lines.push("");
-        lines.push("Links:");
-        for (const l of topo.links) {
-          const a = l.source_interface ? `${l.source}:${l.source_interface}` : l.source;
-          const b = l.target_interface ? `${l.target}:${l.target_interface}` : l.target;
-          lines.push(`- ${a} ↔ ${b}`);
-        }
-      }
-      if (topo.selected_devices.length > 0) {
-        lines.push("");
-        lines.push(`Selected on canvas: ${topo.selected_devices.join(", ")}`);
-        const status = useRuntimeStatus.getState();
-        for (const name of topo.selected_devices) {
-          status.setStatus(name, "referenced");
-        }
-      }
-      return { content: [{ type: "text", text: lines.join("\n") }], details: topo };
+      const status = useRuntimeStatus.getState();
+      for (const name of topo.selected_devices) status.setStatus(name, "referenced");
+      return { content: [{ type: "text", text: formatTopology(topo) }], details: topo };
     },
   };
 

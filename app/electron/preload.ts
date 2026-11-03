@@ -75,7 +75,31 @@ export interface OperationRecord {
   error?: string;
 }
 
+/** Subscribe to a per-session channel from main; `key` is the chat id. */
+function onKeyed<T extends unknown[]>(channel: string, cb: (key: string, ...args: T) => void) {
+  const handler = (_e: unknown, key: string, ...args: T) => cb(key, ...args);
+  ipcRenderer.on(channel, handler as never);
+  return () => ipcRenderer.removeListener(channel, handler as never);
+}
+
 const api = {
+  /** Which agent harness main was started with. Fixed for the app's life. */
+  harness: ipcRenderer.sendSync("app:harness") as "claude" | "pi",
+  claude: {
+    start: (req: unknown): Promise<{ resumed: boolean }> => ipcRenderer.invoke("claude:start", req),
+    send: (key: string, uuid: string, content: unknown): Promise<void> =>
+      ipcRenderer.invoke("claude:send", key, uuid, content),
+    interrupt: (key: string): Promise<void> => ipcRenderer.invoke("claude:interrupt", key),
+    configure: (key: string, config: unknown): Promise<void> =>
+      ipcRenderer.invoke("claude:configure", key, config),
+    close: (key: string): Promise<void> => ipcRenderer.invoke("claude:close", key),
+    toolResult: (key: string, callId: string, result: unknown): Promise<void> =>
+      ipcRenderer.invoke("claude:toolResult", key, callId, result),
+    complete: (req: unknown): Promise<unknown> => ipcRenderer.invoke("claude:complete", req),
+    onEvent: (cb: (key: string, message: unknown) => void) => onKeyed("claude:event", cb),
+    onToolCall: (cb: (key: string, call: unknown) => void) => onKeyed("claude:toolCall", cb),
+    onClosed: (cb: (key: string, error: string | null) => void) => onKeyed("claude:closed", cb),
+  },
   getSidecar: (): Promise<SidecarInfo> => ipcRenderer.invoke("sidecar:info"),
   openTopologyFile: (): Promise<OpenedFile | null> => ipcRenderer.invoke("dialog:openTopology"),
   saveTopology: (doc: unknown, defaultName?: string): Promise<string | null> =>

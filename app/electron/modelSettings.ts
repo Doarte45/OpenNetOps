@@ -53,6 +53,32 @@ export const DEFAULT_FAVORITES: ModelOptionRecord[] = [
   { id: "~z-ai/glm-latest", name: "GLM Latest", reasoning: true, vision: false },
 ];
 
+/** Defaults under the Claude Code harness. These are Claude Code's model
+ *  aliases, which always resolve to the newest model in each family. */
+export const CLAUDE_DEFAULT_MODEL: ModelOptionRecord = {
+  id: "sonnet",
+  name: "Sonnet",
+  reasoning: true,
+  vision: true,
+};
+
+export const CLAUDE_DEFAULT_FAVORITES: ModelOptionRecord[] = [
+  { id: "opus", name: "Opus", reasoning: true, vision: true },
+  CLAUDE_DEFAULT_MODEL,
+  { id: "haiku", name: "Haiku", reasoning: true, vision: true },
+];
+
+export interface SettingsDefaults {
+  model: ModelOptionRecord;
+  favorites: ModelOptionRecord[];
+}
+
+const OPENROUTER_DEFAULTS: SettingsDefaults = { model: DEFAULT_MODEL, favorites: DEFAULT_FAVORITES };
+export const CLAUDE_DEFAULTS: SettingsDefaults = {
+  model: CLAUDE_DEFAULT_MODEL,
+  favorites: CLAUDE_DEFAULT_FAVORITES,
+};
+
 /** Validate a persisted model record, dropping any extra fields (legacy
  *  records carried a `builtin` flag). Records saved before `vision` existed
  *  default to false; the catalog overrides it once loaded. */
@@ -89,13 +115,16 @@ export function isThinkingLevel(v: unknown): v is ThinkingLevel {
  *  old premade models, all of which supported reasoning and most of which
  *  accepted images; the renderer swaps in the catalog's display name (and
  *  real capabilities) once it loads. */
-export function normalizeSettings(raw: unknown): SettingsFile {
+export function normalizeSettings(
+  raw: unknown,
+  defaults: SettingsDefaults = OPENROUTER_DEFAULTS,
+): SettingsFile {
   const s = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const legacyCustoms = parseModelOptions(s.customModels);
 
   const favoriteModels = Array.isArray(s.favoriteModels)
     ? parseModelOptions(s.favoriteModels)
-    : parseModelOptions([...DEFAULT_FAVORITES, ...legacyCustoms]);
+    : parseModelOptions([...defaults.favorites, ...legacyCustoms]);
 
   let selectedModel = parseModelOption(s.selectedModel);
   if (!selectedModel && typeof s.selectedModelId === "string" && s.selectedModelId.trim()) {
@@ -105,7 +134,7 @@ export function normalizeSettings(raw: unknown): SettingsFile {
   }
 
   return {
-    selectedModel: selectedModel ?? DEFAULT_MODEL,
+    selectedModel: selectedModel ?? defaults.model,
     favoriteModels,
     thinkingLevel: isThinkingLevel(s.thinkingLevel) ? s.thinkingLevel : "off",
   };

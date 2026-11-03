@@ -114,7 +114,69 @@ export interface OperationRecord {
   error?: string;
 }
 
+/** Renderer-side shapes for electron/claudeHarness.ts. */
+export interface ClaudeToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ClaudeSessionConfig {
+  model: string;
+  thinkingLevel: ThinkingLevel;
+}
+
+export interface ClaudeStartRequest extends ClaudeSessionConfig {
+  key: string;
+  systemPrompt: string;
+  tools: ClaudeToolSpec[];
+}
+
+export type ClaudeUserContent = Array<
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      source: {
+        type: "base64";
+        media_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+        data: string;
+      };
+    }
+>;
+
+export interface ClaudeToolCall {
+  callId: string;
+  name: string;
+  args: unknown;
+}
+
+export interface ClaudeToolResult {
+  content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
+  isError?: boolean;
+}
+
+export interface ClaudeCompletion {
+  text: string;
+  usage: { input: number; output: number; cost: number };
+}
+
 export interface Api {
+  /** Agent harness: Claude Code via the Agent SDK, or pi over OpenRouter. */
+  harness: "claude" | "pi";
+  claude: {
+    start(req: ClaudeStartRequest): Promise<{ resumed: boolean }>;
+    send(key: string, uuid: string, content: ClaudeUserContent): Promise<void>;
+    interrupt(key: string): Promise<void>;
+    configure(key: string, config: ClaudeSessionConfig): Promise<void>;
+    close(key: string): Promise<void>;
+    toolResult(key: string, callId: string, result: ClaudeToolResult): Promise<void>;
+    complete(req: { system: string; user: string }): Promise<ClaudeCompletion | null>;
+    /** Raw SDKMessage frames for session `key`. */
+    onEvent(cb: (key: string, message: unknown) => void): () => void;
+    onToolCall(cb: (key: string, call: ClaudeToolCall) => void): () => void;
+    /** The Claude Code process for `key` exited; `error` is null on a clean exit. */
+    onClosed(cb: (key: string, error: string | null) => void): () => void;
+  };
   getSidecar(): Promise<SidecarInfo>;
   openTopologyFile(): Promise<OpenedFile | null>;
   saveTopology(doc: unknown, defaultName?: string): Promise<string | null>;

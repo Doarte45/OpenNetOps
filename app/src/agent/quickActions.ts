@@ -1,4 +1,4 @@
-import type { Agent } from "@earendil-works/pi-agent-core";
+import type { ChatAgent } from "./agent";
 import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import { recordOperation } from "./operationHistoryStore";
@@ -128,7 +128,7 @@ function syntheticToolCallId(): string {
  * a tick prop passed to ChatPanel).
  */
 export async function runQuickAction(
-  agent: Agent,
+  agent: ChatAgent,
   sidecar: SidecarClient,
   action: QuickAction,
   deviceName: string,

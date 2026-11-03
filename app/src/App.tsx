@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Agent } from "@earendil-works/pi-agent-core";
 import { SidecarClient } from "./lib/sidecar";
 import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
-import { createAgent } from "./agent/agent";
+import { createAgent, isClaudeAgent, type ChatAgent } from "./agent/agent";
 import { useChatSessions, type ChatSession } from "./agent/chatSessionStore";
 import { ThreadInbox } from "./agent/ThreadInbox";
 import { threadDevices, useThreadActivity } from "./agent/threads";
@@ -80,7 +79,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [vendors, setVendors] = useState<string[]>([]);
-  const [agent, setAgent] = useState<Agent | null>(null);
+  const [agent, setAgent] = useState<ChatAgent | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
   const [pendingUnlock, setPendingUnlock] = useState<PendingUnlock | null>(null);
   // Bumped after each canvas quick action so ChatPanel re-renders against
@@ -434,6 +433,7 @@ export function App() {
       return;
     }
     const next = createAgent({
+      sessionId: activeSessionId,
       sidecar,
       getTopology: () => topologyViewRef.current,
       requestApproval,
@@ -453,6 +453,11 @@ export function App() {
       (next.state as { messages: unknown[] }).messages = seed;
     }
     setAgent(next);
+    // The Claude harness holds a Claude Code process per chat; release it
+    // when the chat is switched away from.
+    return () => {
+      if (isClaudeAgent(next)) next.dispose();
+    };
   }, [sidecar, activeSessionId, requestApproval, requestUnlock]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
@@ -461,6 +466,10 @@ export function App() {
   // prompts use — analogous to seeding agent.state.messages by assignment.
   useEffect(() => {
     if (!agent || !sidecar) return;
+    if (isClaudeAgent(agent)) {
+      agent.configure(selectedModel, effectiveLevel);
+      return;
+    }
     (agent.state as { model: unknown }).model = buildModel(
       selectedModel,
       selectedInfo,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Agent, AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
+import { isClaudeAgent, type ChatAgent } from "./agent";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
@@ -44,7 +45,7 @@ import { sessionUsage } from "./sessionUsage";
 import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools";
 
 interface Props {
-  agent: Agent;
+  agent: ChatAgent;
   /** For side calls that don't go through the agent (compaction). */
   sidecar: SidecarClient;
   pendingApproval: { request: ApprovalRequest; resolve(d: ApprovalDecision): void } | null;
@@ -643,6 +644,27 @@ export function ChatPanel({
   /** Summarize older messages into one, freeing context. Returns false if
    *  it was aborted with Stop. */
   async function compact(auto: boolean): Promise<boolean> {
+    // Under Claude Code the model's context is its own transcript, which it
+    // compacts itself when needed; /compact asks it to do so now.
+    if (isClaudeAgent(agent)) {
+      if (auto) return true;
+      setCompacting(true);
+      setError(null);
+      setNotice(null);
+      setStatus({ phase: "compacting" });
+      setStartedAt(Date.now());
+      try {
+        await agent.compactNative();
+        setNotice("Claude Code compacted its context. The chat history here is unchanged.");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setCompacting(false);
+        setStatus(null);
+        setStartedAt(null);
+      }
+      return true;
+    }
     const sessionId = useChatSessions.getState().activeSessionId;
     const before = agent.state.messages as unknown[];
     const controller = new AbortController();

@@ -1,4 +1,5 @@
 import type { SidecarClient } from "../lib/sidecar";
+import type { AgentHarness } from "../types/api";
 import type { SessionUsage } from "./sessionUsage";
 
 export interface CompletionRequest {
@@ -7,6 +8,8 @@ export interface CompletionRequest {
   user: string;
   maxTokens: number;
   temperature?: number;
+  /** Harness of the thread the call is for. Defaults to "pi". */
+  harness?: AgentHarness;
 }
 
 export interface CompletionResult {
@@ -29,9 +32,9 @@ export async function sidecarComplete(
   label: string,
   signal?: AbortSignal,
 ): Promise<CompletionResult | null> {
-  // Under the Claude harness there's no OpenRouter key; main runs the call
-  // through Claude Code instead (Haiku, no tools; `req.model` is ignored).
-  if (typeof window !== "undefined" && window.api?.harness === "claude") {
+  // Claude threads don't need an OpenRouter key: main runs the call through
+  // Claude Code instead (Haiku, no tools; `req.model` is ignored).
+  if (req.harness === "claude") {
     try {
       const result = await window.api.claude.complete({ system: req.system, user: req.user });
       return signal?.aborted ? null : result;

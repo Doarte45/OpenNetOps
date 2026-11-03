@@ -5,7 +5,7 @@ import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
 import { createAgent, isClaudeAgent, type ChatAgent } from "./agent/agent";
-import { useChatSessions, type ChatSession } from "./agent/chatSessionStore";
+import { harnessOf, useChatSessions, type ChatSession } from "./agent/chatSessionStore";
 import { ThreadInbox } from "./agent/ThreadInbox";
 import { threadDevices, useThreadActivity } from "./agent/threads";
 import { useCatalogInfo, useModels } from "./agent/modelStore";
@@ -426,6 +426,13 @@ export function App() {
   // the running agent. Capture the messages-at-construction-time via a ref.
   const sessionInitialMessagesRef = useRef<unknown[]>([]);
   sessionInitialMessagesRef.current = activeSession?.messages ?? [];
+  // The thread's harness picks the agent implementation, and the model
+  // settings shown (each harness keeps its own).
+  const activeHarness = harnessOf(activeSession);
+  const modelsHarness = useModels((s) => s.harness);
+  useEffect(() => {
+    void useModels.getState().setHarness(activeHarness);
+  }, [activeHarness]);
 
   useEffect(() => {
     if (!sidecar || !activeSessionId) {
@@ -433,6 +440,7 @@ export function App() {
       return;
     }
     const next = createAgent({
+      harness: activeHarness,
       sessionId: activeSessionId,
       sidecar,
       getTopology: () => topologyViewRef.current,
@@ -458,7 +466,7 @@ export function App() {
     return () => {
       if (isClaudeAgent(next)) next.dispose();
     };
-  }, [sidecar, activeSessionId, requestApproval, requestUnlock]);
+  }, [sidecar, activeSessionId, activeHarness, requestApproval, requestUnlock]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
   // AgentState.model and .thinkingLevel are mutable and consulted for the next
@@ -466,6 +474,9 @@ export function App() {
   // prompts use — analogous to seeding agent.state.messages by assignment.
   useEffect(() => {
     if (!agent || !sidecar) return;
+    // Right after a switch between threads on different harnesses, the
+    // store still holds the other harness's model until it re-hydrates.
+    if ((isClaudeAgent(agent) ? "claude" : "pi") !== modelsHarness) return;
     if (isClaudeAgent(agent)) {
       agent.configure(selectedModel, effectiveLevel);
       return;
@@ -476,7 +487,7 @@ export function App() {
       sidecar.chatBaseUrl,
     );
     (agent.state as { thinkingLevel: unknown }).thinkingLevel = effectiveLevel;
-  }, [agent, sidecar, selectedModel, selectedInfo, effectiveLevel]);
+  }, [agent, sidecar, modelsHarness, selectedModel, selectedInfo, effectiveLevel]);
 
   // ---- title generation: dedup in-flight requests across renders ----
   const titleInFlightRef = useRef<Set<string>>(new Set());
@@ -533,7 +544,10 @@ export function App() {
       if (titleInFlightRef.current.has(sessionId)) return;
       titleInFlightRef.current.add(sessionId);
       try {
-        const title = await generateChatTitle(sc, messagesSnapshot);
+        const harness = harnessOf(
+          useChatSessions.getState().sessions.find((s) => s.id === sessionId),
+        );
+        const title = await generateChatTitle(sc, messagesSnapshot, harness);
         await markTitleGenerated(sessionId, title ?? undefined);
       } catch (e) {
         console.warn("[title] generation failed:", e);

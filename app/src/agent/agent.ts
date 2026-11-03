@@ -5,7 +5,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
 import { buildTools, isRejected, type ApprovalHandler, type TopologyView } from "./tools";
-import type { CatalogModel } from "../types/api";
+import type { AgentHarness, CatalogModel } from "../types/api";
 import { buildModel, DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
 import { ClaudeAgent } from "./claudeAgent";
 
@@ -141,6 +141,8 @@ const streamFn: StreamFn = (model, context, options) =>
   streamSimple(model as Model<"openai-completions">, context, options);
 
 interface CreateAgentOptions {
+  /** Harness the thread runs on. Defaults to "pi". */
+  harness?: AgentHarness;
   /** Chat session id. The Claude harness uses it as the Claude Code session
    *  id, so the chat resumes its transcript across restarts. */
   sessionId?: string;
@@ -167,7 +169,7 @@ interface CreateAgentOptions {
 
 export function createAgent(opts: CreateAgentOptions): ChatAgent {
   const tools = toolsFor(opts);
-  if (typeof window !== "undefined" && window.api?.harness === "claude") {
+  if (opts.harness === "claude") {
     return new ClaudeAgent({
       key: opts.sessionId ?? crypto.randomUUID(),
       systemPrompt: SYSTEM_PROMPT + CLAUDE_CONTEXT_PROMPT,

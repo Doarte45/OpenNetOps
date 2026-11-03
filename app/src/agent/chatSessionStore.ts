@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ChatSessionRecord } from "../types/api";
+import type { AgentHarness, ChatSessionRecord } from "../types/api";
 import { isSummaryMessage } from "./compaction";
 import { addUsage, NO_USAGE, type SessionUsage } from "./sessionUsage";
 
@@ -7,6 +7,12 @@ import { addUsage, NO_USAGE, type SessionUsage } from "./sessionUsage";
  *  ChatSessionRecord exactly; `messages` is opaque to this store (the Agent
  *  owns the runtime shape — we just persist whatever it produces). */
 export type ChatSession = ChatSessionRecord;
+
+/** The harness a thread runs on. Threads saved before harnesses existed
+ *  were all pi/OpenRouter. */
+export function harnessOf(session: Pick<ChatSession, "harness"> | null | undefined): AgentHarness {
+  return session?.harness ?? "pi";
+}
 
 interface ChatSessionState {
   /** All known sessions, hydrated from main on mount. */
@@ -16,8 +22,14 @@ interface ChatSessionState {
   /** True once hydrate() has finished — UI uses this to avoid spawning an
    *  ephemeral chat before persisted ones arrive. */
   hydrated: boolean;
+  /** Harness new threads start on: the last one the user picked. */
+  defaultHarness: AgentHarness;
 
   hydrate(): Promise<void>;
+  /** Change an empty thread's harness and make it the default for new ones.
+   *  Ignored once the thread has messages: its transcript (and, for Claude,
+   *  its Claude Code session) belongs to that harness. */
+  setHarness(id: string, harness: AgentHarness): void;
   /** Create a fresh empty session, set it active, and persist it if its
    *  topology path is non-null. Returns the new session id. */
   newSessionForPath(topologyPath: string | null): string;
@@ -80,11 +92,15 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
   sessions: [],
   activeSessionId: null,
   hydrated: false,
+  defaultHarness: "claude",
 
   async hydrate() {
     try {
-      const sessions = await window.api.chats.list();
-      set({ sessions, hydrated: true });
+      const [sessions, defaultHarness] = await Promise.all([
+        window.api.chats.list(),
+        window.api.harness.getDefault(),
+      ]);
+      set({ sessions, defaultHarness, hydrated: true });
     } catch (e) {
       console.warn("[chats] hydrate failed:", e);
       set({ hydrated: true });
@@ -105,6 +121,7 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
       createdAt: now,
       updatedAt: now,
       messages: [],
+      harness: get().defaultHarness,
     };
     set({
       sessions: [...pruned, session],
@@ -113,6 +130,18 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
     // Intentionally NOT persisting yet — an empty chat shouldn't hit disk.
     // It gets saved on first message via persistActive() in App.tsx.
     return session.id;
+  },
+
+  setHarness(id, harness) {
+    const session = get().sessions.find((s) => s.id === id);
+    if (!session || session.messages.length > 0) return;
+    set((s) => ({
+      defaultHarness: harness,
+      sessions: s.sessions.map((sess) => (sess.id === id ? { ...sess, harness } : sess)),
+    }));
+    void window.api.harness
+      .setDefault(harness)
+      .catch((e) => console.warn("[chats] setDefault harness failed:", e));
   },
 
   switchTo(id) {

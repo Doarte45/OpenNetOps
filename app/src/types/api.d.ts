@@ -76,6 +76,9 @@ export interface ChatSessionRecord {
   status?: "open" | "settled";
   /** Epoch ms the thread was last settled. */
   settledAt?: number;
+  /** Agent harness the thread runs on, fixed once it has messages. Missing
+   *  means "pi" (threads saved before harnesses existed). */
+  harness?: AgentHarness;
 }
 
 /** One per-command result inside an operation batch. Mirrors the sidecar's
@@ -113,6 +116,9 @@ export interface OperationRecord {
   /** Top-level error if sidecar.execute threw before producing batches. */
   error?: string;
 }
+
+/** Claude Code via the Claude Agent SDK, or pi-agent-core over OpenRouter. */
+export type AgentHarness = "claude" | "pi";
 
 /** Renderer-side shapes for electron/claudeHarness.ts. */
 export interface ClaudeToolSpec {
@@ -161,8 +167,11 @@ export interface ClaudeCompletion {
 }
 
 export interface Api {
-  /** Agent harness: Claude Code via the Agent SDK, or pi over OpenRouter. */
-  harness: "claude" | "pi";
+  /** Default harness for new threads (each thread keeps its own). */
+  harness: {
+    getDefault(): Promise<AgentHarness>;
+    setDefault(harness: AgentHarness): Promise<void>;
+  };
   claude: {
     start(req: ClaudeStartRequest): Promise<{ resumed: boolean }>;
     send(key: string, uuid: string, content: ClaudeUserContent): Promise<void>;
@@ -204,10 +213,11 @@ export interface Api {
     rebindPath(oldPath: string | null, newPath: string): Promise<void>;
   };
   settings: {
-    get(): Promise<ModelSettings>;
-    setSelectedModel(model: ModelOptionRecord): Promise<void>;
-    setFavoriteModels(models: ModelOptionRecord[]): Promise<void>;
-    setThinkingLevel(level: ThinkingLevel): Promise<void>;
+    /** Model settings are kept per harness. */
+    get(harness: AgentHarness): Promise<ModelSettings>;
+    setSelectedModel(model: ModelOptionRecord, harness: AgentHarness): Promise<void>;
+    setFavoriteModels(models: ModelOptionRecord[], harness: AgentHarness): Promise<void>;
+    setThinkingLevel(level: ThinkingLevel, harness: AgentHarness): Promise<void>;
     /** Whether an OpenRouter key is configured. The key itself is never
      *  returned to the renderer. */
     getApiKeyStatus(): Promise<{ hasKey: boolean }>;
@@ -215,10 +225,11 @@ export interface Api {
     clearApiKey(): Promise<void>;
   };
   models: {
-    /** OpenRouter's tool-capable models. Cached for 10 minutes unless `force`;
-     *  falls back to the last copy saved on disk when OpenRouter is
-     *  unreachable (empty `models` if there has never been one). */
-    catalog(force?: boolean): Promise<CatalogSnapshot>;
+    /** Models for `harness`. pi: OpenRouter's tool-capable models, cached for
+     *  10 minutes unless `force`, falling back to the last copy saved on disk
+     *  (empty if there has never been one). claude: the models the user's
+     *  Claude Code login offers. */
+    catalog(force: boolean, harness: AgentHarness): Promise<CatalogSnapshot>;
   };
   onTopologyOpened(cb: (path: string) => void): () => void;
   /** The sidecar crashed and main is respawning it. */

@@ -8,7 +8,8 @@ import { ChatSessionList } from "./ChatSessionList";
 import { ChatStats } from "./ChatStats";
 import { EntityLink } from "./EntityLink";
 import { Markdown } from "./Markdown";
-import { useChatSessions } from "./chatSessionStore";
+import { harnessOf, useChatSessions } from "./chatSessionStore";
+import type { AgentHarness } from "../types/api";
 import {
   compactConversation,
   contextUse,
@@ -59,6 +60,11 @@ interface Props {
   /** Open the model manager modal (owned by App). */
   onManageModels(): void;
 }
+
+const HARNESSES: { id: AgentHarness; label: string; hint: string }[] = [
+  { id: "claude", label: "Claude Code", hint: "your Claude login" },
+  { id: "pi", label: "OpenRouter", hint: "pi agent · API key" },
+];
 
 /** Device names in a tool call as clickable chips, comma-separated. */
 function DeviceChips({ names }: { names: string[] }) {
@@ -407,7 +413,7 @@ export function ChatPanel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [submenu, setSubmenu] = useState<null | "reasoning">(null);
   // Popover opened from the model / reasoning chips under the composer.
-  const [picker, setPicker] = useState<null | "model" | "reasoning">(null);
+  const [picker, setPicker] = useState<null | "harness" | "model" | "reasoning">(null);
   const barRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -420,6 +426,12 @@ export function ChatPanel({
   const [lightbox, setLightbox] = useState<ImageContent | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nextAttachmentId = useRef(0);
+
+  const activeSessionId = useChatSessions((s) => s.activeSessionId);
+  const harness = useChatSessions((s) =>
+    harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)),
+  );
+  const harnessLabel = HARNESSES.find((h) => h.id === harness)!.label;
 
   const carriedUsage = useChatSessions(
     (s) => s.sessions.find((c) => c.id === s.activeSessionId)?.carriedUsage,
@@ -889,6 +901,8 @@ export function ChatPanel({
   }
 
   const messages = agent.state.messages ?? [];
+  // A thread's transcript belongs to the harness that wrote it.
+  const harnessLocked = messages.length > 0 || running || compacting;
   // Messages at or past this index arrived while the thread was open and get
   // the arrival animation; the ones it opened with don't. Shrinks with
   // compaction, which rewrites the transcript in place.
@@ -1085,6 +1099,19 @@ export function ChatPanel({
       </div>
       <div className="composer-bar" ref={barRef}>
         <button
+          className={`composer-chip${picker === "harness" ? " open" : ""}`}
+          onClick={() => setPicker((p) => (p === "harness" ? null : "harness"))}
+          disabled={harnessLocked}
+          title={
+            harnessLocked
+              ? `This thread runs on ${harnessLabel}. Start a new thread to use another harness.`
+              : "Agent harness for this thread"
+          }
+        >
+          <span className="composer-chip-label">{harnessLabel}</span>
+          {!harnessLocked && <span aria-hidden="true">▾</span>}
+        </button>
+        <button
           className={`composer-chip${picker === "model" ? " open" : ""}`}
           onClick={() => setPicker((p) => (p === "model" ? null : "model"))}
           title="Change model (/model)"
@@ -1132,6 +1159,29 @@ export function ChatPanel({
             e.target.value = "";
           }}
         />
+        {picker === "harness" && !harnessLocked && (
+          <div className="composer-popover reasoning" role="menu">
+            {HARNESSES.map((h) => (
+              <button
+                key={h.id}
+                className={`chip-menu-item${h.id === harness ? " selected" : ""}`}
+                onClick={() => {
+                  if (activeSessionId) useChatSessions.getState().setHarness(activeSessionId, h.id);
+                  closePicker();
+                }}
+                role="menuitemradio"
+                aria-checked={h.id === harness}
+              >
+                <span>
+                  {h.id === harness ? "✓ " : ""}
+                  {h.label}
+                </span>
+                <span className="chip-menu-hint">{h.hint}</span>
+              </button>
+            ))}
+            <div className="chip-menu-note">Fixed once the thread has messages.</div>
+          </div>
+        )}
         {picker === "model" && (
           <div className="composer-popover">
             <ModelPicker variant="popover" onClose={closePicker} />

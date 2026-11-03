@@ -38,15 +38,20 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
 
-/** Which agent harness the renderer drives: Claude Code through the Claude
- *  Agent SDK (default on this branch), or pi-agent-core over OpenRouter.
- *  Set OPENNETOPS_HARNESS=pi to use the original path. */
-const HARNESS: "claude" | "pi" = process.env.OPENNETOPS_HARNESS === "pi" ? "pi" : "claude";
+/** Agent harnesses: Claude Code through the Claude Agent SDK, or
+ *  pi-agent-core over OpenRouter. Each chat thread is bound to one when it's
+ *  created (ChatSessionRecord.harness); this module only keeps the default
+ *  for new threads and per-harness model settings. */
+type Harness = "claude" | "pi";
+
+function isHarness(v: unknown): v is Harness {
+  return v === "claude" || v === "pi";
+}
 
 const LOGS_DIR = join(app.getPath("userData"), "logs");
 initLogFile(LOGS_DIR);
 console.log(
-  `[main] OpenNetOps ${app.getVersion()} starting (packaged=${app.isPackaged}, harness=${HARNESS}, userData=${app.getPath("userData")})`,
+  `[main] OpenNetOps ${app.getVersion()} starting (packaged=${app.isPackaged}, userData=${app.getPath("userData")})`,
 );
 
 // Backend location contract:
@@ -434,6 +439,7 @@ interface ChatSessionRecord {
   updatedAt: number;
   messages: unknown[];
   titleGenerated?: boolean;
+  harness?: Harness;
 }
 
 interface ChatStoreFile {
@@ -482,7 +488,8 @@ function isChatSession(v: unknown): v is ChatSessionRecord {
     (s.titleGenerated === undefined || typeof s.titleGenerated === "boolean") &&
     (s.carriedUsage === undefined || isUsageTotals(s.carriedUsage)) &&
     (s.status === undefined || s.status === "open" || s.status === "settled") &&
-    (s.settledAt === undefined || typeof s.settledAt === "number")
+    (s.settledAt === undefined || typeof s.settledAt === "number") &&
+    (s.harness === undefined || isHarness(s.harness))
   );
 }
 
@@ -742,14 +749,19 @@ ipcMain.handle(
 // migration from the old premade/custom shape live in modelSettings.ts.
 
 // Each harness keeps its own model picks: OpenRouter ids and Claude Code
-// aliases don't mean anything to the other one.
-function settingsFilePath(): string {
-  return join(app.getPath("userData"), HARNESS === "claude" ? "settings-claude.json" : "settings.json");
+// aliases don't mean anything to the other one. Calls that don't name a
+// harness (older renderers) get the pi/OpenRouter file, as before.
+function settingsFilePath(harness: Harness): string {
+  return join(app.getPath("userData"), harness === "claude" ? "settings-claude.json" : "settings.json");
 }
 
-function readSettings(): SettingsFile {
-  const p = settingsFilePath();
-  const defaults = HARNESS === "claude" ? CLAUDE_DEFAULTS : undefined;
+function harnessArg(v: unknown): Harness {
+  return isHarness(v) ? v : "pi";
+}
+
+function readSettings(harness: Harness): SettingsFile {
+  const p = settingsFilePath(harness);
+  const defaults = harness === "claude" ? CLAUDE_DEFAULTS : undefined;
   if (!existsSync(p)) return normalizeSettings(null, defaults);
   try {
     return normalizeSettings(JSON.parse(readFileSync(p, "utf-8")), defaults);
@@ -759,41 +771,86 @@ function readSettings(): SettingsFile {
   }
 }
 
-function writeSettings(settings: SettingsFile): void {
-  const p = settingsFilePath();
+function writeSettings(harness: Harness, settings: SettingsFile): void {
+  const p = settingsFilePath(harness);
   const tmp = `${p}.tmp`;
   writeFileSync(tmp, JSON.stringify(settings, null, 2), "utf-8");
   renameSync(tmp, p);
 }
 
-ipcMain.handle("settings:get", async (): Promise<SettingsFile> => {
-  return readSettings();
+ipcMain.handle("settings:get", async (_e, harness: unknown): Promise<SettingsFile> => {
+  return readSettings(harnessArg(harness));
 });
 
-ipcMain.handle("settings:setSelectedModel", async (_e, model: unknown): Promise<void> => {
-  const parsed = parseModelOption(model);
-  if (!parsed) throw new Error("settings:setSelectedModel requires {id,name,reasoning}");
-  const settings = readSettings();
-  settings.selectedModel = parsed;
-  writeSettings(settings);
-});
+ipcMain.handle(
+  "settings:setSelectedModel",
+  async (_e, model: unknown, harness: unknown): Promise<void> => {
+    const parsed = parseModelOption(model);
+    if (!parsed) throw new Error("settings:setSelectedModel requires {id,name,reasoning}");
+    const h = harnessArg(harness);
+    const settings = readSettings(h);
+    settings.selectedModel = parsed;
+    writeSettings(h, settings);
+  },
+);
 
-ipcMain.handle("settings:setFavoriteModels", async (_e, models: unknown): Promise<void> => {
-  if (!Array.isArray(models) || models.some((m) => !parseModelOption(m))) {
-    throw new Error("settings:setFavoriteModels requires an array of {id,name,reasoning}");
+ipcMain.handle(
+  "settings:setFavoriteModels",
+  async (_e, models: unknown, harness: unknown): Promise<void> => {
+    if (!Array.isArray(models) || models.some((m) => !parseModelOption(m))) {
+      throw new Error("settings:setFavoriteModels requires an array of {id,name,reasoning}");
+    }
+    const h = harnessArg(harness);
+    const settings = readSettings(h);
+    settings.favoriteModels = parseModelOptions(models);
+    writeSettings(h, settings);
+  },
+);
+
+ipcMain.handle(
+  "settings:setThinkingLevel",
+  async (_e, level: unknown, harness: unknown): Promise<void> => {
+    if (!isThinkingLevel(level)) {
+      throw new Error(`settings:setThinkingLevel requires one of ${THINKING_LEVELS.join("|")}`);
+    }
+    const h = harnessArg(harness);
+    const settings = readSettings(h);
+    settings.thinkingLevel = level;
+    writeSettings(h, settings);
+  },
+);
+
+// ---------------- default harness for new threads ----------------
+//
+// OPENNETOPS_HARNESS seeds it on a fresh install; after that it follows the
+// last harness the user picked for a new thread.
+
+function harnessFilePath(): string {
+  return join(app.getPath("userData"), "harness.json");
+}
+
+function readDefaultHarness(): Harness {
+  const env = process.env.OPENNETOPS_HARNESS;
+  const fallback: Harness = isHarness(env) ? env : "claude";
+  try {
+    const p = harnessFilePath();
+    if (!existsSync(p)) return fallback;
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as { default?: unknown };
+    return isHarness(parsed.default) ? parsed.default : fallback;
+  } catch (e) {
+    console.warn("[main] failed to read harness.json:", e);
+    return fallback;
   }
-  const settings = readSettings();
-  settings.favoriteModels = parseModelOptions(models);
-  writeSettings(settings);
-});
+}
 
-ipcMain.handle("settings:setThinkingLevel", async (_e, level: unknown): Promise<void> => {
-  if (!isThinkingLevel(level)) {
-    throw new Error(`settings:setThinkingLevel requires one of ${THINKING_LEVELS.join("|")}`);
-  }
-  const settings = readSettings();
-  settings.thinkingLevel = level;
-  writeSettings(settings);
+ipcMain.handle("harness:getDefault", async (): Promise<Harness> => readDefaultHarness());
+
+ipcMain.handle("harness:setDefault", async (_e, harness: unknown): Promise<void> => {
+  if (!isHarness(harness)) throw new Error("harness:setDefault requires claude|pi");
+  const p = harnessFilePath();
+  const tmp = `${p}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ default: harness }, null, 2), "utf-8");
+  renameSync(tmp, p);
 });
 
 // ---------------- OpenRouter API key: encrypted secret + sidecar push ----------------
@@ -964,13 +1021,14 @@ async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
   }
 }
 
-ipcMain.handle("models:catalog", async (_e, force: unknown): Promise<CatalogSnapshot> => {
-  return HARNESS === "claude" ? claudeCatalog(force === true) : getCatalog(force === true);
-});
-
-ipcMain.on("app:harness", (e) => {
-  e.returnValue = HARNESS;
-});
+ipcMain.handle(
+  "models:catalog",
+  async (_e, force: unknown, harness: unknown): Promise<CatalogSnapshot> => {
+    return harnessArg(harness) === "claude"
+      ? claudeCatalog(force === true)
+      : getCatalog(force === true);
+  },
+);
 
 registerClaudeIpc();
 

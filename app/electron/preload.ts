@@ -59,6 +59,7 @@ export interface ChatSessionRecord {
   carriedUsage?: { input: number; output: number; cost: number };
   status?: "open" | "settled";
   settledAt?: number;
+  harness?: "claude" | "pi";
 }
 
 export interface OperationRecord {
@@ -83,8 +84,10 @@ function onKeyed<T extends unknown[]>(channel: string, cb: (key: string, ...args
 }
 
 const api = {
-  /** Which agent harness main was started with. Fixed for the app's life. */
-  harness: ipcRenderer.sendSync("app:harness") as "claude" | "pi",
+  harness: {
+    getDefault: (): Promise<"claude" | "pi"> => ipcRenderer.invoke("harness:getDefault"),
+    setDefault: (h: "claude" | "pi"): Promise<void> => ipcRenderer.invoke("harness:setDefault", h),
+  },
   claude: {
     start: (req: unknown): Promise<{ resumed: boolean }> => ipcRenderer.invoke("claude:start", req),
     send: (key: string, uuid: string, content: unknown): Promise<void> =>
@@ -130,13 +133,14 @@ const api = {
       ipcRenderer.invoke("operations:rebindPath", oldPath, newPath),
   },
   settings: {
-    get: (): Promise<ModelSettings> => ipcRenderer.invoke("settings:get"),
-    setSelectedModel: (model: ModelOptionRecord): Promise<void> =>
-      ipcRenderer.invoke("settings:setSelectedModel", model),
-    setFavoriteModels: (models: ModelOptionRecord[]): Promise<void> =>
-      ipcRenderer.invoke("settings:setFavoriteModels", models),
-    setThinkingLevel: (level: ThinkingLevel): Promise<void> =>
-      ipcRenderer.invoke("settings:setThinkingLevel", level),
+    get: (harness: "claude" | "pi"): Promise<ModelSettings> =>
+      ipcRenderer.invoke("settings:get", harness),
+    setSelectedModel: (model: ModelOptionRecord, harness: "claude" | "pi"): Promise<void> =>
+      ipcRenderer.invoke("settings:setSelectedModel", model, harness),
+    setFavoriteModels: (models: ModelOptionRecord[], harness: "claude" | "pi"): Promise<void> =>
+      ipcRenderer.invoke("settings:setFavoriteModels", models, harness),
+    setThinkingLevel: (level: ThinkingLevel, harness: "claude" | "pi"): Promise<void> =>
+      ipcRenderer.invoke("settings:setThinkingLevel", level, harness),
     getApiKeyStatus: (): Promise<{ hasKey: boolean }> =>
       ipcRenderer.invoke("settings:getApiKeyStatus"),
     setApiKey: (key: string): Promise<void> =>
@@ -144,8 +148,8 @@ const api = {
     clearApiKey: (): Promise<void> => ipcRenderer.invoke("settings:clearApiKey"),
   },
   models: {
-    catalog: (force?: boolean): Promise<CatalogSnapshot> =>
-      ipcRenderer.invoke("models:catalog", force),
+    catalog: (force: boolean, harness: "claude" | "pi"): Promise<CatalogSnapshot> =>
+      ipcRenderer.invoke("models:catalog", force, harness),
   },
   /** Subscribe to "a topology file was opened in main". Returns an unsubscribe. */
   onTopologyOpened: (cb: (path: string) => void): (() => void) => {

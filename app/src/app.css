@@ -2548,3 +2548,10 @@ body, html, #root {
   /* Keep the click feedback, as a static ring instead of ripples. */
   .focus-ring.pulse { box-shadow: 0 0 0 2px var(--accent); }
 }
+
+/* Claude Code CLI missing/outdated banner, above the composer. */
+.cli-banner { padding-bottom: 8px; }
+.cli-banner .composer-queue-head > span:first-child { color: var(--text); }
+.cli-banner-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.cli-banner-detail { margin-top: 4px; line-height: 1.45; overflow-wrap: anywhere; }
+.cli-banner-detail a { color: var(--accent); }

@@ -99,6 +99,9 @@ const api = {
     toolResult: (key: string, callId: string, result: unknown): Promise<void> =>
       ipcRenderer.invoke("claude:toolResult", key, callId, result),
     complete: (req: unknown): Promise<unknown> => ipcRenderer.invoke("claude:complete", req),
+    cliStatus: (force?: boolean): Promise<unknown> => ipcRenderer.invoke("claude:cliStatus", force),
+    setCliPath: (path: string | null): Promise<unknown> => ipcRenderer.invoke("claude:setCliPath", path),
+    pickCliPath: (): Promise<unknown> => ipcRenderer.invoke("claude:pickCliPath"),
     onEvent: (cb: (key: string, message: unknown) => void) => onKeyed("claude:event", cb),
     onToolCall: (cb: (key: string, call: unknown) => void) => onKeyed("claude:toolCall", cb),
     onClosed: (cb: (key: string, error: string | null) => void) => onKeyed("claude:closed", cb),

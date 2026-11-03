@@ -9,6 +9,7 @@ import { ChatStats } from "./ChatStats";
 import { EntityLink } from "./EntityLink";
 import { Markdown } from "./Markdown";
 import { harnessOf, useChatSessions } from "./chatSessionStore";
+import { useClaudeCli } from "./claudeCliStore";
 import type { AgentHarness } from "../types/api";
 import {
   compactConversation,
@@ -432,6 +433,13 @@ export function ChatPanel({
     harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)),
   );
   const harnessLabel = HARNESSES.find((h) => h.id === harness)!.label;
+  // Claude threads run the user's own Claude Code install; check for it
+  // whenever one is open (or the harness menu is), so a missing CLI shows up
+  // before the user types anything.
+  const cli = useClaudeCli((s) => s.status);
+  const cliChecking = useClaudeCli((s) => s.checking);
+  const cliMissing = cli !== null && cli.state !== "ok";
+  const cliBlocked = harness === "claude" && cliMissing;
 
   const carriedUsage = useChatSessions(
     (s) => s.sessions.find((c) => c.id === s.activeSessionId)?.carriedUsage,
@@ -456,12 +464,17 @@ export function ChatPanel({
   const imagesBlocked = attachments.length > 0 && !activeModel.vision;
   // While running, sending queues the message instead (see send()).
   const canSend =
+    !cliBlocked &&
     !compacting &&
     preparing === 0 &&
     !imagesBlocked &&
     (input.trim().length > 0 || attachments.length > 0);
 
   const commandMatches = useMemo(() => filterCommands(query), [query]);
+
+  useEffect(() => {
+    if (harness === "claude" || picker === "harness") void useClaudeCli.getState().refresh();
+  }, [harness, picker === "harness"]);
 
   useEffect(() => {
     const unsubscribe = agent.subscribe((event: AgentEvent) => {
@@ -970,6 +983,52 @@ export function ChatPanel({
         )}
         {notice && <div className="msg notice enter">{notice}</div>}
       </div>
+      {harness === "claude" && cli && cli.state !== "ok" && (
+        <div className="composer-queue cli-banner" role="alert">
+          <div className="composer-queue-head">
+            <span>
+              {cli.state === "missing"
+                ? "Claude Code isn't installed, or OpenNetOps couldn't find it."
+                : `Claude Code at ${cli.path} didn't run.`}
+            </span>
+            <span className="cli-banner-actions">
+              <button onClick={() => void useClaudeCli.getState().refresh()} disabled={cliChecking}>
+                {cliChecking ? "Checking…" : "Recheck"}
+              </button>
+              <button onClick={() => void useClaudeCli.getState().locate()} disabled={cliChecking}>
+                Locate…
+              </button>
+              {cli.state === "invalid" && cli.source === "configured" && (
+                <button onClick={() => void useClaudeCli.getState().useAutoDetect()} disabled={cliChecking}>
+                  Auto-detect
+                </button>
+              )}
+            </span>
+          </div>
+          <div className="cli-banner-detail">
+            {cli.state === "missing" ? (
+              <>
+                Claude threads use your own install and sign-in. Install Claude Code (
+                <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer">
+                  setup guide
+                </a>
+                ), run <code>claude</code> once to sign in, then Recheck. Or start an OpenRouter
+                thread instead.
+              </>
+            ) : (
+              cli.error
+            )}
+          </div>
+        </div>
+      )}
+      {harness === "claude" && cli?.state === "ok" && cli.outdated && (
+        <div className="composer-queue cli-banner" role="status">
+          <div className="cli-banner-detail">
+            Claude Code {cli.version} is older than the version OpenNetOps is tested with. If
+            something fails, update it with <code>claude update</code>.
+          </div>
+        </div>
+      )}
       {queued.length > 0 && (
         <div className="composer-queue">
           <div className="composer-queue-head">
@@ -1176,7 +1235,13 @@ export function ChatPanel({
                   {h.id === harness ? "✓ " : ""}
                   {h.label}
                 </span>
-                <span className="chip-menu-hint">{h.hint}</span>
+                <span className="chip-menu-hint">
+                  {h.id === "claude" && cliMissing
+                    ? "not found"
+                    : h.id === "claude" && cli?.state === "ok"
+                      ? `v${cli.version}`
+                      : h.hint}
+                </span>
               </button>
             ))}
             <div className="chip-menu-note">Fixed once the thread has messages.</div>

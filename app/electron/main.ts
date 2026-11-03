@@ -295,6 +295,13 @@ function createWindow(): void {
     },
   });
 
+  // Links opened from the UI (target="_blank") go to the system browser,
+  // never a new app window.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+
   // ELECTRON_RENDERER_URL is set only by electron-vite dev; it must never
   // leak into a packaged environment (which loads via file://).
   const devUrl = process.env["ELECTRON_RENDERER_URL"];

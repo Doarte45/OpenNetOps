@@ -14,13 +14,23 @@
 // No separate MCP server process is needed: createSdkMcpServer() runs the
 // "opennetops" server inside main, and its handlers forward over IPC.
 //
+// The CLI itself isn't shipped with OpenNetOps. Every query runs the user's
+// own Claude Code install (found by claudeCli.ts), signed in with their own
+// account or API key; without one, Claude threads can't run.
+//
 // Isolation matters here. Claude Code would otherwise load the user's
 // ~/.claude settings, CLAUDE.md, skills, plugins and claude.ai connectors
 // into every OpenNetOps turn (in testing that was ~170k extra cached tokens
 // per request). OpenNetOps sessions get none of that, and no built-in tools
 // (Bash, Read, Edit...) either, only the opennetops MCP tools.
 
-import { app, ipcMain, type WebContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
+import {
+  claudeCliStatus,
+  requireClaudeCli,
+  writeConfiguredPath,
+  type ClaudeCliStatus,
+} from "./claudeCli";
 import {
   createSdkMcpServer,
   getSessionInfo,
@@ -87,18 +97,9 @@ function workspaceDir(): string {
   return dir;
 }
 
-/** In a packaged app the SDK resolves its native CLI inside app.asar, which
- *  can't be executed; electron-builder unpacks it next to the archive. */
-function executablePath(): string | undefined {
-  if (!app.isPackaged) return undefined;
-  const exe = process.platform === "win32" ? "claude.exe" : "claude";
-  const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}`;
-  return join(app.getAppPath(), "node_modules", pkg, exe).replace(/app\.asar([\\/])/,"app.asar.unpacked$1");
-}
-
 /** Options shared by every query OpenNetOps makes: no user settings, no
  *  skills/plugins/connectors, no built-in tools. */
-function isolatedOptions(): Options {
+function isolatedOptions(cli: string): Options {
   return {
     cwd: workspaceDir(),
     settingSources: [],
@@ -106,7 +107,8 @@ function isolatedOptions(): Options {
     skills: [],
     plugins: [],
     tools: [],
-    pathToClaudeCodeExecutable: executablePath(),
+    // The user's own install (claudeCli.ts); OpenNetOps doesn't ship one.
+    pathToClaudeCodeExecutable: cli,
     env: {
       ...process.env,
       ENABLE_CLAUDEAI_MCP_SERVERS: "false",
@@ -189,7 +191,7 @@ class ClaudeSession {
   }
 
   /** Start the CLI subprocess on first use (and again after reconfigure). */
-  private ensureRunning(): void {
+  private ensureRunning(cli: string): void {
     if (this.q) return;
     const input = new InputQueue();
     const server = createSdkMcpServer({
@@ -204,7 +206,7 @@ class ClaudeSession {
     const q = query({
       prompt: input,
       options: {
-        ...isolatedOptions(),
+        ...isolatedOptions(cli),
         ...thinkingOptions(this.req.thinkingLevel),
         model: this.req.model,
         systemPrompt: this.req.systemPrompt,
@@ -262,8 +264,8 @@ class ClaudeSession {
     this.pendingTools.clear();
   }
 
-  send(uuid: string, content: UserContent): void {
-    this.ensureRunning();
+  async send(uuid: string, content: UserContent): Promise<void> {
+    this.ensureRunning(await requireClaudeCli());
     this.input!.push({
       type: "user",
       uuid: uuid as SDKUserMessage["uuid"],
@@ -337,8 +339,10 @@ function toCatalogModel(m: ModelInfo): CatalogModel {
 /** Models the user's Claude Code login can use, straight from the CLI. */
 export async function claudeCatalog(force: boolean): Promise<{ fetchedAt: number; models: CatalogModel[] }> {
   if (!force && modelCache) return modelCache;
+  const status = await claudeCliStatus();
+  if (status.state !== "ok") return { fetchedAt: 0, models: [] };
   const idle = new InputQueue();
-  const q = query({ prompt: idle, options: { ...isolatedOptions(), persistSession: false } });
+  const q = query({ prompt: idle, options: { ...isolatedOptions(status.path), persistSession: false } });
   try {
     const models = (await q.supportedModels()).filter((m) => m.value !== "default");
     modelCache = { fetchedAt: Date.now(), models: models.map(toCatalogModel) };
@@ -362,10 +366,12 @@ export interface CompleteRequest {
 async function complete(
   req: CompleteRequest,
 ): Promise<{ text: string; usage: { input: number; output: number; cost: number } } | null> {
+  const status = await claudeCliStatus();
+  if (status.state !== "ok") return null;
   const q = query({
     prompt: req.user,
     options: {
-      ...isolatedOptions(),
+      ...isolatedOptions(status.path),
       model: "haiku",
       systemPrompt: req.system,
       thinking: { type: "disabled" },
@@ -406,10 +412,36 @@ export function registerClaudeIpc(): void {
     return { resumed };
   });
 
-  ipcMain.handle("claude:send", (_e, key: string, uuid: string, content: UserContent) => {
+  ipcMain.handle("claude:send", async (_e, key: string, uuid: string, content: UserContent) => {
     const s = sessions.get(key);
     if (!s) throw new Error(`no Claude session ${key}`);
-    s.send(uuid, content);
+    await s.send(uuid, content);
+  });
+
+  ipcMain.handle("claude:cliStatus", (_e, force: unknown) => claudeCliStatus(force === true));
+
+  /** Point OpenNetOps at a specific `claude` executable (null: auto-detect). */
+  ipcMain.handle("claude:setCliPath", async (_e, path: unknown): Promise<ClaudeCliStatus> => {
+    writeConfiguredPath(typeof path === "string" && path.trim() ? path : null);
+    modelCache = null;
+    return claudeCliStatus(true);
+  });
+
+  ipcMain.handle("claude:pickCliPath", async (e): Promise<ClaudeCliStatus | null> => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts: OpenDialogOptions = {
+      title: "Locate the Claude Code executable",
+      properties: ["openFile"],
+      filters:
+        process.platform === "win32"
+          ? [{ name: "Claude Code", extensions: ["exe"] }]
+          : [{ name: "All files", extensions: ["*"] }],
+    };
+    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (result.canceled || !result.filePaths[0]) return null;
+    writeConfiguredPath(result.filePaths[0]);
+    modelCache = null;
+    return claudeCliStatus(true);
   });
 
   ipcMain.handle("claude:interrupt", async (_e, key: string) => {

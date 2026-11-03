@@ -161,6 +161,19 @@ export interface ClaudeToolResult {
   isError?: boolean;
 }
 
+/** The user's Claude Code install, as found by electron/claudeCli.ts. */
+export type ClaudeCliStatus =
+  | {
+      state: "ok";
+      path: string;
+      version: string;
+      source: "configured" | "path" | "default";
+      /** Older than the version the bundled Agent SDK was built against. */
+      outdated: boolean;
+    }
+  | { state: "missing"; searched: string[] }
+  | { state: "invalid"; path: string; source: "configured" | "path" | "default"; error: string };
+
 export interface ClaudeCompletion {
   text: string;
   usage: { input: number; output: number; cost: number };
@@ -180,6 +193,12 @@ export interface Api {
     close(key: string): Promise<void>;
     toolResult(key: string, callId: string, result: ClaudeToolResult): Promise<void>;
     complete(req: { system: string; user: string }): Promise<ClaudeCompletion | null>;
+    /** Find and check the Claude Code executable (`force` skips the cache). */
+    cliStatus(force?: boolean): Promise<ClaudeCliStatus>;
+    /** Use a specific executable; null goes back to auto-detection. */
+    setCliPath(path: string | null): Promise<ClaudeCliStatus>;
+    /** File dialog to locate the executable; null if cancelled. */
+    pickCliPath(): Promise<ClaudeCliStatus | null>;
     /** Raw SDKMessage frames for session `key`. */
     onEvent(cb: (key: string, message: unknown) => void): () => void;
     onToolCall(cb: (key: string, call: ClaudeToolCall) => void): () => void;

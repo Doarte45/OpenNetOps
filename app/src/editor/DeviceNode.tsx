@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "reactflow";
-import { symbolByKind } from "./symbols";
+import { DEVICE_BOX, symbolByKind } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";
@@ -15,9 +15,7 @@ export interface DeviceNodeData {
   reason: string;
 }
 
-/** Every device occupies the same square, whatever its tile size, so names
- *  share a baseline and links meet the icon's centre. */
-export const DEVICE_BOX = 64;
+export { DEVICE_BOX };
 
 function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   const sym = symbolByKind(data.kind);

@@ -867,19 +867,17 @@ export function App() {
     setCredentialManagerOpen(true);
   }, [requestUnlock]);
 
-  // The inspector floats over the right of the canvas; nudge the camera so
-  // the selected nodes aren't underneath it.
+  // The inspector floats over the right of the canvas; if it opens on top of
+  // the node just selected, pan just enough to uncover it. Never zooms, and
+  // the canvas skips it mid-drag or while a context menu is open.
   const inspectorOpen = tSelection.length > 0;
   useEffect(() => {
     if (!inspectorOpen) return;
-    const { selection, links } = useTopology.getState();
-    const selected = new Set(selection.filter((s) => s.kind === "node").map((s) => s.id));
-    const ids = new Set(selected);
-    for (const l of links) {
-      if (selected.has(l.source)) ids.add(l.target);
-      if (selected.has(l.target)) ids.add(l.source);
-    }
-    const t = setTimeout(() => focusNodes([...ids]), 30);
+    const ids = useTopology
+      .getState()
+      .selection.filter((s) => s.kind === "node")
+      .map((s) => s.id);
+    const t = setTimeout(() => focusNodes(ids, { panOnly: true }), 30);
     return () => clearTimeout(t);
   }, [inspectorOpen]);
 

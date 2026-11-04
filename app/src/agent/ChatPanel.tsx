@@ -282,11 +282,14 @@ function ToolCard({
   args,
   result,
   enter,
+  stopped,
 }: {
   name: string;
   args: unknown;
   result: any | undefined;
   enter?: boolean;
+  /** The turn was stopped or errored, so a call with no result never ran. */
+  stopped?: boolean;
 }) {
   const summary = summarizeToolArgs(name, args);
   const callBatches =
@@ -297,7 +300,15 @@ function ToolCard({
   const rejected = result ? isRejected(result.details) : false;
   const batches = result && !rejected && name === "run_commands" ? parseBatches(text) : null;
   const failed = batches ? batches.filter((b) => !b.ok).length : result?.isError ? 1 : 0;
-  const state = !result ? "running" : rejected ? "rejected" : failed ? "failed" : "ok";
+  const state = !result
+    ? stopped
+      ? "skipped"
+      : "running"
+    : rejected
+      ? "rejected"
+      : failed
+        ? "failed"
+        : "ok";
   const lines = batches
     ? batches.reduce(
         (n, b) => n + b.results.reduce((m, r) => m + String(r.output ?? "").split("\n").length + 1, 0),
@@ -311,6 +322,8 @@ function ToolCard({
       <span className={`tool-status ${state}`} aria-hidden="true">
         {state === "running" ? (
           <span className="tool-spinner" />
+        ) : state === "skipped" ? (
+          <span className="tool-skipped-dash" />
         ) : state === "ok" ? (
           <IconCheck size={10} />
         ) : (
@@ -320,6 +333,7 @@ function ToolCard({
       <span className="tool-verb">{rejected ? "Rejected" : toolVerb(name, args)}</span>
       {summary && <span className="tool-summary">{summary}</span>}
       {failed > 0 && batches && <span className="tool-flag">{failed} failed</span>}
+      {state === "skipped" && <span className="tool-flag muted">Not run</span>}
     </>
   );
 
@@ -522,6 +536,7 @@ function renderMessage(
             args={c.arguments}
             result={c.id ? results.get(c.id) : undefined}
             enter={enter}
+            stopped={m.stopReason === "aborted" || m.stopReason === "error"}
           />,
         );
       }

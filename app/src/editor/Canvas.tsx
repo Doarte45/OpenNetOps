@@ -60,13 +60,16 @@ function LabelDeclutter({ host, nodes, edges }: { host: React.RefObject<HTMLDivE
 }
 
 /** Current zoom as a percentage; click to reset to 100%. */
-function ZoomReadout() {
+function ZoomReadout({ onManual }: { onManual(): void }) {
   const zoom = useStore((s: ReactFlowState) => s.transform[2]);
   const rf = useReactFlow();
   return (
     <ControlButton
       className="zoom-readout"
-      onClick={() => rf.zoomTo(1, { duration: prefersReducedMotion() ? 0 : 160 })}
+      onClick={() => {
+        onManual();
+        rf.zoomTo(1, { duration: prefersReducedMotion() ? 0 : 160 });
+      }}
       title="Zoom level — click to reset to 100%"
       aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to 100%`}
     >
@@ -144,6 +147,9 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   const autoFitRef = useRef(true);
   const insetRef = useRef(rightInset);
   insetRef.current = rightInset;
+  const stopAutoFit = useCallback(() => {
+    autoFitRef.current = false;
+  }, []);
   const rf = useReactFlow();
 
   const nodes = useTopology((s) => s.nodes);
@@ -597,8 +603,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         name: `${baseName}${existingCount + 1}`,
         kind,
         node_type: sym.nodeType,
-        x: position.x - sym.size / 2,
-        y: position.y - sym.size / 2,
+        x: position.x - DEVICE_BOX / 2,
+        y: position.y - DEVICE_BOX / 2,
         netops: { vendor: sym.defaultVendor, mgmt_ip: "" },
       });
       // After dropping a device, switch to select so the user can immediately
@@ -715,6 +721,13 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         if (s.toolMode === "link") {
           s.clearLinkSource();
           s.setToolMode("select");
+          e.preventDefault();
+        } else if (
+          s.selection.length > 0 &&
+          !document.querySelector(".canvas-context-menu, [role='menu'], [role='dialog']")
+        ) {
+          // Esc dismisses the floating inspector.
+          s.clearSelection();
           e.preventDefault();
         }
         return;
@@ -835,13 +848,14 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
 
   // Fit the topology when one is opened (or first appears on an empty
   // canvas), so it fills the view instead of sitting at the default zoom.
-  const filePath = useTopology((s) => s.filePath);
+  const loadSeq = useTopology((s) => s.loadSeq);
   const hadNodes = useRef(false);
-  const lastPath = useRef<string | null | undefined>(undefined);
+  const lastSeq = useRef<number | undefined>(undefined);
   useEffect(() => {
     const has = nodes.length > 0;
-    const pathChanged = lastPath.current !== undefined && lastPath.current !== filePath;
-    if (has && (!hadNodes.current || pathChanged)) {
+    // A newly opened document — saving (which only sets the path) doesn't count.
+    const opened = lastSeq.current !== undefined && lastSeq.current !== loadSeq;
+    if (has && (!hadNodes.current || opened)) {
       // Two frames: React Flow measures node sizes after the first paint.
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
@@ -851,8 +865,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       );
     }
     hadNodes.current = has;
-    lastPath.current = filePath;
-  }, [nodes.length, filePath, rf]);
+    lastSeq.current = loadSeq;
+  }, [nodes.length, loadSeq, rf]);
 
   // The camera follows the canvas size (panels opening and closing) until
   // the user pans or zooms by hand. A refit is skipped when it would shrink
@@ -896,7 +910,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   // point at into view — moving the camera as little as possible (see
   // focusPlan.ts), since chips get clicked a lot.
   useEffect(() => {
-    registerFocusNodes((ids) => {
+    registerFocusNodes((ids, opts) => {
       const el = wrapperRef.current;
       const box = unionBox(
         rf
@@ -911,6 +925,19 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       );
       if (!el || !box) return 0;
       const viewport = rf.getViewport();
+      if (opts?.panOnly) {
+        // Don't yank the canvas out from under a drag or an open context menu.
+        if (rf.getNodes().some((n) => n.dragging) || document.querySelector(".canvas-context-menu")) return 0;
+        const w = el.clientWidth - insetRef.current;
+        const z = viewport.zoom;
+        // Nothing sensible to do if the selection can't fit beside the inspector.
+        if (w < 160 || box.width * z > w - 2 * FOCUS_MARGIN) return 0;
+        const right = (box.x + box.width) * z + viewport.x;
+        if (right <= w - FOCUS_MARGIN) return 0;
+        const duration = prefersReducedMotion() ? 0 : FOCUS_PAN_MS;
+        rf.setViewport({ x: viewport.x + (w - FOCUS_MARGIN - right), y: viewport.y, zoom: z }, { duration });
+        return duration;
+      }
       const plan = planFocus(box, viewport, {
         width: Math.max(120, el.clientWidth - insetRef.current),
         height: el.clientHeight,
@@ -995,8 +1022,17 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         <LabelDeclutter host={wrapperRef} nodes={rfNodes} edges={rfEdges} />
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--canvas-dot)" />
         {nodes.length > 0 && (
-          <Controls showInteractive={false} position="bottom-left" fitViewOptions={{ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }}>
-            <ZoomReadout />
+          <Controls
+            showInteractive={false}
+            position="bottom-left"
+            fitViewOptions={{ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }}
+            onZoomIn={stopAutoFit}
+            onZoomOut={stopAutoFit}
+            onFitView={() => {
+              autoFitRef.current = true;
+            }}
+          >
+            <ZoomReadout onManual={stopAutoFit} />
             {onToggleInterfaceLabels && (
               <ControlButton
                 className={`labels-toggle${showInterfaceLabels ? " on" : ""}`}
@@ -1015,6 +1051,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             position="bottom-left"
             pannable
             zoomable
+            onPointerDownCapture={stopAutoFit}
+            onWheelCapture={stopAutoFit}
             nodeColor={(n) => (n.selected ? "var(--accent)" : "var(--minimap-node)")}
             nodeBorderRadius={3}
             nodeStrokeWidth={0}

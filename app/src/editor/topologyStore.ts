@@ -94,6 +94,10 @@ const HISTORY_LIMIT = 100;
 export interface TopologyState {
   name: string;
   filePath: string | null;
+  /** Bumped when a document is opened or a new one started — not on save,
+   *  so the canvas can refit for a new document without resetting the view
+   *  when an unsaved one gets a path. */
+  loadSeq: number;
   dirty: boolean;
   nodes: OnopsNode[];
   links: OnopsLink[];
@@ -378,6 +382,7 @@ export const useTopology = create<TopologyState>((set, get) => {
   return {
   name: "Untitled",
   filePath: null,
+  loadSeq: 0,
   dirty: false,
   nodes: [],
   links: [],
@@ -394,9 +399,10 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
 
   newProject() {
-    set({
+    set((s) => ({
       name: "Untitled",
       filePath: null,
+      loadSeq: s.loadSeq + 1,
       dirty: false,
       nodes: [],
       links: [],
@@ -404,7 +410,7 @@ export const useTopology = create<TopologyState>((set, get) => {
       linkSourceId: null,
       past: [],
       future: [],
-    });
+    }));
   },
 
   loadFromJSON(doc: unknown, filePath: string | null) {
@@ -417,9 +423,10 @@ export const useTopology = create<TopologyState>((set, get) => {
       .map(readLink)
       .filter((l: OnopsLink | null): l is OnopsLink => l !== null);
     const links = dedupeLinkInterfaces(nodes, rawLinks);
-    set({
+    set((s) => ({
       name: d.name ?? "Untitled",
       filePath,
+      loadSeq: s.loadSeq + 1,
       dirty: false,
       nodes,
       links,
@@ -427,7 +434,7 @@ export const useTopology = create<TopologyState>((set, get) => {
       linkSourceId: null,
       past: [],
       future: [],
-    });
+    }));
   },
 
   replaceTopology(nodes, links, name) {

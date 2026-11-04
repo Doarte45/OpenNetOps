@@ -3851,3 +3851,19 @@ body { letter-spacing: 0.01em; }
    and spilled past the window edge whenever the panel was narrower. */
 .right-col,
 .chat { grid-template-columns: minmax(0, 1fr); }
+
+/* A tool call from a stopped or failed turn: it never ran. */
+.tool-status.skipped { background: var(--surface-3); color: var(--text-faint); }
+.tool-skipped-dash { width: 7px; height: 1.6px; border-radius: 1px; background: currentColor; }
+.tool-flag.muted { color: var(--text-faint); background: var(--surface-3); }
+
+/* Title-bar buttons keep their label on one line at narrow widths. */
+.toolbar-right .toolbar-btn,
+.toolbar-right .cred-lock { white-space: nowrap; flex-shrink: 0; }
+
+/* Narrow windows: the search box gives up width before anything collides. */
+.command-search { width: clamp(180px, 26vw, 300px); }
+@media (max-width: 1100px) {
+  .command-search { width: auto; }
+  .command-search-label { display: none; }
+}

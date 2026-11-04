@@ -18,7 +18,11 @@ export function fitView(): void {
 }
 
 /** Returns how long (ms) the viewport will be moving — 0 if it stayed put. */
-type FocusNodesFn = (ids: string[]) => number;
+export interface FocusOptions {
+  /** Only pan, never zoom — and only if the nodes fit at the current zoom. */
+  panOnly?: boolean;
+}
+type FocusNodesFn = (ids: string[], opts?: FocusOptions) => number;
 
 let focusNodesFn: FocusNodesFn | null = null;
 
@@ -29,7 +33,7 @@ export function registerFocusNodes(fn: FocusNodesFn | null): void {
 
 /** Bring the given nodes into view if they aren't already, if a canvas is
  *  mounted. Returns how long the viewport will be moving (0 if it didn't). */
-export function focusNodes(ids: string[]): number {
+export function focusNodes(ids: string[], opts?: FocusOptions): number {
   if (ids.length === 0) return 0;
-  return focusNodesFn?.(ids) ?? 0;
+  return focusNodesFn?.(ids, opts) ?? 0;
 }

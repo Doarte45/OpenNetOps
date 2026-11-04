@@ -29,6 +29,10 @@ export interface SymbolKind {
   size: number;
 }
 
+/** Every device occupies the same square on the canvas, whatever its icon
+ *  size, so names share a baseline and links meet the icon's centre. */
+export const DEVICE_BOX = 64;
+
 export const SYMBOLS: SymbolKind[] = [
   {
     kind: "router",

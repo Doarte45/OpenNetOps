@@ -1,16 +1,5 @@
 <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- OpenNetOps duotone icon set -->
-  <!-- repeater slab with a row of ports -->
-  <rect x="6" y="20" width="52" height="24" rx="4" fill="#d9d9dd"/>
-  <g fill="#8f9bff">
-    <rect x="12" y="26" width="6" height="5" rx="1"/>
-    <rect x="21" y="26" width="6" height="5" rx="1"/>
-    <rect x="30" y="26" width="6" height="5" rx="1"/>
-    <rect x="39" y="26" width="6" height="5" rx="1"/>
-    <rect x="48" y="26" width="4" height="5" rx="1"/>
-  </g>
-  <g fill="#2a2a2e">
-    <rect x="12" y="35" width="34" height="3" rx="1.5"/>
-    <rect x="48" y="35" width="4" height="3" rx="1.5"/>
-  </g>
+  <!-- OpenNetOps device icon set: one rounded tile, one 3px line glyph. -->
+  <rect x="5" y="5" width="54" height="54" rx="15" fill="#272935" stroke="#585b72" stroke-width="2"/>
+  <g fill="none" stroke="#d0d2dc" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="32" r="4"/><path d="M32 28V16M32 36v12M28.5 30 18 24M35.5 34 46 40M28.5 34 18 40M35.5 30 46 24"/></g>
 </svg>

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useChatSessions } from "./chatSessionStore";
+import { IconCheck } from "../ui/icons";
 
 interface Props {
   /** Open topology file path. Unused here now that browsing lives in the
@@ -32,6 +33,7 @@ export function ChatSessionList({ stats }: Props) {
   return (
     <div className="chat-menu">
       <div className="chat-header">
+        <div className="chat-header-main">
         {draftTitle !== null ? (
           <input
             autoFocus
@@ -53,16 +55,20 @@ export function ChatSessionList({ stats }: Props) {
             {title}
           </span>
         )}
-        {stats}
+          {stats}
+        </div>
         {activeSession && activeSession.messages.length > 0 && (
           <button
             className={`chat-settle-button${settled ? " settled" : ""}`}
             onClick={() => setSettled(activeSession.id, !settled)}
             title={
-              settled ? "Reopen this thread" : "Mark this thread done — it moves to Settled in the inbox"
+              settled ? "Done — click to reopen this thread" : "Mark done — moves this thread to Done in the inbox"
             }
+            aria-label={settled ? "Reopen thread" : "Mark thread done"}
+            aria-pressed={settled}
           >
-            {settled ? "Settled ✓" : "Settle"}
+            <IconCheck size={12} />
+            {settled ? "Done" : "Mark done"}
           </button>
         )}
       </div>

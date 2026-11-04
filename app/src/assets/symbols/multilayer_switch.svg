@@ -1,20 +1,5 @@
 <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- OpenNetOps duotone icon set -->
-  <!-- square chassis -->
-  <rect x="8" y="8" width="48" height="48" rx="8" fill="#d9d9dd"/>
-  <!-- arrows + center circle, scaled up around the node center -->
-  <g transform="translate(32 32) scale(1.34) translate(-32 -32)">
-    <g fill="#8f9bff">
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z"/>
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z" transform="rotate(45 32 32)"/>
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z" transform="rotate(90 32 32)"/>
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z" transform="rotate(135 32 32)"/>
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z" transform="rotate(180 32 32)"/>
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z" transform="rotate(225 32 32)"/>
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z" transform="rotate(270 32 32)"/>
-      <path d="M30.5 25 H33.5 V20 H36 L32 15 L28 20 H30.5 Z" transform="rotate(315 32 32)"/>
-    </g>
-    <!-- center circle masks the arrow convergence -->
-    <circle cx="32" cy="32" r="8" fill="#d9d9dd" stroke="#8f9bff" stroke-width="2.5"/>
-  </g>
+  <!-- OpenNetOps device icon set: one rounded tile, one 3px line glyph. -->
+  <rect x="5" y="5" width="54" height="54" rx="15" fill="#272935" stroke="#585b72" stroke-width="2"/>
+  <g fill="none" stroke="#d0d2dc" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M16 23h27M38.5 18.5 43 23l-4.5 4.5M48 33H21M25.5 28.5 21 33l4.5 4.5"/><circle cx="44" cy="44" r="6"/><path d="M44 41v6M41 44h6"/></g>
 </svg>

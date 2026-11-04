@@ -36,7 +36,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "router",
     symbol: routerSvg,
     defaultVendor: "fake",
-    size: 56,
+    size: 60,
   },
   {
     kind: "switch",
@@ -44,7 +44,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "ethernet_switch",
     symbol: switchSvg,
     defaultVendor: "fake",
-    size: 56,
+    size: 54,
   },
   {
     kind: "multilayer_switch",
@@ -60,7 +60,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "firewall",
     symbol: firewallSvg,
     defaultVendor: "fake",
-    size: 56,
+    size: 54,
   },
   {
     kind: "asa",
@@ -68,7 +68,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "firewall",
     symbol: asaSvg,
     defaultVendor: "cisco_asa",
-    size: 56,
+    size: 54,
   },
   {
     kind: "cloud",
@@ -76,7 +76,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "cloud",
     symbol: cloudSvg,
     defaultVendor: "fake",
-    size: 64,
+    size: 56,
   },
   {
     kind: "nat",
@@ -84,7 +84,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "nat",
     symbol: natSvg,
     defaultVendor: "fake",
-    size: 56,
+    size: 52,
   },
   {
     kind: "computer",
@@ -92,7 +92,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "vpcs",
     symbol: computerSvg,
     defaultVendor: "linux",
-    size: 56,
+    size: 46,
   },
   {
     kind: "vpcs",
@@ -100,7 +100,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "vpcs",
     symbol: vpcsSvg,
     defaultVendor: "linux",
-    size: 56,
+    size: 46,
   },
   {
     kind: "hub",
@@ -108,7 +108,7 @@ export const SYMBOLS: SymbolKind[] = [
     nodeType: "hub",
     symbol: hubSvg,
     defaultVendor: "fake",
-    size: 56,
+    size: 48,
   },
 ];
 

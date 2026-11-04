@@ -1,16 +1,5 @@
 <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- OpenNetOps duotone icon set -->
-  <!-- security appliance chassis -->
-  <rect x="6" y="20" width="52" height="24" rx="4" fill="#d9d9dd"/>
-  <g fill="#2a2a2e">
-    <!-- vents -->
-    <rect x="11" y="25" width="3" height="14" rx="1.5"/>
-    <rect x="16" y="25" width="3" height="14" rx="1.5"/>
-    <rect x="21" y="25" width="3" height="14" rx="1.5"/>
-  </g>
-  <!-- status lights -->
-  <circle cx="49" cy="27" r="2" fill="#8f9bff"/>
-  <circle cx="49" cy="37" r="2" fill="#2a2a2e"/>
-  <!-- security shield -->
-  <path d="M34 23 l9 3 v5 c0 6 -4.5 9 -9 11 c-4.5 -2 -9 -5 -9 -11 v-5 Z" fill="#8f9bff"/>
+  <!-- OpenNetOps device icon set: one rounded tile, one 3px line glyph. -->
+  <rect x="5" y="5" width="54" height="54" rx="15" fill="#272935" stroke="#585b72" stroke-width="2"/>
+  <g fill="none" stroke="#d0d2dc" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M32 14 46 19v11c0 9-6 15.5-14 19-8-3.5-14-10-14-19V19z"/><path d="M22.5 27h19M23.5 35h17M32 19v8M27.5 27v8M36.5 27v8M32 35v8"/></g>
 </svg>

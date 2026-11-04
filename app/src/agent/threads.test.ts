@@ -21,7 +21,7 @@ describe("topologyLabel", () => {
   it("strips directories and the .onops extension", () => {
     expect(topologyLabel("C:\\labs\\Core DC.onops")).toBe("Core DC");
     expect(topologyLabel("/home/me/edge.ONOPS")).toBe("edge");
-    expect(topologyLabel(null)).toBe("Unsaved project");
+    expect(topologyLabel(null)).toBe("Untitled");
   });
 });
 

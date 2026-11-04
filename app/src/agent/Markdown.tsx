@@ -5,7 +5,23 @@ import { isEntityHref, parseEntityHref } from "./entityRefs";
 
 /** Renderer overrides shared by every markdown bubble. Defined once at module
  *  scope so react-markdown doesn't see a new object identity every render. */
+/** Cells holding network data (addresses, prefixes, interface names, MACs)
+ *  set in mono so columns line up; words stay in the UI font. */
+const NETWORK_VALUE =
+  /^(?:\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?|[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}(?:\/\d{1,3})?|(?:eth|gi|fa|te|xe|ge|et|lo|vlan|po|mgmt|ethernet|gigabitethernet|fastethernet|tengigabitethernet|loopback|port-channel|tunnel|serial|se)[\w/.:-]*\d|[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}|[0-9a-f]{4}(?:\.[0-9a-f]{4}){2})$/i;
+
+function textOf(node: unknown): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  return "";
+}
+
 const components: Components = {
+  td: ({ node: _node, children, ...props }) => (
+    <td {...props} className={NETWORK_VALUE.test(textOf(children).trim()) ? "net" : undefined}>
+      {children}
+    </td>
+  ),
   // Wide tables would otherwise blow past the bubble's max-width; give them
   // their own horizontal scroller.
   table: ({ node: _node, ...props }) => (

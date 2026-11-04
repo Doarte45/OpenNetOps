@@ -1,8 +1,5 @@
 <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- OpenNetOps duotone icon set -->
-  <rect x="9" y="13" width="46" height="32" rx="3" fill="#d9d9dd"/>
-  <rect x="13" y="17" width="38" height="24" rx="1.5" fill="#8f9bff"/>
-  <!-- stand -->
-  <rect x="28" y="45" width="8" height="6" fill="#d9d9dd"/>
-  <rect x="20" y="49" width="24" height="4" rx="2" fill="#d9d9dd"/>
+  <!-- OpenNetOps device icon set: one rounded tile, one 3px line glyph. -->
+  <rect x="5" y="5" width="54" height="54" rx="15" fill="#272935" stroke="#585b72" stroke-width="2"/>
+  <g fill="none" stroke="#d0d2dc" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="17" width="34" height="23" rx="3"/><path d="M32 40v6M25 47h14"/></g>
 </svg>

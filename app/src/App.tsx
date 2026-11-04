@@ -24,12 +24,33 @@ import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/Ac
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { useOperationHistory } from "./agent/operationHistoryStore";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
+import { MenuButton, type MenuItem } from "./editor/MenuButton";
 import { HelpOverlay } from "./editor/HelpOverlay";
 import { MOD } from "./editor/shortcuts";
-import { fitView } from "./editor/canvasBridge";
+import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, runQuickAction } from "./agent/quickActions";
+import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
+
+/** The app mark: a hub with four spokes, same as build/icon.svg. */
+function BrandMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true">
+      <g stroke="var(--accent)" strokeWidth="5" strokeLinecap="round">
+        <line x1="32" y1="32" x2="12" y2="12" />
+        <line x1="32" y1="32" x2="52" y2="12" />
+        <line x1="32" y1="32" x2="12" y2="52" />
+        <line x1="32" y1="32" x2="52" y2="52" />
+      </g>
+      <circle cx="12" cy="12" r="7" fill="var(--accent)" />
+      <circle cx="52" cy="12" r="7" fill="var(--accent)" />
+      <circle cx="12" cy="52" r="7" fill="var(--accent)" />
+      <circle cx="52" cy="52" r="7" fill="var(--accent)" />
+      <circle cx="32" cy="32" r="10" fill="var(--warn)" />
+    </svg>
+  );
+}
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -63,6 +84,9 @@ function latestUserText(messages: unknown[]): string {
   }
   return "Agent run_commands";
 }
+
+/** Width of the floating inspector (matches .inspector-float in app.css). */
+const INSPECTOR_WIDTH = 296;
 
 /** Width of the activity bar column (matches .activity-bar in app.css). */
 const ACTIVITY_BAR_WIDTH = 44;
@@ -135,12 +159,7 @@ export function App() {
     const v = Number(localStorage.getItem("opennetops.rightWidth"));
     return Number.isFinite(v) && v > 0 ? v : 420;
   });
-  const [inspectorHeight, setInspectorHeight] = useState<number>(() => {
-    const v = Number(localStorage.getItem("opennetops.inspectorHeight"));
-    return Number.isFinite(v) && v > 0 ? v : 320;
-  });
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const rightColRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     localStorage.setItem("opennetops.sideView", sideView);
@@ -157,9 +176,6 @@ export function App() {
   useEffect(() => {
     localStorage.setItem("opennetops.rightWidth", String(rightWidth));
   }, [rightWidth]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.inspectorHeight", String(inspectorHeight));
-  }, [inspectorHeight]);
 
   const startColResize = useCallback(
     (side: "panel" | "right") => (e: React.MouseEvent) => {
@@ -191,31 +207,6 @@ export function App() {
     },
     [],
   );
-
-  const startRowResize = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const rect = rightColRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const prevCursor = document.body.style.cursor;
-    const prevSelect = document.body.style.userSelect;
-    document.body.style.cursor = "row-resize";
-    document.body.style.userSelect = "none";
-
-    const onMove = (ev: MouseEvent) => {
-      // Leave at least ~200px for the chat panel below.
-      const max = Math.max(120, rect.height - 200);
-      const next = Math.max(120, Math.min(max, ev.clientY - rect.top));
-      setInspectorHeight(next);
-    };
-    const onUp = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      document.body.style.cursor = prevCursor;
-      document.body.style.userSelect = prevSelect;
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  }, []);
 
   // ---- topology (from Zustand) ----
   const tNodes = useTopology((s) => s.nodes);
@@ -876,15 +867,32 @@ export function App() {
     setCredentialManagerOpen(true);
   }, [requestUnlock]);
 
+  // The inspector floats over the right of the canvas; nudge the camera so
+  // the selected nodes aren't underneath it.
+  const inspectorOpen = tSelection.length > 0;
+  useEffect(() => {
+    if (!inspectorOpen) return;
+    const { selection, links } = useTopology.getState();
+    const selected = new Set(selection.filter((s) => s.kind === "node").map((s) => s.id));
+    const ids = new Set(selected);
+    for (const l of links) {
+      if (selected.has(l.source)) ids.add(l.target);
+      if (selected.has(l.target)) ids.add(l.source);
+    }
+    const t = setTimeout(() => focusNodes([...ids]), 30);
+    return () => clearTimeout(t);
+  }, [inspectorOpen]);
+
   // ---- status indicator ----
   const status = useMemo(() => {
     if (sidecarErr) return { kind: "err" as const, text: sidecarErr };
     if (sidecarDown) return { kind: "err" as const, text: "backend restarting…" };
     if (!sidecar) return { kind: "" as const, text: "starting sidecar…" };
-    const filePart = tFilePath ? tFilePath.split(/[\\/]/).pop() : "(unsaved)";
-    const dirtyMark = tDirty ? " •" : "";
-    return { kind: "ok" as const, text: `${filePart}${dirtyMark}` };
-  }, [sidecarErr, sidecarDown, sidecar, tFilePath, tDirty]);
+    const filePart = tFilePath
+      ? tFilePath.split(/[\\/]/).pop()!.replace(/\.onops$/i, "")
+      : "Untitled";
+    return { kind: "ok" as const, text: filePart };
+  }, [sidecarErr, sidecarDown, sidecar, tFilePath]);
 
   // Keyboard shortcuts: Ctrl/Cmd+S Save, Ctrl/Cmd+Shift+S Save As, Ctrl/Cmd+O Open, Ctrl/Cmd+N New.
   useEffect(() => {
@@ -980,68 +988,100 @@ export function App() {
     { id: "help.logs", group: "Help", title: "Open logs folder", run: () => void window.api.openLogsFolder() },
   ];
 
+  const menuItems = (groups: string[]): MenuItem[] =>
+    commands
+      .filter((c) => groups.includes(c.group))
+      .map((c, i, arr) => ({
+        label: c.title,
+        shortcut: c.shortcut,
+        disabled: c.disabled,
+        separator: i > 0 && arr[i - 1].group !== c.group,
+        run: c.run,
+      }));
+
   return (
-    <div className="app" style={{ gridTemplateRows: "auto auto 1fr" }}>
+    <div className="app">
       <div className="toolbar">
-        <strong>OpenNetOps</strong>
-        <FileMenu
-          canSave={tDirty || !tFilePath}
-          onNew={onNew}
-          onOpen={() => void onOpen()}
-          onOpenExample={() => void onOpenExample()}
-          onSave={() => void onSave()}
-          onSaveAs={() => void onSaveAs()}
-          onOpenCredentialManager={() => void openCredentialManager()}
-        />
+        <div className="toolbar-left">
+          <div className="brand" title="OpenNetOps">
+            <BrandMark />
+          </div>
+          <FileMenu
+            canSave={tDirty || !tFilePath}
+            onNew={onNew}
+            onOpen={() => void onOpen()}
+            onOpenExample={() => void onOpenExample()}
+            onSave={() => void onSave()}
+            onSaveAs={() => void onSaveAs()}
+            onOpenCredentialManager={() => void openCredentialManager()}
+          />
+          <MenuButton label="Edit" items={menuItems(["Edit"])} />
+          <MenuButton label="View" items={menuItems(["View", "Canvas"])} />
+          <MenuButton
+            label="Help"
+            items={[
+              { label: "Keyboard shortcuts", shortcut: "?", run: () => { setPaletteOpen(false); setHelpOpen(true); } },
+              { label: "Command palette", shortcut: `${MOD}+K`, run: () => { setHelpOpen(false); setPaletteOpen(true); } },
+              { label: "Open logs folder", separator: true, run: () => void window.api.openLogsFolder() },
+            ]}
+          />
+          <div className="doc-crumb" title={tFilePath ?? "Not saved yet"}>
+            <IconDocument size={13} className="doc-crumb-icon" />
+            {status.kind === "err" ? (
+              <span className="doc-title-err">{status.text}</span>
+            ) : (
+              <span className="doc-crumb-name">{status.text}</span>
+            )}
+            {tDirty && <span className="doc-title-dirty" title="Unsaved changes" />}
+          </div>
+        </div>
         <button
-          className="toolbar-btn"
-          title={`Keyboard shortcuts & command palette (? or ${MOD}+K)`}
+          className="command-search"
+          title={`Search commands (${MOD}+K)`}
           onClick={() => {
-            setPaletteOpen(false);
-            setHelpOpen(true);
+            setHelpOpen(false);
+            setPaletteOpen(true);
           }}
         >
-          ? Help
+          <IconSearch size={13} />
+          <span className="command-search-label">Search commands</span>
+          <span className="kbd">{MOD}+K</span>
         </button>
-        <label className="toggle" title="Show interface labels at each end of every link">
-          <input
-            type="checkbox"
-            checked={showInterfaceLabels}
-            onChange={(e) => {
-              setShowInterfaceLabels(e.target.checked);
-              localStorage.setItem("opennetops.showInterfaceLabels", String(e.target.checked));
-            }}
-          />
-          Interfaces
-        </label>
-        <button
-          className={`toolbar-btn cred-lock${credsUnlocked ? "" : " locked"}`}
-          title={
-            credsUnlocked
-              ? `Credential store unlocked (${credentialRefs.length} cred(s))`
-              : "Credential store locked — click to unlock"
-          }
-          onClick={() => void requestUnlock()}
-        >
-          {credsUnlocked ? "\u{1F513} Unlocked" : "\u{1F512} Locked"}
-        </button>
-        <button
-          className={`agent-panel-toggle${agentPanelOpen ? " active" : ""}`}
-          title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
-          aria-label="Toggle agent panel"
-          aria-pressed={agentPanelOpen}
-          onClick={toggleAgentPanel}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <rect x="1.5" y="2.5" width="13" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-            <line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
-            {agentPanelOpen && <rect x="10" y="3" width="4" height="10" fill="currentColor" opacity="0.35" />}
-          </svg>
-          {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
-        </button>
-        <span className={`status ${status.kind}`}>{status.text}</span>
+        <div className="toolbar-right">
+          <button
+            className={`toolbar-btn cred-lock${credsUnlocked ? " unlocked" : " locked"}`}
+            title={
+              credsUnlocked
+                ? `Credential vault unlocked — ${credentialRefs.length} credential${credentialRefs.length === 1 ? "" : "s"} available to the agent`
+                : "Credential vault locked — unlock it so the agent can reach real (SSH) devices"
+            }
+            onClick={() => void requestUnlock()}
+          >
+            {credsUnlocked ? <IconUnlock size={14} /> : <IconLock size={14} />}
+            <span>{credsUnlocked ? "Credentials unlocked" : "Credentials locked"}</span>
+          </button>
+          <span className="toolbar-divider" />
+          <button
+            className={`toolbar-icon-btn${panelOpen ? " active" : ""}`}
+            title={`${panelOpen ? "Hide" : "Show"} side panel (${MOD}+B)`}
+            aria-label="Toggle side panel"
+            aria-pressed={panelOpen}
+            onClick={togglePanel}
+          >
+            <IconPanelLeft filled={panelOpen} />
+          </button>
+          <button
+            className={`toolbar-icon-btn${agentPanelOpen ? " active" : ""}`}
+            title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
+            aria-label="Toggle agent panel"
+            aria-pressed={agentPanelOpen}
+            onClick={toggleAgentPanel}
+          >
+            <IconPanelRight filled={agentPanelOpen} />
+            {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
+          </button>
+        </div>
       </div>
-      <CanvasToolbar />
 
       {paletteOpen && (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
@@ -1079,7 +1119,7 @@ export function App() {
         className="workspace"
         ref={workspaceRef}
         style={{
-          gridTemplateColumns: `${ACTIVITY_BAR_WIDTH}px ${panelOpen ? `${panelWidth}px 6px ` : ""}1fr${agentPanelOpen ? ` 6px ${rightWidth}px` : ""}`,
+          gridTemplateColumns: `${ACTIVITY_BAR_WIDTH}px ${panelOpen ? `${panelWidth}px 1px ` : ""}minmax(0, 1fr)${agentPanelOpen ? ` 1px ${rightWidth}px` : ""}`,
         }}
       >
         <ActivityBar
@@ -1108,7 +1148,7 @@ export function App() {
                         title="New thread"
                         aria-label="New thread"
                       >
-                        ＋
+                        <IconPlus />
                       </button>
                     }
                   />
@@ -1129,7 +1169,18 @@ export function App() {
             <div className="col-resizer" onMouseDown={startColResize("panel")} />
           </>
         )}
+        <div className="canvas-area">
+        <div className="canvas-main">
+        <CanvasToolbar />
         <Canvas
+          onToggleInterfaceLabels={() => {
+            const next = !showInterfaceLabels;
+            setShowInterfaceLabels(next);
+            localStorage.setItem("opennetops.showInterfaceLabels", String(next));
+          }}
+          rightInset={tSelection.length > 0 ? INSPECTOR_WIDTH + 24 : 0}
+          onOpenExample={() => void onOpenExample()}
+          onOpen={() => void onOpen()}
           showInterfaceLabels={showInterfaceLabels}
           onQuickAction={(deviceName, actionId) => {
             if (!agent || !sidecar) return;
@@ -1181,24 +1232,20 @@ export function App() {
             proceed();
           }}
         />
+        {tSelection.length > 0 && (
+          <aside className="inspector-float" aria-label="Inspector">
+            <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+          </aside>
+        )}
+        </div>
+        </div>
         {agentPanelOpen && (
           <div className="col-resizer" onMouseDown={startColResize("right")} />
         )}
         <div
           className="right-col"
-          ref={rightColRef}
-          style={{
-            display: agentPanelOpen ? undefined : "none",
-            gridTemplateRows:
-              tSelection.length > 0
-                ? `${inspectorHeight}px 6px 1fr`
-                : "auto 1fr",
-          }}
+          style={{ display: agentPanelOpen ? undefined : "none" }}
         >
-          <Inspector vendors={vendors} credentialRefs={credentialRefs} />
-          {tSelection.length > 0 && (
-            <div className="row-resizer" onMouseDown={startRowResize} />
-          )}
           {agent && sidecar ? (
             <ChatPanel
               key={agentKeyRef.current}
@@ -1212,7 +1259,7 @@ export function App() {
               onCompactingChange={setCompacting}
             />
           ) : (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>
+            <div className="chat-placeholder">
               {sidecarErr ? (
                 <span>
                   Startup error: {sidecarErr}.{" "}

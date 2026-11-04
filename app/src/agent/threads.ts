@@ -11,7 +11,7 @@ export function isSettled(s: ChatSession): boolean {
 
 /** Display name for a topology group: the file's basename without `.onops`. */
 export function topologyLabel(path: string | null): string {
-  if (path === null) return "Unsaved project";
+  if (path === null) return "Untitled";
   const base = path.split(/[\\/]/).pop() ?? path;
   return base.replace(/\.onops$/i, "");
 }

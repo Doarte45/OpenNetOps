@@ -43,6 +43,24 @@ const DRAIN_TIMEOUT_MS = 5_000;
 
 type Synced<T> = T & { claudeSynced?: true };
 
+/** Set on an assistant message whose cost was billed per token (Claude Code
+ *  using an API key). Signed in with a Claude plan, usage is covered by the
+ *  subscription and no cost is recorded; see claudeBilledCost. */
+export type ClaudeBilled<T> = T & { claudeBilled?: true };
+
+/** Spend of a Claude thread: only turns billed to an API key count. Messages
+ *  saved before this rule carry Claude Code's notional estimate, unflagged,
+ *  so they don't count either. */
+export function claudeBilledCost(messages: unknown[]): number {
+  let total = 0;
+  for (const m of messages as Array<ClaudeBilled<{ role?: string; usage?: { cost?: { total?: unknown } } }>>) {
+    if (m?.role !== "assistant" || !m.claudeBilled) continue;
+    const c = m.usage?.cost?.total;
+    if (typeof c === "number" && Number.isFinite(c)) total += c;
+  }
+  return total;
+}
+
 interface ClaudeAgentOptions {
   /** Chat session id; also the Claude Code session id. */
   key: string;
@@ -187,6 +205,12 @@ export class ClaudeAgent {
    *  ones). Claude Code may call several tools at once; only one approval can
    *  be on screen at a time. */
   private sequentialTail: Promise<void> = Promise.resolve();
+  /** Where Claude Code's credential comes from, from the init frame of each
+   *  turn: "none" for a claude.ai plan login, else an API key source. */
+  private apiKeySource: string | null = null;
+  /** Part of Claude Code's running cost total that fell on unbilled (plan)
+   *  turns, so a later switch to an API key doesn't book it. */
+  private unbilledCost = 0;
 
   constructor(opts: ClaudeAgentOptions) {
     this.opts = opts;
@@ -409,6 +433,9 @@ export class ClaudeAgent {
     // harness doesn't enable subagents anyway.
     if (m.parent_tool_use_id) return;
     switch (m.type) {
+      case "system":
+        if (m.subtype === "init" && typeof m.apiKeySource === "string") this.apiKeySource = m.apiKeySource;
+        break;
       case "stream_event":
         this.onStreamEvent(m.event);
         break;
@@ -665,7 +692,15 @@ export class ClaudeAgent {
       | AssistantMessage
       | undefined;
     if (last && typeof m.total_cost_usd === "number") {
-      last.usage.cost.total += Math.max(0, m.total_cost_usd - booked);
+      const delta = Math.max(0, m.total_cost_usd - booked - this.unbilledCost);
+      // Only an API key is billed per token; on a Claude plan the figure is
+      // Claude Code's notional estimate, not money spent.
+      if (this.apiKeySource && this.apiKeySource !== "none") {
+        last.usage.cost.total += delta;
+        (last as ClaudeBilled<AssistantMessage>).claudeBilled = true;
+      } else {
+        this.unbilledCost += delta;
+      }
     }
     const windows = Object.values((m.modelUsage ?? {}) as Record<string, { contextWindow?: number }>);
     const window = windows.find((u) => typeof u.contextWindow === "number")?.contextWindow;

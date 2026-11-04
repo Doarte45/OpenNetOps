@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { ClaudeAgent } from "./claudeAgent";
+import { ClaudeAgent, claudeBilledCost } from "./claudeAgent";
 import { rejectedResult, type TopologyView } from "./tools";
 
 /** A stand-in for window.api.claude: records what the agent sends and lets
@@ -35,6 +35,10 @@ function fakeClaudeApi() {
     frame,
     stream,
     toolCall: (call: unknown) => onToolCall("chat-1", call),
+    /** Claude Code's per-turn init frame; "none" = claude.ai plan login. */
+    init(apiKeySource: string) {
+      frame({ type: "system", subtype: "init", apiKeySource, session_id: "chat-1" });
+    },
     /** One complete assistant message with a single tool_use block. */
     toolUseMessage(id: string, name: string, input: unknown) {
       stream({ type: "message_start", message: { id: `msg-${id}`, model: "claude-x", usage: { input_tokens: 10 } } });
@@ -127,6 +131,7 @@ describe("ClaudeAgent", () => {
     expect(first.content[0]!.text).toContain("Selected on canvas: r1");
     expect(first.content.at(-1)!.text).toBe("what's on r1?");
 
+    fake.init("ANTHROPIC_API_KEY");
     fake.toolUseMessage("t1", "list_devices", {});
     fake.toolCall({ callId: "c1", name: "list_devices", args: {} });
     await flush();
@@ -163,6 +168,37 @@ describe("ClaudeAgent", () => {
     await flush();
     expect(fake.sent[2]!.content[0]!.text).toContain("<topology>");
     expect(fake.sent[2]!.content[0]!.text).not.toContain("Selected on canvas");
+  });
+
+  it("records no spend when Claude Code is signed in with a Claude plan", async () => {
+    const agent = makeAgent();
+    const done = agent.prompt(user("hi"));
+    await flush();
+    fake.init("none");
+    fake.textMessage("t1", "Hello.");
+    fake.result([fake.sent[0]!.uuid], 0.02);
+    await done;
+    const reply = agent.state.messages.at(-1) as any;
+    expect(reply.usage.cost.total).toBe(0);
+    expect(reply.claudeBilled).toBeUndefined();
+    expect(claudeBilledCost(agent.state.messages)).toBe(0);
+
+    // Switched to an API key: only the new turn's share is booked, not the
+    // plan turn already in Claude Code's running total.
+    const second = agent.prompt(user("again"));
+    await flush();
+    fake.init("ANTHROPIC_API_KEY");
+    fake.textMessage("t2", "Hi again.");
+    fake.result([fake.sent[1]!.uuid], 0.03);
+    await second;
+    expect((agent.state.messages.at(-1) as any).usage.cost.total).toBeCloseTo(0.01);
+    expect(claudeBilledCost(agent.state.messages)).toBeCloseTo(0.01);
+  });
+
+  it("doesn't count spend on Claude messages saved before billing was tracked", () => {
+    const old = { role: "assistant", content: [], usage: { cost: { total: 0.4 } }, claudeSynced: true };
+    const billed = { role: "assistant", content: [], usage: { cost: { total: 0.1 } }, claudeBilled: true };
+    expect(claudeBilledCost([old, billed])).toBeCloseTo(0.1);
   });
 
   it("ends the run when the user rejects an approval", async () => {

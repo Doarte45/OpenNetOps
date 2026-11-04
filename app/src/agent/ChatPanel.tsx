@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
 import { isClaudeAgent, type ChatAgent } from "./agent";
+import { claudeBilledCost } from "./claudeAgent";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
@@ -1206,7 +1207,11 @@ export function ChatPanel({
   }
   // Read from the live transcript rather than the persisted session, which
   // is only mirrored after a debounce.
-  const usage = sessionUsage(messages, carriedUsage);
+  const piUsage = sessionUsage(messages, carriedUsage);
+  // Claude threads count only turns billed to an API key; on a Claude plan
+  // there's no spend to show (see claudeBilledCost).
+  const usage = harness === "claude" ? { ...piUsage, cost: claudeBilledCost(messages) } : piUsage;
+  const showCost = harness !== "claude" || usage.cost > 0;
   const context = contextUse(messages, agent.state.model.contextWindow);
 
   return (
@@ -1217,7 +1222,7 @@ export function ChatPanel({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} context={context} />} />
+      <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} context={context} showCost={showCost} />} />
       <div ref={transcriptRef} className="transcript" onScroll={onTranscriptScroll}>
         {messages.length === 0 && !streamingMessage && (
           <div className="chat-empty">

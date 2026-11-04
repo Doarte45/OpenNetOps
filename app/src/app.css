@@ -3894,6 +3894,14 @@ body { letter-spacing: 0.01em; }
 .thread-row:hover .harness-mark,
 .thread-row.active .harness-mark { opacity: 1; }
 .composer-chip.harness { padding: 0 6px; }
+/* The composer box is surface-2, the chips' base hover colour, so hover
+   showed nothing: lift a step, and brighten the harness tag with it. */
+.composer-bar .composer-chip:hover:not(:disabled),
+.composer-bar .composer-chip.open { background: var(--surface-3); color: var(--text); }
+.composer-chip.harness:hover:not(:disabled) .harness-mark,
+.composer-chip.harness.open .harness-mark { color: var(--text); border-color: var(--text-faint); }
+.composer-chip.harness:hover:not(:disabled) .harness-mark.claude,
+.composer-chip.harness.open .harness-mark.claude { color: #f0bca4; border-color: rgba(217, 119, 87, 0.6); background: rgba(217, 119, 87, 0.14); }
 .composer-chip.harness:disabled { opacity: 0.6; cursor: default; }
 .harness-menu-name { display: inline-flex; align-items: center; gap: 8px; }
 

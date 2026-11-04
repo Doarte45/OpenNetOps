@@ -42,6 +42,26 @@ import {
 import { useCatalogInfo, useModels } from "./modelStore";
 import { sessionUsage } from "./sessionUsage";
 import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools";
+import {
+  IconArrowUp,
+  IconBrain,
+  IconCheck,
+  IconChevronDown,
+  IconClose,
+  IconCopy,
+  IconPaperclip,
+  IconSparkle,
+  IconStop,
+  IconTerminal,
+} from "../ui/icons";
+
+/** Prompts offered on an empty thread. */
+const SUGGESTIONS = [
+  "What devices do I have?",
+  "Show the routing table on every router",
+  "Check reachability between all sites",
+  "Draw a three-site WAN with two branches",
+];
 
 interface Props {
   agent: Agent;
@@ -98,8 +118,8 @@ function summarizeToolArgs(name: string, args: unknown): React.ReactNode {
       const cmds = (first.commands as string[] | undefined) ?? [];
       return (
         <>
-          {mode ?? "show"} on {devices.length ? <DeviceChips names={devices} /> : "?"} (
-          {cmds.length} cmd{cmds.length === 1 ? "" : "s"})
+          {cmds.length} {mode === "config" ? "config " : ""}command{cmds.length === 1 ? "" : "s"} on{" "}
+          {devices.length ? <DeviceChips names={devices} /> : "?"}
         </>
       );
     }
@@ -121,33 +141,43 @@ function summarizeToolArgs(name: string, args: unknown): React.ReactNode {
   return keys.length === 0 ? null : keys.join(", ");
 }
 
-function ToolCallBubble({ name, args, enter }: { name: string; args: unknown; enter?: boolean }) {
-  const summary = summarizeToolArgs(name, args);
-  const hasArgs = Boolean(
-    args && typeof args === "object" && Object.keys(args as object).length > 0,
-  );
-  const pretty =
-    typeof args === "string" ? args : JSON.stringify(args, null, 2);
-  return (
-    <div className={`msg toolcall${enter ? " enter" : ""}`}>
-      <span className="pill">
-        <span className="verb">called</span>
-        <span>{name}</span>
-        {summary && (
-          <>
-            <span className="arrow">·</span>
-            <span style={{ color: "#c9d1d9" }}>{summary}</span>
-          </>
-        )}
-      </span>
-      {hasArgs && (
-        <details>
-          <summary>args</summary>
-          <pre>{pretty}</pre>
-        </details>
-      )}
-    </div>
-  );
+function toolVerb(name: string, args: unknown): string {
+  if (name === "run_commands") {
+    const batches = (args as { batches?: { mode?: string }[] } | null)?.batches ?? [];
+    return batches.some((b) => b?.mode === "config") ? "Configured" : "Ran";
+  }
+  const verbs: Record<string, string> = {
+    list_devices: "Listed devices",
+    generate_topology: "Generated topology",
+    add_nodes: "Added nodes",
+    add_links: "Added links",
+    remove_items: "Removed items",
+    update_node: "Updated node",
+    relayout: "Re-laid out the diagram",
+  };
+  return verbs[name] ?? name.replace(/_/g, " ");
+}
+
+interface ParsedBatch {
+  device: string;
+  ok: boolean;
+  error: string | null;
+  results: { command: string; output: string; duration_ms?: number }[];
+}
+
+/** run_commands results are JSON; pull out the per-device batches so they
+ *  render as terminal output rather than a JSON blob. */
+function parseBatches(text: string): ParsedBatch[] | null {
+  try {
+    const data = JSON.parse(text) as { batches?: unknown };
+    if (!Array.isArray(data.batches)) return null;
+    return data.batches.filter(
+      (b): b is ParsedBatch =>
+        !!b && typeof b === "object" && Array.isArray((b as ParsedBatch).results),
+    );
+  } catch {
+    return null;
+  }
 }
 
 function ToolResultBubble({ name, content, enter }: { name: string; content: any[]; enter?: boolean }) {
@@ -155,24 +185,64 @@ function ToolResultBubble({ name, content, enter }: { name: string; content: any
     .filter((c) => c.type === "text")
     .map((c) => c.text)
     .join("\n");
+  const batches = name === "run_commands" ? parseBatches(text) : null;
+  if (batches && batches.length > 0) {
+    const lines = batches.reduce(
+      (n, b) => n + b.results.reduce((m, r) => m + String(r.output ?? "").split("\n").length + 1, 0),
+      0,
+    );
+    const failed = batches.filter((b) => !b.ok).length;
+    return (
+      <div className={`msg toolresult${failed ? " failed" : ""}${enter ? " enter" : ""}`}>
+        <details open={lines <= 18}>
+          <summary className="tool-head">
+            <span className={`tool-status ${failed ? "err" : "ok"}`} aria-hidden="true">
+              {failed ? <IconClose size={10} /> : <IconCheck size={10} />}
+            </span>
+            <span className="tool-verb">Output</span>
+            <span className="tool-summary">
+              {batches.map((b) => b.device).join(", ")}
+              {failed > 0 && ` · ${failed} failed`}
+            </span>
+            <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
+          </summary>
+          <div className="terminal">
+            {batches.map((b, i) => (
+              <div key={i} className="terminal-batch">
+                {b.error && <div className="terminal-error">{b.device}: {b.error}</div>}
+                {b.results.map((r, j) => (
+                  <div key={j} className="terminal-cmd">
+                    <div className="terminal-line">
+                      <span className="prompt">{b.device}#</span>
+                      <span className="terminal-command">{r.command}</span>
+                      {typeof r.duration_ms === "number" && (
+                        <span className="terminal-dur">{(r.duration_ms / 1000).toFixed(1)}s</span>
+                      )}
+                    </div>
+                    <pre>{r.output}</pre>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </details>
+      </div>
+    );
+  }
   const lineCount = text.split("\n").length;
-  const long = lineCount > 12;
   return (
     <div className={`msg toolresult${enter ? " enter" : ""}`}>
-      <span className="pill">
-        <span className="verb">result</span>
-        <span>{name}</span>
-        <span style={{ color: "#6e7681" }}>·</span>
-        <span style={{ color: "#c9d1d9" }}>{lineCount} line{lineCount === 1 ? "" : "s"}</span>
-      </span>
-      {long ? (
-        <details open>
-          <summary>output</summary>
-          <pre>{text}</pre>
-        </details>
-      ) : (
-        <pre>{text}</pre>
-      )}
+      <details open={lineCount <= 12}>
+        <summary className="tool-head">
+          <span className="tool-status ok" aria-hidden="true"><IconCheck size={10} /></span>
+          <span className="tool-verb">Result</span>
+          <span className="tool-summary">
+            {lineCount} line{lineCount === 1 ? "" : "s"}
+          </span>
+          <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
+        </summary>
+        <div className="terminal"><pre>{text}</pre></div>
+      </details>
     </div>
   );
 }
@@ -184,11 +254,134 @@ function RejectedBubble({ name, content, enter }: { name: string; content: any[]
     .join(" ");
   return (
     <div className={`msg toolresult rejected${enter ? " enter" : ""}`}>
-      <span className="pill">
-        <span className="verb">rejected</span>
-        <span>{name}</span>
-      </span>
+      <div className="tool-head">
+        <span className="tool-status err" aria-hidden="true"><IconClose size={10} /></span>
+        <span className="tool-verb">Rejected</span>
+        <span className="tool-summary">{name.replace(/_/g, " ")}</span>
+      </div>
       <div className="rejected-note">{text}</div>
+    </div>
+  );
+}
+
+/** Map of toolCallId → its toolResult message, so a call and its output
+ *  render as one card. */
+export type ToolResults = Map<string, any>;
+
+function resultText(result: any): string {
+  return ((result?.content ?? []) as any[])
+    .filter((c) => c.type === "text")
+    .map((c) => c.text)
+    .join("\n");
+}
+
+/** A tool call and (once it arrives) its result, as one collapsible card:
+ *  status · what ran · where, with the output below. */
+function ToolCard({
+  name,
+  args,
+  result,
+  enter,
+}: {
+  name: string;
+  args: unknown;
+  result: any | undefined;
+  enter?: boolean;
+}) {
+  const summary = summarizeToolArgs(name, args);
+  const callBatches =
+    name === "run_commands"
+      ? ((args as { batches?: { device?: string; commands?: string[] }[] } | null)?.batches ?? [])
+      : null;
+  const text = result ? resultText(result) : "";
+  const rejected = result ? isRejected(result.details) : false;
+  const batches = result && !rejected && name === "run_commands" ? parseBatches(text) : null;
+  const failed = batches ? batches.filter((b) => !b.ok).length : result?.isError ? 1 : 0;
+  const state = !result ? "running" : rejected ? "rejected" : failed ? "failed" : "ok";
+  const lines = batches
+    ? batches.reduce(
+        (n, b) => n + b.results.reduce((m, r) => m + String(r.output ?? "").split("\n").length + 1, 0),
+        0,
+      )
+    : text.split("\n").length;
+  const hasBody = rejected || !!text || (callBatches?.length ?? 0) > 0 || !!args;
+
+  const head = (
+    <>
+      <span className={`tool-status ${state}`} aria-hidden="true">
+        {state === "running" ? (
+          <span className="tool-spinner" />
+        ) : state === "ok" ? (
+          <IconCheck size={10} />
+        ) : (
+          <IconClose size={10} />
+        )}
+      </span>
+      <span className="tool-verb">{rejected ? "Rejected" : toolVerb(name, args)}</span>
+      {summary && <span className="tool-summary">{summary}</span>}
+      {failed > 0 && batches && <span className="tool-flag">{failed} failed</span>}
+    </>
+  );
+
+  let body: React.ReactNode = null;
+  if (rejected) {
+    body = <div className="rejected-note">{text}</div>;
+  } else if (batches && batches.length > 0) {
+    body = (
+      <div className="terminal">
+        {batches.map((b, i) => (
+          <div key={i} className="terminal-batch">
+            {b.error && <div className="terminal-error">{b.device}: {b.error}</div>}
+            {b.results.map((r, j) => (
+              <div key={j} className="terminal-cmd">
+                <div className="terminal-line">
+                  <span className="prompt">{b.device}#</span>
+                  <span className="terminal-command">{r.command}</span>
+                  {typeof r.duration_ms === "number" && (
+                    <span className="terminal-dur">{(r.duration_ms / 1000).toFixed(1)}s</span>
+                  )}
+                </div>
+                <pre>{r.output}</pre>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  } else if (callBatches && callBatches.length > 0) {
+    // Still running (or a result we couldn't parse): show what was sent.
+    body = (
+      <div className="terminal">
+        {callBatches.map((b, i) =>
+          (b.commands ?? []).map((c, j) => (
+            <div key={`${i}-${j}`} className="terminal-line">
+              <span className="prompt">{b.device}#</span>
+              <span className="terminal-command">{c}</span>
+            </div>
+          )),
+        )}
+        {text && <pre>{text}</pre>}
+      </div>
+    );
+  } else if (text) {
+    body = <div className="terminal"><pre>{text}</pre></div>;
+  } else if (args && typeof args === "object" && Object.keys(args as object).length > 0) {
+    body = <div className="terminal"><pre>{JSON.stringify(args, null, 2)}</pre></div>;
+  }
+
+  return (
+    <div className={`msg toolcard ${state}${enter ? " enter" : ""}`}>
+      {hasBody && body ? (
+        <details open={state !== "ok" || lines <= 18}>
+          <summary className="tool-head">
+            {head}
+            <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
+          </summary>
+          {body}
+        </details>
+      ) : (
+        <div className="tool-head">{head}</div>
+      )}
     </div>
   );
 }
@@ -242,6 +435,7 @@ function renderMessage(
   idx: number,
   onOpenImage: (image: ImageContent) => void,
   enter = false,
+  results: ToolResults = new Map(),
 ): React.ReactNode[] {
   const role = m.role as string | undefined;
   if (!role) return [];
@@ -269,7 +463,6 @@ function renderMessage(
     const images = ((m.content ?? []) as unknown[]).filter(isImageBlock);
     return [
       <div key={`${idx}-u`} className={`msg user${enterCls}`}>
-        <div className="header">you</div>
         {text}
         {images.length > 0 && (
           <div className="msg-images">
@@ -298,9 +491,17 @@ function renderMessage(
     let textStart = 0;
     const flushText = () => {
       if (textBuffer.trim()) {
+        const copyText = textBuffer;
         out.push(
           <div key={`${idx}-a-text-${textStart}`} className={`msg assistant${enterCls}`}>
-            <div className="header">assistant</div>
+            <button
+              className="msg-copy"
+              title="Copy message"
+              aria-label="Copy message"
+              onClick={() => void navigator.clipboard.writeText(copyText)}
+            >
+              <IconCopy size={13} />
+            </button>
             <Markdown text={textBuffer} />
           </div>,
         );
@@ -314,7 +515,15 @@ function renderMessage(
         textBuffer += c.text;
       } else if (c.type === "toolCall") {
         flushText();
-        out.push(<ToolCallBubble key={`${idx}-tc-${i}`} name={c.name} args={c.arguments} enter={enter} />);
+        out.push(
+          <ToolCard
+            key={`${idx}-tc-${i}`}
+            name={c.name}
+            args={c.arguments}
+            result={c.id ? results.get(c.id) : undefined}
+            enter={enter}
+          />,
+        );
       }
     });
     flushText();
@@ -322,6 +531,8 @@ function renderMessage(
   }
 
   if (role === "toolResult") {
+    // Shown inside its call's card.
+    if (m.toolCallId && results.get(m.toolCallId) === m) return [];
     // A rejection ends the run with no closing assistant message (see
     // shouldStopAfterTurn in agent.ts), so the bubble itself has to say so.
     if (isRejected(m.details)) {
@@ -914,6 +1125,19 @@ export function ChatPanel({
   if (agent.state.streamingMessage) liveFrom.current.streamed.add(messages.length);
   const { index: liveIndex, streamed } = liveFrom.current;
   const streamingMessage = agent.state.streamingMessage as any;
+  // Results whose call is in the transcript render inside that call's card.
+  const toolResults: ToolResults = new Map();
+  {
+    const callIds = new Set<string>();
+    for (const m of [...messages, streamingMessage] as any[]) {
+      if (m?.role === "assistant")
+        for (const c of m.content ?? []) if (c?.type === "toolCall" && c.id) callIds.add(c.id);
+    }
+    for (const m of messages as any[]) {
+      if (m?.role === "toolResult" && m.toolCallId && callIds.has(m.toolCallId))
+        toolResults.set(m.toolCallId, m);
+    }
+  }
   // Read from the live transcript rather than the persisted session, which
   // is only mirrored after a debounce.
   const usage = sessionUsage(messages, carriedUsage);
@@ -929,24 +1153,43 @@ export function ChatPanel({
     >
       <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} context={context} />} />
       <div ref={transcriptRef} className="transcript" onScroll={onTranscriptScroll}>
-        {messages.length === 0 && (
-          <div className="msg assistant">
-            <div className="header">assistant</div>
-            Load a topology and ask me to inspect or change a device. Try
-            something like "show me the routing table on Branch1" or "what
-            devices do I have?" Type <code>/</code> for commands like{" "}
-            <code>/model</code> and <code>/reasoning</code>.
+        {messages.length === 0 && !streamingMessage && (
+          <div className="chat-empty">
+            <div className="chat-empty-mark" aria-hidden="true"><IconSparkle size={18} /></div>
+            <h3>Ask about your network</h3>
+            <p>
+              The agent can inspect devices, run show commands and edit the diagram.
+              Config changes always wait for your approval.
+            </p>
+            <div className="chat-suggestions">
+              {SUGGESTIONS.map((q) => (
+                <button
+                  key={q}
+                  className="chat-suggestion"
+                  onClick={() => {
+                    onInputChange(q);
+                    textareaRef.current?.focus();
+                  }}
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+            <div className="chat-empty-foot">
+              Type <span className="kbd">/</span> for commands like <code>/model</code> and{" "}
+              <code>/reasoning</code>
+            </div>
           </div>
         )}
         {messages.flatMap((m: any, i: number) =>
           // A finished assistant message replaces its streamed partial, which
           // already animated in — don't play it twice.
-          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i)),
+          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i), toolResults),
         )}
         {/* Partial assistant message for the in-flight turn. The agent clears
             streamingMessage and pushes the final message in the same step, so
             this never double-renders the completed message. */}
-        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true)}
+        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true, toolResults)}
         {status && !pendingApproval && (
           <StatusBubble
             status={status}
@@ -961,9 +1204,8 @@ export function ChatPanel({
           />
         )}
         {error && (
-          <div className="msg tool enter">
-            <div className="header">error</div>
-            {error}
+          <div className="msg error enter" role="alert">
+            <strong>Something went wrong.</strong> {error}
           </div>
         )}
         {notice && <div className="msg notice enter">{notice}</div>}
@@ -1069,32 +1311,19 @@ export function ChatPanel({
             )}
           </div>
         )}
+        <div className={`composer-box${compacting ? " disabled" : ""}`}>
         <textarea
           ref={textareaRef}
           value={input}
+          rows={1}
           onChange={(e) => onInputChange(e.target.value)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
           placeholder={
-            running ? "Add to the conversation. It's sent after the current step." : "Ask the agent..."
+            running ? "Add to the conversation — sent after the current step" : "Ask the agent…"
           }
           disabled={compacting}
         />
-        {running && (input.trim() || attachments.length > 0) && (
-          <button onClick={send} disabled={!canSend} title="Sent to the agent after its current step">
-            Queue
-          </button>
-        )}
-        {running || compacting ? (
-          <button className="stop" onClick={stop} title={compacting ? "Stop summarizing" : "Stop the current turn"}>
-            Stop
-          </button>
-        ) : (
-          <button onClick={send} disabled={!canSend}>
-            Send
-          </button>
-        )}
-      </div>
       <div className="composer-bar" ref={barRef}>
         <button
           className={`composer-chip${picker === "model" ? " open" : ""}`}
@@ -1102,7 +1331,7 @@ export function ChatPanel({
           title="Change model (/model)"
         >
           <span className="composer-chip-label">{activeModel.name}</span>
-          <span aria-hidden="true">▾</span>
+          <IconChevronDown size={11} />
         </button>
         {activeModel.reasoning && (
           <button
@@ -1110,28 +1339,46 @@ export function ChatPanel({
             onClick={() => setPicker((p) => (p === "reasoning" ? null : "reasoning"))}
             title="Reasoning effort (/reasoning)"
           >
+            <IconBrain size={12} />
             <span className="composer-chip-label">{LEVEL_LABEL[activeModel.level]}</span>
-            <span aria-hidden="true">▾</span>
+            <IconChevronDown size={11} />
           </button>
         )}
         <button
-          className="composer-chip attach"
+          className="composer-chip icon attach"
           onClick={() => {
             setPicker(null);
             fileInputRef.current?.click();
           }}
           disabled={!activeModel.vision || compacting}
+          aria-label="Attach images"
           title={
             activeModel.vision
               ? "Attach images (you can also paste or drop them)"
               : `${activeModel.name} can't read images`
           }
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M13.5 7.5l-5.6 5.6a3.5 3.5 0 01-5-5l6-6a2.3 2.3 0 013.3 3.3l-6 6a1.2 1.2 0 01-1.7-1.7l5.3-5.3" />
-          </svg>
-          <span className="composer-chip-label">Image</span>
+          <IconPaperclip size={14} />
         </button>
+        {running && (input.trim() || attachments.length > 0) && (
+          <button className="composer-queue-btn" onClick={send} disabled={!canSend} title="Sent to the agent after its current step">
+            Queue
+          </button>
+        )}
+        {running || compacting ? (
+          <button
+            className="send-btn stop"
+            onClick={stop}
+            title={compacting ? "Stop summarizing" : "Stop the current turn"}
+            aria-label="Stop"
+          >
+            <IconStop size={14} />
+          </button>
+        ) : (
+          <button className="send-btn" onClick={send} disabled={!canSend} title="Send (Enter)" aria-label="Send">
+            <IconArrowUp size={15} />
+          </button>
+        )}
         <input
           ref={fileInputRef}
           type="file"
@@ -1173,6 +1420,8 @@ export function ChatPanel({
             )}
           </div>
         )}
+      </div>
+        </div>
       </div>
       {lightbox && (
         <div className="modal-overlay image-lightbox" onMouseDown={() => setLightbox(null)}>

@@ -49,7 +49,7 @@ export function FileMenu({
         className={`file-menu-button ${open ? "active" : ""}`}
         onClick={() => setOpen((v) => !v)}
       >
-        File ▾
+        File
       </button>
       {open && (
         <div className="file-menu-popover" role="menu">

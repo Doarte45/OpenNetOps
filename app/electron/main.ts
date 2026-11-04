@@ -302,13 +302,13 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    backgroundColor: "#161618",
+    backgroundColor: "#0f0f11",
     // Packaged builds take the icon from the exe; this covers dev.
     icon: app.isPackaged ? undefined : join(PROJECT_ROOT, "app", "build", "icon.png"),
     titleBarStyle: "hidden",
     titleBarOverlay: {
-      color: "#202023", // matches .toolbar background so the row is one color
-      symbolColor: "#d9d9dd", // matches toolbar text color
+      color: "#161618", // matches .toolbar background (--surface) so the row is one color
+      symbolColor: "#a1a1aa", // matches toolbar icon color (--text-dim)
       // 2px shorter than the 40px .toolbar so the overlay's bottom edge clears
       // the divider below the title row (otherwise it clips/faints the line).
       height: 38,

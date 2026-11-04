@@ -10,6 +10,10 @@ export interface DeviceEdgeData {
   sourceInterface?: string;
   targetInterface?: string;
   showLabels?: boolean;
+  /** That end's node is selected: always show its port name there, even when
+   *  the link is short or the canvas is zoomed out. */
+  sourceSelected?: boolean;
+  targetSelected?: boolean;
   /** 0-based index of this link among siblings sharing the same source handle. */
   sourceSiblingIndex?: number;
   /** Total links sharing the same source handle. */
@@ -65,7 +69,7 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
   // label anchor has to first clear the icon's silhouette before applying
   // the visible gap. nodeRadius is the half-extent of the device symbol
   // along the edge direction; labelGap is the extra breathing room past it.
-  const nodeRadius = 30; // device symbol is ~56px → ~28 radius + 2 slack
+  const nodeRadius = 36; // ~28px symbol radius + room for the selection ring
   const labelGap = 8;
   const endpointOffset = nodeRadius + labelGap;
   const charWidth = 6.2;
@@ -82,8 +86,12 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
     2 * endpointOffset +
     8;
 
-  const endpointDistance = len;
-  const tooClose = endpointDistance < requiredLength;
+  // On a short link, pull the labels in toward the icons (down to just
+  // clearing them) before giving up on showing them.
+  const MIN_OFFSET = endpointOffset;
+  const slack = (len - (requiredLength - 2 * endpointOffset)) / 2;
+  const fitOffset = Math.min(endpointOffset, slack);
+  const tooClose = fitOffset < MIN_OFFSET;
 
   // When a node has too many links on one side, the labels on that side
   // stack visually no matter how we space them. Two separate triggers:
@@ -102,8 +110,8 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
     (data?.targetNodeLinkCount ?? 0) > MAX_PER_NODE;
 
   const baseShow = data?.showLabels !== false && !tooClose;
-  const showSrc = (baseShow && !srcOverpacked) || selected;
-  const showTgt = (baseShow && !tgtOverpacked) || selected;
+  const showSrc = (baseShow && !srcOverpacked) || selected || !!data?.sourceSelected;
+  const showTgt = (baseShow && !tgtOverpacked) || selected || !!data?.targetSelected;
 
   const srcLabel = showSrc ? data?.sourceInterface : undefined;
   const tgtLabel = showTgt ? data?.targetInterface : undefined;
@@ -129,10 +137,18 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
     ((data?.targetSiblingIndex ?? 0) - ((data?.targetSiblingCount ?? 1) - 1) / 2) *
     tgtStep;
 
-  const srcLabelX = sourceX + ux * endpointOffset + perpX * srcSibOffset;
-  const srcLabelY = sourceY + uy * endpointOffset + perpY * srcSibOffset;
-  const tgtLabelX = targetX - ux * endpointOffset + perpX * tgtSibOffset;
-  const tgtLabelY = targetY - uy * endpointOffset + perpY * tgtSibOffset;
+  // The device name sits under the icon, so a link leaving downward needs its
+  // port label pushed further out to clear it.
+  const NAME_CLEARANCE = 16;
+  const srcOffset = Math.max(MIN_OFFSET, fitOffset) + NAME_CLEARANCE * Math.max(0, uy);
+  const tgtOffset = Math.max(MIN_OFFSET, fitOffset) + NAME_CLEARANCE * Math.max(0, -uy);
+  // Labels sit on the line itself (their pill masks it), so it's always clear
+  // which link and which end they belong to.
+  const side = 0;
+  const srcLabelX = sourceX + ux * srcOffset + perpX * (srcSibOffset + side);
+  const srcLabelY = sourceY + uy * srcOffset + perpY * (srcSibOffset + side);
+  const tgtLabelX = targetX - ux * tgtOffset + perpX * (tgtSibOffset + side);
+  const tgtLabelY = targetY - uy * tgtOffset + perpY * (tgtSibOffset + side);
 
   // Anchor labels so they grow AWAY from their device, not over it. For the
   // source label, that means anchoring on the side facing the source: when
@@ -147,11 +163,17 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
 
   return (
     <>
-      <BaseEdge id={id} path={edgePath} style={style} markerEnd={markerEnd} />
+      <BaseEdge
+        id={id}
+        path={edgePath}
+        // Links of the selected device take the accent, so its neighbourhood reads at a glance.
+        style={data?.sourceSelected || data?.targetSelected ? { ...style, stroke: "var(--accent)", strokeWidth: 2 } : style}
+        markerEnd={markerEnd}
+      />
       <EdgeLabelRenderer>
         {srcLabel && (
           <div
-            className={`edge-iface ${selected ? "selected" : ""}`}
+            className={`edge-iface${selected ? " selected" : ""}${data?.sourceSelected ? " near" : ""}`}
             style={{
               transform: `translate(${srcAnchor.tx}, ${srcAnchor.ty}) translate(${srcLabelX}px, ${srcLabelY}px)`,
             }}
@@ -161,7 +183,7 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
         )}
         {tgtLabel && (
           <div
-            className={`edge-iface ${selected ? "selected" : ""}`}
+            className={`edge-iface${selected ? " selected" : ""}${data?.targetSelected ? " near" : ""}`}
             style={{
               transform: `translate(${tgtAnchor.tx}, ${tgtAnchor.ty}) translate(${tgtLabelX}px, ${tgtLabelY}px)`,
             }}

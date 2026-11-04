@@ -3893,7 +3893,10 @@ body { letter-spacing: 0.01em; }
 .thread-row.settled .harness-mark { opacity: 0.6; }
 .thread-row:hover .harness-mark,
 .thread-row.active .harness-mark { opacity: 1; }
-.composer-chip.harness { padding: 0 6px; }
+.composer-chip.harness { padding: 0 6px; flex-shrink: 0; }
+/* In a narrow column the chips shrink; only their labels may give way
+   (ellipsis), never the icons and chevrons. */
+.composer-chip > svg { flex-shrink: 0; }
 /* The composer box is surface-2, the chips' base hover colour, so hover
    showed nothing: lift a step, and brighten the harness tag with it. */
 .composer-bar .composer-chip:hover:not(:disabled),

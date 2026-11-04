@@ -3845,3 +3845,9 @@ body { letter-spacing: 0.01em; }
 .keys-alt { display: inline-flex; gap: 3px; align-items: center; }
 .keys-or { font-size: 11px; color: var(--text-faint); margin-right: 3px; }
 .command-palette .keys .kbd { min-width: 20px; text-align: center; padding: 1px 5px; }
+
+/* The chat column is exactly as wide as the panel: without an explicit
+   track, its single grid column grew to fit the content's natural width
+   and spilled past the window edge whenever the panel was narrower. */
+.right-col,
+.chat { grid-template-columns: minmax(0, 1fr); }

@@ -13,8 +13,9 @@ const http = require("node:http");
 const ROOT = resolve(__dirname, "..");
 const OUT = resolve(process.argv.find((a, i) => i > 1 && !a.startsWith("-") && !a.endsWith(".cjs")) ?? join(ROOT, "ui-shots"));
 const TOPO_PATH = resolve(ROOT, "..", "samples", "LLMnetopsLab.onops");
-const W = 1600;
-const H = 960;
+// UI_W / UI_H / UI_RIGHT_WIDTH reproduce smaller windows and a resized chat panel.
+const W = Number(process.env.UI_W) || 1600;
+const H = Number(process.env.UI_H) || 960;
 
 // Separate profile so localStorage etc. never mixes with the real app.
 app.setPath("userData", require("node:fs").mkdtempSync(join(require("node:os").tmpdir(), "onops-shots-")));
@@ -180,6 +181,10 @@ app.whenReady().then(async () => {
   });
   await win.loadFile(join(ROOT, "out", "renderer", "index.html"));
   const js = (code) => win.webContents.executeJavaScript(code, true);
+  if (process.env.UI_RIGHT_WIDTH) {
+    await js(`localStorage.setItem("opennetops.rightWidth", ${JSON.stringify(process.env.UI_RIGHT_WIDTH)})`);
+    await win.loadFile(join(ROOT, "out", "renderer", "index.html"));
+  }
   const shot = async (name) => {
     await sleep(700);
     const img = await win.webContents.capturePage();
@@ -193,6 +198,18 @@ app.whenReady().then(async () => {
 
   try {
     await sleep(1500);
+    if (process.env.UI_DEBUG_OVERFLOW) {
+      console.log(await js(`(() => {
+        const col = document.querySelector('.right-col'); if (!col) return 'no right-col';
+        const r = col.getBoundingClientRect();
+        const out = ['right-col ' + Math.round(r.left) + '..' + Math.round(r.right) + ' sw=' + col.scrollWidth + ' cw=' + col.clientWidth];
+        for (const e of col.querySelectorAll('*')) {
+          const b = e.getBoundingClientRect();
+          if (b.right > r.right + 1 && b.width > 0) out.push(e.tagName + '.' + e.className + ' w=' + Math.round(b.width) + ' right=' + Math.round(b.right) + ' minW=' + getComputedStyle(e).minWidth);
+        }
+        return out.slice(0, 25).join(' | ');
+      })()`));
+    }
     await shot("01-empty");
 
     // Open the fixture topology through File → Open…

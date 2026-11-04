@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IconChevronRight } from "../ui/icons";
 import {
   formatPrice,
   formatTokens,
@@ -188,22 +189,18 @@ export function ModelPicker({ variant, onClose }: Props) {
         {results.others.map((row, i) => renderRow(row, results.favorites.length + i))}
         {results.legacy.length > 0 && (
           <button
-            className="model-legacy-toggle"
+            className="model-picker-group model-legacy-toggle"
             aria-expanded={showLegacy}
             disabled={searching}
             // Keep focus (and keyboard nav) in the search box.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => setLegacyOpen((o) => !o)}
           >
-            <span className="model-row-main">
-              <span className="model-row-name">Legacy models</span>
-              <span className="model-row-meta">
-                {results.legacy.length} {results.legacy.length === 1 ? "model" : "models"}
-              </span>
+            <span className={`model-legacy-chevron${showLegacy ? " open" : ""}`} aria-hidden="true">
+              <IconChevronRight size={10} />
             </span>
-            <span className="model-legacy-chevron" aria-hidden="true">
-              {showLegacy ? "▾" : "▸"}
-            </span>
+            <span>Legacy models</span>
+            <span className="model-legacy-count">{results.legacy.length}</span>
           </button>
         )}
         {showLegacy &&

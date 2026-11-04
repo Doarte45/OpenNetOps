@@ -1390,25 +1390,6 @@ body, html, #root {
   text-transform: uppercase;
   color: var(--text-faint);
 }
-/* Folded "Legacy models" row (Claude Code's pinned older versions). */
-.model-legacy-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  margin-top: 2px;
-  padding: 7px 8px;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius);
-  color: var(--text-dim);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-.model-legacy-toggle:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
-.model-legacy-toggle:disabled { cursor: default; }
-.model-legacy-chevron { flex-shrink: 0; width: 22px; text-align: center; font-size: 14px; color: var(--text-dim); }
 .model-picker-empty {
   padding: 16px;
   text-align: center;
@@ -1843,26 +1824,6 @@ body, html, #root {
   font-size: 11px;
   color: var(--text-faint);
 }
-/* Harness badge: which agent backend the thread runs on. */
-.thread-harness {
-  flex-shrink: 0;
-  padding: 1px 4px;
-  border-radius: 4px;
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1.3;
-}
-.thread-harness.claude {
-  color: #e0896b;
-  background: rgba(217, 119, 87, 0.14);
-}
-.thread-harness.pi {
-  color: var(--text-dim);
-  background: var(--surface-3);
-}
-.thread-row.settled .thread-harness { opacity: 0.6; }
 .thread-age {
   flex-shrink: 0;
   font-family: var(--font-mono);
@@ -2070,12 +2031,6 @@ body, html, #root {
   .focus-ring.pulse { box-shadow: 0 0 0 2px var(--accent); }
 }
 
-/* Claude Code CLI missing/outdated banner, above the composer. */
-.cli-banner { padding-bottom: 8px; }
-.cli-banner .composer-queue-head > span:first-child { color: var(--text); }
-.cli-banner-actions { display: flex; gap: 6px; flex-shrink: 0; }
-.cli-banner-detail { margin-top: 4px; line-height: 1.45; overflow-wrap: anywhere; }
-.cli-banner-detail a { color: var(--accent); }
 
 /* =====================================================================
    Design layer — layout chrome, canvas, chat and panels.
@@ -3913,3 +3868,96 @@ body { letter-spacing: 0.01em; }
   .command-search { width: auto; }
   .command-search-label { display: none; }
 }
+
+/* ---- Claude Code harness ---- */
+
+/* Harness tag (thread list, composer chip, harness menu). Quiet like the
+   rest of the row; Claude Code gets a faint warm tint to tell them apart. */
+.harness-mark {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--border-2);
+  border-radius: 4px;
+  font-family: var(--font);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: var(--text-faint);
+}
+.harness-mark.claude { color: #d9a48c; border-color: rgba(217, 119, 87, 0.32); background: rgba(217, 119, 87, 0.07); }
+.thread-row.settled .harness-mark { opacity: 0.6; }
+.thread-row:hover .harness-mark,
+.thread-row.active .harness-mark { opacity: 1; }
+.composer-chip.harness { padding: 0 6px; }
+.composer-chip.harness:disabled { opacity: 0.6; cursor: default; }
+.harness-menu-name { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Folded "Legacy models" group (Claude Code's pinned older versions): a
+   group header like Favorites / Latest models, with a disclosure chevron. */
+.model-legacy-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.model-legacy-toggle:hover:not(:disabled) { color: var(--text-dim); }
+.model-legacy-toggle:disabled { cursor: default; }
+.model-legacy-chevron {
+  display: grid;
+  place-items: center;
+  width: 10px;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.model-legacy-chevron.open { transform: rotate(90deg); }
+.model-legacy-count { margin-left: auto; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+/* Claude Code missing / broken / outdated: a card above the composer. */
+.cli-banner {
+  margin: 8px 12px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(227, 178, 92, 0.28);
+  border-radius: var(--radius);
+  background: rgba(227, 178, 92, 0.06);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.cli-banner.note { border-color: var(--border-2); background: var(--surface-2); }
+.cli-banner-title { color: var(--text); font-weight: 550; overflow-wrap: anywhere; }
+.cli-banner-title code,
+.cli-banner code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-3);
+}
+.cli-banner-detail { margin-top: 2px; overflow-wrap: anywhere; }
+.cli-banner-detail a { color: var(--accent-2); }
+.cli-banner-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cli-banner-btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+.cli-banner-btn:hover:not(:disabled) { background: var(--surface-3); }
+.cli-banner-btn:disabled { opacity: 0.5; cursor: default; }

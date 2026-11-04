@@ -10,6 +10,7 @@ import { EntityLink } from "./EntityLink";
 import { Markdown } from "./Markdown";
 import { harnessOf, useChatSessions } from "./chatSessionStore";
 import { useClaudeCli } from "./claudeCliStore";
+import { HarnessMark } from "./HarnessMark";
 import type { AgentHarness } from "../types/api";
 import {
   compactConversation,
@@ -1275,26 +1276,15 @@ export function ChatPanel({
         {notice && <div className="msg notice enter">{notice}</div>}
       </div>
       {harness === "claude" && cli && cli.state !== "ok" && (
-        <div className="composer-queue cli-banner" role="alert">
-          <div className="composer-queue-head">
-            <span>
-              {cli.state === "missing"
-                ? "Claude Code isn't installed, or OpenNetOps couldn't find it."
-                : `Claude Code at ${cli.path} didn't run.`}
-            </span>
-            <span className="cli-banner-actions">
-              <button onClick={() => void useClaudeCli.getState().refresh()} disabled={cliChecking}>
-                {cliChecking ? "Checking…" : "Recheck"}
-              </button>
-              <button onClick={() => void useClaudeCli.getState().locate()} disabled={cliChecking}>
-                Locate…
-              </button>
-              {cli.state === "invalid" && cli.source === "configured" && (
-                <button onClick={() => void useClaudeCli.getState().useAutoDetect()} disabled={cliChecking}>
-                  Auto-detect
-                </button>
-              )}
-            </span>
+        <div className="cli-banner" role="alert">
+          <div className="cli-banner-title">
+            {cli.state === "missing" ? (
+              "Claude Code isn't installed, or OpenNetOps couldn't find it."
+            ) : (
+              <>
+                Claude Code at <code title={cli.path}>{cli.path}</code> didn't run.
+              </>
+            )}
           </div>
           <div className="cli-banner-detail">
             {cli.state === "missing" ? (
@@ -1310,10 +1300,23 @@ export function ChatPanel({
               cli.error
             )}
           </div>
+          <div className="cli-banner-actions">
+            <button className="cli-banner-btn" onClick={() => void useClaudeCli.getState().refresh()} disabled={cliChecking}>
+              {cliChecking ? "Checking…" : "Recheck"}
+            </button>
+            <button className="cli-banner-btn" onClick={() => void useClaudeCli.getState().locate()} disabled={cliChecking}>
+              Locate…
+            </button>
+            {cli.state === "invalid" && cli.source === "configured" && (
+              <button className="cli-banner-btn" onClick={() => void useClaudeCli.getState().useAutoDetect()} disabled={cliChecking}>
+                Auto-detect
+              </button>
+            )}
+          </div>
         </div>
       )}
       {harness === "claude" && cli?.state === "ok" && cli.outdated && (
-        <div className="composer-queue cli-banner" role="status">
+        <div className="cli-banner note" role="status">
           <div className="cli-banner-detail">
             Claude Code {cli.version} is older than the version OpenNetOps is tested with. If
             something fails, update it with <code>claude update</code>.
@@ -1436,7 +1439,8 @@ export function ChatPanel({
         />
       <div className="composer-bar" ref={barRef}>
         <button
-          className={`composer-chip${picker === "harness" ? " open" : ""}`}
+          className={`composer-chip harness${picker === "harness" ? " open" : ""}`}
+          aria-label={`Harness: ${harnessLabel}`}
           onClick={() => setPicker((p) => (p === "harness" ? null : "harness"))}
           disabled={harnessLocked}
           title={
@@ -1445,8 +1449,8 @@ export function ChatPanel({
               : "Agent harness for this thread"
           }
         >
-          <span className="composer-chip-label">{harnessLabel}</span>
-          {!harnessLocked && <span aria-hidden="true">▾</span>}
+          <HarnessMark harness={harness} labelled={false} />
+          {!harnessLocked && <IconChevronDown size={11} />}
         </button>
         <button
           className={`composer-chip${picker === "model" ? " open" : ""}`}
@@ -1527,8 +1531,8 @@ export function ChatPanel({
                 role="menuitemradio"
                 aria-checked={h.id === harness}
               >
-                <span>
-                  {h.id === harness ? "✓ " : ""}
+                <span className="harness-menu-name">
+                  <HarnessMark harness={h.id} labelled={false} />
                   {h.label}
                 </span>
                 <span className="chip-menu-hint">

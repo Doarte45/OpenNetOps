@@ -8,8 +8,16 @@ import {
   type OnopsNode,
   type TopologyState,
 } from "../editor/topologyStore";
-import { SYMBOLS, symbolByKind } from "../editor/symbols";
-import { centroidOf, layoutNodes, type LayoutDirection } from "../editor/autoLayout";
+import { DEVICE_BOX, SYMBOLS, symbolByKind } from "../editor/symbols";
+import {
+  centroidOf,
+  layoutNodes,
+  layoutWithHints,
+  scaleHints,
+  separate,
+  type LayoutDirection,
+  type PositionHint,
+} from "../editor/autoLayout";
 import { nextInterfaceName } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import { recordOperation } from "./operationHistoryStore";
@@ -36,7 +44,7 @@ export type ApprovalRequest =
   | { kind: "commands"; batches: Batch[] }
   | {
       kind: "topology";
-      tool: "generate_topology" | "remove_items" | "relayout";
+      tool: "generate_topology" | "remove_items" | "relayout" | "arrange_nodes";
       summary: TopologyChangeSummary;
     };
 
@@ -147,6 +155,24 @@ const nodeSpecSchema = Type.Object({
   tags: Type.Optional(Type.Array(Type.String())),
 });
 
+const positionSchema = Type.Object(
+  {
+    x: Type.Number(),
+    y: Type.Number(),
+  },
+  {
+    description:
+      "Approximate centre of the node in a reference picture, x to the right and y downward. " +
+      "Use one unit for both axes (e.g. estimated image pixels) so the aspect ratio holds; " +
+      "only relative placement matters — the canvas is scaled and de-overlapped automatically.",
+  },
+);
+
+const generateNodeSpecSchema = Type.Object({
+  ...nodeSpecSchema.properties,
+  position: Type.Optional(positionSchema),
+});
+
 const linkSpecSchema = Type.Object({
   source: Type.String({ description: "Source node name" }),
   target: Type.String({ description: "Target node name" }),
@@ -162,7 +188,7 @@ const layoutDirSchema = Type.Optional(
 
 const generateTopologyParams = Type.Object({
   name: Type.Optional(Type.String({ description: "Project name. If omitted, keeps the current name." })),
-  nodes: Type.Array(nodeSpecSchema, { minItems: 1 }),
+  nodes: Type.Array(generateNodeSpecSchema, { minItems: 1 }),
   links: Type.Array(linkSpecSchema),
   layout: layoutDirSchema,
 });
@@ -198,6 +224,22 @@ const updateNodeParams = Type.Object({
 });
 
 const relayoutParams = Type.Object({ direction: layoutDirSchema });
+
+const arrangeNodesParams = Type.Object({
+  positions: Type.Array(
+    Type.Object({
+      name: Type.String({ description: "Node name" }),
+      x: Type.Number(),
+      y: Type.Number(),
+    }),
+    {
+      minItems: 2,
+      description:
+        "Where each node should sit relative to the others, x to the right and y downward, " +
+        "in any one unit (e.g. a 0-100 grid). Only relative placement matters. Nodes not listed stay put.",
+    },
+  ),
+});
 
 type NodeSpec = Static<typeof nodeSpecSchema>;
 type LinkSpec = Static<typeof linkSpecSchema>;
@@ -467,7 +509,9 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     description:
       "Replace the current topology with a freshly generated one. Use when the user asks for a topology " +
       "from scratch (e.g. 'build a 2-spine 4-leaf fabric'). Reference nodes by name, never by id. " +
-      "Do NOT supply coordinates — node positions are computed automatically. " +
+      "Positions are computed automatically, so normally omit `position`. When recreating a diagram " +
+      "from an image, give every node a `position` copied from the image so the canvas keeps its shape " +
+      "(a triangle stays a triangle). " +
       "Interface names are auto-assigned per the target node's vendor convention if you omit them.",
     parameters: generateTopologyParams,
     execute: async (_id, params: Static<typeof generateTopologyParams>, signal) => {
@@ -488,7 +532,11 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         if (link) newLinks.push(link);
         else if (error) errors.push(error);
       }
-      const laidOut = layoutNodes(newNodes, newLinks, { direction: params.layout ?? "LR" });
+      const hints = new Map<string, PositionHint>();
+      params.nodes.forEach((ns, i) => {
+        if (ns.position) hints.set(newNodes[i].id, ns.position);
+      });
+      const laidOut = layoutWithHints(newNodes, newLinks, hints, { direction: params.layout ?? "LR" });
       const canvasEmpty = store.nodes.length === 0 && store.links.length === 0;
       if (!canvasEmpty) {
         const decision = await opts.requestApproval({
@@ -743,6 +791,80 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     },
   };
 
+  const arrangeNodes: AgentTool<typeof arrangeNodesParams> = {
+    name: "arrange_nodes",
+    // Gated on a user decision: only one approval can be on screen at a time.
+    executionMode: "sequential",
+    label: "Arrange nodes into a shape",
+    description:
+      "Move existing nodes into a specific arrangement, e.g. 'make the three routers a triangle' or " +
+      "'put the firewall above the core'. Give a position for each node to move, relative to the " +
+      "others in the list; the group stays where it is on the canvas and is scaled and de-overlapped " +
+      "automatically. Nodes not listed don't move. For a generic tidy-up, use relayout instead.",
+    parameters: arrangeNodesParams,
+    execute: async (_id, params: Static<typeof arrangeNodesParams>, signal) => {
+      const store = opts.getStore();
+      const hints = new Map<string, PositionHint>();
+      const missing: string[] = [];
+      for (const p of params.positions) {
+        const id = findNodeIdByName(store.nodes, p.name);
+        if (id) hints.set(id, { x: p.x, y: p.y });
+        else missing.push(p.name);
+      }
+      if (hints.size === 0) throw new Error(`unknown node(s): ${missing.join(", ")}`);
+
+      const centre = (n: OnopsNode) => ({ x: n.x + DEVICE_BOX / 2, y: n.y + DEVICE_BOX / 2 });
+      const moving = store.nodes.filter((n) => hints.has(n.id));
+      const scaled = scaleHints(hints);
+      separate(scaled, new Set(scaled.keys()));
+      // Keep the group's centroid where it is now.
+      let cx = 0, cy = 0, sx = 0, sy = 0;
+      for (const n of moving) {
+        const c = centre(n);
+        const s = scaled.get(n.id)!;
+        cx += c.x; cy += c.y; sx += s.x; sy += s.y;
+      }
+      const dx = (cx - sx) / moving.length, dy = (cy - sy) / moving.length;
+      const all = new Map<string, PositionHint>();
+      for (const n of store.nodes) {
+        if (n.shape) continue;
+        const s = scaled.get(n.id);
+        all.set(n.id, s ? { x: s.x + dx, y: s.y + dy } : centre(n));
+      }
+      // Clear the nodes that stayed put without moving them.
+      separate(all, new Set(hints.keys()));
+      const arranged = store.nodes.map((n) => {
+        const c = hints.has(n.id) ? all.get(n.id) : undefined;
+        return c ? { ...n, x: c.x - DEVICE_BOX / 2, y: c.y - DEVICE_BOX / 2 } : n;
+      });
+
+      const counts = { nodes: store.nodes.length, links: store.links.length };
+      const decision = await opts.requestApproval({
+        kind: "topology",
+        tool: "arrange_nodes",
+        summary: {
+          title: "Arrange nodes",
+          before: counts,
+          after: counts,
+          removedNodes: [],
+          removedLinks: [],
+          addedNodes: [],
+          addedLinks: [],
+          note:
+            `${moving.length} node(s) will move: ${moving.map((n) => n.name).join(", ")}. ` +
+            "Nothing is added or removed.",
+        },
+      });
+      if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
+      store.replaceTopology(arranged, store.links);
+      const text =
+        `Arranged ${moving.length} node(s).` +
+        (missing.length ? `
+Unknown node(s): ${missing.join(", ")}` : "");
+      return { content: [{ type: "text", text }], details: null };
+    },
+  };
+
   return [
     runCommands as AgentTool<TSchema>,
     listDevices as AgentTool<TSchema>,
@@ -752,5 +874,6 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     removeItems as AgentTool<TSchema>,
     updateNode as AgentTool<TSchema>,
     relayout as AgentTool<TSchema>,
+    arrangeNodes as AgentTool<TSchema>,
   ];
 }

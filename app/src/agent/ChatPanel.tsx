@@ -165,6 +165,7 @@ function toolVerb(name: string, args: unknown): string {
     remove_items: "Removed items",
     update_node: "Updated node",
     relayout: "Re-laid out the diagram",
+    arrange_nodes: "Arranged nodes",
   };
   return verbs[name] ?? name.replace(/_/g, " ");
 }

@@ -36,6 +36,7 @@ import {
   effectiveThinkingLevel,
   labelFor,
   reasoningSupport,
+  shortModelName,
   supportsImages,
   type ThinkingLevel,
 } from "./models";
@@ -1343,16 +1344,16 @@ export function ChatPanel({
         <button
           className={`composer-chip${picker === "model" ? " open" : ""}`}
           onClick={() => setPicker((p) => (p === "model" ? null : "model"))}
-          title="Change model (/model)"
+          title={`${activeModel.name} — change model (/model)`}
         >
-          <span className="composer-chip-label">{activeModel.name}</span>
+          <span className="composer-chip-label">{shortModelName(activeModel.name)}</span>
           <IconChevronDown size={11} />
         </button>
         {activeModel.reasoning && (
           <button
             className={`composer-chip${picker === "reasoning" ? " open" : ""}`}
             onClick={() => setPicker((p) => (p === "reasoning" ? null : "reasoning"))}
-            title="Reasoning effort (/reasoning)"
+            title={`Reasoning effort: ${LEVEL_LABEL[activeModel.level]} (/reasoning)`}
           >
             <IconBrain size={12} />
             <span className="composer-chip-label">{LEVEL_LABEL[activeModel.level]}</span>

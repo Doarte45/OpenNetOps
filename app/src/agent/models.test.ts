@@ -8,6 +8,7 @@ import {
   effectiveThinkingLevel,
   formatPrice,
   formatTokens,
+  shortModelName,
   isNewModel,
   MAX_OUTPUT_TOKENS,
   optionFromCatalog,
@@ -344,6 +345,13 @@ describe("formatting helpers", () => {
   it("strips the vendor prefix from display names", () => {
     expect(displayName("Anthropic: Claude Opus Latest")).toBe("Claude Opus Latest");
     expect(displayName("No Prefix")).toBe("No Prefix");
+  });
+
+  it("drops the Claude family prefix for compact labels", () => {
+    expect(shortModelName("Claude Opus 5.5")).toBe("Opus 5.5");
+    expect(shortModelName("GPT-5")).toBe("GPT-5");
+    expect(shortModelName("Gemini 2.5 Pro")).toBe("Gemini 2.5 Pro");
+    expect(shortModelName("Claude")).toBe("Claude");
   });
 
   it("extracts the vendor, ignoring the alias tilde", () => {

@@ -192,6 +192,14 @@ export function displayName(catalogName: string): string {
   return catalogName.replace(/^[^:]+:\s+/, "") || catalogName;
 }
 
+/** Compact name for tight spots like the composer chip: drops the "Claude "
+ *  family prefix ("Claude Opus 5.5" → "Opus 5.5"). Other names are left as
+ *  is, since their first word is usually the model itself ("GPT-5", "Gemini
+ *  2.5 Pro"). */
+export function shortModelName(name: string): string {
+  return name.replace(/^Claude\s+(?=\S)/i, "");
+}
+
 /** Vendor slug from a model id: "~anthropic/claude-opus-latest" → "anthropic". */
 export function vendorOf(id: string): string {
   return id.replace(/^~/, "").split("/")[0] ?? id;

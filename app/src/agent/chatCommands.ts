@@ -34,13 +34,15 @@ export function filterCommands(query: string): SlashCommand[] {
   return SLASH_COMMANDS.filter((c) => c.name.toLowerCase().startsWith(q));
 }
 
-/** Display labels for the reasoning submenu (shared with the status line). */
+/** Display labels for reasoning levels (the menus and the composer chip).
+ *  Kept bare ("Medium", not "Reasoning: medium") — the chip's brain icon and
+ *  the menu's context already say what the value is. */
 export const LEVEL_LABEL: Record<ThinkingLevel, string> = {
-  off: "No reasoning",
-  minimal: "Reasoning: minimal",
-  low: "Reasoning: low",
-  medium: "Reasoning: medium",
-  high: "Reasoning: high",
-  xhigh: "Reasoning: extra high",
-  max: "Reasoning: max",
+  off: "Off",
+  minimal: "Minimal",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra High",
+  max: "Max",
 };

@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { Handle, Position, type NodeProps } from "reactflow";
-import { symbolByKind } from "./symbols";
+import { DEVICE_BOX, symbolByKind } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";
@@ -14,6 +14,8 @@ export interface DeviceNodeData {
   /** First reason from the readiness derivation — shown as the node tooltip. */
   reason: string;
 }
+
+export { DEVICE_BOX };
 
 function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   const sym = symbolByKind(data.kind);
@@ -39,7 +41,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
       ]
         .filter(Boolean)
         .join(" ")}
-      style={{ width: size, height: size + 22 }}
+      style={{ width: DEVICE_BOX, height: DEVICE_BOX + 24 }}
       title={
         threadTouch
           ? `${data.reason}
@@ -55,7 +57,7 @@ ${threadTouch === "config" ? "This thread ran config here" : "This thread inspec
         position={Position.Top}
         id="c"
         style={{
-          top: "50%",
+          top: DEVICE_BOX / 2,
           left: "50%",
           transform: "translate(-50%, -50%)",
           width: 1,
@@ -69,6 +71,7 @@ ${threadTouch === "config" ? "This thread ran config here" : "This thread inspec
         }}
       />
 
+      <div className="device-box" style={{ width: DEVICE_BOX, height: DEVICE_BOX }}>
       <div className="device-symbol" style={{ width: size, height: size }}>
         {sym ? (
           <img src={sym.symbol} alt={sym.label} draggable={false} />
@@ -82,17 +85,13 @@ ${threadTouch === "config" ? "This thread ran config here" : "This thread inspec
             aria-hidden="true"
           />
         )}
-        {threadTouch && (
-          <span className={`thread-touch-badge ${threadTouch}`} aria-hidden="true">
-            {threadTouch === "config" ? "✎" : "◉"}
-          </span>
-        )}
-        {data.status !== "ready" && (
+        {data.status !== "ready" && data.status !== "fake" && (
           <span
             className={`readiness-dot ${statusClass(data.status)}`}
             aria-label={statusLabel(data.status)}
           />
         )}
+      </div>
       </div>
       <div className="device-label">{data.name}</div>
     </div>

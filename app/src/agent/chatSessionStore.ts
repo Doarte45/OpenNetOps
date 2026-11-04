@@ -40,15 +40,16 @@ interface ChatSessionState {
   /** Remove a session (locally + on disk). If it was active, the caller is
    *  responsible for choosing a replacement. */
   remove(id: string): Promise<void>;
-  /** Replace the active session's messages and bump updatedAt; also derives a
-   *  title from the first user message if still "New chat". Returns the
-   *  updated session (or null if no active session). */
-  updateActiveMessages(messages: unknown[]): ChatSession | null;
+  /** Replace a session's messages and bump updatedAt; also derives a title
+   *  from the first user message if still "New chat". Takes the id explicitly
+   *  so a write that lands after a chat switch still hits the chat the
+   *  messages came from. Returns the updated session (or null if unknown). */
+  updateSessionMessages(id: string, messages: unknown[]): ChatSession | null;
   /** Swap a session's transcript for its compacted form, adding the usage of
    *  the replaced messages to its carried totals, and persist it. */
   applyCompaction(id: string, messages: unknown[], carried: SessionUsage): Promise<void>;
-  /** Persist the active session to disk (no-op if ephemeral). */
-  persistActive(): Promise<void>;
+  /** Persist a session to disk (no-op if ephemeral or empty). */
+  persistSession(id: string): Promise<void>;
   /** When an ephemeral (path === null) session becomes persistent — i.e. the
    *  user just saved the project to disk — rebind its path and persist. */
   rebindEphemeralToPath(newPath: string): Promise<void>;
@@ -226,13 +227,11 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
     }
   },
 
-  updateActiveMessages(messages) {
-    const { activeSessionId, sessions } = get();
-    if (!activeSessionId) return null;
+  updateSessionMessages(id, messages) {
     let updated: ChatSession | null = null;
-    set({
-      sessions: sessions.map((sess) => {
-        if (sess.id !== activeSessionId) return sess;
+    set((s) => ({
+      sessions: s.sessions.map((sess) => {
+        if (sess.id !== id) return sess;
         const title = sess.title === "New chat" ? deriveTitle(messages) : sess.title;
         // New activity in a settled thread reopens it.
         const reopened = sess.status === "settled" && messages.length > sess.messages.length;
@@ -245,7 +244,7 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
         };
         return updated;
       }),
-    });
+    }));
     return updated;
   },
 
@@ -272,10 +271,8 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
     }
   },
 
-  async persistActive() {
-    const { activeSessionId, sessions } = get();
-    if (!activeSessionId) return;
-    const active = sessions.find((s) => s.id === activeSessionId);
+  async persistSession(id) {
+    const active = get().sessions.find((s) => s.id === id);
     if (!active || active.topologyPath === null) return;
     // Skip empty chats — they're placeholders until the user actually says
     // something, so they shouldn't clutter chats.json on every file open.
@@ -283,7 +280,7 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
     try {
       await window.api.chats.save(active);
     } catch (e) {
-      console.warn("[chats] persistActive failed:", e);
+      console.warn("[chats] persistSession failed:", e);
     }
   },
 

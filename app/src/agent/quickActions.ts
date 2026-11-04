@@ -7,7 +7,10 @@ import { useTopology } from "../editor/topologyStore";
 export interface QuickAction {
   id: string;
   label: string;
-  mode: "show" | "config";
+  /** Show-only by construction: quick actions skip the approval gate and
+   *  record approval "not_required", so a config action must never be added
+   *  here without routing it through requestApproval first. */
+  mode: "show";
   commands: string[];
 }
 
@@ -133,6 +136,10 @@ export async function runQuickAction(
   action: QuickAction,
   deviceName: string,
 ): Promise<void> {
+  // Runtime backstop for the type above (e.g. an action built from data).
+  if (action.mode !== "show") {
+    throw new Error(`quick action ${action.id} is not show-mode; config needs approval`);
+  }
   const toolCallId = syntheticToolCallId();
   const batch: Batch = {
     device: deviceName,

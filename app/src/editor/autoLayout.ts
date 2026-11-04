@@ -1,7 +1,7 @@
 import dagre from "dagre";
 import type { OnopsLink, OnopsNode } from "./topologyStore";
 import { isShapeNode } from "./topologyStore";
-import { symbolByKind } from "./symbols";
+import { DEVICE_BOX, symbolByKind } from "./symbols";
 
 export type LayoutDirection = "LR" | "TB";
 
@@ -34,7 +34,7 @@ export function layoutNodes(
   g.setDefaultEdgeLabel(() => ({}));
 
   for (const n of realNodes) {
-    const size = symbolByKind(n.kind)?.size ?? DEFAULT_NODE_SIZE;
+    const size = symbolByKind(n.kind) ? DEVICE_BOX : DEFAULT_NODE_SIZE;
     g.setNode(n.id, { width: size, height: size });
   }
   const realIds = new Set(realNodes.map((n) => n.id));
@@ -52,7 +52,7 @@ export function layoutNodes(
   for (const n of realNodes) {
     const pos = g.node(n.id);
     if (!pos) continue;
-    const size = symbolByKind(n.kind)?.size ?? DEFAULT_NODE_SIZE;
+    const size = symbolByKind(n.kind) ? DEVICE_BOX : DEFAULT_NODE_SIZE;
     const tlx = pos.x - size / 2;
     const tly = pos.y - size / 2;
     if (tlx < minX) minX = tlx;
@@ -100,7 +100,7 @@ export function layoutNodes(
     if (fixed.has(n.id)) return n;
     const pos = g.node(n.id);
     if (!pos) return n;
-    const size = symbolByKind(n.kind)?.size ?? DEFAULT_NODE_SIZE;
+    const size = symbolByKind(n.kind) ? DEVICE_BOX : DEFAULT_NODE_SIZE;
     return { ...n, x: pos.x - size / 2 + dx, y: pos.y - size / 2 + dy };
   });
 }

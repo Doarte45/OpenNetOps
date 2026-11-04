@@ -1,28 +1,35 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useTopology, type ToolMode } from "./topologyStore";
+import {
+  IconEllipse,
+  IconHand,
+  IconLink,
+  IconRect,
+  IconSelect,
+  IconText,
+} from "../ui/icons";
 
 interface ToolDef {
   mode: ToolMode;
   label: string;
-  glyph: string;
-  hint: string;
+  icon: ReactNode;
   key: string;
 }
 
 const TOOLS: ToolDef[] = [
-  { mode: "select", label: "Select", glyph: "↖", hint: "Select / rubber-band (1)", key: "1" },
-  { mode: "pan",    label: "Pan",    glyph: "✋", hint: "Hand / pan canvas (2)",   key: "2" },
-  { mode: "rect",   label: "Rect",   glyph: "▭", hint: "Add rectangle (3)",       key: "3" },
-  { mode: "circle", label: "Circle", glyph: "◯", hint: "Add ellipse (4)",         key: "4" },
-  { mode: "text",   label: "Text",   glyph: "T", hint: "Add text label (5)",      key: "5" },
-  { mode: "link",   label: "Link",   glyph: "⤭", hint: "Connect devices (6 / L)", key: "6" },
+  { mode: "select", label: "Select", icon: <IconSelect />, key: "1" },
+  { mode: "pan",    label: "Pan",    icon: <IconHand />,   key: "2" },
+  { mode: "link",   label: "Link devices", icon: <IconLink />, key: "6 / L" },
+  { mode: "rect",   label: "Rectangle", icon: <IconRect />, key: "3" },
+  { mode: "circle", label: "Ellipse", icon: <IconEllipse />, key: "4" },
+  { mode: "text",   label: "Text",   icon: <IconText />,   key: "5" },
 ];
 
+/** Floating tool dock at the top of the canvas, plus a contextual hint for
+ *  the active tool along the bottom edge. */
 export function CanvasToolbar() {
   const toolMode = useTopology((s) => s.toolMode);
   const setToolMode = useTopology((s) => s.setToolMode);
-  const removeSelected = useTopology((s) => s.removeSelected);
-  const selectionCount = useTopology((s) => s.selection.length);
   const linkSourceId = useTopology((s) => s.linkSourceId);
 
   useEffect(() => {
@@ -36,7 +43,7 @@ export function CanvasToolbar() {
         setToolMode("link");
         return;
       }
-      const tool = TOOLS.find((t) => t.key === e.key);
+      const tool = TOOLS.find((t) => t.key.split(" / ")[0] === e.key);
       if (tool) {
         e.preventDefault();
         setToolMode(tool.mode);
@@ -46,37 +53,34 @@ export function CanvasToolbar() {
     return () => window.removeEventListener("keydown", onKey);
   }, [setToolMode]);
 
+  const hint =
+    toolMode === "pan" ? "Drag to pan the canvas"
+    : toolMode === "rect" ? "Click the canvas to place a rectangle"
+    : toolMode === "circle" ? "Click the canvas to place an ellipse"
+    : toolMode === "text" ? "Click the canvas to place a label · double-click to edit"
+    : toolMode === "link" && !linkSourceId ? "Click a device to start a link"
+    : toolMode === "link" ? "Click a second device to finish · Esc to cancel"
+    : null;
+
   return (
-    <div className="canvas-toolbar">
-      {TOOLS.map((t) => (
-        <button
-          key={t.mode}
-          className={`tool-btn ${toolMode === t.mode ? "active" : ""}`}
-          title={t.hint}
-          onClick={() => setToolMode(t.mode)}
-        >
-          <span className="tool-glyph">{t.glyph}</span>
-          <span className="tool-key">{t.key}</span>
-        </button>
-      ))}
-      <div className="tool-sep" />
-      <button
-        className="tool-btn"
-        title="Delete selected (Del)"
-        onClick={() => removeSelected()}
-        disabled={selectionCount === 0}
-      >
-        <span className="tool-glyph">🗑</span>
-      </button>
-      <span className="tool-hint">
-        {toolMode === "select" && "Drag on empty canvas to select multiple. Shift-click to add/remove."}
-        {toolMode === "pan" && "Drag to pan the canvas."}
-        {toolMode === "rect" && "Click on the canvas to place a rectangle."}
-        {toolMode === "circle" && "Click on the canvas to place an ellipse."}
-        {toolMode === "text" && "Click on the canvas to place a text label. Double-click to edit."}
-        {toolMode === "link" && !linkSourceId && "Click a device to start a link."}
-        {toolMode === "link" && linkSourceId && "Click the second device to finish. Esc to cancel."}
-      </span>
-    </div>
+    <>
+      <div className="canvas-toolbar" role="toolbar" aria-label="Canvas tools">
+        {TOOLS.map((t, i) => (
+          <span key={t.mode} style={{ display: "contents" }}>
+            {i === 3 && <div className="tool-sep" />}
+            <button
+              className={`tool-btn${toolMode === t.mode ? " active" : ""}`}
+              title={`${t.label} (${t.key})`}
+              aria-label={t.label}
+              aria-pressed={toolMode === t.mode}
+              onClick={() => setToolMode(t.mode)}
+            >
+              {t.icon}
+            </button>
+          </span>
+        ))}
+      </div>
+      {hint && <div className="canvas-hint" key={hint}>{hint}</div>}
+    </>
   );
 }

@@ -1,0 +1,41 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useTopology } from "./topologyStore";
+
+function addDevice(name: string) {
+  useTopology.getState().addNode({
+    id: name,
+    name,
+    position: { x: 0, y: 0 },
+    netops: { vendor: "fake", mgmt_ip: "", tags: [] },
+  } as never);
+}
+
+describe("Inspector edit coalescing", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useTopology.getState().newProject();
+    addDevice("r1");
+  });
+
+  it("records one undo entry for a burst of keystrokes in one field", () => {
+    const s = useTopology.getState;
+    const before = s().past.length;
+    for (const ip of ["1", "10", "10.", "10.0"]) {
+      s().updateNetops("r1", { mgmt_ip: ip }, { coalesceKey: "r1:mgmt_ip" });
+      vi.advanceTimersByTime(200);
+    }
+    expect(s().past.length).toBe(before + 1);
+    s().undo();
+    expect(s().nodes[0].netops?.mgmt_ip).toBe("");
+  });
+
+  it("starts a new entry for a different field or after a pause", () => {
+    const s = useTopology.getState;
+    const before = s().past.length;
+    s().updateNetops("r1", { mgmt_ip: "1" }, { coalesceKey: "r1:mgmt_ip" });
+    s().updateNetops("r1", { tags: ["a"] }, { coalesceKey: "r1:tags" });
+    vi.advanceTimersByTime(5000);
+    s().updateNetops("r1", { tags: ["ab"] }, { coalesceKey: "r1:tags" });
+    expect(s().past.length).toBe(before + 3);
+  });
+});

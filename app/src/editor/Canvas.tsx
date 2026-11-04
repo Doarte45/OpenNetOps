@@ -3,6 +3,7 @@ import ReactFlow, {
   Background,
   BackgroundVariant,
   ConnectionMode,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlowProvider,
@@ -17,7 +18,81 @@ import ReactFlow, {
   type ReactFlowState,
 } from "reactflow";
 import "reactflow/dist/style.css";
-import { DeviceNode, type DeviceNodeData } from "./DeviceNode";
+import { getNodesBounds } from "reactflow";
+
+/** Breathing room around the topology when fitting it to the viewport. */
+const FIT_PADDING = 0.14;
+/** Don't blow a two-node topology up to giant icons. */
+const FIT_MAX_ZOOM = 1.3;
+/** Small diagrams don't need a minimap even when partly off-screen. */
+const MINIMAP_MIN_NODES = 16;
+/** Below this, an automatic refit would make the diagram hard to read. */
+const MIN_AUTO_ZOOM = 0.7;
+
+/** Hides port labels that would collide with a device (icon or name) or with
+ *  a label already placed. Labels on the selected device's links win. Runs
+ *  after layout whenever the camera or the diagram changes. */
+function LabelDeclutter({ host, nodes, edges }: { host: React.RefObject<HTMLDivElement>; nodes: unknown; edges: unknown }) {
+  const transform = useStore((s: ReactFlowState) => s.transform);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(() => {
+      const placed: DOMRect[] = [];
+      el.querySelectorAll(".device-label, .device-symbol").forEach((n) => placed.push(n.getBoundingClientRect()));
+      const labels = Array.from(el.querySelectorAll<HTMLElement>(".edge-iface"));
+      for (const l of labels) l.classList.remove("collides");
+      const priority = (l: HTMLElement) => (l.classList.contains("selected") || l.classList.contains("near") ? 1 : 0);
+      labels.sort((a, b) => priority(b) - priority(a));
+      for (const l of labels) {
+        const r = l.getBoundingClientRect();
+        if (r.width === 0) continue;
+        const hit = placed.some(
+          (p) => r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1,
+        );
+        if (hit && priority(l) === 0) l.classList.add("collides");
+        else placed.push(r);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [transform, nodes, edges, host]);
+  return null;
+}
+
+/** Current zoom as a percentage; click to reset to 100%. */
+function ZoomReadout({ onManual }: { onManual(): void }) {
+  const zoom = useStore((s: ReactFlowState) => s.transform[2]);
+  const rf = useReactFlow();
+  return (
+    <ControlButton
+      className="zoom-readout"
+      onClick={() => {
+        onManual();
+        rf.zoomTo(1, { duration: prefersReducedMotion() ? 0 : 160 });
+      }}
+      title="Zoom level — click to reset to 100%"
+      aria-label={`Zoom ${Math.round(zoom * 100)}%, reset to 100%`}
+    >
+      {Math.round(zoom * 100)}%
+    </ControlButton>
+  );
+}
+
+/** Publishes the zoom level as a CSS variable (--z) on the canvas host so
+ *  labels can counter-scale and stay legible when zoomed out, and toggles
+ *  `zoom-far` to drop port labels once they'd only be noise. Lives in its own
+ *  component so zooming doesn't re-render the whole canvas. */
+function ZoomVar({ host }: { host: React.RefObject<HTMLDivElement> }) {
+  const zoom = useStore((s: ReactFlowState) => s.transform[2]);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    el.style.setProperty("--z", String(zoom));
+    el.classList.toggle("zoom-far", zoom < 0.7);
+  }, [zoom, host]);
+  return null;
+}
+import { DEVICE_BOX, DeviceNode, type DeviceNodeData } from "./DeviceNode";
 import { DeviceEdge, type DeviceEdgeData } from "./DeviceEdge";
 import { ShapeNode, type ShapeNodeData } from "./ShapeNode";
 import { TextNode, type TextNodeData } from "./TextNode";
@@ -34,8 +109,9 @@ import { deriveReadiness } from "./readiness";
 import { quickActionsFor } from "../agent/quickActions";
 import { registerFitView, registerFocusNodes } from "./canvasBridge";
 import { MOD } from "./shortcuts";
-import { planFocus, unionBox } from "./focusPlan";
+import { FOCUS_MARGIN, planFocus, unionBox } from "./focusPlan";
 import { prefersReducedMotion } from "../motion";
+import { IconPortLabels } from "../ui/icons";
 
 /** How long an entity-chip pan takes. */
 const FOCUS_PAN_MS = 300;
@@ -54,10 +130,26 @@ interface CanvasProps {
    *  device. App.tsx provides the implementation (closes over agent + sidecar)
    *  and is responsible for pushing the synthetic transcript entries. */
   onQuickAction?: (deviceName: string, actionId: string) => void;
+  /** Pixels on the right covered by a floating panel (the inspector); focus
+   *  moves keep the selection out from under it. */
+  rightInset?: number;
+  /** Flip interface-label visibility (the toggle sits with the zoom controls). */
+  onToggleInterfaceLabels?: () => void;
+  /** Empty-state actions. */
+  onOpenExample?: () => void;
+  onOpen?: () => void;
 }
 
-function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
+function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen, onToggleInterfaceLabels, rightInset = 0 }: CanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  // True while the camera should follow the canvas size (see the resize
+  // observer below); cleared once the user pans or zooms.
+  const autoFitRef = useRef(true);
+  const insetRef = useRef(rightInset);
+  insetRef.current = rightInset;
+  const stopAutoFit = useCallback(() => {
+    autoFitRef.current = false;
+  }, []);
   const rf = useReactFlow();
 
   const nodes = useTopology((s) => s.nodes);
@@ -269,10 +361,12 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
           targetNodeLinkCount: targetNodeCounts.get(l.target) ?? 0,
           sourceHandleId: l.source_handle,
           targetHandleId: l.target_handle,
+          sourceSelected: selectedNodeIds.has(l.source),
+          targetSelected: selectedNodeIds.has(l.target),
         },
       };
     });
-  }, [links, nodes, selectedEdgeIds, showInterfaceLabels]);
+  }, [links, nodes, selectedEdgeIds, selectedNodeIds, showInterfaceLabels]);
 
   // React Flow is "controlled" by us — every position change during a drag
   // must be written back to the store, otherwise the node visually jumps to
@@ -509,8 +603,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
         name: `${baseName}${existingCount + 1}`,
         kind,
         node_type: sym.nodeType,
-        x: position.x - sym.size / 2,
-        y: position.y - sym.size / 2,
+        x: position.x - DEVICE_BOX / 2,
+        y: position.y - DEVICE_BOX / 2,
         netops: { vendor: sym.defaultVendor, mgmt_ip: "" },
       });
       // After dropping a device, switch to select so the user can immediately
@@ -628,6 +722,13 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
           s.clearLinkSource();
           s.setToolMode("select");
           e.preventDefault();
+        } else if (
+          s.selection.length > 0 &&
+          !document.querySelector(".canvas-context-menu, [role='menu'], [role='dialog']")
+        ) {
+          // Esc dismisses the floating inspector.
+          s.clearSelection();
+          e.preventDefault();
         }
         return;
       }
@@ -738,15 +839,78 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
   // Publish fitView so the command palette (mounted outside this provider)
   // can fit the viewport. Unregister on unmount.
   useEffect(() => {
-    registerFitView(() => rf.fitView({ padding: 0.3 }));
+    registerFitView(() => {
+      autoFitRef.current = true;
+      rf.fitView({ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM, duration: prefersReducedMotion() ? 0 : 200 });
+    });
     return () => registerFitView(null);
   }, [rf]);
+
+  // Fit the topology when one is opened (or first appears on an empty
+  // canvas), so it fills the view instead of sitting at the default zoom.
+  const loadSeq = useTopology((s) => s.loadSeq);
+  const hadNodes = useRef(false);
+  const lastSeq = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const has = nodes.length > 0;
+    // A newly opened document — saving (which only sets the path) doesn't count.
+    const opened = lastSeq.current !== undefined && lastSeq.current !== loadSeq;
+    if (has && (!hadNodes.current || opened)) {
+      // Two frames: React Flow measures node sizes after the first paint.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          autoFitRef.current = true;
+          rf.fitView({ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM });
+        }),
+      );
+    }
+    hadNodes.current = has;
+    lastSeq.current = loadSeq;
+  }, [nodes.length, loadSeq, rf]);
+
+  // The camera follows the canvas size (panels opening and closing) until
+  // the user pans or zooms by hand. A refit is skipped when it would shrink
+  // the topology past legibility; the selection is kept in view instead.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    let prev = { w: el.clientWidth, h: el.clientHeight };
+    const ro = new ResizeObserver(() => {
+      const next = { w: el.clientWidth, h: el.clientHeight };
+      const before = prev;
+      prev = next;
+      if (Math.abs(next.w - before.w) < 2 && Math.abs(next.h - before.h) < 2) return;
+      if (!autoFitRef.current) return;
+      const all = rf.getNodes();
+      if (all.length === 0 || next.w === 0) return;
+      const r = getNodesBounds(all);
+      const pad = 1 + 2 * FIT_PADDING;
+      const zoomFit = Math.min(next.w / (r.width * pad), next.h / (r.height * pad), FIT_MAX_ZOOM);
+      if (zoomFit >= MIN_AUTO_ZOOM) rf.fitView({ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rf]);
+
+  // The minimap only earns its space when part of the topology is off-screen.
+  const contentFits = useStore((s: ReactFlowState) => {
+    const all = Array.from(s.nodeInternals.values());
+    if (all.length === 0 || !s.width || !s.height) return true;
+    const r = getNodesBounds(all);
+    const [tx, ty, z] = s.transform;
+    return (
+      r.x * z + tx >= -4 &&
+      r.y * z + ty >= -4 &&
+      (r.x + r.width) * z + tx <= s.width + 4 &&
+      (r.y + r.height) * z + ty <= s.height + 4
+    );
+  });
 
   // Publish a focus action so chat entity references can bring what they
   // point at into view — moving the camera as little as possible (see
   // focusPlan.ts), since chips get clicked a lot.
   useEffect(() => {
-    registerFocusNodes((ids) => {
+    registerFocusNodes((ids, opts) => {
       const el = wrapperRef.current;
       const box = unionBox(
         rf
@@ -761,11 +925,53 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
       );
       if (!el || !box) return 0;
       const viewport = rf.getViewport();
-      const plan = planFocus(box, viewport, { width: el.clientWidth, height: el.clientHeight });
+      if (opts?.panOnly) {
+        // Don't yank the canvas out from under a drag or an open context menu.
+        if (rf.getNodes().some((n) => n.dragging) || document.querySelector(".canvas-context-menu")) return 0;
+        const w = el.clientWidth - insetRef.current;
+        const z = viewport.zoom;
+        // Nothing sensible to do if the selection can't fit beside the inspector.
+        if (w < 160 || box.width * z > w - 2 * FOCUS_MARGIN) return 0;
+        const right = (box.x + box.width) * z + viewport.x;
+        if (right <= w - FOCUS_MARGIN) return 0;
+        const duration = prefersReducedMotion() ? 0 : FOCUS_PAN_MS;
+        rf.setViewport({ x: viewport.x + (w - FOCUS_MARGIN - right), y: viewport.y, zoom: z }, { duration });
+        return duration;
+      }
+      const plan = planFocus(box, viewport, {
+        width: Math.max(120, el.clientWidth - insetRef.current),
+        height: el.clientHeight,
+      });
       if (plan.kind === "none") return 0;
       const duration = prefersReducedMotion() ? 0 : FOCUS_PAN_MS;
-      if (plan.kind === "pan") rf.setCenter(plan.x, plan.y, { zoom: viewport.zoom, duration });
-      else rf.fitView({ nodes: ids.map((id) => ({ id })), padding: 0.3, maxZoom: viewport.zoom, duration });
+      // Centre within the uncovered region (left of a floating inspector),
+      // not the whole canvas.
+      const inset = insetRef.current;
+      if (plan.kind === "pan") {
+        // Move only as far as needed to bring the target inside the margins.
+        const w = Math.max(120, el.clientWidth - inset);
+        const h = el.clientHeight;
+        const z = viewport.zoom;
+        const left = box.x * z + viewport.x;
+        const top = box.y * z + viewport.y;
+        const right = left + box.width * z;
+        const bottom = top + box.height * z;
+        const dx = left < FOCUS_MARGIN ? FOCUS_MARGIN - left : right > w - FOCUS_MARGIN ? w - FOCUS_MARGIN - right : 0;
+        const dy = top < FOCUS_MARGIN ? FOCUS_MARGIN - top : bottom > h - FOCUS_MARGIN ? h - FOCUS_MARGIN - bottom : 0;
+        rf.setViewport({ x: viewport.x + dx, y: viewport.y + dy, zoom: z }, { duration });
+      } else {
+        const w = Math.max(120, el.clientWidth - inset);
+        const h = el.clientHeight;
+        const zoom = Math.min(
+          viewport.zoom,
+          (w - 2 * FOCUS_MARGIN) / Math.max(1, box.width),
+          (h - 2 * FOCUS_MARGIN) / Math.max(1, box.height),
+        );
+        rf.setViewport(
+          { x: (w - box.width * zoom) / 2 - box.x * zoom, y: (h - box.height * zoom) / 2 - box.y * zoom, zoom },
+          { duration },
+        );
+      }
       return duration;
     });
     return () => registerFocusNodes(null);
@@ -795,6 +1001,10 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
         onConnect={onConnect}
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
+        onMoveStart={(e) => {
+          // Only user gestures carry an event; our own fits don't.
+          if (e) autoFitRef.current = false;
+        }}
         onNodeContextMenu={onNodeContextMenu}
         onPaneContextMenu={onPaneContextMenu}
         onNodeDragStart={beginHistoryEntry}
@@ -805,32 +1015,93 @@ function CanvasInner({ showInterfaceLabels, onQuickAction }: CanvasProps) {
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode="Shift"
         fitView
-        fitViewOptions={{ padding: 0.3 }}
+        fitViewOptions={{ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#2a2f36" />
-        <Controls />
-        <MiniMap
-          nodeColor={() => "#1f6feb"}
-          maskColor="rgba(13,17,23,0.7)"
-          style={{ background: "#161b22" }}
-        />
+        <ZoomVar host={wrapperRef} />
+        <LabelDeclutter host={wrapperRef} nodes={rfNodes} edges={rfEdges} />
+        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--canvas-dot)" />
+        {nodes.length > 0 && (
+          <Controls
+            showInteractive={false}
+            position="bottom-left"
+            fitViewOptions={{ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }}
+            onZoomIn={stopAutoFit}
+            onZoomOut={stopAutoFit}
+            onFitView={() => {
+              autoFitRef.current = true;
+            }}
+          >
+            <ZoomReadout onManual={stopAutoFit} />
+            {onToggleInterfaceLabels && (
+              <ControlButton
+                className={`labels-toggle${showInterfaceLabels ? " on" : ""}`}
+                onClick={onToggleInterfaceLabels}
+                title={`${showInterfaceLabels ? "Hide" : "Show"} interface names on links`}
+                aria-label="Interface labels"
+                aria-pressed={showInterfaceLabels}
+              >
+                <IconPortLabels size={15} />
+              </ControlButton>
+            )}
+          </Controls>
+        )}
+        {nodes.length >= MINIMAP_MIN_NODES && !contentFits && (
+          <MiniMap
+            position="bottom-left"
+            pannable
+            zoomable
+            onPointerDownCapture={stopAutoFit}
+            onWheelCapture={stopAutoFit}
+            nodeColor={(n) => (n.selected ? "var(--accent)" : "var(--minimap-node)")}
+            nodeBorderRadius={3}
+            nodeStrokeWidth={0}
+            maskColor="var(--minimap-mask)"
+            style={{ width: 150, height: 96 }}
+          />
+        )}
         {toolMode === "link" && linkSourceId && linkCursor && (
           <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />
         )}
       </ReactFlow>
       {nodes.length === 0 && (
         <div className="canvas-empty-state">
-          <h2>Start building your topology</h2>
-          <ul>
-            <li>Drag a device from the palette on the left onto the canvas.</li>
-            <li>Or ask the agent on the right to generate a topology.</li>
-            <li>New here? Try File → Open example topology (simulated devices).</li>
-            <li>
-              Press <span className="kbd">{MOD}+K</span> for commands,{" "}
-              <span className="kbd">?</span> for shortcuts.
-            </li>
-          </ul>
+          <div className="empty-card">
+            <div className="empty-illustration" aria-hidden="true">
+              <svg width="88" height="56" viewBox="0 0 88 56">
+                <g stroke="var(--border-2)" strokeWidth="1.5" strokeDasharray="3 3">
+                  <line x1="44" y1="16" x2="16" y2="42" />
+                  <line x1="44" y1="16" x2="72" y2="42" />
+                  <line x1="16" y1="42" x2="72" y2="42" />
+                </g>
+                <circle cx="44" cy="14" r="9" fill="var(--accent-weak)" stroke="var(--accent)" strokeWidth="1.5" />
+                <circle cx="16" cy="42" r="7" fill="var(--surface-2)" stroke="var(--border-2)" strokeWidth="1.5" />
+                <circle cx="72" cy="42" r="7" fill="var(--surface-2)" stroke="var(--border-2)" strokeWidth="1.5" />
+              </svg>
+            </div>
+            <h2>Start building your topology</h2>
+            <p>
+              Drag devices in from the <strong>Devices</strong> panel, or ask the
+              agent to generate a network for you.
+            </p>
+            <div className="empty-actions">
+              {onOpenExample && (
+                <button className="btn primary" onClick={onOpenExample}>
+                  Open example topology
+                </button>
+              )}
+              {onOpen && (
+                <button className="btn" onClick={onOpen}>
+                  Open file…
+                </button>
+              )}
+            </div>
+            <div className="empty-foot">
+              <span className="kbd">{MOD}+K</span> commands
+              <span className="dot-sep" />
+              <span className="kbd">?</span> shortcuts
+            </div>
+          </div>
         </div>
       )}
       {contextMenu && (() => {
@@ -892,10 +1163,10 @@ function LinkPreview({
   // accurate during a drag (the topology store updates after the gesture).
   const srcNode = useStore((s: ReactFlowState) => s.nodeInternals.get(sourceId));
   if (!srcNode) return null;
-  const w = srcNode.width ?? 56;
-  const h = srcNode.height ?? 78;
+  const w = srcNode.width ?? DEVICE_BOX;
   const cx = srcNode.position.x + w / 2;
-  const cy = srcNode.position.y + h / 2;
+  // Devices anchor links at their icon's centre, not the node's.
+  const cy = srcNode.position.y + (srcNode.type === "device" ? DEVICE_BOX / 2 : (srcNode.height ?? DEVICE_BOX) / 2);
   const [tx, ty, zoom] = transform;
   return (
     <svg
@@ -916,7 +1187,7 @@ function LinkPreview({
           y1={cy}
           x2={cursor.x}
           y2={cursor.y}
-          stroke="#1f6feb"
+          stroke="var(--accent)"
           strokeWidth={2 / Math.max(zoom, 0.0001)}
           strokeDasharray={`${6 / Math.max(zoom, 0.0001)} ${4 / Math.max(zoom, 0.0001)}`}
         />

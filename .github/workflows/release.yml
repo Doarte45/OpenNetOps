@@ -1,6 +1,11 @@
 # Builds the Windows installers and attaches them to a GitHub Release.
 # Trigger: push a tag like v0.1.0-alpha.1 (or run manually for a test build,
 # which uploads the installers as a workflow artifact instead).
+#
+# The build job runs third-party install scripts (pip, npm), so it gets a
+# read-only token that isn't persisted into .git/config. Only the small
+# publish job, which runs no project code, can write to the repo.
+# Actions are pinned to commit SHAs (tag in the trailing comment).
 name: release
 
 on:
@@ -9,19 +14,21 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
@@ -51,16 +58,33 @@ jobs:
         working-directory: app
         run: npm run dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: installers
           path: |
             app/dist/*.exe
             app/dist/*.blockmap
 
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Only for docs/ALPHA.md (the release notes); nothing from it is run.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: installers
+          path: app/dist
+
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: docs/ALPHA.md

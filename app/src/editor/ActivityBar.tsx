@@ -92,29 +92,21 @@ export function ActivityBar({ active, panelOpen, badges, onSelect }: Props) {
   );
 }
 
-/** Title row shared by every side-panel view: label, optional actions, and
- *  a collapse control. */
+/** Title row shared by every side-panel view: label and optional actions.
+ *  Hiding the panel lives in the title bar (and Ctrl+B). */
 export function PanelHeader({
   view,
   actions,
-  onCollapse,
 }: {
   view: SideView;
   actions?: ReactNode;
-  onCollapse(): void;
+  /** Kept for call-site compatibility; the title bar owns hiding the panel. */
+  onCollapse?(): void;
 }) {
   return (
     <div className="side-panel-header">
       <span className="side-panel-title">{LABEL[view]}</span>
       {actions}
-      <button
-        className="chat-icon-button"
-        onClick={onCollapse}
-        title={`Hide panel (${MOD}+B)`}
-        aria-label="Hide panel"
-      >
-        «
-      </button>
     </div>
   );
 }

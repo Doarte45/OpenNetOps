@@ -73,7 +73,7 @@ export function deriveReadiness(
     reasons.push("No vendor selected — open the inspector to configure.");
   } else if (netops.vendor === "fake") {
     status = "fake";
-    reasons.push("Simulated device — no SSH or credentials required.");
+    reasons.push("Commands are answered locally — no SSH or credentials needed.");
   } else {
     if (!netops.mgmt_ip) {
       status = pickWorst(status, "missing_ip");
@@ -108,7 +108,7 @@ export function statusLabel(status: ReadinessStatus): string {
     case "ready":
       return "Ready";
     case "fake":
-      return "Fake";
+      return "Simulated";
     case "unconfigured":
       return "Unconfigured";
     case "missing_vendor":

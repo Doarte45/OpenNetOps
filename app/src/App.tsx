@@ -23,12 +23,33 @@ import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/Ac
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { useOperationHistory } from "./agent/operationHistoryStore";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
+import { MenuButton, type MenuItem } from "./editor/MenuButton";
 import { HelpOverlay } from "./editor/HelpOverlay";
 import { MOD } from "./editor/shortcuts";
-import { fitView } from "./editor/canvasBridge";
+import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, runQuickAction } from "./agent/quickActions";
+import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
+
+/** The app mark: a hub with four spokes, same as build/icon.svg. */
+function BrandMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true">
+      <g stroke="var(--accent)" strokeWidth="5" strokeLinecap="round">
+        <line x1="32" y1="32" x2="12" y2="12" />
+        <line x1="32" y1="32" x2="52" y2="12" />
+        <line x1="32" y1="32" x2="12" y2="52" />
+        <line x1="32" y1="32" x2="52" y2="52" />
+      </g>
+      <circle cx="12" cy="12" r="7" fill="var(--accent)" />
+      <circle cx="52" cy="12" r="7" fill="var(--accent)" />
+      <circle cx="12" cy="52" r="7" fill="var(--accent)" />
+      <circle cx="52" cy="52" r="7" fill="var(--accent)" />
+      <circle cx="32" cy="32" r="10" fill="var(--warn)" />
+    </svg>
+  );
+}
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -62,6 +83,9 @@ function latestUserText(messages: unknown[]): string {
   }
   return "Agent run_commands";
 }
+
+/** Width of the floating inspector (matches .inspector-float in app.css). */
+const INSPECTOR_WIDTH = 296;
 
 /** Width of the activity bar column (matches .activity-bar in app.css). */
 const ACTIVITY_BAR_WIDTH = 44;
@@ -134,12 +158,7 @@ export function App() {
     const v = Number(localStorage.getItem("opennetops.rightWidth"));
     return Number.isFinite(v) && v > 0 ? v : 420;
   });
-  const [inspectorHeight, setInspectorHeight] = useState<number>(() => {
-    const v = Number(localStorage.getItem("opennetops.inspectorHeight"));
-    return Number.isFinite(v) && v > 0 ? v : 320;
-  });
   const workspaceRef = useRef<HTMLDivElement>(null);
-  const rightColRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     localStorage.setItem("opennetops.sideView", sideView);
@@ -156,9 +175,6 @@ export function App() {
   useEffect(() => {
     localStorage.setItem("opennetops.rightWidth", String(rightWidth));
   }, [rightWidth]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.inspectorHeight", String(inspectorHeight));
-  }, [inspectorHeight]);
 
   const startColResize = useCallback(
     (side: "panel" | "right") => (e: React.MouseEvent) => {
@@ -190,31 +206,6 @@ export function App() {
     },
     [],
   );
-
-  const startRowResize = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const rect = rightColRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const prevCursor = document.body.style.cursor;
-    const prevSelect = document.body.style.userSelect;
-    document.body.style.cursor = "row-resize";
-    document.body.style.userSelect = "none";
-
-    const onMove = (ev: MouseEvent) => {
-      // Leave at least ~200px for the chat panel below.
-      const max = Math.max(120, rect.height - 200);
-      const next = Math.max(120, Math.min(max, ev.clientY - rect.top));
-      setInspectorHeight(next);
-    };
-    const onUp = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      document.body.style.cursor = prevCursor;
-      document.body.style.userSelect = prevSelect;
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-  }, []);
 
   // ---- topology (from Zustand) ----
   const tNodes = useTopology((s) => s.nodes);
@@ -288,18 +279,40 @@ export function App() {
   }, []);
 
   // ---- approval bridge (with flushSync so the bubble renders immediately) ----
+  // Requests are serialized so a second one can never replace (and orphan)
+  // the bubble on screen, and every request made before the latest
+  // cancelApprovals() resolves "reject" without ever being shown.
+  const pendingApprovalRef = useRef<PendingApproval | null>(null);
+  const approvalQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const approvalEpochRef = useRef(0);
   const requestApproval = useCallback((request: ApprovalRequest): Promise<ApprovalDecision> => {
-    return new Promise((resolve) => {
-      flushSync(() => {
-        setPendingApproval({
+    const epoch = approvalEpochRef.current;
+    const show = () =>
+      new Promise<ApprovalDecision>((resolve) => {
+        if (approvalEpochRef.current !== epoch) {
+          resolve("reject");
+          return;
+        }
+        const entry: PendingApproval = {
           request,
           resolve: (decision) => {
+            if (pendingApprovalRef.current !== entry) return; // already settled
+            pendingApprovalRef.current = null;
             setPendingApproval(null);
             resolve(decision);
           },
-        });
+        };
+        pendingApprovalRef.current = entry;
+        flushSync(() => setPendingApproval(entry));
       });
-    });
+    const result = approvalQueueRef.current.then(show, show);
+    approvalQueueRef.current = result.catch(() => {});
+    return result;
+  }, []);
+  /** Reject the approval on screen and every one still queued behind it. */
+  const cancelApprovals = useCallback(() => {
+    approvalEpochRef.current++;
+    pendingApprovalRef.current?.resolve("reject");
   }, []);
 
   // ---- on-demand unlock bridge ----
@@ -338,8 +351,8 @@ export function App() {
   const hydrateChats = useChatSessions((s) => s.hydrate);
   const newSessionForPath = useChatSessions((s) => s.newSessionForPath);
   const switchTo = useChatSessions((s) => s.switchTo);
-  const updateActiveMessages = useChatSessions((s) => s.updateActiveMessages);
-  const persistActive = useChatSessions((s) => s.persistActive);
+  const updateSessionMessages = useChatSessions((s) => s.updateSessionMessages);
+  const persistSession = useChatSessions((s) => s.persistSession);
   const rebindEphemeralToPath = useChatSessions((s) => s.rebindEphemeralToPath);
   const markTitleGenerated = useChatSessions((s) => s.markTitleGenerated);
 
@@ -411,10 +424,9 @@ export function App() {
     }
   }, [chatHydrated, activeSessionId, tFilePath, chatSessions, switchTo, newSessionForPath]);
 
-  // ---- approvals belong to a single conversation; drop pending bubble on
-  // session switch so it doesn't get answered against the new agent. ----
+  // ---- device run-status dots belong to the conversation that set them ----
+  // (Pending approvals are rejected by the agent effect's cleanup below.)
   useEffect(() => {
-    setPendingApproval(null);
     useRuntimeStatus.getState().clearAll();
   }, [activeSessionId]);
 
@@ -427,6 +439,12 @@ export function App() {
   // every message edit to that session — otherwise streaming would tear down
   // the running agent. Capture the messages-at-construction-time via a ref.
   const sessionInitialMessagesRef = useRef<unknown[]>([]);
+  // Bumped per agent so ChatPanel remounts with fresh run state for each one.
+  const agentKeyRef = useRef(0);
+  // Which chat each agent was built for. For one commit after a chat switch,
+  // activeSessionId is already the new chat while `agent` is still the old
+  // one; anything that writes a transcript must check they belong together.
+  const agentSessionRef = useRef(new WeakMap<ChatAgent, string>());
   sessionInitialMessagesRef.current = activeSession?.messages ?? [];
   // The thread's harness picks the agent implementation, and the model
   // settings shown (each harness keeps its own).
@@ -463,13 +481,21 @@ export function App() {
       // cast without conversion.
       (next.state as { messages: unknown[] }).messages = seed;
     }
+    agentKeyRef.current++;
+    agentSessionRef.current.set(next, activeSessionId);
     setAgent(next);
-    // The Claude harness holds a Claude Code process per chat; release it
-    // when the chat is switched away from.
+    // The agent belongs to one chat on one sidecar. When either changes, its
+    // run must end here: otherwise it keeps running unseen, its approvals pop
+    // up in the next chat (where Approve would run *its* commands), and Stop
+    // no longer reaches it. The Claude harness also holds a Claude Code
+    // process per chat: dispose() closes it and settles its run without
+    // writing into the chat that's active now (abort() would).
     return () => {
       if (isClaudeAgent(next)) next.dispose();
+      else next.abort();
+      cancelApprovals();
     };
-  }, [sidecar, activeSessionId, activeHarness, requestApproval, requestUnlock]);
+  }, [sidecar, activeSessionId, activeHarness, requestApproval, requestUnlock, cancelApprovals]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
   // AgentState.model and .thinkingLevel are mutable and consulted for the next
@@ -501,6 +527,9 @@ export function App() {
   //      and trigger one-shot LLM title generation when ready. ----
   useEffect(() => {
     if (!agent || !activeSessionId || !sidecar) return;
+    // Stale pairing (old agent, new chat): its abort events must not be
+    // mirrored into the new chat. The old agent's own flush already ran.
+    if (agentSessionRef.current.get(agent) !== activeSessionId) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const sessionId = activeSessionId;
@@ -602,9 +631,11 @@ export function App() {
     const flush = () => {
       timer = null;
       const messages = (agent.state.messages ?? []) as unknown[];
-      const updated = updateActiveMessages(messages);
+      // By id, not "active": this also runs from the cleanup after a chat
+      // switch, when the active chat is already the new one.
+      const updated = updateSessionMessages(sessionId, messages);
       if (updated && updated.topologyPath !== null) {
-        void persistActive();
+        void persistSession(sessionId);
       }
       maybeScheduleTitle(messages);
     };
@@ -622,7 +653,7 @@ export function App() {
       if (idleTimer) clearTimeout(idleTimer);
       unsubscribe();
     };
-  }, [agent, activeSessionId, sidecar, updateActiveMessages, persistActive, markTitleGenerated]);
+  }, [agent, activeSessionId, sidecar, updateSessionMessages, persistSession, markTitleGenerated]);
 
   // ---- thread inbox: publish what the active thread is doing ----
   // Only one agent exists at a time, so only the active thread can be live.
@@ -655,10 +686,39 @@ export function App() {
     useThreadActivity.getState().setDevices(threadDevices(activeMessages ?? []));
   }, [activeMessages]);
 
+  // ---- leaving the current run (chat switch, open, new) ----
+  const [compacting, setCompacting] = useState(false);
+  const compactingRef = useRef(false);
+  compactingRef.current = compacting;
+  const agentBusy = agentRunning || pendingApproval !== null || compacting;
+  /** Ask before abandoning a live run; true means go ahead. */
+  function confirmStopRun(): boolean {
+    if (!agentBusy) return true;
+    return confirm("The agent is still running in this thread. Stop it and continue?");
+  }
+  /** End the live run now (the agent effect's cleanup would also do this on a
+   *  chat switch, but some callers change the topology first). */
+  function stopRun() {
+    agent?.abort();
+    cancelApprovals();
+  }
+  const onChatStop = useCallback(() => {
+    cancelApprovals();
+    pendingUnlockRef.current?.settle(false);
+  }, [cancelApprovals]);
+
+  function onNewThread() {
+    if (!confirmStopRun()) return;
+    stopRun();
+    newSessionForPath(tFilePath);
+  }
+
   // ---- thread inbox: open a thread, switching topology if it needs to ----
   async function onOpenThread(session: ChatSession) {
     if (session.id === activeSessionId) return;
     if (session.topologyPath === tFilePath) {
+      if (!confirmStopRun()) return;
+      stopRun();
       switchTo(session.id);
       return;
     }
@@ -668,11 +728,9 @@ export function App() {
     }
     // A running agent reads whatever topology is on the canvas, so it must
     // not outlive a switch to another file.
-    if (agentRunning) {
-      if (!confirm("The agent is still running in this thread. Stop it and switch?")) return;
-      agent?.abort();
-    }
+    if (!confirmStopRun()) return;
     if (tDirty && !confirm("Discard unsaved changes to this topology?")) return;
+    stopRun();
     try {
       const file = await window.api.openTopologyPath(session.topologyPath);
       loadFromJSON(JSON.parse(file.contents), file.path);
@@ -721,6 +779,9 @@ export function App() {
       // locked again. An open unlock modal holds the dead client — cancel it;
       // the awaiting caller gets a graceful "declined" result.
       pendingUnlockRef.current?.settle(false);
+      // Likewise an approval bubble: Approve would resume a tool bound to the
+      // dead sidecar.
+      cancelApprovals();
       setCredsUnlocked(false);
       setCredentialRefs([]);
       setCredentialManagerOpen(false);
@@ -734,12 +795,20 @@ export function App() {
       offRestarted();
       offFailed();
     };
-  }, []);
+  }, [cancelApprovals]);
+
+  // ---- closing the window asks first when there are unsaved changes ----
+  useEffect(() => {
+    window.api.setTopologyDirty(tDirty);
+  }, [tDirty]);
 
   // ---- file menu actions ----
   async function onOpen() {
+    if (!confirmStopRun()) return;
+    if (tDirty && !confirm("Discard unsaved changes?")) return;
     const file = await window.api.openTopologyFile();
     if (!file) return;
+    stopRun();
     try {
       const doc = JSON.parse(file.contents);
       // Non-.onops files (e.g. an imported .gns3) are import-only: treat them as
@@ -754,7 +823,9 @@ export function App() {
     }
   }
   async function onOpenExample() {
+    if (!confirmStopRun()) return;
     if (tDirty && !confirm("Discard unsaved changes?")) return;
+    stopRun();
     try {
       const file = await window.api.openExampleTopology();
       // Unsaved, like an import: main cleared its path so Save goes to Save As.
@@ -800,7 +871,9 @@ export function App() {
     }
   }
   function onNew() {
+    if (!confirmStopRun()) return;
     if (tDirty && !confirm("Discard unsaved changes?")) return;
+    stopRun();
     window.api.resetTopologyPath();
     newProject();
     // Start a fresh ephemeral chat for the new project.
@@ -818,21 +891,45 @@ export function App() {
     setCredentialManagerOpen(true);
   }, [requestUnlock]);
 
+  // The inspector floats over the right of the canvas; if it opens on top of
+  // the node just selected, pan just enough to uncover it. Never zooms, and
+  // the canvas skips it mid-drag or while a context menu is open.
+  const inspectorOpen = tSelection.length > 0;
+  useEffect(() => {
+    if (!inspectorOpen) return;
+    const ids = useTopology
+      .getState()
+      .selection.filter((s) => s.kind === "node")
+      .map((s) => s.id);
+    const t = setTimeout(() => focusNodes(ids, { panOnly: true }), 30);
+    return () => clearTimeout(t);
+  }, [inspectorOpen]);
+
   // ---- status indicator ----
   const status = useMemo(() => {
     if (sidecarErr) return { kind: "err" as const, text: sidecarErr };
     if (sidecarDown) return { kind: "err" as const, text: "backend restarting…" };
     if (!sidecar) return { kind: "" as const, text: "starting sidecar…" };
-    const filePart = tFilePath ? tFilePath.split(/[\\/]/).pop() : "(unsaved)";
-    const dirtyMark = tDirty ? " •" : "";
-    return { kind: "ok" as const, text: `${filePart}${dirtyMark}` };
-  }, [sidecarErr, sidecarDown, sidecar, tFilePath, tDirty]);
+    const filePart = tFilePath
+      ? tFilePath.split(/[\\/]/).pop()!.replace(/\.onops$/i, "")
+      : "Untitled";
+    return { kind: "ok" as const, text: filePart };
+  }, [sidecarErr, sidecarDown, sidecar, tFilePath]);
 
   // Keyboard shortcuts: Ctrl/Cmd+S Save, Ctrl/Cmd+Shift+S Save As, Ctrl/Cmd+O Open, Ctrl/Cmd+N New.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
+      const target = e.target as HTMLElement | null;
+      const inField =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      // New/Open would throw away the project (and the run) from under the
+      // user's typing; Save is harmless anywhere.
+      if (inField && (key === "n" || key === "o")) return;
       if (key === "s") {
         e.preventDefault();
         if (e.shiftKey) void onSaveAs();
@@ -913,68 +1010,100 @@ export function App() {
     { id: "help.logs", group: "Help", title: "Open logs folder", run: () => void window.api.openLogsFolder() },
   ];
 
+  const menuItems = (groups: string[]): MenuItem[] =>
+    commands
+      .filter((c) => groups.includes(c.group))
+      .map((c, i, arr) => ({
+        label: c.title,
+        shortcut: c.shortcut,
+        disabled: c.disabled,
+        separator: i > 0 && arr[i - 1].group !== c.group,
+        run: c.run,
+      }));
+
   return (
-    <div className="app" style={{ gridTemplateRows: "auto auto 1fr" }}>
+    <div className="app">
       <div className="toolbar">
-        <strong>OpenNetOps</strong>
-        <FileMenu
-          canSave={tDirty || !tFilePath}
-          onNew={onNew}
-          onOpen={() => void onOpen()}
-          onOpenExample={() => void onOpenExample()}
-          onSave={() => void onSave()}
-          onSaveAs={() => void onSaveAs()}
-          onOpenCredentialManager={() => void openCredentialManager()}
-        />
+        <div className="toolbar-left">
+          <div className="brand" title="OpenNetOps">
+            <BrandMark />
+          </div>
+          <FileMenu
+            canSave={tDirty || !tFilePath}
+            onNew={onNew}
+            onOpen={() => void onOpen()}
+            onOpenExample={() => void onOpenExample()}
+            onSave={() => void onSave()}
+            onSaveAs={() => void onSaveAs()}
+            onOpenCredentialManager={() => void openCredentialManager()}
+          />
+          <MenuButton label="Edit" items={menuItems(["Edit"])} />
+          <MenuButton label="View" items={menuItems(["View", "Canvas"])} />
+          <MenuButton
+            label="Help"
+            items={[
+              { label: "Keyboard shortcuts", shortcut: "?", run: () => { setPaletteOpen(false); setHelpOpen(true); } },
+              { label: "Command palette", shortcut: `${MOD}+K`, run: () => { setHelpOpen(false); setPaletteOpen(true); } },
+              { label: "Open logs folder", separator: true, run: () => void window.api.openLogsFolder() },
+            ]}
+          />
+          <div className="doc-crumb" title={tFilePath ?? "Not saved yet"}>
+            <IconDocument size={13} className="doc-crumb-icon" />
+            {status.kind === "err" ? (
+              <span className="doc-title-err">{status.text}</span>
+            ) : (
+              <span className="doc-crumb-name">{status.text}</span>
+            )}
+            {tDirty && <span className="doc-title-dirty" title="Unsaved changes" />}
+          </div>
+        </div>
         <button
-          className="toolbar-btn"
-          title={`Keyboard shortcuts & command palette (? or ${MOD}+K)`}
+          className="command-search"
+          title={`Search commands (${MOD}+K)`}
           onClick={() => {
-            setPaletteOpen(false);
-            setHelpOpen(true);
+            setHelpOpen(false);
+            setPaletteOpen(true);
           }}
         >
-          ? Help
+          <IconSearch size={13} />
+          <span className="command-search-label">Search commands</span>
+          <span className="kbd">{MOD}+K</span>
         </button>
-        <label className="toggle" title="Show interface labels at each end of every link">
-          <input
-            type="checkbox"
-            checked={showInterfaceLabels}
-            onChange={(e) => {
-              setShowInterfaceLabels(e.target.checked);
-              localStorage.setItem("opennetops.showInterfaceLabels", String(e.target.checked));
-            }}
-          />
-          Interfaces
-        </label>
-        <button
-          className={`toolbar-btn cred-lock${credsUnlocked ? "" : " locked"}`}
-          title={
-            credsUnlocked
-              ? `Credential store unlocked (${credentialRefs.length} cred(s))`
-              : "Credential store locked — click to unlock"
-          }
-          onClick={() => void requestUnlock()}
-        >
-          {credsUnlocked ? "\u{1F513} Unlocked" : "\u{1F512} Locked"}
-        </button>
-        <button
-          className={`agent-panel-toggle${agentPanelOpen ? " active" : ""}`}
-          title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
-          aria-label="Toggle agent panel"
-          aria-pressed={agentPanelOpen}
-          onClick={toggleAgentPanel}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <rect x="1.5" y="2.5" width="13" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.3" />
-            <line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" strokeWidth="1.3" />
-            {agentPanelOpen && <rect x="10" y="3" width="4" height="10" fill="currentColor" opacity="0.35" />}
-          </svg>
-          {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
-        </button>
-        <span className={`status ${status.kind}`}>{status.text}</span>
+        <div className="toolbar-right">
+          <button
+            className={`toolbar-btn cred-lock${credsUnlocked ? " unlocked" : " locked"}`}
+            title={
+              credsUnlocked
+                ? `Credential vault unlocked — ${credentialRefs.length} credential${credentialRefs.length === 1 ? "" : "s"} available to the agent`
+                : "Credential vault locked — unlock it so the agent can reach real (SSH) devices"
+            }
+            onClick={() => void requestUnlock()}
+          >
+            {credsUnlocked ? <IconUnlock size={14} /> : <IconLock size={14} />}
+            <span>{credsUnlocked ? "Credentials unlocked" : "Credentials locked"}</span>
+          </button>
+          <span className="toolbar-divider" />
+          <button
+            className={`toolbar-icon-btn${panelOpen ? " active" : ""}`}
+            title={`${panelOpen ? "Hide" : "Show"} side panel (${MOD}+B)`}
+            aria-label="Toggle side panel"
+            aria-pressed={panelOpen}
+            onClick={togglePanel}
+          >
+            <IconPanelLeft filled={panelOpen} />
+          </button>
+          <button
+            className={`toolbar-icon-btn${agentPanelOpen ? " active" : ""}`}
+            title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
+            aria-label="Toggle agent panel"
+            aria-pressed={agentPanelOpen}
+            onClick={toggleAgentPanel}
+          >
+            <IconPanelRight filled={agentPanelOpen} />
+            {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
+          </button>
+        </div>
       </div>
-      <CanvasToolbar />
 
       {paletteOpen && (
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
@@ -1012,7 +1141,7 @@ export function App() {
         className="workspace"
         ref={workspaceRef}
         style={{
-          gridTemplateColumns: `${ACTIVITY_BAR_WIDTH}px ${panelOpen ? `${panelWidth}px 6px ` : ""}1fr${agentPanelOpen ? ` 6px ${rightWidth}px` : ""}`,
+          gridTemplateColumns: `${ACTIVITY_BAR_WIDTH}px ${panelOpen ? `${panelWidth}px 1px ` : ""}minmax(0, 1fr)${agentPanelOpen ? ` 1px ${rightWidth}px` : ""}`,
         }}
       >
         <ActivityBar
@@ -1037,11 +1166,11 @@ export function App() {
                     actions={
                       <button
                         className="chat-icon-button"
-                        onClick={() => newSessionForPath(tFilePath)}
+                        onClick={onNewThread}
                         title="New thread"
                         aria-label="New thread"
                       >
-                        ＋
+                        <IconPlus />
                       </button>
                     }
                   />
@@ -1062,7 +1191,18 @@ export function App() {
             <div className="col-resizer" onMouseDown={startColResize("panel")} />
           </>
         )}
+        <div className="canvas-area">
+        <div className="canvas-main">
+        <CanvasToolbar />
         <Canvas
+          onToggleInterfaceLabels={() => {
+            const next = !showInterfaceLabels;
+            setShowInterfaceLabels(next);
+            localStorage.setItem("opennetops.showInterfaceLabels", String(next));
+          }}
+          rightInset={tSelection.length > 0 ? INSPECTOR_WIDTH + 24 : 0}
+          onOpenExample={() => void onOpenExample()}
+          onOpen={() => void onOpen()}
           showInterfaceLabels={showInterfaceLabels}
           onQuickAction={(deviceName, actionId) => {
             if (!agent || !sidecar) return;
@@ -1073,16 +1213,33 @@ export function App() {
             if (!vendor) return;
             const action = findQuickAction(vendor, actionId);
             if (!action) return;
+            // Quick actions append to the transcript directly; doing that
+            // mid-turn would interleave with the streaming assistant message
+            // (or be overwritten by a summary being written).
+            if (agent.state.isStreaming || pendingApprovalRef.current || compactingRef.current) {
+              alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+              return;
+            }
+            const sessionId = agentSessionRef.current.get(agent) ?? null;
+            const busy = () =>
+              agent.state.isStreaming || !!pendingApprovalRef.current || compactingRef.current;
             const proceed = () => {
+              // Re-checked here: an unlock prompt may have been open while a
+              // run or approval started.
+              if (busy()) {
+                alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+                return;
+              }
               void runQuickAction(agent, sidecar, action, deviceName).finally(() => {
                 setTranscriptTick((t) => t + 1);
                 // Persist the synthetic transcript entries — the agent's own
                 // subscriber doesn't fire for direct state.messages assignment,
                 // so the auto-flush in the messages-mirroring effect never
                 // sees these. Mirror to the session store + disk explicitly.
+                if (!sessionId) return;
                 const msgs = (agent.state.messages ?? []) as unknown[];
-                const updated = updateActiveMessages(msgs);
-                if (updated && updated.topologyPath !== null) void persistActive();
+                const updated = updateSessionMessages(sessionId, msgs);
+                if (updated && updated.topologyPath !== null) void persistSession(sessionId);
               });
               setTranscriptTick((t) => t + 1);
             };
@@ -1097,35 +1254,34 @@ export function App() {
             proceed();
           }}
         />
+        {tSelection.length > 0 && (
+          <aside className="inspector-float" aria-label="Inspector">
+            <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+          </aside>
+        )}
+        </div>
+        </div>
         {agentPanelOpen && (
           <div className="col-resizer" onMouseDown={startColResize("right")} />
         )}
         <div
           className="right-col"
-          ref={rightColRef}
-          style={{
-            display: agentPanelOpen ? undefined : "none",
-            gridTemplateRows:
-              tSelection.length > 0
-                ? `${inspectorHeight}px 6px 1fr`
-                : "auto 1fr",
-          }}
+          style={{ display: agentPanelOpen ? undefined : "none" }}
         >
-          <Inspector vendors={vendors} credentialRefs={credentialRefs} />
-          {tSelection.length > 0 && (
-            <div className="row-resizer" onMouseDown={startRowResize} />
-          )}
           {agent && sidecar ? (
             <ChatPanel
+              key={agentKeyRef.current}
               agent={agent}
               sidecar={sidecar}
               pendingApproval={pendingApproval}
               topologyPath={tFilePath}
               transcriptTick={transcriptTick}
               onManageModels={() => setModelManagerOpen(true)}
+              onStop={onChatStop}
+              onCompactingChange={setCompacting}
             />
           ) : (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", color: "#8b949e", padding: 20, fontSize: 12 }}>
+            <div className="chat-placeholder">
               {sidecarErr ? (
                 <span>
                   Startup error: {sidecarErr}.{" "}

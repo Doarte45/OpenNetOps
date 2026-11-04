@@ -155,6 +155,9 @@ const api = {
     catalog: (force: boolean, harness: "claude" | "pi"): Promise<CatalogSnapshot> =>
       ipcRenderer.invoke("models:catalog", force, harness),
   },
+  /** Tell main whether the open topology has unsaved changes, so closing the
+   *  window can ask first. */
+  setTopologyDirty: (dirty: boolean): void => ipcRenderer.send("topology:setDirty", dirty),
   /** Subscribe to "a topology file was opened in main". Returns an unsubscribe. */
   onTopologyOpened: (cb: (path: string) => void): (() => void) => {
     const handler = (_e: unknown, path: string) => cb(path);

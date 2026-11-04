@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import autoAnimate from "@formkit/auto-animate";
 import { harnessOf, useChatSessions, type ChatSession } from "./chatSessionStore";
 import type { AgentHarness } from "../types/api";
+import { IconCheck, IconChevronRight, IconFolder } from "../ui/icons";
 import { buildInbox, isSettled, topologyLabel, useThreadActivity, type LivePhase } from "./threads";
 
 interface Props {
@@ -172,6 +173,24 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
     else newSessionForPath(topologyPath);
   }
 
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem("opennetops.collapsedGroups") ?? "[]") as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  function toggleGroup(path: string | null) {
+    const key = path ?? "";
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      localStorage.setItem("opennetops.collapsedGroups", JSON.stringify([...next]));
+      return next;
+    });
+  }
+
   function toggleSettled() {
     const next = !settledOpen;
     setSettledOpen(next);
@@ -187,14 +206,28 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
             key={g.topologyPath ?? "(unsaved)"}
             ref={animateList}
             className={`thread-group${g.current ? " current" : ""}`}>
-            <div className="thread-group-label" title={g.topologyPath ?? "Not saved yet"}>
+            <button
+              className="thread-group-label"
+              title={g.topologyPath ?? "Not saved yet"}
+              onClick={() => toggleGroup(g.topologyPath)}
+              aria-expanded={!collapsed.has(g.topologyPath ?? "")}
+            >
+              <span
+                className={`thread-group-chevron${collapsed.has(g.topologyPath ?? "") ? "" : " open"}`}
+                aria-hidden="true"
+              >
+                <IconChevronRight size={10} />
+              </span>
               <span className="thread-group-icon" aria-hidden="true">
-                {g.label.slice(0, 2).toUpperCase()}
+                <IconFolder size={13} />
               </span>
               <span className="thread-group-name">{g.label}</span>
-            </div>
-            {g.threads.length === 0 && <div className="thread-empty">No open threads</div>}
-            {g.threads.map((s) => (
+              {g.threads.length > 0 && <span className="thread-group-count">{g.threads.length}</span>}
+            </button>
+            {!collapsed.has(g.topologyPath ?? "") && g.threads.length === 0 && (
+              <div className="thread-empty">No open threads</div>
+            )}
+            {!collapsed.has(g.topologyPath ?? "") && g.threads.map((s) => (
               <ThreadRow
                 key={s.id}
                 session={s}
@@ -208,11 +241,15 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
         ))}
         {inbox.settled.length > 0 && (
           <div ref={animateList} className="thread-settled">
-            <button className="thread-settled-toggle" onClick={toggleSettled} aria-expanded={settledOpen}>
-              <span>Settled</span>
-              <span className="thread-settled-rule" />
-              <span className="thread-age">{inbox.settled.length}</span>
-              <span aria-hidden="true">{settledOpen ? "▾" : "▸"}</span>
+            <button className="thread-group-label thread-settled-toggle" onClick={toggleSettled} aria-expanded={settledOpen}>
+              <span className={`thread-group-chevron${settledOpen ? " open" : ""}`} aria-hidden="true">
+                <IconChevronRight size={10} />
+              </span>
+              <span className="thread-group-icon" aria-hidden="true">
+                <IconCheck size={13} />
+              </span>
+              <span className="thread-group-name">Done</span>
+              <span className="thread-group-count">{inbox.settled.length}</span>
             </button>
             {settledOpen &&
               inbox.settled.map((s) => (

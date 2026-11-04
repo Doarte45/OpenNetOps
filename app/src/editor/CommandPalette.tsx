@@ -1,4 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IconSearch } from "../ui/icons";
+
+/** "Ctrl+Shift+S" → separate keycaps; "6 / L" keeps its alternatives. */
+function Keys({ shortcut }: { shortcut: string }) {
+  return (
+    <span className="keys">
+      {shortcut.split(" / ").map((alt, i) => (
+        <span key={i} className="keys-alt">
+          {i > 0 && <span className="keys-or">or</span>}
+          {alt.split("+").map((k) => (
+            <span key={k} className="kbd">{k}</span>
+          ))}
+        </span>
+      ))}
+    </span>
+  );
+}
 
 export interface Command {
   id: string;
@@ -85,33 +102,44 @@ export function CommandPalette({ commands, onClose }: Props) {
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={onKeyDown}
       >
-        <input
-          ref={inputRef}
-          className="command-palette-input"
-          placeholder="Type a command…"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
-        />
+        <div className="command-palette-search">
+          <IconSearch size={15} />
+          <input
+            ref={inputRef}
+            className="command-palette-input"
+            placeholder="Search commands…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActive(0);
+            }}
+          />
+        </div>
         <div className="command-palette-list" ref={listRef}>
           {filtered.length === 0 && (
             <div className="command-palette-empty">No matching commands</div>
           )}
           {filtered.map((cmd, i) => (
-            <button
-              key={cmd.id}
-              data-index={i}
-              className={`command-palette-row ${i === active ? "active" : ""}`}
-              onMouseMove={() => setActive(i)}
-              onClick={() => runAt(i)}
-            >
-              <span className="command-palette-group">{cmd.group}</span>
-              <span className="command-palette-title">{cmd.title}</span>
-              {cmd.shortcut && <span className="kbd">{cmd.shortcut}</span>}
-            </button>
+            <div key={cmd.id} style={{ display: "contents" }}>
+              {(i === 0 || filtered[i - 1].group !== cmd.group) && (
+                <div className="command-palette-heading">{cmd.group}</div>
+              )}
+              <button
+                data-index={i}
+                className={`command-palette-row ${i === active ? "active" : ""}`}
+                onMouseMove={() => setActive(i)}
+                onClick={() => runAt(i)}
+              >
+                <span className="command-palette-title">{cmd.title}</span>
+                {cmd.shortcut && <Keys shortcut={cmd.shortcut} />}
+              </button>
+            </div>
           ))}
+        </div>
+        <div className="command-palette-footer">
+          <span><span className="kbd">↑</span> <span className="kbd">↓</span> navigate</span>
+          <span><span className="kbd">Enter</span> run</span>
+          <span><span className="kbd">Esc</span> close</span>
         </div>
       </div>
     </div>

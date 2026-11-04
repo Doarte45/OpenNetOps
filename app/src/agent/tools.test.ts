@@ -62,7 +62,7 @@ describe("run_commands approval gate", () => {
   it("marks every approval-gated tool sequential so two prompts can't overlap", () => {
     const { tools } = toolsWith(async () => "approve");
     const mode = (n: string) => tools.find((t) => t.name === n)?.executionMode;
-    for (const n of ["run_commands", "generate_topology", "remove_items", "relayout"]) {
+    for (const n of ["run_commands", "generate_topology", "remove_items", "relayout", "arrange_nodes"]) {
       expect(mode(n)).toBe("sequential");
     }
   });
@@ -84,5 +84,128 @@ describe("run_commands approval gate", () => {
     const run = tools.find((t) => t.name === "run_commands")!;
     await run.execute("t2", configBatch as never, new AbortController().signal);
     expect(executed).toHaveLength(1);
+  });
+});
+
+// ---- layout from an image ----
+
+/** The topology from a reference sketch (three routers in a triangle, each
+ *  with a cloud and a switch + PC hanging off it), as the agent would send it
+ *  after reading the image: positions are estimated image pixels. */
+const sketch = {
+  name: "triangle",
+  nodes: [
+    { name: "CCHQAccess", kind: "cloud", position: { x: 568, y: 100 } },
+    { name: "HQ", kind: "router", position: { x: 570, y: 213 } },
+    { name: "SW-HQ", kind: "switch", position: { x: 370, y: 213 } },
+    { name: "PC2", kind: "vpcs", position: { x: 183, y: 210 } },
+    { name: "Branch1", kind: "router", position: { x: 405, y: 455 } },
+    { name: "SW-B1", kind: "switch", position: { x: 220, y: 455 } },
+    { name: "PC1", kind: "vpcs", position: { x: 44, y: 450 } },
+    { name: "CCBranch1Access", kind: "cloud", position: { x: 403, y: 608 } },
+    { name: "Branch2", kind: "router", position: { x: 720, y: 455 } },
+    { name: "SW-B2", kind: "switch", position: { x: 890, y: 460 } },
+    { name: "PC3", kind: "vpcs", position: { x: 1065, y: 460 } },
+    { name: "CCBranch2Access", kind: "cloud", position: { x: 722, y: 610 } },
+  ],
+  links: [
+    ["HQ", "CCHQAccess"], ["HQ", "SW-HQ"], ["SW-HQ", "PC2"],
+    ["HQ", "Branch1"], ["HQ", "Branch2"], ["Branch1", "Branch2"],
+    ["Branch1", "SW-B1"], ["SW-B1", "PC1"], ["Branch1", "CCBranch1Access"],
+    ["Branch2", "SW-B2"], ["SW-B2", "PC3"], ["Branch2", "CCBranch2Access"],
+  ].map(([source, target]) => ({ source, target })),
+};
+
+function centreOf(name: string) {
+  const n = useTopology.getState().nodes.find((x) => x.name === name)!;
+  return { x: n.x + 32, y: n.y + 32 };
+}
+
+describe("generate_topology with image positions", () => {
+  it("keeps the sketch's shape on the canvas", async () => {
+    useTopology.getState().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    await tools.find((t) => t.name === "generate_topology")!.execute("t", sketch as never);
+
+    const nodes = useTopology.getState().nodes;
+    expect(nodes).toHaveLength(12);
+    expect(useTopology.getState().links).toHaveLength(12);
+
+    const hq = centreOf("HQ"), b1 = centreOf("Branch1"), b2 = centreOf("Branch2");
+    // Triangle: HQ on top, between the two branches; branches level.
+    expect(hq.y).toBeLessThan(b1.y - 100);
+    expect(Math.abs(b1.y - b2.y)).toBeLessThan(5);
+    expect(hq.x).toBeGreaterThan(b1.x);
+    expect(hq.x).toBeLessThan(b2.x);
+    // Satellites on the same side as in the sketch.
+    expect(centreOf("CCHQAccess").y).toBeLessThan(hq.y);
+    expect(centreOf("PC1").x).toBeLessThan(centreOf("SW-B1").x);
+    expect(centreOf("SW-B1").x).toBeLessThan(b1.x);
+    expect(centreOf("PC3").x).toBeGreaterThan(centreOf("SW-B2").x);
+    expect(centreOf("CCBranch2Access").y).toBeGreaterThan(b2.y);
+
+    // No two nodes overlap.
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const d = Math.hypot(nodes[i].x - nodes[j].x, nodes[i].y - nodes[j].y);
+        expect(d).toBeGreaterThan(120);
+      }
+    }
+  });
+
+  it("falls back to automatic layout without positions", async () => {
+    useTopology.getState().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    const plain = { ...sketch, nodes: sketch.nodes.map(({ position: _p, ...n }) => n) };
+    await tools.find((t) => t.name === "generate_topology")!.execute("t", plain as never);
+    expect(useTopology.getState().nodes).toHaveLength(12);
+  });
+});
+
+describe("arrange_nodes", () => {
+  it("reshapes listed nodes and leaves the rest alone", async () => {
+    useTopology.getState().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    await tools.find((t) => t.name === "generate_topology")!.execute("t", {
+      nodes: [
+        { name: "a", kind: "router" },
+        { name: "b", kind: "router" },
+        { name: "c", kind: "router" },
+        { name: "pc", kind: "vpcs" },
+      ],
+      links: [{ source: "a", target: "b" }, { source: "b", target: "c" }, { source: "c", target: "pc" }],
+    } as never);
+    const pcBefore = centreOf("pc");
+
+    await tools.find((t) => t.name === "arrange_nodes")!.execute("t", {
+      positions: [
+        { name: "a", x: 50, y: 0 },
+        { name: "b", x: 0, y: 100 },
+        { name: "c", x: 100, y: 100 },
+      ],
+    } as never);
+
+    const a = centreOf("a"), b = centreOf("b"), c = centreOf("c");
+    expect(a.y).toBeLessThan(b.y - 100);
+    expect(Math.abs(b.y - c.y)).toBeLessThan(5);
+    expect(a.x).toBeGreaterThan(b.x);
+    expect(a.x).toBeLessThan(c.x);
+    expect(centreOf("pc")).toEqual(pcBefore);
+  });
+
+  it("changes nothing when rejected", async () => {
+    useTopology.getState().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    await tools.find((t) => t.name === "generate_topology")!.execute("t", {
+      nodes: [{ name: "a", kind: "router" }, { name: "b", kind: "router" }],
+      links: [],
+    } as never);
+    const before = useTopology.getState().nodes;
+    const { tools: rejecting } = toolsWith(async () => "reject");
+    const result = await rejecting.find((t) => t.name === "arrange_nodes")!.execute("t", {
+      positions: [{ name: "a", x: 0, y: 100 }, { name: "b", x: 0, y: 0 }],
+    } as never);
+    expect(isRejected(result.details)).toBe(true);
+    expect(useTopology.getState().nodes).toBe(before);
   });
 });

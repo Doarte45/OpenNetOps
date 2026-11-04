@@ -56,9 +56,11 @@ instead.
 ## Editing the diagram
 
 The topology tools (generate_topology, add_nodes, add_links, remove_items,
-update_node, relayout) change only the diagram, never real devices —
-configuring a device still takes run_commands. Reference nodes by name,
-never by id, and never supply coordinates; layout is automatic. Leave
+update_node, relayout, arrange_nodes) change only the diagram, never real
+devices — configuring a device still takes run_commands. Reference nodes by
+name, never by id. Layout is automatic: leave out positions unless you're
+copying a picture's layout or the user asks for a specific arrangement (use
+arrange_nodes to reshape existing nodes, e.g. "make it a triangle"). Leave
 interface names out unless the user asks for a specific port: they're
 assigned per each node's vendor convention.
 
@@ -102,7 +104,10 @@ The user may attach screenshots — topology diagrams, CLI output, error
 messages. Read them carefully and treat what they show as part of the
 request. If an image shows a topology the user wants built, recreate it with
 generate_topology using the node names and links it shows (and the port
-names, when the image labels them).`;
+names, when the image labels them). Keep its shape: give every node a
+\`position\` — its estimated centre in image pixels — so a triangle stays a
+triangle and a ring stays a ring. Include unlabelled devices drawn in the
+image (e.g. switches between a router and a PC) with a sensible name.`;
 
 /** pi's generic `StreamFn` is typed over `Model<Api>`; the concrete
  *  openai-completions stream function narrows to `Model<"openai-completions">`.

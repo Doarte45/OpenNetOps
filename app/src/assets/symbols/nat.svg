@@ -1,5 +1,6 @@
 <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <!-- OpenNetOps device icon set: one rounded tile, one 3px line glyph. -->
-  <rect x="5" y="5" width="54" height="54" rx="15" fill="#272935" stroke="#585b72" stroke-width="2"/>
-  <g fill="none" stroke="#d0d2dc" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 23h7l16 18h7M42.5 36.5 47 41l-4.5 4.5M17 41h7l4-4.5M36 27.5l4-4.5h7M42.5 18.5 47 23l-4.5 4.5"/></g>
+  <!-- OpenNetOps device icon set: neutral tile, accent line glyph.
+       Circles are routed (L3) devices, rectangles are switching (L2). -->
+  <rect x="7" y="11" width="50" height="42" rx="9" fill="#20212a" stroke="#4b4d62" stroke-width="2"/>
+  <g fill="none" stroke="#aeb5ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 22l28 20M40.5 42H46v-5.5M18 42l28-20M40.5 22H46v5.5"/></g>
 </svg>

@@ -239,6 +239,74 @@ describe("ClaudeAgent", () => {
     expect(fake.toolResults.at(-1)).toMatchObject({ isError: true });
   });
 
+  /** An approval-gated tool whose prompts the test answers one by one. */
+  function gatedTool() {
+    const approvals: Array<() => void> = [];
+    const signals: AbortSignal[] = [];
+    const tool = {
+      name: "run_commands",
+      executionMode: "sequential",
+      label: "Run",
+      description: "Run",
+      parameters: { type: "object", properties: {} },
+      execute: vi.fn(async (_id: string, _p: unknown, signal: AbortSignal) => {
+        signals.push(signal);
+        await new Promise<void>((r) => approvals.push(r));
+        if (signal.aborted) return rejectedResult("Stopped.");
+        return { content: [{ type: "text", text: "ran" }], details: null };
+      }),
+    } as unknown as AgentTool<any>;
+    return { tool, approvals, signals };
+  }
+
+  function makeGatedAgent(tool: AgentTool<any>) {
+    return new ClaudeAgent({
+      key: "chat-1",
+      systemPrompt: "sys",
+      tools: [listDevices, tool],
+      getTopology: () => topo,
+      model: { id: "sonnet", name: "Sonnet", reasoning: true, vision: true },
+      thinkingLevel: "off",
+    });
+  }
+
+  it("runs approval-gated tools one at a time when Claude calls several at once", async () => {
+    const g = gatedTool();
+    const agent = makeGatedAgent(g.tool);
+    void agent.prompt(user("configure both"));
+    await flush();
+    fake.toolCall({ callId: "c1", name: "run_commands", args: { n: 1 } });
+    fake.toolCall({ callId: "c2", name: "run_commands", args: { n: 2 } });
+    await flush();
+    // Only the first approval is up; the second waits its turn.
+    expect(g.tool.execute).toHaveBeenCalledTimes(1);
+    g.approvals[0]!();
+    await flush();
+    expect(g.tool.execute).toHaveBeenCalledTimes(2);
+    g.approvals[1]!();
+    await flush();
+    expect(fake.toolResults).toHaveLength(2);
+  });
+
+  it("aborts a gated tool's signal on Stop and drops the queued ones", async () => {
+    const g = gatedTool();
+    const agent = makeGatedAgent(g.tool);
+    const done = agent.prompt(user("configure both"));
+    await flush();
+    fake.toolCall({ callId: "c1", name: "run_commands", args: { n: 1 } });
+    fake.toolCall({ callId: "c2", name: "run_commands", args: { n: 2 } });
+    await flush();
+    agent.abort();
+    await done;
+    // The open approval resolves after Stop: the tool sees the abort.
+    expect(g.signals[0]!.aborted).toBe(true);
+    g.approvals[0]!();
+    await flush();
+    // The queued call never runs.
+    expect(g.tool.execute).toHaveBeenCalledTimes(1);
+    expect(fake.toolResults.at(-1)).toMatchObject({ isError: true });
+  });
+
   it("ignores a cut-off turn's result that arrives after the drain timeout", async () => {
     vi.useFakeTimers();
     try {

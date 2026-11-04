@@ -180,6 +180,13 @@ export class ClaudeAgent {
   /** Uuids of user messages whose turn was cut off (Stop or rejection). Their
    *  late result frame, even after the drain timeout, is ignored. */
   private staleIds = new Set<string>();
+  /** Aborted on Stop, rejection and dispose; handed to tool.execute so a
+   *  gated tool whose approval resolves after Stop doesn't run (as with pi). */
+  private toolAbort = new AbortController();
+  /** Tail of the queue of executionMode "sequential" tools (the approval-gated
+   *  ones). Claude Code may call several tools at once; only one approval can
+   *  be on screen at a time. */
+  private sequentialTail: Promise<void> = Promise.resolve();
 
   constructor(opts: ClaudeAgentOptions) {
     this.opts = opts;
@@ -286,6 +293,7 @@ export class ClaudeAgent {
     // prompt() (ChatPanel's send loop) doesn't stay "running" forever.
     this.listeners.clear();
     this.queue = [];
+    this.abortTools();
     const run = this.run;
     this.run = null;
     this.state.isStreaming = false;
@@ -561,13 +569,41 @@ export class ClaudeAgent {
       return;
     }
     const tool = this.opts.tools.find((t) => t.name === call.name);
+    const signal = this.toolAbort.signal;
+    // Sequential tools wait for the one before them to finish.
+    let release = () => {};
+    if (tool?.executionMode === "sequential") {
+      const prev = this.sequentialTail;
+      this.sequentialTail = new Promise<void>((r) => (release = r));
+      await prev;
+      if (signal.aborted) {
+        release();
+        await window.api.claude.toolResult(this.opts.key, call.callId, {
+          content: [{ type: "text", text: "Stopped by the user." }],
+          isError: true,
+        });
+        return;
+      }
+    }
+    try {
+      await this.executeTool(call, tool, signal);
+    } finally {
+      release();
+    }
+  }
+
+  private async executeTool(
+    call: ClaudeToolCall,
+    tool: ClaudeAgentOptions["tools"][number] | undefined,
+    signal: AbortSignal,
+  ): Promise<void> {
     const toolCallId = this.toolCallIdFor(call.name, call.args);
     this.emit({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args });
     let result: ClaudeToolResult;
     let details: unknown = null;
     try {
       if (!tool) throw new Error(`unknown tool: ${call.name}`);
-      const out = await tool.execute(toolCallId, call.args as never);
+      const out = await tool.execute(toolCallId, call.args as never, signal);
       details = out.details;
       result = {
         content: out.content.map((c) =>
@@ -655,6 +691,11 @@ export class ClaudeAgent {
   }
 
   /** Stop the in-flight turn and ignore its remaining frames. */
+  private abortTools(): void {
+    this.toolAbort.abort();
+    this.toolAbort = new AbortController();
+  }
+
   private cutTurn(): void {
     if (!this.run || this.draining) return;
     for (const id of this.run.pending) this.staleIds.add(id);
@@ -669,6 +710,7 @@ export class ClaudeAgent {
       this.draining = null;
       this.endDrain = null;
     });
+    this.abortTools();
     void window.api.claude.interrupt(this.opts.key);
   }
 

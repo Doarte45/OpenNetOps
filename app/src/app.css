@@ -2654,6 +2654,10 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; }
   flex-direction: column;
   gap: 14px;
 }
+/* Messages keep their full height and the transcript scrolls. Without this,
+   cards with overflow: hidden (tool cards) shrink to their border once the
+   transcript overflows, since their flex min-height resolves to 0. */
+.transcript > * { flex-shrink: 0; }
 .msg {
   max-width: 100%;
   font-family: var(--font);

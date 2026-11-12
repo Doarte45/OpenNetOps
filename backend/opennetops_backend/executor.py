@@ -239,6 +239,7 @@ class Executor:
         device_name = batch["device"]
         mode: Mode = batch.get("mode", "show")
         commands = batch["commands"]
+        line_limit = batch.get("max_lines") or self._line_limit
 
         try:
             device = self._topology.get(device_name)
@@ -247,7 +248,7 @@ class Executor:
 
         # Fake/simulated devices skip the netmiko + credential path entirely.
         if device.vendor == "fake":
-            return _run_fake_batch(device, mode, commands, self._line_limit)
+            return _run_fake_batch(device, mode, commands, line_limit)
 
         cred: Optional[Credential] = None
         if (
@@ -292,7 +293,7 @@ class Executor:
                         cred.username if cred else None,
                         cred.password if cred else None,
                         cred.enable_password if cred else None,
-                        self._line_limit,
+                        line_limit,
                         self._conn_timeout,
                         self._read_timeout,
                     ),

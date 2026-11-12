@@ -25,6 +25,8 @@ import { useGns3 } from "../gns3/gns3Store";
 import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
+import { runStateCheck, useStateCheck } from "../stateCheck/stateCheckStore";
+import { snapshotDigest } from "../stateCheck/digest";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -138,6 +140,27 @@ const runCommandsParams = Type.Object({
 });
 
 const listDevicesParams = Type.Object({});
+
+const checkStateParams = Type.Object({
+  refresh: Type.Optional(
+    Type.Boolean({
+      description:
+        "Re-run even if a check from the last 10 minutes exists. Use after changing config, to verify a fix.",
+    }),
+  ),
+});
+
+/** A check this recent is reused unless the agent asks for a refresh. */
+const STATE_CHECK_REUSE_MS = 10 * 60 * 1000;
+
+/** `details` of a check_state result, read by the chat card. */
+export interface StateCheckDetails {
+  stateCheck: true;
+  at: number;
+  devices: number;
+  reused: boolean;
+  findings: { id: string; severity: "err" | "warn" | "info"; title: string; nodeIds: string[] }[];
+}
 
 const kindSchema = Type.Union(
   [
@@ -1053,8 +1076,63 @@ Unknown node(s): ${missing.join(", ")}` : "");
     },
   };
 
+  const checkState: AgentTool<typeof checkStateParams> = {
+    name: "check_state",
+    executionMode: "sequential",
+    label: "Check network state",
+    description:
+      "Collect the live state of every device (interfaces, addressing, MTU, OSPF process, areas and " +
+      "neighbors) and run checks across the topology's links: link down or disabled, subnet or MTU " +
+      "mismatch, OSPF area mismatch, OSPF on one end only, missing or stuck adjacencies (with the " +
+      "likely cause), duplicate router IDs, areas cut off from area 0. Read-only; the results also " +
+      "appear on the user's canvas. Returns per-device facts and the findings. Prefer this over " +
+      "run_commands for 'what's the state of the network' or 'why doesn't X work' questions. " +
+      "VyOS devices only for now.",
+    parameters: checkStateParams,
+    execute: async (_toolCallId, params: Static<typeof checkStateParams>) => {
+      const latest = useStateCheck.getState().snapshot;
+      const reuse = !!latest && !params.refresh && Date.now() - latest.at < STATE_CHECK_REUSE_MS;
+      const snap = reuse
+        ? latest
+        : await runStateCheck({
+            sidecar: opts.sidecar,
+            ensureUnlocked: (ctx) => (opts.isVaultUnlocked() ? Promise.resolve(true) : opts.requestUnlock(ctx)),
+            summarize: false,
+          });
+      if (!snap) {
+        return {
+          content: [
+            { type: "text", text: `The state check couldn't run: ${useStateCheck.getState().error ?? "unknown error"}` },
+          ],
+          details: null,
+        };
+      }
+      const { nodes, links } = opts.getStore();
+      const details: StateCheckDetails = {
+        stateCheck: true,
+        at: snap.at,
+        devices: Object.keys(snap.devices).length,
+        reused: reuse,
+        findings: snap.findings.map((f) => ({ id: f.id, severity: f.severity, title: f.title, nodeIds: f.nodeIds })),
+      };
+      const when = new Date(snap.at).toLocaleTimeString();
+      return {
+        content: [
+          {
+            type: "text",
+            text: `${reuse ? `Latest check, taken at ${when} (pass refresh=true to re-run)` : `Checked at ${when}`}.
+
+${snapshotDigest(snap, nodes, links)}`,
+          },
+        ],
+        details,
+      };
+    },
+  };
+
   return [
     runCommands as AgentTool<TSchema>,
+    checkState as AgentTool<TSchema>,
     listDevices as AgentTool<TSchema>,
     generateTopology as AgentTool<TSchema>,
     addNodes as AgentTool<TSchema>,

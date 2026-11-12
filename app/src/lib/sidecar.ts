@@ -6,6 +6,8 @@ export interface Batch {
   device: string;
   mode: Mode;
   commands: string[];
+  /** Raise the output line cap for this batch (output that gets parsed). */
+  max_lines?: number;
 }
 
 export interface CommandResult {

@@ -37,6 +37,9 @@ import { Inspector } from "./editor/Inspector";
 import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
 import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
+import { StatePanel } from "./stateCheck/StatePanel";
+import { resetStateCheck, useStateCheck } from "./stateCheck/stateCheckStore";
+import { useComposerBridge } from "./agent/composerBridge";
 import { useOperationHistory } from "./agent/operationHistoryStore";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
 import { MenuButton, type MenuItem } from "./editor/MenuButton";
@@ -167,6 +170,21 @@ export function App() {
     setPanelOpen(true);
   }, []);
   const togglePanel = useCallback(() => setPanelOpen((v) => !v), []);
+  // The lens dock's timestamp and the agent's check_state card ask for the
+  // State panel.
+  const loadSeq = useTopology((s) => s.loadSeq);
+  useEffect(() => {
+    resetStateCheck();
+  }, [loadSeq]);
+  const statePanelRequest = useStateCheck((s) => s.panelRequest);
+  useEffect(() => {
+    if (statePanelRequest > 0) showSideView("state");
+  }, [statePanelRequest, showSideView]);
+  const stateFindings = useStateCheck((s) => s.snapshot?.findings);
+  const stateBadge = useMemo(() => {
+    const serious = (stateFindings ?? []).filter((f) => f.severity !== "info");
+    return { count: serious.length, tone: serious.some((f) => f.severity === "err") ? "err" : "warn" } as const;
+  }, [stateFindings]);
   // The right column (inspector + agent chat) can be hidden too, like VS
   // Code's secondary sidebar. It stays mounted while hidden so a running
   // turn, queued messages and the composer draft survive.
@@ -1194,6 +1212,7 @@ export function App() {
           badges={{
             threads: { count: needsApproval ? 1 : 0, tone: "warn" },
             issues: { count: issues.count, tone: issues.hasErrors ? "err" : "warn" },
+            state: stateBadge,
           }}
           onSelect={selectSideView}
         />
@@ -1223,6 +1242,21 @@ export function App() {
             )}
             {sideView === "devices" && (
               <NodePalette header={<PanelHeader view="devices" onCollapse={togglePanel} />} />
+            )}
+            {sideView === "state" && (
+              <StatePanel
+                header={<PanelHeader view="state" onCollapse={togglePanel} />}
+                sidecar={sidecar}
+                ensureUnlocked={requestUnlock}
+                onAskAgent={() => {
+                  useComposerBridge
+                    .getState()
+                    .prefill(
+                      "Look at the latest state check. Explain what's wrong, how the problems relate, and what you'd change to fix them.",
+                    );
+                  setAgentPanelOpen(true);
+                }}
+              />
             )}
             {sideView === "issues" && (
               <ValidationPanel header={<PanelHeader view="issues" onCollapse={togglePanel} />} />

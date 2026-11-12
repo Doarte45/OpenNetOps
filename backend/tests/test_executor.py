@@ -168,6 +168,15 @@ async def test_output_truncation(setup: Executor):
     assert "[truncated" in r.output
 
 
+async def test_batch_max_lines_overrides_line_limit(setup: Executor):
+    [result] = await setup.execute(
+        [{"device": "R1", "mode": "show", "commands": ["LONG"], "max_lines": 2000}]
+    )
+    [r] = result.results
+    assert not r.truncated
+    assert len(r.output.splitlines()) == 1000
+
+
 async def test_config_mode_uses_send_config_set_and_enable(setup: Executor):
     [result] = await setup.execute(
         [

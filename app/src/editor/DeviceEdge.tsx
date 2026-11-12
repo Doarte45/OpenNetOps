@@ -5,6 +5,7 @@ import {
   getStraightPath,
   type EdgeProps,
 } from "reactflow";
+import { useEdgeLens } from "../stateCheck/canvasLens";
 
 export interface DeviceEdgeData {
   sourceInterface?: string;
@@ -50,6 +51,7 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
   } = props;
 
   const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
+  const lens = useEdgeLens(id);
 
   // Edge direction (used by anchor, label projection, and sibling offsets).
   const dx = targetX - sourceX;
@@ -161,16 +163,62 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
   const srcAnchor = anchorFromDir(ux, uy);
   const tgtAnchor = anchorFromDir(-ux, -uy);
 
+  // State-check lens: colour/dash the link, highlighter bands underneath
+  // (OSPF areas; split at the midpoint when the two ends disagree), a glow
+  // for the finding selected in the State panel, and a problem chip.
+  const midX = (sourceX + targetX) / 2;
+  const midY = (sourceY + targetY) / 2;
+  const lensStyle = lens.stroke
+    ? {
+        ...style,
+        stroke: lens.stroke,
+        strokeWidth: lens.strokeWidth,
+        strokeDasharray: lens.dash,
+        opacity: lens.opacity,
+      }
+    : lens.opacity !== undefined
+      ? { ...style, opacity: lens.opacity }
+      : style;
+  const baseStyle =
+    // Links of the selected device take the accent, so its neighbourhood reads at a glance.
+    data?.sourceSelected || data?.targetSelected
+      ? { ...lensStyle, stroke: "var(--accent)", strokeWidth: 2 }
+      : lensStyle;
+
   return (
     <>
-      <BaseEdge
-        id={id}
-        path={edgePath}
-        // Links of the selected device take the accent, so its neighbourhood reads at a glance.
-        style={data?.sourceSelected || data?.targetSelected ? { ...style, stroke: "var(--accent)", strokeWidth: 2 } : style}
-        markerEnd={markerEnd}
-      />
+      {lens.glow && (
+        <path d={edgePath} className="lens-glow" fill="none" />
+      )}
+      {lens.bands.map((b, i) => (
+        <path
+          key={i}
+          d={
+            b.half === "source"
+              ? `M ${sourceX},${sourceY} L ${midX},${midY}`
+              : b.half === "target"
+                ? `M ${midX},${midY} L ${targetX},${targetY}`
+                : edgePath
+          }
+          className="lens-band"
+          stroke={b.color}
+          fill="none"
+        />
+      ))}
+      <BaseEdge id={id} path={edgePath} style={baseStyle} markerEnd={markerEnd} />
       <EdgeLabelRenderer>
+        {lens.chip && (
+          <div
+            className="lens-edge-chip"
+            style={{
+              transform: `translate(-50%, -50%) translate(${midX}px, ${midY}px)`,
+              color: lens.chip.color,
+              borderColor: lens.chip.color,
+            }}
+          >
+            {lens.chip.text}
+          </div>
+        )}
         {srcLabel && (
           <div
             className={`edge-iface${selected ? " selected" : ""}${data?.sourceSelected ? " near" : ""}`}

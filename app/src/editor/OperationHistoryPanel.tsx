@@ -131,7 +131,7 @@ export function OperationHistoryPanel({ header }: { header: ReactNode }) {
                           <span className="ophistory-meta">
                             {formatTime(r.startedAt)} · {r.devices.join(", ") || "—"}{" "}
                             · {recordMode(r)} · {formatDuration(r.durationMs)} ·{" "}
-                            {r.source === "quick_action" ? "quick action" : "agent"}
+                            {r.source === "quick_action" ? "quick action" : r.source === "state_check" ? "state check" : "agent"}
                             {r.approval === "approved" ? " · approved" : ""}
                           </span>
                         </span>

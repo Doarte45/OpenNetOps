@@ -91,6 +91,9 @@ class Batch(BaseModel):
     device: str
     mode: Literal["show", "config"] = "show"
     commands: list[str] = Field(min_length=1)
+    # Per-batch override of the output line cap, for callers that parse the
+    # output (a truncated JSON document is useless). Capped server-side.
+    max_lines: Optional[int] = Field(default=None, ge=1, le=20000)
 
 
 class ExecuteRequest(BaseModel):

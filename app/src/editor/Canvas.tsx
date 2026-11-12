@@ -103,6 +103,7 @@ function ZoomVar({ host }: { host: React.RefObject<HTMLDivElement> }) {
 }
 import { DEVICE_BOX, DeviceNode, type DeviceNodeData } from "./DeviceNode";
 import { DeviceEdge, type DeviceEdgeData } from "./DeviceEdge";
+import { LensControl } from "../stateCheck/LensControl";
 import { ShapeNode, type ShapeNodeData } from "./ShapeNode";
 import { TextNode, type TextNodeData } from "./TextNode";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
@@ -1164,6 +1165,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />
         )}
       </ReactFlow>
+      {nodes.length > 0 && <LensControl />}
       {nodes.length === 0 && (
         <div className="canvas-empty-state">
           <div className="empty-card">

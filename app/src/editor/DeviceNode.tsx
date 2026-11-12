@@ -7,6 +7,7 @@ import { useRuntimeStatus } from "../agent/runtimeStatusStore";
 import { useThreadActivity } from "../agent/threads";
 import { useCanvasHighlight } from "./canvasHighlight";
 import { useGns3 } from "../gns3/gns3Store";
+import { NodeLensDecor, NodeLensTag } from "../stateCheck/canvasLens";
 
 export interface DeviceNodeData {
   name: string;
@@ -113,6 +114,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
         {gns3Down && (
           <span className={`gns3-run-badge ${gns3Status}`} aria-label={`GNS3 ${gns3Status}`} />
         )}
+        <NodeLensDecor id={id} />
         {data.status !== "ready" && data.status !== "fake" && (
           <span
             className={`readiness-dot ${statusClass(data.status)}`}
@@ -122,6 +124,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
       </div>
       </div>
       <div className="device-label">{data.name}</div>
+      <NodeLensTag id={id} />
     </div>
   );
 }

@@ -19,6 +19,11 @@ selected on the canvas.
 Everything you do on a device goes through run_commands as structured
 batches — never write Python or shell scripts. Put batches for several
 devices in one call to run them in parallel.
+  - For "what's the state of the network" or "why doesn't X reach Y", start
+    with check_state: it collects every device's interfaces and OSPF state
+    and checks both ends of every link, and shows the result on the canvas.
+    Follow up with run_commands for anything it doesn't cover. After a fix,
+    check_state with refresh=true verifies it.
   - mode "show" for anything read-only; mode "config" only when the user asks
     for a change.
   - Use the exact interface names from list_devices — naming differs by OS

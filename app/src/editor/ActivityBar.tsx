@@ -5,13 +5,14 @@ import { MOD } from "./shortcuts";
 // switches between them. Clicking the active icon collapses the panel, so a
 // small screen can give nearly all its width to the canvas.
 
-export type SideView = "threads" | "devices" | "issues" | "operations";
+export type SideView = "threads" | "devices" | "state" | "issues" | "operations";
 
-export const SIDE_VIEWS: SideView[] = ["threads", "devices", "issues", "operations"];
+export const SIDE_VIEWS: SideView[] = ["threads", "devices", "state", "issues", "operations"];
 
 const LABEL: Record<SideView, string> = {
   threads: "Threads",
   devices: "Devices",
+  state: "State",
   issues: "Issues",
   operations: "Operations",
 };
@@ -37,6 +38,12 @@ const ICON: Record<SideView, ReactNode> = {
     <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
       <circle {...stroke} cx="10" cy="10" r="7.5" />
       <path {...stroke} d="M10 5.5v9M5.5 10h9M8.5 7 10 5.5 11.5 7M8.5 13l1.5 1.5 1.5-1.5M7 8.5 5.5 10 7 11.5M13 8.5l1.5 1.5-1.5 1.5" />
+    </svg>
+  ),
+  // pulse line: live network state
+  state: (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+      <path {...stroke} d="M2 10.5h3.5l2-5 3.5 9 2-4.5H18" />
     </svg>
   ),
   // warning triangle

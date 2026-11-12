@@ -20,6 +20,7 @@ import {
   LEVEL_LABEL,
   type SlashCommand,
 } from "./chatCommands";
+import { QUICK_ACTION_ID_PREFIX } from "./quickActions";
 import {
   ACCEPTED_IMAGE_TYPES,
   buildUserMessage,
@@ -285,11 +286,15 @@ function ToolCard({
   result,
   enter,
   stopped,
+  expanded,
 }: {
   name: string;
   args: unknown;
   result: any | undefined;
   enter?: boolean;
+  /** Always open, however long the output (quick actions: the user asked
+   *  for exactly this output). */
+  expanded?: boolean;
   /** The turn was stopped or errored, so a call with no result never ran. */
   stopped?: boolean;
 }) {
@@ -388,7 +393,7 @@ function ToolCard({
   return (
     <div className={`msg toolcard ${state}${enter ? " enter" : ""}`}>
       {hasBody && body ? (
-        <details open={state !== "ok" || lines <= 18}>
+        <details open={expanded || state !== "ok" || lines <= 18}>
           <summary className="tool-head">
             {head}
             <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
@@ -538,6 +543,7 @@ function renderMessage(
             args={c.arguments}
             result={c.id ? results.get(c.id) : undefined}
             enter={enter}
+            expanded={typeof c.id === "string" && c.id.startsWith(QUICK_ACTION_ID_PREFIX)}
             stopped={m.stopReason === "aborted" || m.stopReason === "error"}
           />,
         );

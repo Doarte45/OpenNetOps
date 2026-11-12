@@ -282,3 +282,102 @@ async def test_same_device_batches_are_serialized(stores, monkeypatch):
     # Two R1 batches must never overlap; both R1 sessions did happen.
     assert peaks["10.0.0.1"] == 1
     assert sum(1 for c in FakeConn.instances if c.kwargs["host"] == "10.0.0.1") == 2
+
+
+# ---- console transport ------------------------------------------------------
+
+
+def _console_topology(credential_ref: str = "") -> TopologyStore:
+    topo = TopologyStore()
+    count, warnings = topo.load(
+        {
+            "topology": {
+                "nodes": [
+                    {
+                        "name": "C1",
+                        "netops": {
+                            "vendor": "vyos",
+                            "mgmt_ip": "",
+                            "transport": "console",
+                            "console_host": "10.0.0.5",
+                            "console_port": 5000,
+                            "credential_ref": credential_ref,
+                        },
+                    },
+                    {
+                        "name": "PC1",
+                        "netops": {
+                            "vendor": "vpcs",
+                            "transport": "console",
+                            "console_host": "10.0.0.5",
+                            "console_port": 5006,
+                        },
+                    },
+                ]
+            }
+        }
+    )
+    assert count == 2
+    return topo
+
+
+async def test_console_device_goes_through_open_console(stores, monkeypatch):
+    _, creds = stores
+    calls: list[dict] = []
+
+    def fake_open_console(**kwargs):
+        calls.append(kwargs)
+        return FakeConn()
+
+    monkeypatch.setattr(ex_mod.console_module, "open_console", fake_open_console)
+    ex = Executor(_console_topology("lab"), creds)
+    r1, r2 = await ex.execute(
+        [
+            {"device": "C1", "mode": "show", "commands": ["show version"]},
+            {"device": "PC1", "mode": "show", "commands": ["show ip"]},
+        ]
+    )
+    assert r1.ok and r2.ok
+    by_port = {c["port"]: c for c in calls}
+    assert by_port[5000]["host"] == "10.0.0.5"
+    assert by_port[5000]["vendor"] == "vyos"
+    assert (by_port[5000]["username"], by_port[5000]["password"]) == ("admin", "pw")
+    # No credential on the VPCS node: it runs without one.
+    assert by_port[5006]["username"] is None
+    assert by_port[5006]["vendor"] == "vpcs"
+
+
+async def test_console_login_os_without_credential_fails_fast(stores, monkeypatch):
+    _, creds = stores
+
+    def fake_open_console(**kwargs):
+        raise AssertionError("should not connect without a credential")
+
+    monkeypatch.setattr(ex_mod.console_module, "open_console", fake_open_console)
+    ex = Executor(_console_topology(""), creds)
+    (r,) = await ex.execute([{"device": "C1", "mode": "show", "commands": ["show version"]}])
+    assert not r.ok
+    assert "vyos consoles always ask for a login" in r.error
+    assert "inspector" in r.error
+
+
+def test_console_topology_validation():
+    topo = TopologyStore()
+    _, warnings = topo.load(
+        {
+            "topology": {
+                "nodes": [
+                    {"name": "A", "netops": {"vendor": "vyos", "transport": "console"}},
+                    {"name": "B", "netops": {"vendor": "vpcs", "mgmt_ip": "1.2.3.4", "credential_ref": "x"}},
+                    {"name": "C", "netops": {"vendor": "linux", "transport": "telepathy", "mgmt_ip": "1.1.1.1", "credential_ref": "x"}},
+                ]
+            }
+        }
+    )
+    codes = {(w.node_name, w.code) for w in warnings}
+    assert ("A", "missing_console") in codes
+    assert ("A", "missing_credential") in codes  # VyOS always asks for a login
+    assert ("A", "missing_mgmt_ip") not in codes  # no mgmt IP needed on console
+    assert ("B", "console_only_vendor") in codes
+    assert ("C", "invalid_transport") in codes
+    assert topo.get("C").transport == "ssh"

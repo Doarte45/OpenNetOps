@@ -310,7 +310,8 @@ function CredentialForm({
   const isCreate = mode === "create";
   const canSubmit =
     isCreate
-      ? ref.trim() && username.trim() && password
+      ? // Password may be empty: some lab images (e.g. Arista vEOS admin) have none.
+        ref.trim() && username.trim()
       : username.trim() || password || enablePassword || clearEnable;
 
   async function submit() {
@@ -338,7 +339,7 @@ function CredentialForm({
       <label style={{ fontSize: 12, opacity: 0.8, marginTop: 8, display: "block" }}>Username</label>
       <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="admin" />
       <label style={{ fontSize: 12, opacity: 0.8, marginTop: 8, display: "block" }}>
-        Password {isCreate ? "" : "(leave blank to keep current)"}
+        Password {isCreate ? "(may be empty)" : "(leave blank to keep current)"}
       </label>
       <input
         type="password"

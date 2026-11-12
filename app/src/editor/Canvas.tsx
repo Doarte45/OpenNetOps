@@ -19,6 +19,15 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { getNodesBounds } from "reactflow";
+import { useGns3 } from "../gns3/gns3Store";
+import {
+  confirmGns3Removal,
+  gns3InterfaceFor,
+  nodeFromTemplate,
+  reportGns3Issue,
+} from "../gns3/gns3Sync";
+import { Gns3TemplatePicker } from "../gns3/Gns3TemplatePicker";
+import { Gns3SyncBar } from "../gns3/Gns3SyncBar";
 
 /** Breathing room around the topology when fitting it to the viewport. */
 const FIT_PADDING = 0.14;
@@ -102,16 +111,60 @@ import { nextInterfaceName } from "./interfaces";
 import {
   genId,
   useTopology,
+  type OnopsLink,
+  type OnopsNode,
   type SelectionItem,
 } from "./topologyStore";
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 import { deriveReadiness } from "./readiness";
+import { useCredentialRefs } from "./credentialRefsStore";
 import { quickActionsFor } from "../agent/quickActions";
 import { registerFitView, registerFocusNodes } from "./canvasBridge";
 import { MOD } from "./shortcuts";
 import { FOCUS_MARGIN, planFocus, unionBox } from "./focusPlan";
 import { prefersReducedMotion } from "../motion";
 import { IconPortLabels } from "../ui/icons";
+
+/** Interface names for a new link. GNS3 nodes get their first free real
+ *  port, and a node with none left refuses the link (returns null). */
+function pickLinkInterfaces(
+  src: OnopsNode,
+  tgt: OnopsNode,
+  links: OnopsLink[],
+): { source?: string; target?: string } | null {
+  const one = (n: OnopsNode): { name?: string; error?: string } => {
+    const g = gns3InterfaceFor(n, links);
+    if (g) return g;
+    const used = links.flatMap((l) => {
+      const out: string[] = [];
+      if (l.source === n.id && l.source_interface) out.push(l.source_interface);
+      if (l.target === n.id && l.target_interface) out.push(l.target_interface);
+      return out;
+    });
+    return { name: nextInterfaceName(n.netops?.vendor ?? "fake", used) };
+  };
+  const a = one(src);
+  const b = one(tgt);
+  if (a.error || b.error) {
+    reportGns3Issue(a.error ?? b.error!);
+    return null;
+  }
+  return { source: a.name, target: b.name };
+}
+
+function uniqueNodeName(base: string, start: number): string {
+  const taken = new Set(useTopology.getState().nodes.map((n) => n.name.toLowerCase()));
+  let i = start;
+  while (taken.has(`${base}${i}`.toLowerCase())) i += 1;
+  return `${base}${i}`;
+}
+
+function selectedNodeIdsNow(): string[] {
+  return useTopology
+    .getState()
+    .selection.filter((s) => s.kind === "node")
+    .map((s) => s.id);
+}
 
 /** How long an entity-chip pan takes. */
 const FOCUS_PAN_MS = 300;
@@ -138,9 +191,10 @@ interface CanvasProps {
   /** Empty-state actions. */
   onOpenExample?: () => void;
   onOpen?: () => void;
+  onOpenGns3?: () => void;
 }
 
-function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen, onToggleInterfaceLabels, rightInset = 0 }: CanvasProps) {
+function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen, onOpenGns3, onToggleInterfaceLabels, rightInset = 0 }: CanvasProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   // True while the camera should follow the canvas size (see the resize
   // observer below); cleared once the user pans or zooms.
@@ -157,6 +211,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   const selection = useTopology((s) => s.selection);
   const toolMode = useTopology((s) => s.toolMode);
   const backendWarnings = useTopology((s) => s.backendWarnings);
+  const knownCredentialRefs = useCredentialRefs((s) => s.known);
 
   const addNode = useTopology((s) => s.addNode);
   const updateNode = useTopology((s) => s.updateNode);
@@ -245,7 +300,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           draggable,
         } as Node;
       }
-      const readiness = deriveReadiness(n, backendWarnings);
+      const readiness = deriveReadiness(n, backendWarnings, knownCredentialRefs);
       return {
         id: n.id,
         type: "device",
@@ -285,7 +340,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       } as Node);
     }
     return list;
-  }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings]);
+  }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings, knownCredentialRefs]);
 
   const rfEdges: Edge<DeviceEdgeData>[] = useMemo(() => {
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
@@ -433,23 +488,17 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       const tgtNode = state.nodes.find((n) => n.id === conn.target);
       // Don't draw links from/to annotation shapes.
       if (srcNode?.shape || tgtNode?.shape) return;
-      const usedOn = (nodeId: string) =>
-        state.links.flatMap((l) => {
-          const out: string[] = [];
-          if (l.source === nodeId && l.source_interface) out.push(l.source_interface);
-          if (l.target === nodeId && l.target_interface) out.push(l.target_interface);
-          return out;
-        });
-      const srcVendor = srcNode?.netops?.vendor ?? "fake";
-      const tgtVendor = tgtNode?.netops?.vendor ?? "fake";
+      if (!srcNode || !tgtNode) return;
+      const ifaces = pickLinkInterfaces(srcNode, tgtNode, state.links);
+      if (!ifaces) return;
       addLink({
         id: genId(),
         source: conn.source,
         target: conn.target,
         source_handle: conn.sourceHandle ?? undefined,
         target_handle: conn.targetHandle ?? undefined,
-        source_interface: nextInterfaceName(srcVendor, usedOn(conn.source)),
-        target_interface: nextInterfaceName(tgtVendor, usedOn(conn.target)),
+        source_interface: ifaces.source,
+        target_interface: ifaces.target,
       });
     },
     [addLink],
@@ -500,23 +549,19 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         clearLinkSource();
         return;
       }
-      const usedOn = (nodeId: string) =>
-        state.links.flatMap((l) => {
-          const out: string[] = [];
-          if (l.source === nodeId && l.source_interface) out.push(l.source_interface);
-          if (l.target === nodeId && l.target_interface) out.push(l.target_interface);
-          return out;
-        });
-      const srcVendor = src.netops?.vendor ?? "fake";
-      const tgtVendor = clicked.netops?.vendor ?? "fake";
+      const ifaces = pickLinkInterfaces(src, clicked, state.links);
+      if (!ifaces) {
+        clearLinkSource();
+        return;
+      }
       addLink({
         id: genId(),
         source: linkSourceId,
         target: node.id,
         source_handle: "c",
         target_handle: "c",
-        source_interface: nextInterfaceName(srcVendor, usedOn(linkSourceId)),
-        target_interface: nextInterfaceName(tgtVendor, usedOn(node.id)),
+        source_interface: ifaces.source,
+        target_interface: ifaces.target,
       });
       // Stay in link mode for chaining; just clear the pending source.
       clearLinkSource();
@@ -598,6 +643,29 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         .getState()
         .nodes.filter((n) => n.kind === kind).length;
       const baseName = sym.label.replace(/\s+/g, "");
+      if (useTopology.getState().gns3Link) {
+        if (useGns3.getState().live) {
+          // Ask which GNS3 template to create it from, right where it landed.
+          setTemplateDrop({
+            kind,
+            label: sym.label,
+            screenX: e.clientX,
+            screenY: e.clientY,
+            node: {
+              id,
+              name: uniqueNodeName(baseName, existingCount + 1),
+              kind,
+              x: position.x - DEVICE_BOX / 2,
+              y: position.y - DEVICE_BOX / 2,
+            },
+          });
+          return;
+        }
+        reportGns3Issue(
+          "Not connected to the GNS3 server, so the new device is on the canvas only. " +
+            "Connect, then use “Create in GNS3” in its inspector.",
+        );
+      }
       addNode({
         id,
         name: `${baseName}${existingCount + 1}`,
@@ -613,6 +681,13 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     },
     [rf, addNode, setToolMode],
   );
+  const [templateDrop, setTemplateDrop] = useState<{
+    kind: string;
+    label: string;
+    screenX: number;
+    screenY: number;
+    node: { id: string; name: string; kind: string; x: number; y: number };
+  } | null>(null);
 
   // Right-click on a node opens the context menu. If the node isn't already
   // in the selection, replace selection with just it (standard editor UX).
@@ -673,6 +748,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           copySelection();
           return;
         case "cut":
+          if (!confirmGns3Removal(selectedIds)) return;
           cutSelection();
           return;
         case "paste":
@@ -682,6 +758,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           duplicateSelection();
           return;
         case "delete":
+          if (!confirmGns3Removal(selectedIds)) return;
           removeSelected();
           return;
         case "front":
@@ -756,7 +833,9 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           if (useTopology.getState().selection.length === 0) return;
           e.preventDefault();
           if (key === "c") copySelection();
-          else if (key === "x") cutSelection();
+          else if (key === "x") {
+            if (confirmGns3Removal(selectedNodeIdsNow())) cutSelection();
+          }
           else duplicateSelection();
           return;
         }
@@ -795,6 +874,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       if (e.key !== "Delete" && e.key !== "Backspace") return;
       if (useTopology.getState().selection.length === 0) return;
       e.preventDefault();
+      if (!confirmGns3Removal(selectedNodeIdsNow())) return;
       removeSelected();
     }
     window.addEventListener("keydown", onKey);
@@ -990,6 +1070,22 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       onDrop={onDrop}
       onMouseDown={onCanvasMouseDown}
     >
+      <Gns3SyncBar />
+      {templateDrop && (
+        <Gns3TemplatePicker
+          kind={templateDrop.kind}
+          kindLabel={templateDrop.label}
+          x={templateDrop.screenX}
+          y={templateDrop.screenY}
+          onCancel={() => setTemplateDrop(null)}
+          onPick={(t) => {
+            const drop = templateDrop;
+            setTemplateDrop(null);
+            addNode(nodeFromTemplate(t, drop.node));
+            setToolMode("select");
+          }}
+        />
+      )}
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
@@ -1010,6 +1106,10 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         onNodeDragStart={beginHistoryEntry}
         onSelectionDragStart={beginHistoryEntry}
         deleteKeyCode={null}
+        // In link mode a click only picks a link end: selecting would open
+        // the inspector over the canvas (and pan the view to make room),
+        // hiding or moving the device you're about to click next.
+        elementsSelectable={toolMode !== "link"}
         panOnDrag={panOnDrag}
         selectionOnDrag={selectionOnDrag}
         selectionMode={SelectionMode.Partial}
@@ -1093,6 +1193,11 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
               {onOpen && (
                 <button className="btn" onClick={onOpen}>
                   Open file…
+                </button>
+              )}
+              {onOpenGns3 && (
+                <button className="btn" onClick={onOpenGns3}>
+                  Open from GNS3…
                 </button>
               )}
             </div>

@@ -961,6 +961,115 @@ ipcMain.handle("settings:clearApiKey", async (): Promise<void> => {
   await pushApiKeyWhenReady(null);
 });
 
+// ---------------- GNS3 server profile ----------------
+//
+// The last GNS3 server the user connected to: address + username in plain
+// JSON, password (only when "remember" is ticked) encrypted with safeStorage
+// like the OpenRouter key. Main performs the sidecar /gns3/connect call itself
+// so a remembered password is never handed back to the renderer.
+
+interface Gns3Profile {
+  url: string;
+  username: string;
+}
+
+function gns3ProfilePath(): string {
+  return join(app.getPath("userData"), "gns3.json");
+}
+
+function gns3PasswordPath(): string {
+  return join(app.getPath("userData"), "gns3.password.enc");
+}
+
+function readGns3Profile(): Gns3Profile | null {
+  try {
+    const raw = JSON.parse(readFileSync(gns3ProfilePath(), "utf-8"));
+    if (raw && typeof raw.url === "string" && raw.url.trim()) {
+      return { url: raw.url, username: typeof raw.username === "string" ? raw.username : "" };
+    }
+  } catch {
+    /* missing or unreadable: no profile */
+  }
+  return null;
+}
+
+function readGns3Password(): string | null {
+  const p = gns3PasswordPath();
+  if (!existsSync(p) || !safeStorage.isEncryptionAvailable()) return null;
+  try {
+    return safeStorage.decryptString(Buffer.from(readFileSync(p, "utf-8"), "base64"));
+  } catch (e) {
+    console.warn("[main] failed to read gns3.password.enc:", e);
+    return null;
+  }
+}
+
+function writeGns3Profile(profile: Gns3Profile, password: string | null | undefined): void {
+  const p = gns3ProfilePath();
+  writeFileSync(`${p}.tmp`, JSON.stringify(profile, null, 2), "utf-8");
+  renameSync(`${p}.tmp`, p);
+  if (password === undefined) return; // keep whatever is stored
+  const pw = gns3PasswordPath();
+  if (password === null || !safeStorage.isEncryptionAvailable()) {
+    if (existsSync(pw)) rmSync(pw);
+    return;
+  }
+  writeFileSync(`${pw}.tmp`, safeStorage.encryptString(password).toString("base64"), "utf-8");
+  renameSync(`${pw}.tmp`, pw);
+}
+
+ipcMain.handle(
+  "gns3:getProfile",
+  async (): Promise<{ url: string; username: string; hasPassword: boolean } | null> => {
+    const profile = readGns3Profile();
+    if (!profile) return null;
+    return { ...profile, hasPassword: existsSync(gns3PasswordPath()) };
+  },
+);
+
+ipcMain.handle("gns3:connect", async (_e, req: unknown): Promise<unknown> => {
+  const r = (req ?? {}) as Record<string, unknown>;
+  const url = typeof r.url === "string" ? r.url.trim() : "";
+  const username = typeof r.username === "string" ? r.username.trim() : "";
+  if (!url) throw new Error("GNS3 server address is required");
+  const typed = typeof r.password === "string" ? r.password : null;
+  const saved = readGns3Profile();
+  // No password typed: reuse the remembered one, but only for the same
+  // server and user it was saved for.
+  const password =
+    typed ??
+    (saved && saved.url === url && saved.username === username ? readGns3Password() : null);
+
+  const info = await startSidecar();
+  const res = await fetch(`http://127.0.0.1:${info.port}/gns3/connect`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${info.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ url, username: username || null, password }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { detail?: unknown; url?: unknown };
+  if (!res.ok) {
+    throw new Error(typeof body?.detail === "string" ? body.detail : `HTTP ${res.status}`);
+  }
+  // Remember the server on success. The password follows the checkbox when
+  // one was typed; otherwise whatever was stored stays as it is.
+  // Saved under the sidecar's normalized URL (e.g. "10.0.0.5" ->
+  // "http://10.0.0.5:3080"), which is also what imported documents record,
+  // so a document can find its server's profile to reconnect.
+  const remember = r.remember === true;
+  const savedUrl = typeof body?.url === "string" ? body.url : url;
+  writeGns3Profile(
+    { url: savedUrl, username },
+    typed === null ? undefined : remember ? typed : null,
+  );
+  return body;
+});
+
+ipcMain.handle("gns3:forget", async (): Promise<void> => {
+  for (const p of [gns3ProfilePath(), gns3PasswordPath()]) {
+    if (existsSync(p)) rmSync(p);
+  }
+});
+
 // ---------------- models: OpenRouter catalog ----------------
 //
 // The model picker searches OpenRouter's public catalog (no key needed). It's

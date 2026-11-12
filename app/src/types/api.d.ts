@@ -114,6 +114,18 @@ export interface OperationRecord {
   error?: string;
 }
 
+export interface Gns3Project {
+  project_id: string;
+  name: string;
+  status: string;
+}
+
+export interface Gns3ConnectResult {
+  url: string;
+  version: string;
+  projects: Gns3Project[];
+}
+
 export interface Api {
   getSidecar(): Promise<SidecarInfo>;
   openTopologyFile(): Promise<OpenedFile | null>;
@@ -157,6 +169,20 @@ export interface Api {
      *  falls back to the last copy saved on disk when OpenRouter is
      *  unreachable (empty `models` if there has never been one). */
     catalog(force?: boolean): Promise<CatalogSnapshot>;
+  };
+  gns3: {
+    /** The last GNS3 server connected to (never includes the password). */
+    getProfile(): Promise<{ url: string; username: string; hasPassword: boolean } | null>;
+    /** Connect the sidecar to a GNS3 server. Omit `password` to reuse the
+     *  remembered one for the same server and user. Rejects with the
+     *  server's error message. */
+    connect(req: {
+      url: string;
+      username: string;
+      password?: string;
+      remember: boolean;
+    }): Promise<Gns3ConnectResult>;
+    forget(): Promise<void>;
   };
   onTopologyOpened(cb: (path: string) => void): () => void;
   /** The sidecar crashed and main is respawning it. */

@@ -19,7 +19,9 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .vendors import VENDOR_TO_DEVICE_TYPE
+from .vendors import CONSOLE_LOGIN_OPTIONAL_VENDORS, CONSOLE_ONLY_VENDORS, VENDOR_TO_DEVICE_TYPE
+
+Transport = Literal["ssh", "console"]
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,11 @@ class Device:
     mgmt_port: int
     credential_ref: str
     tags: tuple[str, ...] = ()
+    # "ssh" = netmiko to mgmt_ip:mgmt_port. "console" = telnet to a GNS3 (or
+    # terminal-server) console at console_host:console_port; see console.py.
+    transport: Transport = "ssh"
+    console_host: str = ""
+    console_port: int = 0
 
 
 Severity = Literal["error", "warning", "info"]
@@ -65,6 +72,9 @@ class _NetopsBlock(BaseModel):
     mgmt_port: Optional[Any] = None  # validated manually so we can warn on bad ints
     credential_ref: Optional[str] = None
     tags: Optional[list[str]] = None
+    transport: Optional[str] = None
+    console_host: Optional[str] = None
+    console_port: Optional[Any] = None
 
 
 class _TopologyNode(BaseModel):
@@ -174,8 +184,89 @@ class TopologyStore:
                 continue
 
             is_fake = vendor == "fake"
+            transport_raw = (netops.transport or "ssh").strip().lower()
+            if transport_raw not in ("ssh", "console"):
+                warnings.append(
+                    TopologyWarning(
+                        severity="warning",
+                        code="invalid_transport",
+                        message=f"{name}: unknown transport {netops.transport!r}; using ssh.",
+                        node_id=node_id,
+                        node_name=name,
+                        field="transport",
+                    )
+                )
+                transport_raw = "ssh"
+            transport: Transport = transport_raw  # type: ignore[assignment]
+            if vendor in CONSOLE_ONLY_VENDORS and transport != "console" and not is_fake:
+                warnings.append(
+                    TopologyWarning(
+                        severity="warning",
+                        code="console_only_vendor",
+                        message=f"{name}: {vendor} has no SSH server; switch the connection to console.",
+                        node_id=node_id,
+                        node_name=name,
+                        field="transport",
+                    )
+                )
+
+            console_host = (netops.console_host or "").strip()
+            console_port = 0
+            if transport == "console" and not is_fake:
+                try:
+                    console_port = int(netops.console_port or 0)
+                    if not (0 < console_port <= 65535):
+                        raise ValueError
+                except (TypeError, ValueError):
+                    console_port = 0
+                if not console_host or not console_port:
+                    warnings.append(
+                        TopologyWarning(
+                            severity="warning",
+                            code="missing_console",
+                            message=f"{name}: console connection needs a host and port; commands will fail to connect.",
+                            node_id=node_id,
+                            node_name=name,
+                            field="console_port",
+                        )
+                    )
+
             credential_ref = (netops.credential_ref or "").strip()
-            if not credential_ref and not is_fake:
+            # Consoles may need no login at all (VPCS, an already logged-in
+            # shell), so a credential is optional there; console.py reports
+            # clearly if the device does ask for one.
+            if not credential_ref and not is_fake and transport == "console":
+                if vendor not in CONSOLE_LOGIN_OPTIONAL_VENDORS:
+                    # Still indexed so the agent sees it; the executor refuses
+                    # to run with a clear message.
+                    warnings.append(
+                        TopologyWarning(
+                            severity="warning",
+                            code="missing_credential",
+                            message=(
+                                f"{name}: {vendor} consoles always ask for a login; "
+                                "assign a credential."
+                            ),
+                            node_id=node_id,
+                            node_name=name,
+                            field="credential_ref",
+                        )
+                    )
+                elif vendor not in CONSOLE_ONLY_VENDORS:
+                    warnings.append(
+                        TopologyWarning(
+                            severity="info",
+                            code="console_no_credential",
+                            message=(
+                                f"{name}: no credential set — fine if the console doesn't ask "
+                                "for a login, otherwise assign one."
+                            ),
+                            node_id=node_id,
+                            node_name=name,
+                            field="credential_ref",
+                        )
+                    )
+            elif not credential_ref and not is_fake:
                 warnings.append(
                     TopologyWarning(
                         severity="error",
@@ -189,7 +280,7 @@ class TopologyStore:
                 continue
 
             mgmt_ip = (netops.mgmt_ip or "").strip()
-            if not mgmt_ip and not is_fake:
+            if not mgmt_ip and not is_fake and transport == "ssh":
                 # Indexed but unusable — the executor will fail when called, but
                 # the user can still see the device in agent context.
                 warnings.append(
@@ -252,6 +343,9 @@ class TopologyStore:
                 mgmt_port=mgmt_port,
                 credential_ref=credential_ref,
                 tags=tags,
+                transport=transport,
+                console_host=console_host,
+                console_port=console_port,
             )
 
             if is_fake:

@@ -62,7 +62,7 @@ describe("run_commands approval gate", () => {
   it("marks every approval-gated tool sequential so two prompts can't overlap", () => {
     const { tools } = toolsWith(async () => "approve");
     const mode = (n: string) => tools.find((t) => t.name === n)?.executionMode;
-    for (const n of ["run_commands", "generate_topology", "remove_items", "relayout", "arrange_nodes"]) {
+    for (const n of ["run_commands", "generate_topology", "add_nodes", "remove_items", "relayout", "arrange_nodes"]) {
       expect(mode(n)).toBe("sequential");
     }
   });

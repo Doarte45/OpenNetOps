@@ -28,6 +28,27 @@ server-side. The provider key never reaches the renderer.
   interface auto-naming, inspector editing, annotations (text/shapes),
   undo/redo, copy/paste, context menus, automatic layout, and `.gns3`
   import (import-only; saving always writes `.onops`).
+- **GNS3 server integration** — `File → Open from GNS3 server…` connects to
+  a GNS3 server (address, optional username/password, remembered with the OS
+  keyring), lists its projects, and opens one onto the canvas with real node
+  positions, interface names and drawings. Each device's OS is detected from
+  its node type, template and disk image (VyOS, MikroTik, Arista, Cisco
+  IOS/XE/XR/NX-OS/ASA, Junos, Linux, VPCS…); anything unrecognised is picked
+  once per template in the inspector and remembered. Devices are reached over
+  their **GNS3 telnet console** by default, so no management IPs are needed;
+  switch a device to SSH in the inspector once it has a reachable management
+  address. The canvas shows live run state (stopped nodes are dimmed) and the
+  inspector can start, stop and reload nodes. A credential picked for one node
+  is applied to the other nodes from the same template. Edits are made in
+  the GNS3 project too: dropping a device asks which GNS3 template to create
+  it from, links use the node's real ports (a node with none free refuses
+  the link), and moves, renames and deletes (with confirmation; undo
+  recreates a deleted node blank) are pushed as they happen. Anything GNS3
+  refuses is reported without rolling back the rest. **Refresh** re-reads
+  the project to pick up changes made in the GNS3 GUI. A saved file remembers
+  what it last agreed with GNS3, so on reopening, edits made while
+  disconnected are pushed, changes made in GNS3 meanwhile are pulled in, and
+  where both changed the same thing GNS3 wins (and you're told).
 - **Agent chat** — the agent can list devices (including your current canvas
   selection), run show/config command batches, and edit the diagram
   (`generate_topology`, `add_nodes`, `add_links`, `remove_items`,

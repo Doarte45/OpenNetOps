@@ -12,10 +12,11 @@ import time
 from dataclasses import dataclass, field
 from typing import Literal, Optional
 
-from .creds import CredentialStore
+from .creds import Credential, CredentialStore
+from . import console as console_module
 from . import fake_device
 from .topology import Device, TopologyStore
-from .vendors import device_type_for
+from .vendors import CONSOLE_LOGIN_OPTIONAL_VENDORS, device_type_for
 
 # netmiko is heavy (paramiko + cryptography native libs); importing it here would
 # stall sidecar startup. Load it lazily on first real connection instead. Kept as a
@@ -67,17 +68,35 @@ def _truncate(text: str, line_limit: int) -> tuple[str, bool]:
     return f"{head}\n... [truncated {len(lines) - line_limit} lines]", True
 
 
-def _run_batch_sync(
+def open_connection(
     device: Device,
-    mode: Mode,
-    commands: list[str],
-    username: str,
-    password: str,
+    username: Optional[str],
+    password: Optional[str],
     enable_password: Optional[str],
-    line_limit: int,
     conn_timeout: float,
-    read_timeout: float,
-) -> BatchResult:
+):
+    """Open a netmiko connection over the device's transport (SSH or console)."""
+    if device.transport == "console":
+        conn = console_module.open_console(
+            host=device.console_host,
+            port=device.console_port,
+            vendor=device.vendor,
+            username=username,
+            password=password,
+            secret=enable_password,
+            conn_timeout=conn_timeout,
+            connect_handler=_connect_handler(),
+        )
+        # A console can land at a user-mode prompt (IOS ">"); try to reach
+        # privileged mode even without an enable secret — on lab images that
+        # usually just works, and failure leaves us where we were.
+        if not enable_password and device.vendor.startswith(("cisco_", "arista_")):
+            try:
+                if not conn.check_enable_mode():
+                    conn.enable()
+            except Exception:
+                pass
+        return conn
     conn_params = {
         "device_type": device_type_for(device.vendor),
         "host": device.mgmt_ip,
@@ -88,10 +107,25 @@ def _run_batch_sync(
     }
     if enable_password:
         conn_params["secret"] = enable_password
+    return _connect_handler()(**conn_params)
 
+
+def _run_batch_sync(
+    device: Device,
+    mode: Mode,
+    commands: list[str],
+    username: Optional[str],
+    password: Optional[str],
+    enable_password: Optional[str],
+    line_limit: int,
+    conn_timeout: float,
+    read_timeout: float,
+) -> BatchResult:
     results: list[CommandResult] = []
     try:
-        with _connect_handler()(**conn_params) as conn:
+        with open_connection(
+            device, username, password, enable_password, conn_timeout
+        ) as conn:
             if enable_password:
                 conn.enable()
             if mode == "config":
@@ -215,10 +249,27 @@ class Executor:
         if device.vendor == "fake":
             return _run_fake_batch(device, mode, commands, self._line_limit)
 
-        try:
-            cred = self._creds.get(device.credential_ref)
-        except KeyError as e:
-            return BatchResult(device=device_name, mode=mode, ok=False, error=str(e))
+        cred: Optional[Credential] = None
+        if (
+            not device.credential_ref
+            and device.transport == "console"
+            and device.vendor not in CONSOLE_LOGIN_OPTIONAL_VENDORS
+        ):
+            # Fail fast instead of connecting just to hit the login prompt.
+            return BatchResult(
+                device=device_name,
+                mode=mode,
+                ok=False,
+                error=(
+                    f"no credential assigned — {device.vendor} consoles always ask for a "
+                    "login. Pick a credential for this device in the inspector."
+                ),
+            )
+        if device.credential_ref or device.transport != "console":
+            try:
+                cred = self._creds.get(device.credential_ref)
+            except KeyError as e:
+                return BatchResult(device=device_name, mode=mode, ok=False, error=str(e))
 
         async with self._lock_for(device.name), self._semaphore:
             # Overall backstop so a response always comes back even if netmiko
@@ -227,6 +278,7 @@ class Executor:
             # free it; this wait_for only bounds the API response time.
             timeout = (
                 self._conn_timeout
+                + (console_module.LOGIN_DEADLINE if device.transport == "console" else 0)
                 + self._read_timeout * max(len(commands), 1)
                 + BATCH_TIMEOUT_MARGIN
             )
@@ -237,9 +289,9 @@ class Executor:
                         device,
                         mode,
                         commands,
-                        cred.username,
-                        cred.password,
-                        cred.enable_password,
+                        cred.username if cred else None,
+                        cred.password if cred else None,
+                        cred.enable_password if cred else None,
                         self._line_limit,
                         self._conn_timeout,
                         self._read_timeout,

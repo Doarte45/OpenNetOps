@@ -18,6 +18,21 @@ import { NodePalette } from "./editor/NodePalette";
 import { Canvas } from "./editor/Canvas";
 import { CanvasToolbar } from "./editor/CanvasToolbar";
 import { FileMenu } from "./editor/FileMenu";
+import { Gns3Modal } from "./gns3/Gns3Modal";
+import { useGns3, useGns3Sync } from "./gns3/gns3Store";
+import {
+  adoptCanvasAsGns3State,
+  closeGns3Project,
+  installGns3Sync,
+  noteGns3ProjectOpened,
+  refreshFromGns3,
+} from "./gns3/gns3Sync";
+import {
+  applyCredentialDefaults,
+  loadTemplateDefaults,
+  vendorOverrides,
+} from "./gns3/templateDefaults";
+import type { Gns3Project } from "./types/api";
 import { Inspector } from "./editor/Inspector";
 import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
 import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
@@ -29,8 +44,9 @@ import { HelpOverlay } from "./editor/HelpOverlay";
 import { MOD } from "./editor/shortcuts";
 import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
+import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
-import { findQuickAction, runQuickAction } from "./agent/quickActions";
+import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
 import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
 
 /** The app mark: a hub with four spokes, same as build/icon.svg. */
@@ -99,7 +115,11 @@ export function App() {
   const [credsUnlocked, setCredsUnlocked] = useState(false);
   const [, setCredPath] = useState<string | null>(null);
   const [credentialRefs, setCredentialRefs] = useState<string[]>([]);
+  useEffect(() => {
+    useCredentialRefs.setState({ known: credsUnlocked ? credentialRefs : null });
+  }, [credsUnlocked, credentialRefs]);
   const [credentialManagerOpen, setCredentialManagerOpen] = useState(false);
+  const [gns3ModalOpen, setGns3ModalOpen] = useState(false);
   const [modelManagerOpen, setModelManagerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -221,7 +241,12 @@ export function App() {
   const setFilePath = useTopology((s) => s.setFilePath);
   const markClean = useTopology((s) => s.markClean);
   const setBackendWarnings = useTopology((s) => s.setBackendWarnings);
+  const tGns3Link = useTopology((s) => s.gns3Link);
+  useGns3Sync(sidecar, tGns3Link);
+  useEffect(() => installGns3Sync(), []);
 
+  const gns3Live = useGns3((s) => s.live);
+  const gns3StatusMap = useGns3((s) => s.status);
   // Build the TopologyView the agent sees from the same store, derived.
   const topologyView: TopologyView = useMemo(() => {
     const nameById = new Map(tNodes.map((n) => [n.id, n.name]));
@@ -240,6 +265,8 @@ export function App() {
           vendor: n.netops!.vendor,
           mgmt_ip: n.netops!.mgmt_ip,
           tags: n.netops!.tags ?? [],
+          transport: n.netops!.transport ?? "ssh",
+          gns3_status: n.gns3 && gns3Live ? gns3StatusMap[n.gns3.node_id] ?? null : undefined,
         })),
       links: tLinks
         .map((l) => {
@@ -256,7 +283,7 @@ export function App() {
         .filter((x): x is NonNullable<typeof x> => x !== null),
       selected_devices: selectedDevices,
     };
-  }, [tNodes, tLinks, tSelection]);
+  }, [tNodes, tLinks, tSelection, gns3Live, gns3StatusMap]);
   const topologyViewRef = useRef<TopologyView>(topologyView);
   topologyViewRef.current = topologyView;
 
@@ -468,7 +495,7 @@ export function App() {
     if (Array.isArray(seed) && seed.length > 0) {
       // The agent's message format is the same shape we persisted, so we can
       // cast without conversion.
-      (next.state as { messages: unknown[] }).messages = seed;
+      (next.state as { messages: unknown[] }).messages = repairQuickActionCalls(seed);
     }
     agentKeyRef.current++;
     agentSessionRef.current.set(next, activeSessionId);
@@ -798,6 +825,28 @@ export function App() {
       alert(`Failed to parse topology JSON: ${e}`);
     }
   }
+  function onOpenGns3() {
+    setGns3ModalOpen(true);
+  }
+  /** Import a project from the connected GNS3 server onto the canvas. Like
+   *  the example topology it starts unsaved; Save writes an .onops that
+   *  stays linked to the GNS3 project. */
+  async function openGns3Project(project: Gns3Project): Promise<void> {
+    if (!sidecar) throw new Error("The sidecar is not running yet.");
+    if (!confirmStopRun()) return;
+    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    const defaults = loadTemplateDefaults();
+    const doc = await sidecar.gns3Import(project.project_id, vendorOverrides(defaults));
+    applyCredentialDefaults(doc, defaults);
+    stopRun();
+    window.api.resetTopologyPath();
+    loadFromJSON(doc, null);
+    // Just read from the server, so it's the baseline canvas edits diff from.
+    adoptCanvasAsGns3State();
+    noteGns3ProjectOpened(project.project_id, project.status);
+    newSessionForPath(null);
+    setGns3ModalOpen(false);
+  }
   async function onOpenExample() {
     if (!confirmStopRun()) return;
     if (tDirty && !confirm("Discard unsaved changes?")) return;
@@ -960,6 +1009,14 @@ export function App() {
     { id: "file.new", group: "File", title: "New topology", shortcut: `${MOD}+N`, run: onNew },
     { id: "file.open", group: "File", title: "Open topology…", shortcut: `${MOD}+O`, run: () => void onOpen() },
     { id: "file.openExample", group: "File", title: "Open example topology", run: () => void onOpenExample() },
+    { id: "file.openGns3", group: "File", title: "Open from GNS3 server…", run: onOpenGns3 },
+    {
+      id: "file.refreshGns3",
+      group: "File",
+      title: "Refresh from GNS3",
+      run: () =>
+        void refreshFromGns3().catch((e) => alert(e instanceof Error ? e.message : String(e))),
+    },
     { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
     { id: "edit.undo", group: "Edit", title: "Undo", shortcut: `${MOD}+Z`, run: () => useTopology.getState().undo() },
@@ -1009,6 +1066,7 @@ export function App() {
             onNew={onNew}
             onOpen={() => void onOpen()}
             onOpenExample={() => void onOpenExample()}
+            onOpenGns3={onOpenGns3}
             onSave={() => void onSave()}
             onSaveAs={() => void onSaveAs()}
             onOpenCredentialManager={() => void openCredentialManager()}
@@ -1085,6 +1143,16 @@ export function App() {
         <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
       )}
       {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
+
+      {gns3ModalOpen && (
+        <Gns3Modal
+          onOpenProject={(p) => openGns3Project(p)}
+          onCloseProject={(p) => closeGns3Project(p.project_id, p.name)}
+          currentProjectId={tGns3Link?.project_id ?? null}
+          onConnected={(url) => useGns3.getState().setConnected(url)}
+          onClose={() => setGns3ModalOpen(false)}
+        />
+      )}
 
       {sidecar && credentialManagerOpen && credsUnlocked && (
         <CredentialManagerModal
@@ -1179,6 +1247,7 @@ export function App() {
           rightInset={tSelection.length > 0 ? INSPECTOR_WIDTH + 24 : 0}
           onOpenExample={() => void onOpenExample()}
           onOpen={() => void onOpen()}
+          onOpenGns3={onOpenGns3}
           showInterfaceLabels={showInterfaceLabels}
           onQuickAction={(deviceName, actionId) => {
             if (!agent || !sidecar) return;

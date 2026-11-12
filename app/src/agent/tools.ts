@@ -21,6 +21,10 @@ import {
 import { nextInterfaceName } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import { recordOperation } from "./operationHistoryStore";
+import { useGns3 } from "../gns3/gns3Store";
+import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
+import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
+import type { Gns3Template } from "../lib/sidecar";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -44,7 +48,7 @@ export type ApprovalRequest =
   | { kind: "commands"; batches: Batch[] }
   | {
       kind: "topology";
-      tool: "generate_topology" | "remove_items" | "relayout" | "arrange_nodes";
+      tool: "generate_topology" | "add_nodes" | "remove_items" | "relayout" | "arrange_nodes";
       summary: TopologyChangeSummary;
     };
 
@@ -55,6 +59,10 @@ export interface DeviceSummary {
   vendor: string;
   mgmt_ip: string;
   tags: string[];
+  /** "console" when reached through a (GNS3) console rather than SSH. */
+  transport?: "ssh" | "console";
+  /** Live GNS3 run state ("started", "stopped", …) when known. */
+  gns3_status?: string | null;
 }
 
 export interface LinkSummary {
@@ -153,6 +161,13 @@ const nodeSpecSchema = Type.Object({
   vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'cisco_ios', 'arista_eos', 'fake'). Defaults from kind." })),
   mgmt_ip: Type.Optional(Type.String()),
   tags: Type.Optional(Type.Array(Type.String())),
+  gns3_template: Type.Optional(
+    Type.String({
+      description:
+        "GNS3-linked topologies only: name of the GNS3 template to create the node from " +
+        "(list_devices lists them). Defaults to one matching the vendor and kind.",
+    }),
+  ),
 });
 
 const positionSchema = Type.Object(
@@ -291,10 +306,15 @@ function buildLink(
 
   const sTaken = takenIfacesByNode.get(sId) ?? [];
   const tTaken = takenIfacesByNode.get(tId) ?? [];
-  const sIface = spec.source_interface ?? nextInterfaceName(sVendor, sTaken);
-  const tIface = spec.target_interface ?? nextInterfaceName(tVendor, tTaken);
-  takenIfacesByNode.set(sId, [...sTaken, sIface]);
-  takenIfacesByNode.set(tId, [...tTaken, tIface]);
+  const sPick = gns3Port(sNode, spec.source_interface, sTaken);
+  const tPick = gns3Port(tNode, spec.target_interface, tTaken);
+  if (sPick?.error || tPick?.error) {
+    return { link: null, error: `${spec.source}<->${spec.target}: ${sPick?.error ?? tPick?.error}` };
+  }
+  const sIface = sPick ? sPick.name : spec.source_interface ?? nextInterfaceName(sVendor, sTaken);
+  const tIface = tPick ? tPick.name : spec.target_interface ?? nextInterfaceName(tVendor, tTaken);
+  if (sIface) takenIfacesByNode.set(sId, [...sTaken, sIface]);
+  if (tIface) takenIfacesByNode.set(tId, [...tTaken, tIface]);
 
   return {
     link: {
@@ -306,6 +326,71 @@ function buildLink(
     },
     error: null,
   };
+}
+
+/** Port choice for a link end on a GNS3 node: a real, free port. Null when
+ *  the node isn't a GNS3 node (use the vendor naming). A node still being
+ *  created has no known ports yet: name stays undefined and the GNS3 sync
+ *  picks a free port. */
+function gns3Port(
+  node: OnopsNode,
+  requested: string | undefined,
+  taken: string[],
+): { name?: string; error?: string } | null {
+  if (!isGns3Managed(node)) return null;
+  const ports = node.gns3?.ports ?? [];
+  if (ports.length === 0) return node.gns3?.node_id ? null : { name: requested };
+  if (requested) {
+    if (!ports.some((p) => p.name === requested)) {
+      return { error: `${node.name} has no port ${requested} (it has ${ports.map((p) => p.name).join(", ")})` };
+    }
+    if (taken.includes(requested)) return { error: `${node.name} ${requested} is already in use` };
+    return { name: requested };
+  }
+  const free = ports.find((p) => !taken.includes(p.name));
+  if (!free) return { error: `${node.name} has no free ports (all ${ports.length} in use)` };
+  return { name: free.name };
+}
+
+/** Whether edits go to a GNS3 project, and whether it can be reached now. */
+function gns3Target(store: TopologyState): { linked: boolean; live: boolean } {
+  return { linked: !!store.gns3Link, live: !!store.gns3Link && useGns3.getState().live };
+}
+
+/** Push the canvas edits just made to GNS3 and describe what it refused. */
+async function gns3Outcome(store: TopologyState): Promise<string> {
+  if (!store.gns3Link) return "";
+  if (!useGns3.getState().live) {
+    return "\nGNS3: not connected — these changes are on the canvas and will be pushed when it reconnects.";
+  }
+  const problems = await flushGns3();
+  return problems.length
+    ? `\nGNS3 refused or changed some of it (the rest went through):\n- ${problems.join("\n- ")}`
+    : "\nApplied in the GNS3 project.";
+}
+
+function pickTemplate(
+  templates: Gns3Template[],
+  spec: NodeSpec,
+): { template?: Gns3Template; error?: string } {
+  if (spec.gns3_template) {
+    const want = spec.gns3_template.toLowerCase();
+    const t =
+      templates.find((x) => x.name.toLowerCase() === want) ??
+      templates.find((x) => x.name.toLowerCase().includes(want));
+    return t ? { template: t } : { error: `no GNS3 template named ${spec.gns3_template}` };
+  }
+  const fitting = templatesForKind(templates, spec.kind);
+  const byVendor = spec.vendor ? templates.filter((t) => t.vendor === spec.vendor) : [];
+  const t =
+    byVendor.find((x) => templateFitsKind(x, spec.kind)) ?? byVendor[0] ?? (spec.vendor ? undefined : fitting[0]);
+  return t
+    ? { template: t }
+    : {
+        error:
+          `no GNS3 template for ${spec.vendor ?? spec.kind}; pass gns3_template ` +
+          `(available: ${templates.map((x) => x.name).join(", ")})`,
+      };
 }
 
 function takenIfacesFor(nodes: OnopsNode[], links: OnopsLink[]): Map<string, string[]> {
@@ -471,8 +556,10 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         lines.push("Devices:");
         for (const d of topo.devices) {
           const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
-          const ip = d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
-          lines.push(`- ${d.name} (${d.vendor}${ip})${tag}`);
+          const via =
+            d.transport === "console" ? ", via console" : d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
+          const run = d.gns3_status ? `, GNS3 node ${d.gns3_status}` : "";
+          lines.push(`- ${d.name} (${d.vendor}${via}${run})${tag}`);
         }
       }
       if (topo.links.length > 0) {
@@ -482,6 +569,35 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           const a = l.source_interface ? `${l.source}:${l.source_interface}` : l.source;
           const b = l.target_interface ? `${l.target}:${l.target_interface}` : l.target;
           lines.push(`- ${a} ↔ ${b}`);
+        }
+      }
+      const store = opts.getStore();
+      if (store.gns3Link) {
+        const { live } = gns3Target(store);
+        lines.push("");
+        lines.push(
+          `This topology is the GNS3 project "${store.gns3Link.project_name ?? store.gns3Link.project_id}"` +
+            (live ? "; edits are made there too." : " (GNS3 server not connected right now)."),
+        );
+        const portLines = store.nodes
+          .filter((n) => isGns3Managed(n) && n.gns3?.ports?.length)
+          .map((n) => {
+            const used = store.links.filter((l) => l.source === n.id || l.target === n.id).length;
+            return `${n.name} ${used}/${n.gns3!.ports!.length}`;
+          });
+        if (portLines.length) lines.push(`Ports in use: ${portLines.join(", ")}`);
+        if (live) {
+          try {
+            const templates = await getGns3Templates();
+            lines.push(
+              "GNS3 templates for add_nodes: " +
+                templates
+                  .map((t) => `${t.name} (${t.vendor ?? (t.builtin ? "built-in" : "unknown OS")}, ${t.kind})`)
+                  .join("; "),
+            );
+          } catch {
+            /* listing still useful without them */
+          }
         }
       }
       if (topo.selected_devices.length > 0) {
@@ -511,6 +627,12 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: generateTopologyParams,
     execute: async (_id, params: Static<typeof generateTopologyParams>, signal) => {
       const store = opts.getStore();
+      if (store.gns3Link) {
+        throw new Error(
+          "This topology is linked to a GNS3 project, and generate_topology would replace (and " +
+            "delete) all of it. Use add_nodes, add_links and remove_items instead.",
+        );
+      }
       const names = new Set<string>();
       for (const ns of params.nodes) {
         if (names.has(ns.name)) {
@@ -559,13 +681,15 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
 
   const addNodes: AgentTool<typeof addNodesParams> = {
     name: "add_nodes",
+    // May ask for approval (GNS3-linked topologies): one on screen at a time.
+    executionMode: "sequential",
     label: "Add nodes (and optional links) to the topology",
     description:
       "Add new nodes to the existing topology, optionally with new links. Existing nodes do NOT move. " +
       "Newly added nodes are laid out automatically and anchored near the existing topology's centroid. " +
       "Reference link endpoints by node name (new or existing).",
     parameters: addNodesParams,
-    execute: async (_id, params: Static<typeof addNodesParams>) => {
+    execute: async (_id, params: Static<typeof addNodesParams>, signal) => {
       const store = opts.getStore();
       const existing = store.nodes;
       for (const ns of params.nodes) {
@@ -573,7 +697,37 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           throw new Error(`node name already exists: ${ns.name}`);
         }
       }
-      const newNodes = params.nodes.map(buildNode);
+      const gns3 = gns3Target(store);
+      const skipped: string[] = [];
+      let newNodes: OnopsNode[];
+      if (gns3.linked) {
+        if (!gns3.live) {
+          throw new Error(
+            "This topology is a GNS3 project and its server isn't connected, so nodes can't be " +
+              "created there now. Ask the user to reconnect (File → Open from GNS3 server…).",
+          );
+        }
+        const templates = await getGns3Templates();
+        newNodes = [];
+        for (const spec of params.nodes) {
+          const { template, error } = pickTemplate(templates, spec);
+          if (!template) {
+            skipped.push(`${spec.name}: ${error}`);
+            continue;
+          }
+          const n = nodeFromTemplate(template, { id: genId(), name: spec.name, kind: spec.kind, x: 0, y: 0 });
+          if (n.netops) {
+            if (spec.mgmt_ip) n.netops.mgmt_ip = spec.mgmt_ip;
+            if (spec.tags) n.netops.tags = spec.tags;
+          }
+          newNodes.push(n);
+        }
+        if (newNodes.length === 0) {
+          throw new Error(`No nodes added:\n- ${skipped.join("\n- ")}`);
+        }
+      } else {
+        newNodes = params.nodes.map(buildNode);
+      }
       const allNodes = [...existing, ...newNodes];
 
       const linksIn = params.links ?? [];
@@ -597,10 +751,34 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       });
       const laidOutNew = laidOutAll.filter((n) => !fixedIds.has(n.id));
 
+      if (gns3.linked) {
+        // These become real VMs/containers on the GNS3 server.
+        const decision = await opts.requestApproval({
+          kind: "topology",
+          tool: "add_nodes",
+          summary: {
+            title: "Add nodes to the GNS3 project",
+            before: { nodes: store.nodes.length, links: store.links.length },
+            after: {
+              nodes: store.nodes.length + laidOutNew.length,
+              links: store.links.length + newLinks.length,
+            },
+            removedNodes: [],
+            removedLinks: [],
+            addedNodes: laidOutNew.map((n) => `${n.name} (${n.gns3?.template_name ?? "?"})`),
+            addedLinks: newLinks.map((l) => linkLabel(l, allNodes)),
+            note: "They're created in GNS3, stopped and unconfigured.",
+          },
+        });
+        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
+      }
       store.addNodesAndLinks(laidOutNew, newLinks);
+      const outcome = await gns3Outcome(opts.getStore());
       const summary =
         `Added ${laidOutNew.length} node(s) and ${newLinks.length} link(s).` +
-        (errors.length ? `\nSkipped links:\n- ${errors.join("\n- ")}` : "");
+        (skipped.length ? `\nSkipped nodes:\n- ${skipped.join("\n- ")}` : "") +
+        (errors.length ? `\nSkipped links:\n- ${errors.join("\n- ")}` : "") +
+        outcome;
       return { content: [{ type: "text", text: summary }], details: null };
     },
   };
@@ -621,9 +799,11 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         else if (error) errors.push(error);
       }
       store.addNodesAndLinks([], newLinks);
+      const outcome = newLinks.length ? await gns3Outcome(opts.getStore()) : "";
       const summary =
         `Added ${newLinks.length} link(s).` +
-        (errors.length ? `\nSkipped:\n- ${errors.join("\n- ")}` : "");
+        (errors.length ? `\nSkipped:\n- ${errors.join("\n- ")}` : "") +
+        outcome;
       return { content: [{ type: "text", text: summary }], details: null };
     },
   };
@@ -691,6 +871,9 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             removedLinks: goneLinks.map((l) => linkLabel(l, store.nodes)),
             addedNodes: [],
             addedLinks: [],
+            ...(store.gns3Link && nodeIdsToRemove.size > 0
+              ? { note: "Removed nodes are deleted from the GNS3 project, disks included." }
+              : {}),
           },
         });
         if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
@@ -698,7 +881,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       }
 
       const parts: string[] = [
-        `Removed ${nodeIdsToRemove.size} node(s) and ${linkIdsToRemove.size} link(s).`,
+        `Removed ${nodeIdsToRemove.size} node(s) and ${linkIdsToRemove.size} link(s).` +
+          (nodeIdsToRemove.size || linkIdsToRemove.size ? await gns3Outcome(opts.getStore()) : ""),
       ];
       if (missing.length) parts.push(`Unknown node(s): ${missing.join(", ")}`);
       if (unmatchedLinks.length) parts.push(`No matching link(s): ${unmatchedLinks.join(", ")}`);
@@ -746,7 +930,14 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         store.updateNetops(id, netopsPatch, { recordHistory: false });
         for (const k of Object.keys(netopsPatch)) changed.push(k);
       }
-      return { content: [{ type: "text", text: `Updated ${params.name}: ${changed.join(", ")}` }], details: null };
+      const outcome = willRename ? await gns3Outcome(opts.getStore()) : "";
+      const finalName = opts.getStore().nodes.find((n) => n.id === id)?.name;
+      const renamedNote =
+        willRename && finalName && finalName !== p.new_name ? ` (GNS3 named it ${finalName})` : "";
+      return {
+        content: [{ type: "text", text: `Updated ${params.name}: ${changed.join(", ")}${renamedNote}${outcome}` }],
+        details: null,
+      };
     },
   };
 
@@ -782,7 +973,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       }
       store.replaceTopology(laidOut, store.links);
-      return { content: [{ type: "text", text: `Relayout complete (${direction}).` }], details: null };
+      const outcome = await gns3Outcome(opts.getStore());
+      return { content: [{ type: "text", text: `Relayout complete (${direction}).${outcome}` }], details: null };
     },
   };
 
@@ -852,8 +1044,9 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       });
       if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       store.replaceTopology(arranged, store.links);
+      const outcome = await gns3Outcome(opts.getStore());
       const text =
-        `Arranged ${moving.length} node(s).` +
+        `Arranged ${moving.length} node(s).${outcome}` +
         (missing.length ? `
 Unknown node(s): ${missing.join(", ")}` : "");
       return { content: [{ type: "text", text }], details: null };

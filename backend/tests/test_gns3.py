@@ -1,0 +1,380 @@
+"""GNS3 import: vendor detection, interface naming, console addressing, API."""
+
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from opennetops_backend import gns3, main
+from opennetops_backend.gns3 import (
+    Gns3Client,
+    Gns3Error,
+    Gns3Server,
+    build_document,
+    detect_vendor,
+)
+
+SERVER = Gns3Server(url="http://10.0.0.5:3080", username="gns3", password="pw")
+
+
+def qemu(name: str, image: str, **extra):
+    node = {
+        "node_id": f"id-{name}",
+        "name": name,
+        "node_type": "qemu",
+        "console": 5000,
+        "console_type": "telnet",
+        "console_host": "0.0.0.0",
+        "template_id": f"tpl-{name}",
+        "properties": {"hda_disk_image": image},
+        "symbol": ":/symbols/affinity/circle/blue/router.svg",
+        "port_name_format": "eth{0}",
+        "x": 100,
+        "y": 50,
+        "width": 60,
+        "height": 60,
+    }
+    node.update(extra)
+    return node
+
+
+@pytest.mark.parametrize(
+    "image,vendor",
+    [
+        ("VyOS-hda.qcow2", "vyos"),
+        ("vyos-2026.02.12-rolling.iso", "vyos"),
+        ("chr-7.23.7.qcow2", "mikrotik_routeros"),
+        ("alpine-3.24.2-lab.qcow2", "linux"),
+        ("vEOS-lab-4.36.1F.qcow2", "arista_eos"),
+        ("vios-adventerprisek9-m.spa.159-3.m6.qcow2", "cisco_ios"),
+        ("vios_l2-adventerprisek9-m.ssa.high_iron.qcow2", "cisco_ios"),
+        ("csr1000v-universalk9.17.03.04a.qcow2", "cisco_xe"),
+        ("c8000v-universalk9_8G_serial.17.09.01a.qcow2", "cisco_xe"),
+        ("xrv9k-fullk9-x.vrr-7.7.1.qcow2", "cisco_xr"),
+        ("nexus9300v64.10.3.1.F.qcow2", "cisco_nxos"),
+        ("asav9-18-2.qcow2", "cisco_asa"),
+        ("vjunos-router-23.2R1.15.qcow2", "juniper_junos"),
+        ("ubuntu-22.04-server.qcow2", "linux"),
+    ],
+)
+def test_detect_vendor_from_image(image, vendor):
+    assert detect_vendor(qemu("n", image))[0] == vendor
+
+
+def test_detect_vendor_node_types():
+    assert detect_vendor({"node_type": "vpcs"})[0] == "vpcs"
+    assert detect_vendor({"node_type": "dynamips"})[0] == "cisco_ios"
+    assert detect_vendor({"node_type": "iou"})[0] == "cisco_ios"
+    assert detect_vendor({"node_type": "ethernet_switch"})[0] is None
+    assert detect_vendor({"node_type": "cloud"})[0] is None
+
+
+def test_detect_vendor_uses_template_name_and_overrides():
+    node = qemu("n", "disk.qcow2")
+    assert detect_vendor(node)[0] is None
+    assert detect_vendor(node, {"name": "MikroTik CHR"})[0] == "mikrotik_routeros"
+    assert detect_vendor(node, overrides={"tpl-n": "cisco_ios"})[0] == "cisco_ios"
+
+
+def _doc():
+    r1 = qemu(
+        "R1",
+        "VyOS-hda.qcow2",
+        ports=[
+            {"adapter_number": 0, "port_number": 0, "name": "eth0"},
+            {"adapter_number": 1, "port_number": 0, "name": "eth1"},
+        ],
+    )
+    # Closed-project style node: no ports list, so names come from labels or
+    # port_name_format.
+    r2 = qemu(
+        "R2",
+        "chr-7.23.7.qcow2",
+        console=5002,
+        console_host="192.168.1.20",
+        port_name_format="ether{port1}",
+    )
+    sw = {
+        "node_id": "id-SW",
+        "name": "SW1",
+        "node_type": "ethernet_switch",
+        "console": 5010,
+        "console_type": "none",
+        "symbol": ":/symbols/ethernet_switch.svg",
+        "x": 0,
+        "y": 0,
+        "ports": [{"adapter_number": 0, "port_number": 3, "name": "Ethernet3"}],
+    }
+    links = [
+        {
+            "link_id": "L1",
+            "nodes": [
+                {"node_id": "id-R1", "adapter_number": 1, "port_number": 0},
+                {"node_id": "id-R2", "adapter_number": 2, "port_number": 0},
+            ],
+        },
+        {
+            "link_id": "L2",
+            "nodes": [
+                {"node_id": "id-R2", "adapter_number": 0, "port_number": 0, "label": {"text": "ether1"}},
+                {"node_id": "id-SW", "adapter_number": 0, "port_number": 3},
+            ],
+        },
+        {"link_id": "dangling", "nodes": [{"node_id": "id-R1"}, {"node_id": "missing"}]},
+    ]
+    drawings = [
+        {"drawing_id": "d1", "x": 5, "y": 6, "svg": '<svg width="200" height="100"><rect width="200" height="100" fill="#ff0000" stroke="#000000" stroke-width="2"/></svg>'},
+        {"drawing_id": "d2", "x": 7, "y": 8, "svg": '<svg width="80" height="20"><text font-size="12" fill="#00ff00">Core</text></svg>'},
+        {"drawing_id": "d3", "x": 0, "y": 0, "svg": "not xml"},
+    ]
+    return build_document(
+        {"project_id": "P", "name": "Lab"},
+        [r1, r2, sw],
+        links,
+        drawings,
+        [],
+        SERVER,
+    )
+
+
+def test_build_document_nodes_and_console():
+    doc = _doc()
+    assert doc["name"] == "Lab"
+    assert doc["gns3"] == {"server_url": SERVER.url, "project_id": "P", "project_name": "Lab"}
+    nodes = {n["name"]: n for n in doc["topology"]["nodes"]}
+    r1, r2, sw = nodes["R1"], nodes["R2"], nodes["SW1"]
+    # 0.0.0.0 is the compute's bind address — replaced by the server host.
+    assert r1["netops"] == {
+        "vendor": "vyos",
+        "mgmt_ip": "",
+        "transport": "console",
+        "console_host": "10.0.0.5",
+        "console_port": 5000,
+        "credential_ref": "",
+    }
+    assert r2["netops"]["console_host"] == "192.168.1.20"
+    assert r2["netops"]["vendor"] == "mikrotik_routeros"
+    # Built-in switch: drawn, not managed.
+    assert "netops" not in sw
+    assert sw["kind"] == "switch"
+    # 60px GNS3 symbol at (100,50) is centred under the 64px canvas box.
+    assert (r1["x"], r1["y"]) == (98, 48)
+    assert r1["gns3"]["node_id"] == "id-R1"
+
+
+def test_build_document_links_and_interface_names():
+    doc = _doc()
+    links = {l["link_id"]: l for l in doc["topology"]["links"]}
+    assert set(links) == {"L1", "L2"}  # dangling link dropped
+    # From the ports list, then port_name_format ("ether{port1}" -> ether3).
+    assert links["L1"]["source_interface"] == "eth1"
+    assert links["L1"]["target_interface"] == "ether3"
+    # From the link label, then the switch's ports list.
+    assert links["L2"]["source_interface"] == "ether1"
+    assert links["L2"]["target_interface"] == "Ethernet3"
+
+
+def test_build_document_drawings():
+    shapes = [n for n in _doc()["topology"]["nodes"] if n.get("shape")]
+    assert [s["shape"]["kind"] for s in shapes] == ["rect", "text"]
+    assert shapes[0]["shape"]["fill"] == "#ff0000"
+    assert shapes[1]["shape"]["text"] == "Core"
+
+
+@pytest.mark.parametrize(
+    "raw,url",
+    [
+        ("10.0.0.5", "http://10.0.0.5:3080"),
+        ("10.0.0.5:3081", "http://10.0.0.5:3081"),
+        ("https://gns3.lab/", "https://gns3.lab:3080"),
+    ],
+)
+def test_normalize_url(raw, url):
+    assert Gns3Server.normalize_url(raw) == url
+
+
+def test_normalize_url_rejects_empty():
+    with pytest.raises(Gns3Error):
+        Gns3Server.normalize_url("  ")
+
+
+# ---- API -------------------------------------------------------------------
+
+
+def _fake_gns3(handler):
+    return httpx.MockTransport(handler)
+
+
+async def test_client_reports_bad_credentials():
+    client = Gns3Client(SERVER, transport=_fake_gns3(lambda req: httpx.Response(401)))
+    with pytest.raises(Gns3Error, match="username or password"):
+        await client.version()
+    await client.aclose()
+
+
+def test_api_connect_and_import(monkeypatch):
+    calls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(f"{req.method} {req.url.path}")
+        assert req.headers["authorization"].startswith("Basic ")
+        path = req.url.path
+        if path == "/v2/version":
+            return httpx.Response(200, json={"version": "2.2.61"})
+        if path == "/v2/projects":
+            return httpx.Response(200, json=[{"project_id": "P", "name": "Lab", "status": "closed"}])
+        if path == "/v2/projects/P/open":
+            return httpx.Response(201, json={"project_id": "P", "name": "Lab", "status": "opened"})
+        if path == "/v2/projects/P/nodes":
+            return httpx.Response(200, json=[qemu("R1", "VyOS-hda.qcow2")])
+        if path in ("/v2/projects/P/links", "/v2/projects/P/drawings", "/v2/templates"):
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={"message": "nope"})
+
+    real_client = gns3.Gns3Client
+    monkeypatch.setattr(
+        gns3, "Gns3Client", lambda server: real_client(server, transport=_fake_gns3(handler))
+    )
+    monkeypatch.setattr(main, "_TOKEN", "tok")
+    monkeypatch.setattr(main, "_GNS3", None)
+    auth = {"Authorization": "Bearer tok"}
+    c = TestClient(main.app)
+
+    assert c.post("/gns3/import", headers=auth, json={"project_id": "P"}).status_code == 409
+
+    r = c.post("/gns3/connect", headers=auth, json={"url": "10.0.0.5", "username": "gns3", "password": "pw"})
+    assert r.status_code == 200, r.text
+    assert r.json() == {
+        "url": "http://10.0.0.5:3080",
+        "version": "2.2.61",
+        "projects": [{"project_id": "P", "name": "Lab", "status": "closed"}],
+    }
+
+    r = c.post("/gns3/import", headers=auth, json={"project_id": "P"})
+    assert r.status_code == 200, r.text
+    doc = r.json()
+    assert doc["topology"]["nodes"][0]["netops"]["console_host"] == "10.0.0.5"
+    assert "POST /v2/projects/P/open" in calls
+
+    # The imported document is accepted by the topology loader as-is, with
+    # no errors: a console device needs no mgmt IP, and no credential is
+    # only informational.
+    r = c.post("/topology", headers=auth, json={"document": doc}).json()
+    assert r["devices_indexed"] == 1
+    assert [w["code"] for w in r["warnings"]] == ["missing_credential"]
+    assert r["devices_indexed"] == 1  # still visible to the agent
+
+    r = c.post("/gns3/import", headers=auth, json={"project_id": "missing"})
+    assert r.status_code == 502
+    assert "nope" in r.json()["detail"]
+    json.dumps(doc)  # serialisable
+
+
+def test_template_summary_detects_os_and_kind():
+    vyos = gns3.template_summary(
+        {"template_id": "T", "name": "VyOS", "category": "router", "template_type": "qemu", "hda_disk_image": "vyos.qcow2"}
+    )
+    assert (vyos["vendor"], vyos["kind"], vyos["builtin"]) == ("vyos", "router", False)
+    switch = gns3.template_summary(
+        {"template_id": "S", "name": "Ethernet switch", "category": "switch", "template_type": "ethernet_switch", "builtin": True}
+    )
+    assert (switch["vendor"], switch["kind"]) == (None, "switch")
+
+
+def test_node_entry_carries_ports_and_symbol_size():
+    node = qemu(
+        "R1",
+        "vyos.qcow2",
+        ports=[
+            {"name": "eth0", "short_name": "e0", "adapter_number": 0, "port_number": 0},
+            {"name": "eth1", "short_name": "e1", "adapter_number": 1, "port_number": 0},
+        ],
+    )
+    e = gns3.node_entry(node, None, SERVER, "P")
+    assert e["gns3"]["ports"] == [
+        {"name": "eth0", "adapter_number": 0, "port_number": 0},
+        {"name": "eth1", "adapter_number": 1, "port_number": 0},
+    ]
+    assert (e["gns3"]["width"], e["gns3"]["height"]) == (60, 60)
+    assert e["netops"]["console_host"] == "10.0.0.5"
+
+
+def test_api_edits(monkeypatch):
+    calls: list[str] = []
+    created = qemu("VyOS-1", "vyos.qcow2", node_id="new", template_id="T", ports=[])
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        path = req.url.path
+        body = json.loads(req.content) if req.content else None
+        calls.append(f"{req.method} {path} {json.dumps(body, sort_keys=True) if body else ''}".strip())
+        if path == "/v2/version":
+            return httpx.Response(200, json={"version": "2.2.61"})
+        if path == "/v2/projects":
+            return httpx.Response(200, json=[])
+        if path == "/v2/templates":
+            return httpx.Response(200, json=[{"template_id": "T", "name": "VyOS", "category": "router", "template_type": "qemu"}])
+        if path == "/v2/projects/P/templates/T":
+            return httpx.Response(201, json=created)
+        if path == "/v2/projects/P/nodes/new" and req.method == "PUT":
+            if body.get("name") == "bad name":
+                return httpx.Response(400, json={"message": "invalid name"})
+            return httpx.Response(200, json={**created, **body})
+        if path == "/v2/projects/P/links" and req.method == "POST":
+            return httpx.Response(201, json={"link_id": "L1"})
+        if req.method == "DELETE" or path == "/v2/projects/P/close":
+            return httpx.Response(204)
+        return httpx.Response(404, json={"message": "nope"})
+
+    real_client = gns3.Gns3Client
+    monkeypatch.setattr(
+        gns3, "Gns3Client", lambda server: real_client(server, transport=_fake_gns3(handler))
+    )
+    monkeypatch.setattr(main, "_TOKEN", "tok")
+    monkeypatch.setattr(main, "_GNS3", None)
+    auth = {"Authorization": "Bearer tok"}
+    c = TestClient(main.app)
+    assert c.post("/gns3/connect", headers=auth, json={"url": "10.0.0.5"}).status_code == 200
+
+    templates = c.get("/gns3/templates", headers=auth).json()
+    assert templates[0]["vendor"] == "vyos"
+
+    r = c.post(
+        "/gns3/nodes/create",
+        headers=auth,
+        json={"project_id": "P", "template_id": "T", "x": 10, "y": 20, "name": "R1"},
+    ).json()
+    assert r["node"]["name"] == "R1" and r["warning"] is None
+    assert r["node"]["netops"]["vendor"] == "vyos"
+    assert 'POST /v2/projects/P/templates/T {"compute_id": "local", "x": 10, "y": 20}' in calls
+
+    r = c.post(
+        "/gns3/nodes/create",
+        headers=auth,
+        json={"project_id": "P", "template_id": "T", "x": 0, "y": 0, "name": "bad name"},
+    ).json()
+    assert r["node"]["name"] == "VyOS-1"  # GNS3's name kept
+    assert "renaming failed" in r["warning"]
+
+    r = c.post("/gns3/nodes/update", headers=auth, json={"project_id": "P", "node_id": "new", "x": 5, "y": 6})
+    assert r.status_code == 200
+    assert 'PUT /v2/projects/P/nodes/new {"x": 5, "y": 6}' in calls
+
+    r = c.post(
+        "/gns3/links/create",
+        headers=auth,
+        json={
+            "project_id": "P",
+            "a": {"node_id": "new", "adapter_number": 1, "port_number": 0},
+            "b": {"node_id": "other", "adapter_number": 0, "port_number": 0},
+        },
+    )
+    assert r.json() == {"link_id": "L1"}
+    assert c.post("/gns3/links/delete", headers=auth, json={"project_id": "P", "link_id": "L1"}).status_code == 200
+    assert c.post("/gns3/nodes/delete", headers=auth, json={"project_id": "P", "node_id": "new"}).status_code == 200
+    assert c.post("/gns3/projects/P/close", headers=auth).status_code == 200
+    assert "POST /v2/projects/P/close" in calls
+    assert "DELETE /v2/projects/P/links/L1" in calls
+    assert "DELETE /v2/projects/P/nodes/new" in calls

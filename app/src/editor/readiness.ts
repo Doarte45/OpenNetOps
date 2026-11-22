@@ -14,7 +14,9 @@ export type ReadinessStatus =
   | "missing_credential"
   | "unsupported_vendor"
   | "duplicate_name"
-  | "invalid_mgmt_port";
+  | "invalid_mgmt_port"
+  | "missing_console"
+  | "console_no_credential";
 
 export interface Readiness {
   status: ReadinessStatus;
@@ -34,6 +36,9 @@ const STATUS_FROM_CODE: Record<string, ReadinessStatus> = {
   unsupported_vendor: "unsupported_vendor",
   duplicate_name: "duplicate_name",
   invalid_mgmt_port: "invalid_mgmt_port",
+  missing_console: "missing_console",
+  console_only_vendor: "missing_console",
+  console_no_credential: "console_no_credential",
 };
 
 const STATUS_PRIORITY: ReadinessStatus[] = [
@@ -41,20 +46,43 @@ const STATUS_PRIORITY: ReadinessStatus[] = [
   "unsupported_vendor",
   "missing_credential",
   "missing_vendor",
+  "missing_console",
   "missing_ip",
   "invalid_mgmt_port",
+  "console_no_credential",
   "unconfigured",
   "fake",
   "ready",
 ];
 
+// Mirrors CONSOLE_LOGIN_OPTIONAL_VENDORS in the backend's vendors.py: these
+// consoles can come up without a login prompt; every other OS asks for one.
+const CONSOLE_LOGIN_OPTIONAL = new Set(["vpcs", "cisco_ios", "cisco_xe", "cisco_asa"]);
+
+export function consoleLoginRequired(vendor: string | undefined): boolean {
+  return !!vendor && !CONSOLE_LOGIN_OPTIONAL.has(vendor);
+}
+
 function pickWorst(a: ReadinessStatus, b: ReadinessStatus): ReadinessStatus {
   return STATUS_PRIORITY.indexOf(a) <= STATUS_PRIORITY.indexOf(b) ? a : b;
+}
+
+/** Message for a node whose credential name isn't in the vault. */
+export function danglingCredentialMessage(ref: string): string {
+  return `Credential "${ref}" isn't in the vault — pick another one or add it.`;
+}
+
+/** Whether `node` points at a credential the (unlocked) vault doesn't have.
+ *  `knownRefs` is null while the vault is locked: then nothing is known. */
+export function hasDanglingCredential(node: OnopsNode, knownRefs: string[] | null): boolean {
+  const ref = node.netops?.credential_ref;
+  return !!knownRefs && !!ref && node.netops?.vendor !== "fake" && !knownRefs.includes(ref);
 }
 
 export function deriveReadiness(
   node: OnopsNode,
   warnings: TopologyWarning[],
+  knownRefs: string[] | null = null,
 ): Readiness {
   // Backend warnings keyed to this node (by id or by name) come first because
   // they reflect the executor's actual view of the topology.
@@ -74,6 +102,22 @@ export function deriveReadiness(
   } else if (netops.vendor === "fake") {
     status = "fake";
     reasons.push("Commands are answered locally — no SSH or credentials needed.");
+  } else if ((netops.transport ?? "ssh") === "console") {
+    // Console: no management IP needed, and the credential is optional (the
+    // console may not ask for a login); the backend flags it as info.
+    if (!netops.console_host || !netops.console_port) {
+      status = pickWorst(status, "missing_console");
+      reasons.push("Missing console host or port — commands cannot connect.");
+    }
+    if (!netops.credential_ref && consoleLoginRequired(netops.vendor)) {
+      status = pickWorst(status, "missing_credential");
+      reasons.push("No credential — this OS always asks for a login on the console. Pick one below.");
+    } else if (!netops.credential_ref && netops.vendor !== "vpcs") {
+      status = pickWorst(status, "console_no_credential");
+      reasons.push(
+        "No credential — fine if the console needs no login, otherwise pick one below.",
+      );
+    }
   } else {
     if (!netops.mgmt_ip) {
       status = pickWorst(status, "missing_ip");
@@ -85,7 +129,15 @@ export function deriveReadiness(
     }
   }
 
+  if (hasDanglingCredential(node, knownRefs)) {
+    status = pickWorst(status, "missing_credential");
+    reasons.push(danglingCredentialMessage(node.netops!.credential_ref!));
+  }
+
   for (const w of nodeWarnings) {
+    // Covered by the local check above, with wording for the inspector.
+    if (w.code === "console_no_credential") continue;
+    if (w.code === "missing_credential" && (netops?.transport ?? "ssh") === "console") continue;
     const mapped = STATUS_FROM_CODE[w.code];
     if (mapped) status = pickWorst(status, mapped);
     // Skip duplicate "missing X" messages between local + backend.
@@ -98,7 +150,10 @@ export function deriveReadiness(
   }
 
   const operable =
-    status === "ready" || status === "fake" || status === "invalid_mgmt_port";
+    status === "ready" ||
+    status === "fake" ||
+    status === "invalid_mgmt_port" ||
+    status === "console_no_credential";
 
   return { status, reasons, operable };
 }
@@ -123,6 +178,10 @@ export function statusLabel(status: ReadinessStatus): string {
       return "Duplicate name";
     case "invalid_mgmt_port":
       return "Invalid port";
+    case "missing_console":
+      return "Missing console";
+    case "console_no_credential":
+      return "No credential";
   }
 }
 

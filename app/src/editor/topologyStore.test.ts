@@ -39,3 +39,19 @@ describe("Inspector edit coalescing", () => {
     expect(s().past.length).toBe(before + 3);
   });
 });
+
+describe("link tool", () => {
+  it("closes the inspector on entering link mode, and keeps a pending end while in it", () => {
+    const s = useTopology.getState;
+    s().newProject();
+    s().addNode({ id: "a", name: "A", kind: "router", node_type: "router", x: 0, y: 0 });
+    expect(s().selection).toEqual([{ kind: "node", id: "a" }]);
+    s().setToolMode("link");
+    expect(s().selection).toEqual([]);
+    s().setLinkSource("a");
+    s().setToolMode("link"); // re-selecting the tool doesn't drop the pending end
+    expect(s().linkSourceId).toBe("a");
+    s().setToolMode("select");
+    expect(s().linkSourceId).toBeNull();
+  });
+});

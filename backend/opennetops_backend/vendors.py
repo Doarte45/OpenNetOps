@@ -24,7 +24,18 @@ VENDOR_TO_DEVICE_TYPE: dict[str, str] = {
     "vyos": "vyos",
     # Generic
     "linux": "linux",
+    # GNS3's built-in Virtual PC. Console-only; handled by console.py's own
+    # driver since netmiko has none.
+    "vpcs": "vpcs",
 }
+
+# Vendors that can only be reached over a console (no SSH server).
+CONSOLE_ONLY_VENDORS = {"vpcs"}
+
+# Vendors whose console can come up without a login prompt (VPCS never has
+# one; a fresh Cisco IOS/IOS-XE/ASA drops straight to the CLI). Every other
+# OS always asks for a username on the console, so a credential is required.
+CONSOLE_LOGIN_OPTIONAL_VENDORS = {"vpcs", "cisco_ios", "cisco_xe", "cisco_asa"}
 
 
 def device_type_for(vendor: str) -> str:

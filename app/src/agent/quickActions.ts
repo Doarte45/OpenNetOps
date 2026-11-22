@@ -114,10 +114,31 @@ function formatBatchResults(results: BatchResult[]): string {
   return lines.join("\n").trimEnd();
 }
 
+/** Sessions saved before the fix above have quick-action calls keyed by
+ *  `toolCallId` instead of `id`, which leaves their chat card spinning and
+ *  sends the model a call with no id. Rewrite them on load. */
+export function repairQuickActionCalls(messages: unknown[]): unknown[] {
+  return messages.map((m: any) => {
+    if (m?.role !== "assistant" || !Array.isArray(m.content)) return m;
+    if (!m.content.some((c: any) => c?.type === "toolCall" && !c.id && c.toolCallId)) return m;
+    return {
+      ...m,
+      content: m.content.map((c: any) => {
+        if (c?.type !== "toolCall" || c.id || !c.toolCallId) return c;
+        const { toolCallId, ...rest } = c;
+        return { ...rest, id: toolCallId };
+      }),
+    };
+  });
+}
+
+/** Prefix of quick-action tool call ids; the chat shows their output expanded. */
+export const QUICK_ACTION_ID_PREFIX = "quick_";
+
 let syntheticIdCounter = 0;
 function syntheticToolCallId(): string {
   syntheticIdCounter += 1;
-  return `quick_${Date.now().toString(36)}_${syntheticIdCounter}`;
+  return `${QUICK_ACTION_ID_PREFIX}${Date.now().toString(36)}_${syntheticIdCounter}`;
 }
 
 /**
@@ -161,8 +182,10 @@ export async function runQuickAction(
     role: "assistant" as const,
     content: [
       {
+        // pi-agent-core keys tool calls by `id`; the result's toolCallId
+        // must match it or the chat card never sees its result.
         type: "toolCall" as const,
-        toolCallId,
+        id: toolCallId,
         name: "run_commands",
         arguments: args,
       },

@@ -1,6 +1,29 @@
 import { useMemo, type ReactNode } from "react";
 import { useTopology } from "./topologyStore";
 import type { TopologyWarning, WarningSeverity } from "../lib/sidecar";
+import { useCredentialRefs } from "./credentialRefsStore";
+import { danglingCredentialMessage, hasDanglingCredential } from "./readiness";
+
+/** Sidecar warnings plus what only the app knows: credentials assigned to a
+ *  device that the unlocked vault doesn't have. */
+function useAllWarnings(): TopologyWarning[] {
+  const warnings = useTopology((s) => s.backendWarnings);
+  const nodes = useTopology((s) => s.nodes);
+  const known = useCredentialRefs((s) => s.known);
+  return useMemo(() => {
+    const extra: TopologyWarning[] = nodes
+      .filter((n) => hasDanglingCredential(n, known))
+      .map((n) => ({
+        severity: "warning" as const,
+        code: "unknown_credential",
+        message: `${n.name}: ${danglingCredentialMessage(n.netops!.credential_ref!)}`,
+        node_id: n.id,
+        node_name: n.name,
+        field: "credential_ref",
+      }));
+    return extra.length ? [...warnings, ...extra] : warnings;
+  }, [warnings, nodes, known]);
+}
 
 const SEVERITY_ORDER: WarningSeverity[] = ["error", "warning", "info"];
 
@@ -13,7 +36,7 @@ const SEVERITY_LABEL: Record<WarningSeverity, string> = {
 /** Errors + warnings (info excluded) for the activity-bar badge, and
  *  whether any are errors (which turns the badge red). */
 export function useIssueCount(): { count: number; hasErrors: boolean } {
-  const warnings = useTopology((s) => s.backendWarnings);
+  const warnings = useAllWarnings();
   return useMemo(() => {
     let count = 0;
     let hasErrors = false;
@@ -29,7 +52,7 @@ export function useIssueCount(): { count: number; hasErrors: boolean } {
  *  validation, shown as a side-panel view. Clicking a row selects the
  *  offending node on the canvas. */
 export function ValidationPanel({ header }: { header: ReactNode }) {
-  const warnings = useTopology((s) => s.backendWarnings);
+  const warnings = useAllWarnings();
   const setSelection = useTopology((s) => s.setSelection);
   const nodes = useTopology((s) => s.nodes);
 

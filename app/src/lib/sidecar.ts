@@ -6,6 +6,8 @@ export interface Batch {
   device: string;
   mode: Mode;
   commands: string[];
+  /** Raise the output line cap for this batch (output that gets parsed). */
+  max_lines?: number;
 }
 
 export interface CommandResult {
@@ -59,6 +61,45 @@ export interface CredentialUpdatePatch {
   clear_enable_password?: boolean;
 }
 
+export interface Gns3NodeStatus {
+  node_id: string;
+  name: string;
+  /** "started" | "stopped" | "suspended"; null for closed projects. */
+  status: string | null;
+}
+
+export type Gns3NodeAction = "start" | "stop" | "reload";
+
+/** A GNS3 template, with the OS and canvas kind a node made from it gets. */
+export interface Gns3Template {
+  template_id: string;
+  name: string;
+  category: string | null;
+  template_type: string | null;
+  builtin: boolean;
+  kind: string;
+  vendor: string | null;
+  vendor_reason: string;
+}
+
+export interface Gns3LinkEnd {
+  node_id: string;
+  adapter_number: number;
+  port_number: number;
+}
+
+/** Thrown by SidecarClient for non-2xx responses; `detail` is FastAPI's
+ *  error message when there is one. */
+export class SidecarError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly detail: string,
+  ) {
+    super(message);
+  }
+}
+
 export class SidecarClient {
   private base: string;
   private token: string;
@@ -97,7 +138,14 @@ export class SidecarClient {
     });
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`${path} -> ${res.status}: ${text}`);
+      let detail = text;
+      try {
+        const parsed = JSON.parse(text);
+        if (typeof parsed?.detail === "string") detail = parsed.detail;
+      } catch {
+        /* not JSON */
+      }
+      throw new SidecarError(`${path} -> ${res.status}: ${text}`, res.status, detail);
     }
     return (await res.json()) as T;
   }
@@ -162,5 +210,86 @@ export class SidecarClient {
 
   async execute(batches: Batch[]): Promise<{ batches: BatchResult[] }> {
     return this.req("/execute", { batches });
+  }
+
+  /** Open a GNS3 project on the connected server and return it as an
+   *  `.onops` document. `vendorOverrides` maps GNS3 template ids to
+   *  vendors the user picked before. */
+  async gns3Import(
+    projectId: string,
+    vendorOverrides: Record<string, string> = {},
+  ): Promise<unknown> {
+    return this.req("/gns3/import", {
+      project_id: projectId,
+      vendor_overrides: vendorOverrides,
+    });
+  }
+
+  async gns3Status(projectId: string): Promise<Gns3NodeStatus[]> {
+    return this.req(`/gns3/projects/${encodeURIComponent(projectId)}/status`);
+  }
+
+  /** Start/stop/reload nodes; omit `nodeIds` for every node in the project. */
+  async gns3NodeAction(
+    projectId: string,
+    action: Gns3NodeAction,
+    nodeIds?: string[],
+  ): Promise<Gns3NodeStatus[]> {
+    return this.req("/gns3/nodes/action", {
+      project_id: projectId,
+      action,
+      node_ids: nodeIds ?? null,
+    });
+  }
+
+  async gns3Projects(): Promise<{ project_id: string; name: string; status: string }[]> {
+    return this.req("/gns3/projects");
+  }
+
+  /** Close a project on the GNS3 server; GNS3 stops its running nodes. */
+  async gns3CloseProject(projectId: string): Promise<void> {
+    await this.req(`/gns3/projects/${encodeURIComponent(projectId)}/close`, {});
+  }
+
+  async gns3Templates(): Promise<Gns3Template[]> {
+    return this.req("/gns3/templates");
+  }
+
+  /** Create a node from a template at GNS3 scene coordinates. Returns it as
+   *  an `.onops` node (raw document shape), plus a warning when GNS3 kept
+   *  its own name. */
+  async gns3CreateNode(body: {
+    project_id: string;
+    template_id: string;
+    x: number;
+    y: number;
+    name?: string;
+    vendor_overrides?: Record<string, string>;
+  }): Promise<{ node: any; warning: string | null }> {
+    return this.req("/gns3/nodes/create", body);
+  }
+
+  /** Rename and/or move a node. Returns the name GNS3 ended up with (it
+   *  silently de-duplicates names). */
+  async gns3UpdateNode(body: {
+    project_id: string;
+    node_id: string;
+    name?: string;
+    x?: number;
+    y?: number;
+  }): Promise<{ name: string | null }> {
+    return this.req("/gns3/nodes/update", body);
+  }
+
+  async gns3DeleteNode(projectId: string, nodeId: string): Promise<void> {
+    await this.req("/gns3/nodes/delete", { project_id: projectId, node_id: nodeId });
+  }
+
+  async gns3CreateLink(projectId: string, a: Gns3LinkEnd, b: Gns3LinkEnd): Promise<{ link_id: string }> {
+    return this.req("/gns3/links/create", { project_id: projectId, a, b });
+  }
+
+  async gns3DeleteLink(projectId: string, linkId: string): Promise<void> {
+    await this.req("/gns3/links/delete", { project_id: projectId, link_id: linkId });
   }
 }

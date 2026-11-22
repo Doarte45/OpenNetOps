@@ -1,0 +1,138 @@
+/**
+ * Live link between the open document and the GNS3 project it came from:
+ * which server the sidecar is connected to, each node's run state (polled),
+ * and start/stop/reload actions.
+ */
+
+import { useEffect } from "react";
+import { create } from "zustand";
+import type { Gns3NodeAction, Gns3NodeStatus, SidecarClient } from "../lib/sidecar";
+import { SidecarError } from "../lib/sidecar";
+import type { Gns3Link } from "../editor/topologyStore";
+
+const POLL_MS = 5000;
+
+interface Gns3State {
+  client: SidecarClient | null;
+  link: Gns3Link | null;
+  /** Server the sidecar is connected to (normalized URL), if any. */
+  connectedUrl: string | null;
+  /** True when the sidecar is connected to the open document's server. */
+  live: boolean;
+  /** node_id -> "started" | "stopped" | "suspended" | null */
+  status: Record<string, string | null>;
+  busy: Record<string, boolean>;
+  error: string | null;
+
+  setConnected(url: string | null): void;
+  applyStatus(nodes: Gns3NodeStatus[]): void;
+  refresh(): Promise<void>;
+  act(action: Gns3NodeAction, nodeIds?: string[]): Promise<void>;
+}
+
+export const useGns3 = create<Gns3State>((set, get) => ({
+  client: null,
+  link: null,
+  connectedUrl: null,
+  live: false,
+  status: {},
+  busy: {},
+  error: null,
+
+  setConnected(url) {
+    const link = get().link;
+    set({ connectedUrl: url, live: !!url && !!link && link.server_url === url });
+  },
+
+  applyStatus(nodes) {
+    const status: Record<string, string | null> = {};
+    for (const n of nodes) status[n.node_id] = n.status;
+    // Keep the same object when nothing changed so polling doesn't
+    // re-render the canvas or rebuild the agent's topology view.
+    const prev = get().status;
+    const same =
+      Object.keys(prev).length === nodes.length &&
+      nodes.every((n) => prev[n.node_id] === n.status);
+    set(same ? { error: null } : { status, error: null });
+  },
+
+  async refresh() {
+    const { client, link, live } = get();
+    if (!client || !link || !live) return;
+    try {
+      get().applyStatus(await client.gns3Status(link.project_id));
+    } catch (e) {
+      if (e instanceof SidecarError && e.status === 409) {
+        // Sidecar lost the connection (e.g. it restarted).
+        set({ connectedUrl: null, live: false });
+      } else {
+        set({ error: e instanceof SidecarError ? e.detail : String(e) });
+      }
+    }
+  },
+
+  async act(action, nodeIds) {
+    const { client, link } = get();
+    if (!client || !link) return;
+    const ids = nodeIds ?? Object.keys(get().status);
+    set((s) => ({ busy: { ...s.busy, ...Object.fromEntries(ids.map((id) => [id, true])) } }));
+    try {
+      get().applyStatus(await client.gns3NodeAction(link.project_id, action, nodeIds));
+    } catch (e) {
+      set({ error: e instanceof SidecarError ? e.detail : String(e) });
+    } finally {
+      set((s) => {
+        const busy = { ...s.busy };
+        for (const id of ids) delete busy[id];
+        return { busy };
+      });
+    }
+  },
+}));
+
+/** Keep the GNS3 store in step with the sidecar and the open document:
+ *  reconnect with the remembered server profile when the document is linked
+ *  to it, then poll node status while connected. */
+export function useGns3Sync(sidecar: SidecarClient | null, link: Gns3Link | null): void {
+  const connectedUrl = useGns3((s) => s.connectedUrl);
+
+  useEffect(() => {
+    useGns3.setState((s) => ({
+      client: sidecar,
+      link,
+      status: link?.project_id === s.link?.project_id ? s.status : {},
+      live: !!link && !!s.connectedUrl && link.server_url === s.connectedUrl,
+    }));
+  }, [sidecar, link]);
+
+  // Reconnect silently when a remembered profile matches this document.
+  useEffect(() => {
+    if (!sidecar || !link || connectedUrl === link.server_url) return;
+    let cancelled = false;
+    void (async () => {
+      const profile = await window.api.gns3.getProfile().catch(() => null);
+      if (!profile || profile.url !== link.server_url) return;
+      if (profile.username && !profile.hasPassword) return;
+      try {
+        const res = await window.api.gns3.connect({
+          url: profile.url,
+          username: profile.username,
+          remember: true,
+        });
+        if (!cancelled) useGns3.getState().setConnected(res.url);
+      } catch {
+        /* server offline: stay disconnected, the inspector says so */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sidecar, link, connectedUrl]);
+
+  useEffect(() => {
+    if (!sidecar || !link || connectedUrl !== link.server_url) return;
+    void useGns3.getState().refresh();
+    const t = setInterval(() => void useGns3.getState().refresh(), POLL_MS);
+    return () => clearInterval(t);
+  }, [sidecar, link, connectedUrl]);
+}

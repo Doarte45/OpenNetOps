@@ -3,12 +3,54 @@ import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
 import { layoutNodes, type LayoutDirection } from "./autoLayout";
 import type { TopologyWarning } from "../lib/sidecar";
 
+/** How the executor reaches a device: SSH to mgmt_ip, or telnet to a
+ *  console (a GNS3 node's console, or a terminal server). */
+export type Transport = "ssh" | "console";
+
 export interface NetopsConfig {
   vendor: string;
   mgmt_ip: string;
   mgmt_port?: number;
   credential_ref?: string;
   tags?: string[];
+  /** Defaults to "ssh" when absent (files from before consoles existed). */
+  transport?: Transport;
+  console_host?: string;
+  console_port?: number;
+}
+
+/** One of a GNS3 node's ports: its name and where GNS3 addresses it. */
+export interface Gns3Port {
+  name: string;
+  adapter_number: number;
+  port_number: number;
+}
+
+/** Where a node lives on a GNS3 server. Set by the import, or by the GNS3
+ *  sync once a node added on the canvas has been created there. */
+export interface Gns3NodeMeta {
+  project_id: string;
+  /** Empty until the node exists in GNS3 (added on the canvas, not yet
+   *  created). */
+  node_id: string;
+  template_id?: string | null;
+  template_name?: string | null;
+  /** Run state at import time; live state comes from polling. */
+  status?: string | null;
+  /** Why the importer picked this node's vendor (shown in the inspector). */
+  vendor_reason?: string;
+  /** Size of the node's GNS3 symbol, to convert positions. */
+  width?: number;
+  height?: number;
+  /** Every port the node has. Its length is the most links it can take. */
+  ports?: Gns3Port[];
+}
+
+/** The GNS3 project an imported document is linked to. */
+export interface Gns3Link {
+  server_url: string;
+  project_id: string;
+  project_name?: string;
 }
 
 export type ShapeKind = "rect" | "circle" | "text";
@@ -41,6 +83,8 @@ export interface OnopsNode {
   netops?: NetopsConfig;
   /** Present only for annotation nodes (rect, circle, text). */
   shape?: OnopsShape;
+  /** Present on nodes imported from a GNS3 project. */
+  gns3?: Gns3NodeMeta;
 }
 
 export interface OnopsLink {
@@ -57,6 +101,8 @@ export interface OnopsLink {
   target_interface?: string;
   source_port?: number;
   target_port?: number;
+  /** The GNS3 link this is, on a GNS3-linked topology. */
+  gns3_link_id?: string;
 }
 
 export type SelectionItem =
@@ -119,6 +165,13 @@ export interface TopologyState {
    *  validation. Drives readiness badges and the validation panel. */
   backendWarnings: TopologyWarning[];
   setBackendWarnings(warnings: TopologyWarning[]): void;
+  /** Set when the document was imported from a GNS3 project (and kept
+   *  through save/load), so the app can show live node state. */
+  gns3Link: Gns3Link | null;
+  /** `gns3.baseline` as read from the opened file: what the canvas and GNS3
+   *  last agreed on (see gns3/gns3Sync.ts). Written back on save until the
+   *  sync has a newer one. */
+  savedGns3Baseline: unknown;
 
   // bulk operations
   newProject(): void;
@@ -137,6 +190,11 @@ export interface TopologyState {
   setFilePath(path: string): void;
   setName(name: string): void;
   markClean(): void;
+  /** Replace nodes and links with a merge of the GNS3 project's current
+   *  state (see gns3/gns3Sync.ts), restarting undo history. */
+  applyGns3Refresh(nodes: OnopsNode[], links: OnopsLink[]): void;
+  /** History-free link patch, for values the GNS3 sync fills in. */
+  patchLink(id: string, patch: Partial<OnopsLink>): void;
 
   // mutations
   addNode(node: OnopsNode): void;
@@ -227,6 +285,10 @@ function readNode(raw: any): OnopsNode | null {
   const id = raw.id ?? raw.node_id ?? genId();
   const name = raw.name ?? "(unnamed)";
   const shape = readShape(raw.shape);
+  const gns3 =
+    !shape && raw.gns3 && typeof raw.gns3 === "object" && typeof raw.gns3.node_id === "string"
+      ? (raw.gns3 as Gns3NodeMeta)
+      : undefined;
   const kind =
     raw.kind ??
     (shape ? shapeKindToNodeKind(shape.kind) : inferKindFromNodeType(raw.node_type));
@@ -239,6 +301,17 @@ function readNode(raw: any): OnopsNode | null {
     y: typeof raw.y === "number" ? raw.y : 0,
     netops: shape ? undefined : raw.netops,
     shape,
+    ...(gns3 ? { gns3 } : {}),
+  };
+}
+
+function readGns3Link(raw: any): Gns3Link | null {
+  if (!raw || typeof raw !== "object") return null;
+  if (typeof raw.server_url !== "string" || typeof raw.project_id !== "string") return null;
+  return {
+    server_url: raw.server_url,
+    project_id: raw.project_id,
+    ...(typeof raw.project_name === "string" ? { project_name: raw.project_name } : {}),
   };
 }
 
@@ -261,6 +334,7 @@ function inferKindFromNodeType(nodeType: string | undefined): string {
     case "firewall":
       return "firewall";
     case "hub":
+    case "ethernet_hub":
       return "hub";
     default:
       return "router";
@@ -281,6 +355,7 @@ function readLink(raw: any): OnopsLink | null {
       target_interface: raw.target_interface,
       source_port: raw.source_port,
       target_port: raw.target_port,
+      ...(typeof raw.gns3_link_id === "string" ? { gns3_link_id: raw.gns3_link_id } : {}),
     };
   }
   // Legacy GNS3 .gns3 format: { link_id, nodes: [{node_id, port_number}, ...] }
@@ -295,6 +370,29 @@ function readLink(raw: any): OnopsLink | null {
     };
   }
   return null;
+}
+
+let baselineProvider: (() => unknown) | null = null;
+
+/** Let the GNS3 sync supply the baseline saved with a GNS3-linked file. */
+export function setGns3BaselineProvider(fn: () => unknown): void {
+  baselineProvider = fn;
+}
+
+function withBaseline(b: unknown): { baseline?: unknown } {
+  return b ? { baseline: b } : {};
+}
+
+/** Nodes and links of an `.onops` document, as the store holds them. */
+export function parseDocument(doc: unknown): { nodes: OnopsNode[]; links: OnopsLink[] } {
+  const topo = (doc as any)?.topology ?? {};
+  const nodes = (topo.nodes ?? [])
+    .map(readNode)
+    .filter((n: OnopsNode | null): n is OnopsNode => n !== null);
+  const links = (topo.links ?? [])
+    .map(readLink)
+    .filter((l: OnopsLink | null): l is OnopsLink => l !== null);
+  return { nodes, links };
 }
 
 export function isShapeNode(n: OnopsNode): boolean {
@@ -393,6 +491,8 @@ export const useTopology = create<TopologyState>((set, get) => {
   past: [],
   future: [],
   backendWarnings: [],
+  gns3Link: null,
+  savedGns3Baseline: null,
 
   setBackendWarnings(warnings) {
     set({ backendWarnings: warnings });
@@ -404,6 +504,8 @@ export const useTopology = create<TopologyState>((set, get) => {
       filePath: null,
       loadSeq: s.loadSeq + 1,
       dirty: false,
+      gns3Link: null,
+      savedGns3Baseline: null,
       nodes: [],
       links: [],
       selection: [],
@@ -415,19 +517,15 @@ export const useTopology = create<TopologyState>((set, get) => {
 
   loadFromJSON(doc: unknown, filePath: string | null) {
     const d: any = doc ?? {};
-    const topo = d.topology ?? {};
-    const nodes = (topo.nodes ?? [])
-      .map(readNode)
-      .filter((n: OnopsNode | null): n is OnopsNode => n !== null);
-    const rawLinks = (topo.links ?? [])
-      .map(readLink)
-      .filter((l: OnopsLink | null): l is OnopsLink => l !== null);
+    const { nodes, links: rawLinks } = parseDocument(d);
     const links = dedupeLinkInterfaces(nodes, rawLinks);
     set((s) => ({
       name: d.name ?? "Untitled",
       filePath,
       loadSeq: s.loadSeq + 1,
       dirty: false,
+      gns3Link: readGns3Link(d.gns3),
+      savedGns3Baseline: d.gns3?.baseline ?? null,
       nodes,
       links,
       selection: [],
@@ -477,6 +575,14 @@ export const useTopology = create<TopologyState>((set, get) => {
     return {
       name: s.name,
       version: "0.2.0",
+      ...(s.gns3Link
+        ? {
+            gns3: {
+              ...s.gns3Link,
+              ...withBaseline(baselineProvider?.() ?? s.savedGns3Baseline),
+            },
+          }
+        : {}),
       topology: {
         nodes: s.nodes.map((n) => ({
           node_id: n.id,
@@ -487,6 +593,7 @@ export const useTopology = create<TopologyState>((set, get) => {
           y: n.y,
           ...(n.netops ? { netops: n.netops } : {}),
           ...(n.shape ? { shape: n.shape } : {}),
+          ...(n.gns3 ? { gns3: n.gns3 } : {}),
         })),
         links: s.links.map((l) => ({
           link_id: l.id,
@@ -498,6 +605,7 @@ export const useTopology = create<TopologyState>((set, get) => {
           ...(l.target_interface ? { target_interface: l.target_interface } : {}),
           ...(l.source_port !== undefined ? { source_port: l.source_port } : {}),
           ...(l.target_port !== undefined ? { target_port: l.target_port } : {}),
+          ...(l.gns3_link_id ? { gns3_link_id: l.gns3_link_id } : {}),
         })),
       },
     };
@@ -511,6 +619,33 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
   markClean() {
     set({ dirty: false });
+  },
+
+  applyGns3Refresh(nodes, links) {
+    set((s) => {
+      const nodeIds = new Set(nodes.map((n) => n.id));
+      const linkIds = new Set(links.map((l) => l.id));
+      return {
+        nodes,
+        links,
+        selection: s.selection.filter((sel) =>
+          sel.kind === "node" ? nodeIds.has(sel.id) : linkIds.has(sel.id),
+        ),
+        linkSourceId: null,
+        // Undo across a refresh would push stale state back to GNS3 (e.g.
+        // delete a node someone added in the GNS3 GUI), so history restarts.
+        past: [],
+        future: [],
+        dirty: true,
+      };
+    });
+  },
+
+  patchLink(id, patch) {
+    set((s) => ({
+      links: s.links.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+      dirty: true,
+    }));
   },
 
   addNode(node) {
@@ -536,7 +671,9 @@ export const useTopology = create<TopologyState>((set, get) => {
       const target = s.nodes.find((n) => n.id === id);
       const oldVendor = target?.netops?.vendor ?? "fake";
       const newVendor = patch.vendor ?? oldVendor;
-      const vendorChanged = newVendor !== oldVendor;
+      // GNS3 nodes carry the real interface names from the server, so a
+      // vendor change must not rewrite them to another naming convention.
+      const vendorChanged = newVendor !== oldVendor && !target?.gns3;
       const newNodes = s.nodes.map((n) =>
         n.id === id
           ? {
@@ -706,6 +843,8 @@ export const useTopology = create<TopologyState>((set, get) => {
       toolMode: mode,
       // Drop any pending link-source when leaving link mode.
       linkSourceId: mode === "link" ? s.linkSourceId : null,
+      // Entering link mode closes the inspector so it can't cover devices.
+      ...(mode === "link" && s.toolMode !== "link" ? { selection: [] } : {}),
     }));
   },
 
@@ -905,8 +1044,23 @@ function instantiateClipboard(
     idMap.set(src.id, newId);
     const name = uniqueName(src.name, usedNames);
     usedNames.add(name);
+    // A pasted copy is a new node, not the GNS3 node it was copied from: it
+    // keeps only the template, so on a GNS3-linked canvas it's created
+    // there as a fresh node of the same kind.
+    const { gns3, ...rest } = cloneNode(src);
     return {
-      ...cloneNode(src),
+      ...rest,
+      ...(gns3?.template_id
+        ? {
+            gns3: {
+              project_id: gns3.project_id,
+              node_id: "",
+              template_id: gns3.template_id,
+              template_name: gns3.template_name,
+              ...(gns3.ports ? { ports: gns3.ports } : {}),
+            },
+          }
+        : {}),
       id: newId,
       name,
       x: src.x + offset.dx,
@@ -918,7 +1072,8 @@ function instantiateClipboard(
       const src = idMap.get(l.source);
       const tgt = idMap.get(l.target);
       if (!src || !tgt) return null;
-      return { ...l, id: genId(), source: src, target: tgt };
+      const { gns3_link_id: _g, ...rest } = l;
+      return { ...rest, id: genId(), source: src, target: tgt };
     })
     .filter((l): l is OnopsLink => l !== null);
   return { nodes, links };

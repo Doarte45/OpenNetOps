@@ -6,6 +6,8 @@ import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";
 import { useThreadActivity } from "../agent/threads";
 import { useCanvasHighlight } from "./canvasHighlight";
+import { useGns3 } from "../gns3/gns3Store";
+import { NodeLensDecor, NodeLensTag } from "../stateCheck/canvasLens";
 
 export interface DeviceNodeData {
   name: string;
@@ -29,6 +31,21 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
   // (keyed by nonce so a repeat click restarts it).
   const hovered = useCanvasHighlight((s) => s.hovered.includes(id));
   const pulseNonce = useCanvasHighlight((s) => (s.pulse?.ids.includes(id) ? s.pulse.nonce : 0));
+  // Live GNS3 run state, only while connected to the node's server: a node
+  // that isn't running is dimmed so it's obvious commands can't reach it.
+  const gns3NodeId = useTopology((s) => s.nodes.find((n) => n.id === id)?.gns3?.node_id);
+  const gns3Status = useGns3((s) =>
+    gns3NodeId && s.live ? s.status[gns3NodeId] ?? null : null,
+  );
+  const gns3Down = gns3Status === "stopped" || gns3Status === "suspended";
+  // On a GNS3-linked canvas: a device that doesn't exist in the project
+  // (yet) — being created, or canvas-only.
+  const gns3Absent = useTopology((s) => {
+    if (!s.gns3Link) return null;
+    const n = s.nodes.find((x) => x.id === id);
+    if (!n || n.shape || n.gns3?.node_id) return null;
+    return n.gns3 ? "pending" : "canvas-only";
+  });
   return (
     <div
       className={[
@@ -38,16 +55,25 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
         isLinkSource ? "linking-source" : "",
         runtimeStatus ? `agent-${runtimeStatus}` : "",
         threadTouch ? `thread-${threadTouch}` : "",
+        gns3Down ? "gns3-down" : "",
+        gns3Absent ? "gns3-absent" : "",
       ]
         .filter(Boolean)
         .join(" ")}
       style={{ width: DEVICE_BOX, height: DEVICE_BOX + 24 }}
-      title={
+      title={[
+        data.reason,
+        gns3Down ? `GNS3: ${gns3Status} — start it to run commands` : "",
+        gns3Absent === "pending" ? "Not created in GNS3 yet" : "",
+        gns3Absent === "canvas-only" ? "Canvas only — not in the GNS3 project" : "",
         threadTouch
-          ? `${data.reason}
-${threadTouch === "config" ? "This thread ran config here" : "This thread inspected this device"}`
-          : data.reason
-      }
+          ? threadTouch === "config"
+            ? "This thread ran config here"
+            : "This thread inspected this device"
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n")}
     >
       {/* Single hidden handle anchored at the icon center. Edges always
           render from device-center to device-center. The handle isn't
@@ -85,6 +111,10 @@ ${threadTouch === "config" ? "This thread ran config here" : "This thread inspec
             aria-hidden="true"
           />
         )}
+        {gns3Down && (
+          <span className={`gns3-run-badge ${gns3Status}`} aria-label={`GNS3 ${gns3Status}`} />
+        )}
+        <NodeLensDecor id={id} />
         {data.status !== "ready" && data.status !== "fake" && (
           <span
             className={`readiness-dot ${statusClass(data.status)}`}
@@ -94,6 +124,7 @@ ${threadTouch === "config" ? "This thread ran config here" : "This thread inspec
       </div>
       </div>
       <div className="device-label">{data.name}</div>
+      <NodeLensTag id={id} />
     </div>
   );
 }

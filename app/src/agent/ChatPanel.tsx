@@ -25,6 +25,9 @@ import {
   LEVEL_LABEL,
   type SlashCommand,
 } from "./chatCommands";
+import { QUICK_ACTION_ID_PREFIX } from "./quickActions";
+import { useComposerBridge } from "./composerBridge";
+import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCard";
 import {
   ACCEPTED_IMAGE_TYPES,
   buildUserMessage,
@@ -147,6 +150,7 @@ function summarizeToolArgs(name: string, args: unknown): React.ReactNode {
     );
   }
   if (name === "list_devices") return null;
+  if (name === "check_state") return (a.refresh ? "re-checked every device" : null);
   // Generic fallback: list keys.
   const keys = Object.keys(a);
   return keys.length === 0 ? null : keys.join(", ");
@@ -159,6 +163,7 @@ function toolVerb(name: string, args: unknown): string {
   }
   const verbs: Record<string, string> = {
     list_devices: "Listed devices",
+    check_state: "Checked state",
     generate_topology: "Generated topology",
     add_nodes: "Added nodes",
     add_links: "Added links",
@@ -295,11 +300,15 @@ function ToolCard({
   result,
   enter,
   stopped,
+  expanded,
 }: {
   name: string;
   args: unknown;
   result: any | undefined;
   enter?: boolean;
+  /** Always open, however long the output (quick actions: the user asked
+   *  for exactly this output). */
+  expanded?: boolean;
   /** The turn was stopped or errored, so a call with no result never ran. */
   stopped?: boolean;
 }) {
@@ -350,7 +359,9 @@ function ToolCard({
   );
 
   let body: React.ReactNode = null;
-  if (rejected) {
+  if (name === "check_state" && result && isStateCheckDetails(result.details)) {
+    body = <StateCheckCard details={result.details} />;
+  } else if (rejected) {
     body = <div className="rejected-note">{text}</div>;
   } else if (batches && batches.length > 0) {
     body = (
@@ -398,7 +409,7 @@ function ToolCard({
   return (
     <div className={`msg toolcard ${state}${enter ? " enter" : ""}`}>
       {hasBody && body ? (
-        <details open={state !== "ok" || lines <= 18}>
+        <details open={expanded || name === "check_state" || state !== "ok" || lines <= 18}>
           <summary className="tool-head">
             {head}
             <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
@@ -548,6 +559,7 @@ function renderMessage(
             args={c.arguments}
             result={c.id ? results.get(c.id) : undefined}
             enter={enter}
+            expanded={typeof c.id === "string" && c.id.startsWith(QUICK_ACTION_ID_PREFIX)}
             stopped={m.stopReason === "aborted" || m.stopReason === "error"}
           />,
         );
@@ -656,6 +668,21 @@ export function ChatPanel({
   const [picker, setPicker] = useState<null | "harness" | "model" | "reasoning">(null);
   const barRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // A draft handed over from elsewhere (e.g. the State panel's "Ask the
+  // agent"): put it in the composer for the user to review and send.
+  const draft = useComposerBridge((s) => s.draft);
+  useEffect(() => {
+    if (!draft) return;
+    setInput(draft.text);
+    // Consumed: a chat opened later shouldn't pick it up again.
+    useComposerBridge.setState({ draft: null });
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  }, [draft]);
 
   // Images attached to the next message. `preparing` counts images still
   // being downscaled, so Send waits for them.

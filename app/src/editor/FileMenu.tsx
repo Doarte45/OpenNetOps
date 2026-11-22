@@ -5,6 +5,7 @@ interface Props {
   onNew(): void;
   onOpen(): void;
   onOpenExample(): void;
+  onOpenGns3(): void;
   onSave(): void;
   onSaveAs(): void;
   onOpenCredentialManager(): void;
@@ -15,6 +16,7 @@ export function FileMenu({
   onNew,
   onOpen,
   onOpenExample,
+  onOpenGns3,
   onSave,
   onSaveAs,
   onOpenCredentialManager,
@@ -60,6 +62,9 @@ export function FileMenu({
           <button onClick={() => run(onOpen)}>
             <span>Open…</span>
             <span className="kbd">Ctrl+O</span>
+          </button>
+          <button onClick={() => run(onOpenGns3)}>
+            <span>Open from GNS3 server…</span>
           </button>
           <button onClick={() => run(onOpenExample)}>
             <span>Open example topology</span>

@@ -84,6 +84,18 @@ function onKeyed<T extends unknown[]>(channel: string, cb: (key: string, ...args
   return () => ipcRenderer.removeListener(channel, handler as never);
 }
 
+export interface Gns3Project {
+  project_id: string;
+  name: string;
+  status: string;
+}
+
+export interface Gns3ConnectResult {
+  url: string;
+  version: string;
+  projects: Gns3Project[];
+}
+
 const api = {
   harness: {
     getDefault: (): Promise<"claude" | "pi"> => ipcRenderer.invoke("harness:getDefault"),
@@ -150,6 +162,20 @@ const api = {
     setApiKey: (key: string): Promise<void> =>
       ipcRenderer.invoke("settings:setApiKey", key),
     clearApiKey: (): Promise<void> => ipcRenderer.invoke("settings:clearApiKey"),
+  },
+  gns3: {
+    /** The last server connected to, if any (never includes the password). */
+    getProfile: (): Promise<{ url: string; username: string; hasPassword: boolean } | null> =>
+      ipcRenderer.invoke("gns3:getProfile"),
+    /** Connect the sidecar to a GNS3 server. Omit `password` to reuse the
+     *  remembered one for the same server and user. */
+    connect: (req: {
+      url: string;
+      username: string;
+      password?: string;
+      remember: boolean;
+    }): Promise<Gns3ConnectResult> => ipcRenderer.invoke("gns3:connect", req),
+    forget: (): Promise<void> => ipcRenderer.invoke("gns3:forget"),
   },
   models: {
     catalog: (force: boolean, harness: "claude" | "pi"): Promise<CatalogSnapshot> =>

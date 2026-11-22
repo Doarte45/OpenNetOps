@@ -1,0 +1,5 @@
+# Store text files with LF in the repo; each OS checks out its native line endings.
+* text=auto
+
+# Shell scripts must keep LF everywhere.
+*.sh text eol=lf

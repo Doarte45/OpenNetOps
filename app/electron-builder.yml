@@ -39,5 +39,20 @@ nsis:
 portable:
   artifactName: ${productName}-${version}-portable.${ext}
 
+linux:
+  icon: build/icon.png
+  category: Network
+  executableName: opennetops
+  syncDesktopName: true
+  maintainer: OpenNetOps
+  synopsis: AI-assisted network operations
+  description: Desktop app for building, inspecting and operating network topologies with an AI agent.
+  target:
+    - target: AppImage
+      arch: x64
+    - target: deb
+      arch: x64
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
 # Releases are uploaded by .github/workflows/release.yml, not electron-builder.
 publish: null

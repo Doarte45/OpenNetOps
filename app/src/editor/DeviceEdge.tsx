@@ -3,11 +3,12 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getStraightPath,
+  type Edge,
   type EdgeProps,
-} from "reactflow";
+} from "@xyflow/react";
 import { useEdgeLens } from "../stateCheck/canvasLens";
 
-export interface DeviceEdgeData {
+export type DeviceEdgeData = {
   sourceInterface?: string;
   targetInterface?: string;
   showLabels?: boolean;
@@ -29,7 +30,9 @@ export interface DeviceEdgeData {
    *  now that all edges anchor at device-center. */
   sourceHandleId?: string;
   targetHandleId?: string;
-}
+};
+
+export type DeviceFlowEdge = Edge<DeviceEdgeData, "device">;
 
 /**
  * Custom edge: straight line between device centers, with interface labels
@@ -37,7 +40,7 @@ export interface DeviceEdgeData {
  * don't cause labels to overlap the other device. Sibling labels sharing an
  * endpoint spread along the edge's perpendicular.
  */
-function DeviceEdgeImpl(props: EdgeProps<DeviceEdgeData>) {
+function DeviceEdgeImpl(props: EdgeProps<DeviceFlowEdge>) {
   const {
     id,
     sourceX,

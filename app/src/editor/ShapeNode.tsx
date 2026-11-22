@@ -1,14 +1,14 @@
 import { memo } from "react";
-import { type NodeProps } from "reactflow";
-import { NodeResizer } from "@reactflow/node-resizer";
-import "@reactflow/node-resizer/dist/style.css";
+import { NodeResizer, type Node, type NodeProps } from "@xyflow/react";
 import { useTopology, type OnopsShape } from "./topologyStore";
 
-export interface ShapeNodeData {
+export type ShapeNodeData = {
   shape: OnopsShape;
-}
+};
 
-function ShapeNodeImpl({ id, data, selected }: NodeProps<ShapeNodeData>) {
+export type ShapeFlowNode = Node<ShapeNodeData, "shape-rect" | "shape-circle">;
+
+function ShapeNodeImpl({ id, data, selected }: NodeProps<ShapeFlowNode>) {
   const updateShape = useTopology((s) => s.updateShape);
   const updateNode = useTopology((s) => s.updateNode);
 

@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Handle, Position, type NodeProps } from "reactflow";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { DEVICE_BOX, symbolByKind } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
@@ -9,17 +9,19 @@ import { useCanvasHighlight } from "./canvasHighlight";
 import { useGns3 } from "../gns3/gns3Store";
 import { NodeLensDecor, NodeLensTag } from "../stateCheck/canvasLens";
 
-export interface DeviceNodeData {
+export type DeviceNodeData = {
   name: string;
   kind: string;
   status: ReadinessStatus;
   /** First reason from the readiness derivation — shown as the node tooltip. */
   reason: string;
-}
+};
+
+export type DeviceFlowNode = Node<DeviceNodeData, "device">;
 
 export { DEVICE_BOX };
 
-function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceNodeData>) {
+function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceFlowNode>) {
   const sym = symbolByKind(data.kind);
   const size = sym?.size ?? 56;
   const isLinkSource = useTopology((s) => s.linkSourceId === id);

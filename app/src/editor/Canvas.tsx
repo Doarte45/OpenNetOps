@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uniqueNodeName as uniqueNodeNameIn } from "./nodeNames";
-import ReactFlow, {
+import {
   Background,
   BackgroundVariant,
   ConnectionMode,
   ControlButton,
   Controls,
   MiniMap,
+  ReactFlow,
   ReactFlowProvider,
   SelectionMode,
+  getNodesBounds,
+  useNodesStore,
   useReactFlow,
-  useStore,
+  useShallow,
+  useViewportStore,
   type Connection,
-  type Edge,
-  type Node,
-  type NodeChange,
-  type EdgeChange,
-  type ReactFlowState,
-} from "reactflow";
-import "reactflow/dist/style.css";
-import { getNodesBounds } from "reactflow";
+  type EdgeChangeset,
+  type NodeChangeset,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
 import { useGns3 } from "../gns3/gns3Store";
 import {
   confirmGns3Removal,
@@ -30,8 +30,13 @@ import {
 import { Gns3TemplatePicker } from "../gns3/Gns3TemplatePicker";
 import { Gns3SyncBar } from "../gns3/Gns3SyncBar";
 
-/** Breathing room around the topology when fitting it to the viewport. */
-const FIT_PADDING = 0.14;
+/** Breathing room around the topology when fitting it to the viewport, as a
+ *  React Flow 11 style factor: the fitted bounds are scaled by (1 + ratio). */
+const FIT_PADDING_RATIO = 0.14;
+/** The same padding in React Flow 13's terms. Bare numbers now mean pixels,
+ *  so it's given as the per-side share of the viewport that reproduces the
+ *  old zoom: zoom = w(1 - 2x) / bw = w / (bw(1 + r))  ⇒  x = r / (2(1 + r)). */
+const FIT_PADDING = `${(FIT_PADDING_RATIO / (2 * (1 + FIT_PADDING_RATIO))) * 100}%` as const;
 /** Don't blow a two-node topology up to giant icons. */
 const FIT_MAX_ZOOM = 1.3;
 /** Small diagrams don't need a minimap even when partly off-screen. */
@@ -42,8 +47,8 @@ const MIN_AUTO_ZOOM = 0.7;
 /** Hides port labels that would collide with a device (icon or name) or with
  *  a label already placed. Labels on the selected device's links win. Runs
  *  after layout whenever the camera or the diagram changes. */
-function LabelDeclutter({ host, nodes, edges }: { host: React.RefObject<HTMLDivElement>; nodes: unknown; edges: unknown }) {
-  const transform = useStore((s: ReactFlowState) => s.transform);
+function LabelDeclutter({ host, nodes, edges }: { host: React.RefObject<HTMLDivElement | null>; nodes: unknown; edges: unknown }) {
+  const transform = useViewportStore((s) => s.transform);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -71,7 +76,7 @@ function LabelDeclutter({ host, nodes, edges }: { host: React.RefObject<HTMLDivE
 
 /** Current zoom as a percentage; click to reset to 100%. */
 function ZoomReadout({ onManual }: { onManual(): void }) {
-  const zoom = useStore((s: ReactFlowState) => s.transform[2]);
+  const zoom = useViewportStore((s) => s.transform[2]);
   const rf = useReactFlow();
   return (
     <ControlButton
@@ -92,8 +97,8 @@ function ZoomReadout({ onManual }: { onManual(): void }) {
  *  labels can counter-scale and stay legible when zoomed out, and toggles
  *  `zoom-far` to drop port labels once they'd only be noise. Lives in its own
  *  component so zooming doesn't re-render the whole canvas. */
-function ZoomVar({ host }: { host: React.RefObject<HTMLDivElement> }) {
-  const zoom = useStore((s: ReactFlowState) => s.transform[2]);
+function ZoomVar({ host }: { host: React.RefObject<HTMLDivElement | null> }) {
+  const zoom = useViewportStore((s) => s.transform[2]);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
@@ -102,11 +107,12 @@ function ZoomVar({ host }: { host: React.RefObject<HTMLDivElement> }) {
   }, [zoom, host]);
   return null;
 }
-import { DEVICE_BOX, DeviceNode, type DeviceNodeData } from "./DeviceNode";
-import { DeviceEdge, type DeviceEdgeData } from "./DeviceEdge";
+import { DEVICE_BOX, DeviceNode, type DeviceFlowNode } from "./DeviceNode";
+import { DeviceEdge, type DeviceFlowEdge } from "./DeviceEdge";
 import { LensControl } from "../stateCheck/LensControl";
-import { ShapeNode, type ShapeNodeData } from "./ShapeNode";
-import { TextNode, type TextNodeData } from "./TextNode";
+import { ShapeNode, type ShapeFlowNode } from "./ShapeNode";
+import { TextNode, type TextFlowNode } from "./TextNode";
+import { applyDimensionChanges, type MeasuredSize } from "./measuredNodes";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
 import { symbolByKind } from "./symbols";
 import { nextInterfaceName } from "./interfaces";
@@ -175,6 +181,8 @@ const nodeTypes = {
   text: TextNode,
 };
 const edgeTypes = { device: DeviceEdge };
+
+type FlowNode = DeviceFlowNode | ShapeFlowNode | TextFlowNode;
 
 interface CanvasProps {
   showInterfaceLabels: boolean;
@@ -276,7 +284,17 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     [selection],
   );
 
-  const rfNodes: Node[] = useMemo(() => {
+  // Rendered node sizes from React Flow's `dimensions` changes. React Flow
+  // reads sizes back from the nodes it's given (`measured`), and rfNodes is
+  // rebuilt from the topology store, so they have to be carried across here.
+  // A node handed over without them counts as unmeasured: it stays hidden and
+  // fitView / bounds ignore it. See measuredNodes.ts.
+  const [measured, setMeasured] = useState<Record<string, MeasuredSize>>({});
+  // Whether a node drag is in progress. React Flow 13's getNodes() returns the
+  // nodes we pass in, which don't carry its internal `dragging` flag.
+  const draggingRef = useRef(false);
+
+  const rfNodes: FlowNode[] = useMemo(() => {
     // Assign zIndex per shape based on its order in the topology's nodes array
     // so that "bring to front" / "send to back" works deterministically without
     // relying on DOM order. Shapes stay below devices (which use default 0).
@@ -284,7 +302,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     // Nodes are only movable in select mode; other tools own the left-drag
     // gesture (panning, shape drawing, link creation).
     const draggable = toolMode === "select";
-    const list: Node[] = nodes.map((n) => {
+    const list: FlowNode[] = nodes.map((n): FlowNode => {
       if (n.shape) {
         const isText = n.shape.kind === "text";
         const z = -1000 + shapeIdx;
@@ -293,26 +311,28 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           id: n.id,
           type: isText ? "text" : `shape-${n.shape.kind}`,
           position: { x: n.x, y: n.y },
-          data: { id: n.id, shape: n.shape } as ShapeNodeData & TextNodeData,
+          measured: measured[n.id],
+          data: { id: n.id, shape: n.shape },
           selected: selectedNodeIds.has(n.id),
           zIndex: z,
           draggable,
-        } as Node;
+        } as ShapeFlowNode | TextFlowNode;
       }
       const readiness = deriveReadiness(n, backendWarnings, knownCredentialRefs);
       return {
         id: n.id,
         type: "device",
         position: { x: n.x, y: n.y },
+        measured: measured[n.id],
         data: {
           name: n.name,
           kind: n.kind,
           status: readiness.status,
           reason: readiness.reasons[0] ?? "",
-        } as DeviceNodeData,
+        },
         selected: selectedNodeIds.has(n.id),
         draggable,
-      } as Node;
+      };
     });
     // Render a non-interactive preview while the user drag-draws a shape.
     if (drawDrag) {
@@ -324,6 +344,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         id: "__shape-preview",
         type: drawDrag.kind === "circle" ? "shape-circle" : "shape-rect",
         position: { x, y },
+        measured: measured["__shape-preview"],
         data: {
           shape: {
             kind: drawDrag.kind,
@@ -332,16 +353,16 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             fill: "rgba(31,111,235,0.10)",
             stroke: "#1f6feb",
           },
-        } as ShapeNodeData,
+        },
         selectable: false,
         draggable: false,
         zIndex: -1,
-      } as Node);
+      });
     }
     return list;
-  }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings, knownCredentialRefs]);
+  }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings, knownCredentialRefs, measured]);
 
-  const rfEdges: Edge<DeviceEdgeData>[] = useMemo(() => {
+  const rfEdges: DeviceFlowEdge[] = useMemo(() => {
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
     // Group links by source-handle and target-handle so we can spread their
@@ -390,7 +411,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       targetNodeCounts.set(l.target, (targetNodeCounts.get(l.target) ?? 0) + 1);
     }
 
-    return links.map((l) => {
+    return links.map((l): DeviceFlowEdge => {
       const sk = handleKey(l.source, l.source_handle);
       const tk = handleKey(l.target, l.target_handle);
       const sGroup = sourceGroups.get(sk) ?? [];
@@ -400,8 +421,12 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         type: "device",
         source: l.source,
         target: l.target,
-        sourceHandle: l.source_handle,
-        targetHandle: l.target_handle,
+        // Every device has a single centre handle. Stored links may still name
+        // the old side handles ("t", "b", ...): React Flow 11 fell back to a
+        // node's only handle when the id didn't match, but 12+ drops the edge,
+        // so let it pick the node's first (only) handle instead.
+        sourceHandle: undefined,
+        targetHandle: undefined,
         selected: selectedEdgeIds.has(l.id),
         data: {
           sourceInterface: l.source_interface,
@@ -426,8 +451,9 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   // must be written back to the store, otherwise the node visually jumps to
   // wherever its last stored position says on the next render.
   const onNodesChange = useCallback(
-    (changes: NodeChange[]) => {
-      const selectChanges = changes.filter((c) => c.type === "select");
+    (changes: NodeChangeset<FlowNode>) => {
+      setMeasured((prev) => applyDimensionChanges(prev, changes));
+      const selectChanges = changes.getByType("select");
       for (const c of changes) {
         if (c.type === "remove") {
           removeNode(c.id);
@@ -444,7 +470,6 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           if (s.kind === "node") nodeSel.set(s.id, s);
         }
         for (const c of selectChanges) {
-          if (c.type !== "select") continue;
           if (c.selected) nodeSel.set(c.id, { kind: "node", id: c.id });
           else nodeSel.delete(c.id);
         }
@@ -456,8 +481,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   );
 
   const onEdgesChange = useCallback(
-    (changes: EdgeChange[]) => {
-      const selectChanges = changes.filter((c) => c.type === "select");
+    (changes: EdgeChangeset<DeviceFlowEdge>) => {
+      const selectChanges = changes.getByType("select");
       for (const c of changes) {
         if (c.type === "remove") removeLink(c.id);
       }
@@ -468,7 +493,6 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           if (s.kind === "edge") edgeSel.set(s.id, s);
         }
         for (const c of selectChanges) {
-          if (c.type !== "select") continue;
           if (c.selected) edgeSel.set(c.id, { kind: "edge", id: c.id });
           else edgeSel.delete(c.id);
         }
@@ -527,7 +551,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   );
 
   const onNodeClick = useCallback(
-    (_e: React.MouseEvent, node: Node) => {
+    (_e: React.MouseEvent, node: FlowNode) => {
       if (toolMode !== "link") return;
       if (node.type !== "device") return;
       const state = useTopology.getState();
@@ -691,7 +715,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   // Right-click on a node opens the context menu. If the node isn't already
   // in the selection, replace selection with just it (standard editor UX).
   const onNodeContextMenu = useCallback(
-    (e: React.MouseEvent, node: Node) => {
+    (e: React.MouseEvent, node: FlowNode) => {
       e.preventDefault();
       const state = useTopology.getState();
       const inSel = state.selection.some(
@@ -712,7 +736,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   );
 
   const onPaneContextMenu = useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.MouseEvent | MouseEvent) => {
       e.preventDefault();
       const flow = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
       setContextMenu({
@@ -962,8 +986,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       if (!autoFitRef.current) return;
       const all = rf.getNodes();
       if (all.length === 0 || next.w === 0) return;
-      const r = getNodesBounds(all);
-      const pad = 1 + 2 * FIT_PADDING;
+      const r = rf.getNodesBounds(all);
+      const pad = 1 + 2 * FIT_PADDING_RATIO;
       const zoomFit = Math.min(next.w / (r.width * pad), next.h / (r.height * pad), FIT_MAX_ZOOM);
       if (zoomFit >= MIN_AUTO_ZOOM) rf.fitView({ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM });
     });
@@ -972,10 +996,17 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   }, [rf]);
 
   // The minimap only earns its space when part of the topology is off-screen.
-  const contentFits = useStore((s: ReactFlowState) => {
-    const all = Array.from(s.nodeInternals.values());
-    if (all.length === 0 || !s.width || !s.height) return true;
-    const r = getNodesBounds(all);
+  const bounds = useNodesStore(
+    useShallow((s) => {
+      const all = Array.from(s.nodeLookup.values());
+      if (all.length === 0) return null;
+      const { x, y, width, height } = getNodesBounds(all, { nodeLookup: s.nodeLookup });
+      return { x, y, width, height };
+    }),
+  );
+  const contentFits = useViewportStore((s) => {
+    const r = bounds;
+    if (!r || !s.width || !s.height) return true;
     const [tx, ty, z] = s.transform;
     return (
       r.x * z + tx >= -4 &&
@@ -992,21 +1023,21 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     registerFocusNodes((ids, opts) => {
       const el = wrapperRef.current;
       const box = unionBox(
-        rf
-          .getNodes()
-          .filter((n) => ids.includes(n.id))
+        ids
+          .map((id) => rf.getInternalNode(id))
+          .filter((n) => n !== undefined)
           .map((n) => ({
-            x: n.positionAbsolute?.x ?? n.position.x,
-            y: n.positionAbsolute?.y ?? n.position.y,
-            width: n.width ?? 0,
-            height: n.height ?? 0,
+            x: n.internals.positionAbsolute.x,
+            y: n.internals.positionAbsolute.y,
+            width: n.measured.width ?? 0,
+            height: n.measured.height ?? 0,
           })),
       );
       if (!el || !box) return 0;
       const viewport = rf.getViewport();
       if (opts?.panOnly) {
         // Don't yank the canvas out from under a drag or an open context menu.
-        if (rf.getNodes().some((n) => n.dragging) || document.querySelector(".canvas-context-menu")) return 0;
+        if (draggingRef.current || document.querySelector(".canvas-context-menu")) return 0;
         const w = el.clientWidth - insetRef.current;
         const z = viewport.zoom;
         // Nothing sensible to do if the selection can't fit beside the inspector.
@@ -1102,8 +1133,16 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         }}
         onNodeContextMenu={onNodeContextMenu}
         onPaneContextMenu={onPaneContextMenu}
-        onNodeDragStart={beginHistoryEntry}
-        onSelectionDragStart={beginHistoryEntry}
+        // Since React Flow 12 this also fires for drags of the selection box,
+        // so it alone opens the history entry (onSelectionDragStart too would
+        // record a second, empty one).
+        onNodeDragStart={() => {
+          draggingRef.current = true;
+          beginHistoryEntry();
+        }}
+        onNodeDragStop={() => {
+          draggingRef.current = false;
+        }}
         deleteKeyCode={null}
         // In link mode a click only picks a link end: selecting would open
         // the inspector over the canvas (and pan the view to make room),
@@ -1113,6 +1152,11 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         selectionOnDrag={selectionOnDrag}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode="Shift"
+        // React Flow 11 never raised edges on selection; 13 does by default.
+        elevateEdgesOnSelect={false}
+        // React Flow 13 follows the OS light/dark preference unless told
+        // otherwise. The canvas look is styled for 11's (light) defaults.
+        forceColorMode="light"
         fitView
         fitViewOptions={{ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }}
         proOptions={{ hideAttribution: true }}
@@ -1263,15 +1307,16 @@ function LinkPreview({
   sourceId: string;
   cursor: { x: number; y: number };
 }) {
-  const transform = useStore((s: ReactFlowState) => s.transform);
+  const transform = useViewportStore((s) => s.transform);
   // Look up source node from React Flow's internal store so center stays
   // accurate during a drag (the topology store updates after the gesture).
-  const srcNode = useStore((s: ReactFlowState) => s.nodeInternals.get(sourceId));
+  const srcNode = useNodesStore((s) => s.nodeLookup.get(sourceId));
   if (!srcNode) return null;
-  const w = srcNode.width ?? DEVICE_BOX;
-  const cx = srcNode.position.x + w / 2;
+  const pos = srcNode.internals.positionAbsolute;
+  const w = srcNode.measured.width ?? DEVICE_BOX;
+  const cx = pos.x + w / 2;
   // Devices anchor links at their icon's centre, not the node's.
-  const cy = srcNode.position.y + (srcNode.type === "device" ? DEVICE_BOX / 2 : (srcNode.height ?? DEVICE_BOX) / 2);
+  const cy = pos.y + (srcNode.type === "device" ? DEVICE_BOX / 2 : (srcNode.measured.height ?? DEVICE_BOX) / 2);
   const [tx, ty, zoom] = transform;
   return (
     <svg

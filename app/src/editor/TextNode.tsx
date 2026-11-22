@@ -1,14 +1,15 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { type NodeProps } from "reactflow";
-import { NodeResizer } from "@reactflow/node-resizer";
+import { NodeResizer, type Node, type NodeProps } from "@xyflow/react";
 import { useTopology, type OnopsShape } from "./topologyStore";
 
-export interface TextNodeData {
+export type TextNodeData = {
   id: string;
   shape: OnopsShape;
-}
+};
 
-function TextNodeImpl({ id, data, selected }: NodeProps<TextNodeData>) {
+export type TextFlowNode = Node<TextNodeData, "text">;
+
+function TextNodeImpl({ id, data, selected }: NodeProps<TextFlowNode>) {
   const updateShape = useTopology((s) => s.updateShape);
   const updateNode = useTopology((s) => s.updateNode);
   const [editing, setEditing] = useState(false);

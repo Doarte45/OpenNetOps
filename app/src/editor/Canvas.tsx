@@ -112,6 +112,7 @@ import { LensControl } from "../stateCheck/LensControl";
 import { ShapeNode, type ShapeFlowNode } from "./ShapeNode";
 import { TextNode, type TextFlowNode } from "./TextNode";
 import { applyDimensionChanges, type MeasuredSize } from "./measuredNodes";
+import { reuseStable } from "./stableFlowItems";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
 import { symbolByKind } from "./symbols";
 import { nextInterfaceName } from "./interfaces";
@@ -292,9 +293,16 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   // A node handed over without them counts as unmeasured: it stays hidden and
   // fitView / bounds ignore it. See measuredNodes.ts.
   const [measured, setMeasured] = useState<Record<string, MeasuredSize>>({});
-  // Whether a node drag is in progress. React Flow 13's getNodes() returns the
-  // nodes we pass in, which don't carry its internal `dragging` flag.
+  // Whether nodes are being dragged (they have actually moved). React Flow
+  // 13's getNodes() returns the nodes we pass in, which don't carry its
+  // internal `dragging` flag. Set by the first dragging position change, which
+  // also opens the drag's undo entry; cleared when the drag ends.
   const draggingRef = useRef(false);
+  // The last nodes/edges handed to React Flow, so unchanged ones can be passed
+  // again as the same objects (see stableFlowItems.ts). Without this, every
+  // drag step re-renders every device and link on the canvas.
+  const prevNodesRef = useRef<FlowNode[]>([]);
+  const prevEdgesRef = useRef<DeviceFlowEdge[]>([]);
 
   const rfNodes: FlowNode[] = useMemo(() => {
     // Assign zIndex per shape based on its order in the topology's nodes array
@@ -361,7 +369,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         zIndex: -1,
       });
     }
-    return list;
+    prevNodesRef.current = reuseStable(prevNodesRef.current, list);
+    return prevNodesRef.current;
   }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings, knownCredentialRefs, measured]);
 
   const rfEdges: DeviceFlowEdge[] = useMemo(() => {
@@ -413,7 +422,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       targetNodeCounts.set(l.target, (targetNodeCounts.get(l.target) ?? 0) + 1);
     }
 
-    return links.map((l): DeviceFlowEdge => {
+    const list = links.map((l): DeviceFlowEdge => {
       const sk = handleKey(l.source, l.source_handle);
       const tk = handleKey(l.target, l.target_handle);
       const sGroup = sourceGroups.get(sk) ?? [];
@@ -447,6 +456,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         },
       };
     });
+    prevEdgesRef.current = reuseStable(prevEdgesRef.current, list);
+    return prevEdgesRef.current;
   }, [links, nodes, selectedEdgeIds, selectedNodeIds, showInterfaceLabels]);
 
   // React Flow is "controlled" by us — every position change during a drag
@@ -460,6 +471,10 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         if (c.type === "remove") {
           removeNode(c.id);
         } else if (c.type === "position" && c.position) {
+          if (c.dragging && !draggingRef.current) {
+            draggingRef.current = true;
+            beginHistoryEntry();
+          }
           updateNode(c.id, { x: c.position.x, y: c.position.y });
         }
       }
@@ -479,7 +494,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         setSelection([...edges, ...nodeSel.values()]);
       }
     },
-    [removeNode, setSelection, updateNode],
+    [removeNode, setSelection, updateNode, beginHistoryEntry],
   );
 
   const onEdgesChange = useCallback(
@@ -1135,13 +1150,11 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         }}
         onNodeContextMenu={onNodeContextMenu}
         onPaneContextMenu={onPaneContextMenu}
-        // Since React Flow 12 this also fires for drags of the selection box,
-        // so it alone opens the history entry (onSelectionDragStart too would
-        // record a second, empty one).
-        onNodeDragStart={() => {
-          draggingRef.current = true;
-          beginHistoryEntry();
-        }}
+        // The drag's undo entry opens on the first actual move (in
+        // onNodesChange), so a plain click doesn't add an empty one. Keep
+        // React Flow 13's default 1px drag threshold: at 0 it selects on
+        // mousedown instead of click, and Shift+click (multi-select) breaks.
+        // Fires for node and selection-box drags alike since React Flow 12.
         onNodeDragStop={() => {
           draggingRef.current = false;
         }}

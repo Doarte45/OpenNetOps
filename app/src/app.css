@@ -640,6 +640,16 @@ body, html, #root {
   outline: none;
 }
 
+/* React Flow 13 dropped the pane's default grab cursor (it now sets cursors
+   on .react-flow__pane::before, and only when left-drag pans); restore 11's. */
+.canvas-host .react-flow__pane { cursor: grab; }
+.canvas-host .react-flow__pane.selection { cursor: pointer; }
+.canvas-host .react-flow__pane.dragging { cursor: grabbing; }
+/* Likewise for nodes: 13 shows pointer on nodes that can't be dragged. */
+.canvas-host .react-flow__node { cursor: grab; }
+.canvas-host .react-flow__node.dragging { cursor: grabbing; }
+.canvas-host .react-flow__edge { cursor: pointer; }
+
 /* cursor hints per tool mode */
 .canvas-host.tool-pan .react-flow__pane { cursor: grab; }
 .canvas-host.tool-rect .react-flow__pane,

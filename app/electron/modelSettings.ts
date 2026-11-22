@@ -68,6 +68,17 @@ export const CLAUDE_DEFAULT_FAVORITES: ModelOptionRecord[] = [
   { id: "haiku", name: "Haiku", reasoning: true, vision: true },
 ];
 
+/** Defaults under the Codex harness. Which models a Codex login can use
+ *  depends on the account, so the default is a placeholder that codexHarness
+ *  resolves to the account's own default model on each turn. Keep the id in
+ *  sync with CODEX_DEFAULT_MODEL_ID in codexHarness.ts. */
+export const CODEX_DEFAULT_MODEL: ModelOptionRecord = {
+  id: "codex-default",
+  name: "Codex default",
+  reasoning: true,
+  vision: true,
+};
+
 export interface SettingsDefaults {
   model: ModelOptionRecord;
   favorites: ModelOptionRecord[];
@@ -77,6 +88,10 @@ const OPENROUTER_DEFAULTS: SettingsDefaults = { model: DEFAULT_MODEL, favorites:
 export const CLAUDE_DEFAULTS: SettingsDefaults = {
   model: CLAUDE_DEFAULT_MODEL,
   favorites: CLAUDE_DEFAULT_FAVORITES,
+};
+export const CODEX_DEFAULTS: SettingsDefaults = {
+  model: CODEX_DEFAULT_MODEL,
+  favorites: [],
 };
 
 /** Validate a persisted model record, dropping any extra fields (legacy

@@ -98,8 +98,9 @@ function clip(s: string, max: number): string {
   return s.length <= max ? s : `${s.slice(0, max)}\n…(${s.length - max} more chars)`;
 }
 
-/** Plain-text replay of display messages Claude hasn't seen. */
-function describeMessages(messages: AgentMessage[]): string {
+/** Plain-text replay of display messages the harness's model hasn't seen
+ *  (shared with codexAgent.ts). */
+export function describeMessages(messages: AgentMessage[]): string {
   const lines: string[] = [];
   for (const m of messages as Array<UserMessage | AssistantMessage | ToolResultMessage>) {
     if (m.role === "user") {
@@ -119,7 +120,7 @@ function describeMessages(messages: AgentMessage[]): string {
   return text.length <= MAX_REPLAY_CHARS ? text : `…\n${text.slice(-MAX_REPLAY_CHARS)}`;
 }
 
-function emptyUsage(): AssistantMessage["usage"] {
+export function emptyUsage(): AssistantMessage["usage"] {
   return {
     input: 0,
     output: 0,
@@ -777,7 +778,7 @@ export class ClaudeAgent {
 
 /** Quick actions (quickActions.ts) inject a "Quick action: …" user message
  *  and a run_commands call; those count as canvas activity, not conversation. */
-function isQuickAction(m: AgentMessage): boolean {
+export function isQuickAction(m: AgentMessage): boolean {
   const a = m as AssistantMessage;
   return a.role === "assistant" && a.content.every((c) => c.type === "toolCall" && c.name === "run_commands");
 }

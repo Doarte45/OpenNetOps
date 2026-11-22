@@ -47,7 +47,7 @@ export function ModelPicker({ variant, onClose }: Props) {
   const loadCatalog = useModels((s) => s.loadCatalog);
   const toggleFavorite = useModels((s) => s.toggleFavorite);
   const harness = useModels((s) => s.harness);
-  const source = harness === "claude" ? "Claude Code" : "OpenRouter";
+  const source = harness === "claude" ? "Claude Code" : harness === "codex" ? "Codex" : "OpenRouter";
 
   const [query, setQuery] = useState("");
   const [legacyOpen, setLegacyOpen] = useState(false);
@@ -183,7 +183,7 @@ export function ModelPicker({ variant, onClose }: Props) {
         {results.favorites.map((row, i) => renderRow(row, i))}
         {results.others.length > 0 && (
           <div className="model-picker-group">
-            {searching ? "Results" : harness === "claude" ? "Latest models" : "All models · newest first"}
+            {searching ? "Results" : harness !== "pi" ? "Latest models" : "All models · newest first"}
           </div>
         )}
         {results.others.map((row, i) => renderRow(row, results.favorites.length + i))}

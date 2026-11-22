@@ -121,8 +121,9 @@ export interface OperationRecord {
   error?: string;
 }
 
-/** Claude Code via the Claude Agent SDK, or pi-agent-core over OpenRouter. */
-export type AgentHarness = "claude" | "pi";
+/** Claude Code via the Claude Agent SDK, Codex via `codex app-server`, or
+ *  pi-agent-core over OpenRouter. */
+export type AgentHarness = "claude" | "codex" | "pi";
 
 /** Renderer-side shapes for electron/claudeHarness.ts. */
 export interface ClaudeToolSpec {
@@ -183,6 +184,30 @@ export interface ClaudeCompletion {
   usage: { input: number; output: number; cost: number };
 }
 
+/** Renderer-side shapes for electron/codexHarness.ts. */
+export interface CodexStartRequest extends ClaudeSessionConfig {
+  key: string;
+  systemPrompt: string;
+  tools: ClaudeToolSpec[];
+}
+
+/** One user message in app-server's UserInput shape. */
+export type CodexUserInput = Array<
+  { type: "text"; text: string; text_elements: [] } | { type: "image"; url: string }
+>;
+
+export interface CodexToolCall {
+  /** Opaque id main uses to route the result back. */
+  callId: string;
+  /** Codex's own id for the call; also on the dynamicToolCall item. */
+  toolCallId: string;
+  name: string;
+  args: unknown;
+}
+
+/** The user's Codex install, as found by electron/codexCli.ts. */
+export type CodexCliStatus = ClaudeCliStatus;
+
 export interface Gns3Project {
   project_id: string;
   name: string;
@@ -221,6 +246,27 @@ export interface Api {
     onToolCall(cb: (key: string, call: ClaudeToolCall) => void): () => void;
     /** The Claude Code process for `key` exited; `error` is null on a clean exit. */
     onClosed(cb: (key: string, error: string | null) => void): () => void;
+  };
+  codex: {
+    start(req: CodexStartRequest): Promise<{ resumed: boolean }>;
+    send(key: string, clientId: string, input: CodexUserInput): Promise<void>;
+    /** Have Codex compact the thread's context. */
+    compact(key: string): Promise<void>;
+    interrupt(key: string): Promise<void>;
+    configure(key: string, config: ClaudeSessionConfig): Promise<void>;
+    close(key: string): Promise<void>;
+    toolResult(key: string, callId: string, result: ClaudeToolResult): Promise<void>;
+    complete(req: { system: string; user: string }): Promise<ClaudeCompletion | null>;
+    cliStatus(force?: boolean): Promise<CodexCliStatus>;
+    useAutoDetect(): Promise<CodexCliStatus>;
+    pickCliPath(): Promise<CodexCliStatus | null>;
+    /** Raw app-server notifications for session `key`'s thread. */
+    onEvent(cb: (key: string, method: string, params: unknown) => void): () => void;
+    onToolCall(cb: (key: string, call: CodexToolCall) => void): () => void;
+    /** The app-server process exited; `error` is null on a clean exit. */
+    onClosed(cb: (key: string, error: string | null) => void): () => void;
+    /** The chat's Codex thread couldn't be resumed and a new one was started. */
+    onThreadReset(cb: (key: string) => void): () => void;
   };
   getSidecar(): Promise<SidecarInfo>;
   openTopologyFile(): Promise<OpenedFile | null>;

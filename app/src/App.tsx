@@ -4,7 +4,7 @@ import { SidecarClient } from "./lib/sidecar";
 import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
-import { createAgent, isClaudeAgent, type ChatAgent } from "./agent/agent";
+import { createAgent, harnessOfAgent, isCliAgent, type ChatAgent } from "./agent/agent";
 import { harnessOf, useChatSessions, type ChatSession } from "./agent/chatSessionStore";
 import { ThreadInbox } from "./agent/ThreadInbox";
 import { threadDevices, useThreadActivity } from "./agent/threads";
@@ -532,11 +532,11 @@ export function App() {
     // The agent belongs to one chat on one sidecar. When either changes, its
     // run must end here: otherwise it keeps running unseen, its approvals pop
     // up in the next chat (where Approve would run *its* commands), and Stop
-    // no longer reaches it. The Claude harness also holds a Claude Code
-    // process per chat: dispose() closes it and settles its run without
+    // no longer reaches it. The Claude Code and Codex harnesses also hold a
+    // CLI session per chat: dispose() closes it and settles its run without
     // writing into the chat that's active now (abort() would).
     return () => {
-      if (isClaudeAgent(next)) next.dispose();
+      if (isCliAgent(next)) next.dispose();
       else next.abort();
       cancelApprovals();
     };
@@ -550,8 +550,8 @@ export function App() {
     if (!agent || !sidecar) return;
     // Right after a switch between threads on different harnesses, the
     // store still holds the other harness's model until it re-hydrates.
-    if ((isClaudeAgent(agent) ? "claude" : "pi") !== modelsHarness) return;
-    if (isClaudeAgent(agent)) {
+    if (harnessOfAgent(agent) !== modelsHarness) return;
+    if (isCliAgent(agent)) {
       agent.configure(selectedModel, effectiveLevel);
       return;
     }

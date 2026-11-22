@@ -34,12 +34,14 @@ export async function sidecarComplete(
 ): Promise<CompletionResult | null> {
   // Claude threads don't need an OpenRouter key: main runs the call through
   // Claude Code instead (Haiku, no tools; `req.model` is ignored).
-  if (req.harness === "claude") {
+  // Codex threads likewise run it through the user's Codex login.
+  if (req.harness === "claude" || req.harness === "codex") {
     try {
-      const result = await window.api.claude.complete({ system: req.system, user: req.user });
+      const cli = req.harness === "claude" ? window.api.claude : window.api.codex;
+      const result = await cli.complete({ system: req.system, user: req.user });
       return signal?.aborted ? null : result;
     } catch (e) {
-      console.warn(`[${label}] Claude completion failed:`, e);
+      console.warn(`[${label}] ${req.harness} completion failed:`, e);
       return null;
     }
   }

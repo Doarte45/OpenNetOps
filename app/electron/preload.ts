@@ -60,7 +60,7 @@ export interface ChatSessionRecord {
   carriedUsage?: { input: number; output: number; cost: number };
   status?: "open" | "settled";
   settledAt?: number;
-  harness?: "claude" | "pi";
+  harness?: "claude" | "codex" | "pi";
 }
 
 export interface OperationRecord {
@@ -98,8 +98,8 @@ export interface Gns3ConnectResult {
 
 const api = {
   harness: {
-    getDefault: (): Promise<"claude" | "pi"> => ipcRenderer.invoke("harness:getDefault"),
-    setDefault: (h: "claude" | "pi"): Promise<void> => ipcRenderer.invoke("harness:setDefault", h),
+    getDefault: (): Promise<"claude" | "codex" | "pi"> => ipcRenderer.invoke("harness:getDefault"),
+    setDefault: (h: "claude" | "codex" | "pi"): Promise<void> => ipcRenderer.invoke("harness:setDefault", h),
   },
   claude: {
     start: (req: unknown): Promise<{ resumed: boolean }> => ipcRenderer.invoke("claude:start", req),
@@ -118,6 +118,26 @@ const api = {
     onEvent: (cb: (key: string, message: unknown) => void) => onKeyed("claude:event", cb),
     onToolCall: (cb: (key: string, call: unknown) => void) => onKeyed("claude:toolCall", cb),
     onClosed: (cb: (key: string, error: string | null) => void) => onKeyed("claude:closed", cb),
+  },
+  codex: {
+    start: (req: unknown): Promise<{ resumed: boolean }> => ipcRenderer.invoke("codex:start", req),
+    send: (key: string, clientId: string, input: unknown): Promise<void> =>
+      ipcRenderer.invoke("codex:send", key, clientId, input),
+    compact: (key: string): Promise<void> => ipcRenderer.invoke("codex:compact", key),
+    interrupt: (key: string): Promise<void> => ipcRenderer.invoke("codex:interrupt", key),
+    configure: (key: string, config: unknown): Promise<void> =>
+      ipcRenderer.invoke("codex:configure", key, config),
+    close: (key: string): Promise<void> => ipcRenderer.invoke("codex:close", key),
+    toolResult: (key: string, callId: string, result: unknown): Promise<void> =>
+      ipcRenderer.invoke("codex:toolResult", key, callId, result),
+    complete: (req: unknown): Promise<unknown> => ipcRenderer.invoke("codex:complete", req),
+    cliStatus: (force?: boolean): Promise<unknown> => ipcRenderer.invoke("codex:cliStatus", force),
+    useAutoDetect: (): Promise<unknown> => ipcRenderer.invoke("codex:useAutoDetect"),
+    pickCliPath: (): Promise<unknown> => ipcRenderer.invoke("codex:pickCliPath"),
+    onEvent: (cb: (key: string, method: string, params: unknown) => void) => onKeyed("codex:event", cb),
+    onToolCall: (cb: (key: string, call: unknown) => void) => onKeyed("codex:toolCall", cb),
+    onClosed: (cb: (key: string, error: string | null) => void) => onKeyed("codex:closed", cb),
+    onThreadReset: (cb: (key: string) => void) => onKeyed("codex:threadReset", cb),
   },
   getSidecar: (): Promise<SidecarInfo> => ipcRenderer.invoke("sidecar:info"),
   openTopologyFile: (): Promise<OpenedFile | null> => ipcRenderer.invoke("dialog:openTopology"),
@@ -149,13 +169,13 @@ const api = {
       ipcRenderer.invoke("operations:rebindPath", oldPath, newPath),
   },
   settings: {
-    get: (harness: "claude" | "pi"): Promise<ModelSettings> =>
+    get: (harness: "claude" | "codex" | "pi"): Promise<ModelSettings> =>
       ipcRenderer.invoke("settings:get", harness),
-    setSelectedModel: (model: ModelOptionRecord, harness: "claude" | "pi"): Promise<void> =>
+    setSelectedModel: (model: ModelOptionRecord, harness: "claude" | "codex" | "pi"): Promise<void> =>
       ipcRenderer.invoke("settings:setSelectedModel", model, harness),
-    setFavoriteModels: (models: ModelOptionRecord[], harness: "claude" | "pi"): Promise<void> =>
+    setFavoriteModels: (models: ModelOptionRecord[], harness: "claude" | "codex" | "pi"): Promise<void> =>
       ipcRenderer.invoke("settings:setFavoriteModels", models, harness),
-    setThinkingLevel: (level: ThinkingLevel, harness: "claude" | "pi"): Promise<void> =>
+    setThinkingLevel: (level: ThinkingLevel, harness: "claude" | "codex" | "pi"): Promise<void> =>
       ipcRenderer.invoke("settings:setThinkingLevel", level, harness),
     getApiKeyStatus: (): Promise<{ hasKey: boolean }> =>
       ipcRenderer.invoke("settings:getApiKeyStatus"),
@@ -178,7 +198,7 @@ const api = {
     forget: (): Promise<void> => ipcRenderer.invoke("gns3:forget"),
   },
   models: {
-    catalog: (force: boolean, harness: "claude" | "pi"): Promise<CatalogSnapshot> =>
+    catalog: (force: boolean, harness: "claude" | "codex" | "pi"): Promise<CatalogSnapshot> =>
       ipcRenderer.invoke("models:catalog", force, harness),
   },
   /** Tell main whether the open topology has unsaved changes, so closing the

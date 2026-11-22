@@ -25,8 +25,10 @@ import {
 import { appendLog, initLogFile } from "./logFile";
 import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
 import { claudeCatalog, registerClaudeIpc, stopAllClaudeSessions } from "./claudeHarness";
+import { codexCatalog, registerCodexIpc, stopAllCodexSessions } from "./codexHarness";
 import {
   CLAUDE_DEFAULTS,
+  CODEX_DEFAULTS,
   isThinkingLevel,
   normalizeSettings,
   THINKING_LEVELS,
@@ -38,14 +40,14 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
 
-/** Agent harnesses: Claude Code through the Claude Agent SDK, or
- *  pi-agent-core over OpenRouter. Each chat thread is bound to one when it's
+/** Agent harnesses: Claude Code through the Claude Agent SDK, Codex through
+ *  `codex app-server`, or pi-agent-core over OpenRouter. Each chat thread is bound to one when it's
  *  created (ChatSessionRecord.harness); this module only keeps the default
  *  for new threads and per-harness model settings. */
-type Harness = "claude" | "pi";
+type Harness = "claude" | "codex" | "pi";
 
 function isHarness(v: unknown): v is Harness {
-  return v === "claude" || v === "pi";
+  return v === "claude" || v === "codex" || v === "pi";
 }
 
 const LOGS_DIR = join(app.getPath("userData"), "logs");
@@ -833,7 +835,8 @@ ipcMain.handle(
 // aliases don't mean anything to the other one. Calls that don't name a
 // harness (older renderers) get the pi/OpenRouter file, as before.
 function settingsFilePath(harness: Harness): string {
-  return join(app.getPath("userData"), harness === "claude" ? "settings-claude.json" : "settings.json");
+  const file = harness === "pi" ? "settings.json" : `settings-${harness}.json`;
+  return join(app.getPath("userData"), file);
 }
 
 function harnessArg(v: unknown): Harness {
@@ -842,7 +845,8 @@ function harnessArg(v: unknown): Harness {
 
 function readSettings(harness: Harness): SettingsFile {
   const p = settingsFilePath(harness);
-  const defaults = harness === "claude" ? CLAUDE_DEFAULTS : undefined;
+  const defaults =
+    harness === "claude" ? CLAUDE_DEFAULTS : harness === "codex" ? CODEX_DEFAULTS : undefined;
   if (!existsSync(p)) return normalizeSettings(null, defaults);
   try {
     return normalizeSettings(JSON.parse(readFileSync(p, "utf-8")), defaults);
@@ -927,7 +931,7 @@ function readDefaultHarness(): Harness {
 ipcMain.handle("harness:getDefault", async (): Promise<Harness> => readDefaultHarness());
 
 ipcMain.handle("harness:setDefault", async (_e, harness: unknown): Promise<void> => {
-  if (!isHarness(harness)) throw new Error("harness:setDefault requires claude|pi");
+  if (!isHarness(harness)) throw new Error("harness:setDefault requires claude|codex|pi");
   const p = harnessFilePath();
   const tmp = `${p}.tmp`;
   writeFileSync(tmp, JSON.stringify({ default: harness }, null, 2), "utf-8");
@@ -1214,13 +1218,15 @@ async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
 ipcMain.handle(
   "models:catalog",
   async (_e, force: unknown, harness: unknown): Promise<CatalogSnapshot> => {
-    return harnessArg(harness) === "claude"
-      ? claudeCatalog(force === true)
-      : getCatalog(force === true);
+    const h = harnessArg(harness);
+    if (h === "claude") return claudeCatalog(force === true);
+    if (h === "codex") return codexCatalog(force === true);
+    return getCatalog(force === true);
   },
 );
 
 registerClaudeIpc();
+registerCodexIpc();
 
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
   if (!mainWindow) return null;
@@ -1278,4 +1284,5 @@ app.on("will-quit", () => {
   }
   stopSidecar();
   stopAllClaudeSessions();
+  stopAllCodexSessions();
 });

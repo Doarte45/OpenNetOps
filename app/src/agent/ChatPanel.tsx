@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
-import { isClaudeAgent, type ChatAgent } from "./agent";
+import { isCliAgent, type ChatAgent } from "./agent";
 import { claudeBilledCost } from "./claudeAgent";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
@@ -11,6 +11,7 @@ import { EntityLink } from "./EntityLink";
 import { Markdown } from "./Markdown";
 import { harnessOf, useChatSessions } from "./chatSessionStore";
 import { useClaudeCli } from "./claudeCliStore";
+import { useCodexCli } from "./codexCliStore";
 import { HarnessMark } from "./HarnessMark";
 import type { AgentHarness } from "../types/api";
 import {
@@ -97,8 +98,30 @@ interface Props {
 
 const HARNESSES: { id: AgentHarness; label: string; hint: string }[] = [
   { id: "claude", label: "Claude Code", hint: "your Claude login" },
+  { id: "codex", label: "Codex", hint: "your ChatGPT login" },
   { id: "pi", label: "OpenRouter", hint: "pi agent · API key" },
 ];
+
+/** The harnesses that run the user's own CLI install, and how to get one. */
+type CliHarness = Exclude<AgentHarness, "pi">;
+const CLI_INFO: Record<CliHarness, { store: typeof useClaudeCli | typeof useCodexCli; name: string; threads: string; setupUrl: string; signIn: string; update: string }> = {
+  claude: {
+    store: useClaudeCli,
+    name: "Claude Code",
+    threads: "Claude threads",
+    setupUrl: "https://code.claude.com/docs/en/setup",
+    signIn: "claude",
+    update: "claude update",
+  },
+  codex: {
+    store: useCodexCli,
+    name: "Codex",
+    threads: "Codex threads",
+    setupUrl: "https://developers.openai.com/codex/cli",
+    signIn: "codex login",
+    update: "npm i -g @openai/codex@latest",
+  },
+};
 
 /** Device names in a tool call as clickable chips, comma-separated. */
 function DeviceChips({ names }: { names: string[] }) {
@@ -702,10 +725,17 @@ export function ChatPanel({
   // Claude threads run the user's own Claude Code install; check for it
   // whenever one is open (or the harness menu is), so a missing CLI shows up
   // before the user types anything.
-  const cli = useClaudeCli((s) => s.status);
-  const cliChecking = useClaudeCli((s) => s.checking);
-  const cliMissing = cli !== null && cli.state !== "ok";
-  const cliBlocked = harness === "claude" && cliMissing;
+  // Same for Codex threads and the user's Codex install.
+  const claudeCli = useClaudeCli((s) => s.status);
+  const codexCli = useCodexCli((s) => s.status);
+  const claudeChecking = useClaudeCli((s) => s.checking);
+  const codexChecking = useCodexCli((s) => s.checking);
+  const cliHarness: CliHarness | null = harness === "pi" ? null : harness;
+  const cliInfo = cliHarness ? CLI_INFO[cliHarness] : null;
+  const cli = cliHarness === "codex" ? codexCli : cliHarness === "claude" ? claudeCli : null;
+  const cliChecking = cliHarness === "codex" ? codexChecking : claudeChecking;
+  const cliStatusOf = (h: AgentHarness) => (h === "claude" ? claudeCli : h === "codex" ? codexCli : null);
+  const cliBlocked = cli !== null && cli.state !== "ok";
 
   const carriedUsage = useChatSessions(
     (s) => s.sessions.find((c) => c.id === s.activeSessionId)?.carriedUsage,
@@ -740,6 +770,7 @@ export function ChatPanel({
 
   useEffect(() => {
     if (harness === "claude" || picker === "harness") void useClaudeCli.getState().refresh();
+    if (harness === "codex" || picker === "harness") void useCodexCli.getState().refresh();
   }, [harness, picker === "harness"]);
 
   useEffect(() => {
@@ -956,7 +987,7 @@ export function ChatPanel({
   async function compact(auto: boolean): Promise<boolean> {
     // Under Claude Code the model's context is its own transcript, which it
     // compacts itself when needed; /compact asks it to do so now.
-    if (isClaudeAgent(agent)) {
+    if (isCliAgent(agent)) {
       if (auto) return true;
       setCompacting(true);
       setError(null);
@@ -965,7 +996,9 @@ export function ChatPanel({
       setStartedAt(Date.now());
       try {
         await agent.compactNative();
-        setNotice("Claude Code compacted its context. The chat history here is unchanged.");
+        setNotice(
+          `${agent.harness === "codex" ? "Codex" : "Claude Code"} compacted its context. The chat history here is unchanged.`,
+        );
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -1239,7 +1272,8 @@ export function ChatPanel({
   // Claude threads count only turns billed to an API key; on a Claude plan
   // there's no spend to show (see claudeBilledCost).
   const usage = harness === "claude" ? { ...piUsage, cost: claudeBilledCost(messages) } : piUsage;
-  const showCost = harness !== "claude" || usage.cost > 0;
+  // Codex reports no prices: on a ChatGPT plan the plan covers usage.
+  const showCost = harness === "pi" || (harness === "claude" && usage.cost > 0);
   const context = contextUse(messages, agent.state.model.contextWindow);
 
   return (
@@ -1309,51 +1343,51 @@ export function ChatPanel({
         )}
         {notice && <div className="msg notice enter">{notice}</div>}
       </div>
-      {harness === "claude" && cli && cli.state !== "ok" && (
+      {cliInfo && cli && cli.state !== "ok" && (
         <div className="cli-banner" role="alert">
           <div className="cli-banner-title">
             {cli.state === "missing" ? (
-              "Claude Code isn't installed, or OpenNetOps couldn't find it."
+              `${cliInfo.name} isn't installed, or OpenNetOps couldn't find it.`
             ) : (
               <>
-                Claude Code at <code title={cli.path}>{cli.path}</code> didn't run.
+                {cliInfo.name} at <code title={cli.path}>{cli.path}</code> didn't run.
               </>
             )}
           </div>
           <div className="cli-banner-detail">
             {cli.state === "missing" ? (
               <>
-                Claude threads use your own install and sign-in. Install Claude Code (
-                <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noreferrer">
+                {cliInfo.threads} use your own install and sign-in. Install {cliInfo.name} (
+                <a href={cliInfo.setupUrl} target="_blank" rel="noreferrer">
                   setup guide
                 </a>
-                ), run <code>claude</code> once to sign in, then Recheck. Or start an OpenRouter
-                thread instead.
+                ), run <code>{cliInfo.signIn}</code> once to sign in, then Recheck. Or start a
+                thread on another harness instead.
               </>
             ) : (
               cli.error
             )}
           </div>
           <div className="cli-banner-actions">
-            <button className="cli-banner-btn" onClick={() => void useClaudeCli.getState().refresh()} disabled={cliChecking}>
+            <button className="cli-banner-btn" onClick={() => void cliInfo.store.getState().refresh()} disabled={cliChecking}>
               {cliChecking ? "Checking…" : "Recheck"}
             </button>
-            <button className="cli-banner-btn" onClick={() => void useClaudeCli.getState().locate()} disabled={cliChecking}>
+            <button className="cli-banner-btn" onClick={() => void cliInfo.store.getState().locate()} disabled={cliChecking}>
               Locate…
             </button>
             {cli.state === "invalid" && cli.source === "configured" && (
-              <button className="cli-banner-btn" onClick={() => void useClaudeCli.getState().useAutoDetect()} disabled={cliChecking}>
+              <button className="cli-banner-btn" onClick={() => void cliInfo.store.getState().useAutoDetect()} disabled={cliChecking}>
                 Auto-detect
               </button>
             )}
           </div>
         </div>
       )}
-      {harness === "claude" && cli?.state === "ok" && cli.outdated && (
+      {cliInfo && cli?.state === "ok" && cli.outdated && (
         <div className="cli-banner note" role="status">
           <div className="cli-banner-detail">
-            Claude Code {cli.version} is older than the version OpenNetOps is tested with. If
-            something fails, update it with <code>claude update</code>.
+            {cliInfo.name} {cli.version} is older than the version OpenNetOps is tested with. If
+            something fails, update it with <code>{cliInfo.update}</code>.
           </div>
         </div>
       )}
@@ -1570,11 +1604,10 @@ export function ChatPanel({
                   {h.label}
                 </span>
                 <span className="chip-menu-hint">
-                  {h.id === "claude" && cliMissing
-                    ? "not found"
-                    : h.id === "claude" && cli?.state === "ok"
-                      ? `v${cli.version}`
-                      : h.hint}
+                  {(() => {
+                    const st = cliStatusOf(h.id);
+                    return st && st.state !== "ok" ? "not found" : st?.state === "ok" ? `v${st.version}` : h.hint;
+                  })()}
                 </span>
               </button>
             ))}

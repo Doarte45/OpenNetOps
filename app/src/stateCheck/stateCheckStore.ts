@@ -60,6 +60,9 @@ export const useStateCheck = create<StateCheckStore>((set) => ({
  *  The app calls this whenever another topology is opened. */
 export function resetStateCheck(): void {
   useStateCheck.setState({
+    // A run still in flight belongs to the previous document; it bails out
+    // without touching this store once its commands return (see doRun).
+    running: false,
     snapshot: null,
     progress: {},
     summary: { status: "idle", text: null },
@@ -102,17 +105,31 @@ export interface RunOptions {
   summarize: boolean;
 }
 
-let inflight: Promise<Snapshot | null> | null = null;
+let inflight: { loadSeq: number; promise: Promise<Snapshot | null> } | null = null;
 
-/** Run a state check (or join the one already running). Resolves null when
- *  it couldn't start; the reason is in the store's `error`. */
+/** Run a state check (or join the one already running on this document).
+ *  Resolves null when it couldn't start, or when another document was opened
+ *  before it finished; the reason (if any) is in the store's `error`. */
 export function runStateCheck(opts: RunOptions): Promise<Snapshot | null> {
-  if (!inflight) inflight = doRun(opts).finally(() => (inflight = null));
-  return inflight;
+  const loadSeq = useTopology.getState().loadSeq;
+  // A run on a previous document can't answer for this one.
+  if (inflight && inflight.loadSeq === loadSeq) return inflight.promise;
+  const run: { loadSeq: number; promise: Promise<Snapshot | null> } = {
+    loadSeq,
+    promise: Promise.resolve(null),
+  };
+  run.promise = doRun(opts, loadSeq).finally(() => {
+    if (inflight === run) inflight = null;
+  });
+  inflight = run;
+  return run.promise;
 }
 
-async function doRun(opts: RunOptions): Promise<Snapshot | null> {
-  const { nodes, links, filePath } = useTopology.getState();
+async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null> {
+  /** Another document was opened since this run started: its results (and
+   *  device names) mean nothing there, so nothing may be written back. */
+  const stale = () => useTopology.getState().loadSeq !== loadSeq;
+  const { nodes, links } = useTopology.getState();
   // Nodes without an OS (switches, clouds, NAT) aren't checked or listed.
   const devices = nodes.filter((n) => isDevice(n) && !!n.netops?.vendor);
   const targets = devices.filter((n) => skipReason(n) === null);
@@ -128,6 +145,7 @@ async function doRun(opts: RunOptions): Promise<Snapshot | null> {
   const ok = await opts.ensureUnlocked(
     `Checking state runs show commands on ${targets.map((n) => n.name).join(", ")}.`,
   );
+  if (stale()) return null;
   if (!ok) {
     useStateCheck.setState({ error: "The credential vault is locked, so the devices couldn't be reached." });
     return null;
@@ -139,9 +157,15 @@ async function doRun(opts: RunOptions): Promise<Snapshot | null> {
     error: null,
     progress: Object.fromEntries(targets.map((n) => [n.id, "pending" as DeviceProgress])),
   });
-  const setProgress = (id: string, p: DeviceProgress) =>
-    useStateCheck.setState((s) => ({ progress: { ...s.progress, [id]: p } }));
-  const status = useRuntimeStatus.getState();
+  const setProgress = (id: string, p: DeviceProgress) => {
+    if (!stale()) useStateCheck.setState((s) => ({ progress: { ...s.progress, [id]: p } }));
+  };
+  const runtime = useRuntimeStatus.getState();
+  const status = {
+    setStatus: (name: string, st: Parameters<typeof runtime.setStatus>[1]) => {
+      if (!stale()) runtime.setStatus(name, st);
+    },
+  };
 
   const results: Record<string, DeviceResult> = {};
   for (const n of devices) {
@@ -198,6 +222,13 @@ async function doRun(opts: RunOptions): Promise<Snapshot | null> {
     }),
   );
 
+  if (stale()) {
+    // Don't leave `running` stuck, unless a newer run (on the new document)
+    // owns it now.
+    if (!inflight || inflight.loadSeq === loadSeq) useStateCheck.setState({ running: false });
+    return null;
+  }
+
   // Check against the topology as it is now (it may have been edited while
   // the commands ran).
   const now = useTopology.getState();
@@ -207,7 +238,9 @@ async function doRun(opts: RunOptions): Promise<Snapshot | null> {
   recordOperation({
     source: "state_check",
     request: "Check state",
-    topologyPath: filePath,
+    // The file as it is now: a Save during the run gives an unsaved
+    // topology its path (without a new loadSeq).
+    topologyPath: now.filePath,
     startedAt,
     durationMs: snapshot.durationMs,
     approval: "not_required",

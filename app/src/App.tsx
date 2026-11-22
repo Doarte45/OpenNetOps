@@ -23,6 +23,7 @@ import { useGns3, useGns3Sync } from "./gns3/gns3Store";
 import {
   adoptCanvasAsGns3State,
   closeGns3Project,
+  confirmGns3Removal,
   installGns3Sync,
   noteGns3ProjectOpened,
   refreshFromGns3,
@@ -764,16 +765,29 @@ export function App() {
   // ---- push topology to sidecar whenever the document changes ----
   // Debounced so that dragging a node doesn't fire one HTTP request per frame.
   const lastPushedRef = useRef<string>("");
+  // Bumped on every push and when the sidecar is replaced; only the latest
+  // push's response may update the dedup marker and the warnings.
+  const pushSeqRef = useRef(0);
   useEffect(() => {
     if (!sidecar) return;
     const handle = setTimeout(() => {
       const doc = toJSON();
       const serialized = JSON.stringify(doc);
       if (serialized === lastPushedRef.current) return;
-      lastPushedRef.current = serialized;
+      // Recorded only once the push lands, so a failed push (sidecar still
+      // starting, a transient error) is retried on the next change instead
+      // of being deduplicated away. A response that arrives after a newer
+      // push started, or from a sidecar that has since been replaced, is
+      // ignored (it would mark the new sidecar as up to date, or show stale
+      // warnings).
+      const seq = ++pushSeqRef.current;
       sidecar
         .setTopology(doc)
-        .then((res) => setBackendWarnings(res.warnings ?? []))
+        .then((res) => {
+          if (seq !== pushSeqRef.current) return;
+          lastPushedRef.current = serialized;
+          setBackendWarnings(res.warnings ?? []);
+        })
         .catch((e) => console.warn("setTopology failed:", e));
     }, 300);
     return () => clearTimeout(handle);
@@ -792,6 +806,7 @@ export function App() {
       setSidecarErr(null);
       setSidecarDown(false);
       lastPushedRef.current = "";
+      pushSeqRef.current += 1; // drop responses from the dead sidecar
       client
         .vendors()
         .then(({ vendors }) => setVendors(vendors))
@@ -1040,7 +1055,17 @@ export function App() {
     { id: "edit.undo", group: "Edit", title: "Undo", shortcut: `${MOD}+Z`, run: () => useTopology.getState().undo() },
     { id: "edit.redo", group: "Edit", title: "Redo", shortcut: `${MOD}+Shift+Z`, run: () => useTopology.getState().redo() },
     { id: "edit.selectAll", group: "Edit", title: "Select all", shortcut: `${MOD}+A`, run: () => useTopology.getState().selectAll() },
-    { id: "edit.delete", group: "Edit", title: "Delete selection", shortcut: "Del", run: () => useTopology.getState().removeSelected() },
+    {
+      id: "edit.delete",
+      group: "Edit",
+      title: "Delete selection",
+      shortcut: "Del",
+      run: () => {
+        const s = useTopology.getState();
+        const ids = s.selection.filter((x) => x.kind === "node").map((x) => x.id);
+        if (confirmGns3Removal(ids)) s.removeSelected();
+      },
+    },
     { id: "tool.select", group: "Tools", title: "Select tool", shortcut: "1", run: () => useTopology.getState().setToolMode("select") },
     { id: "tool.pan", group: "Tools", title: "Pan tool", shortcut: "2", run: () => useTopology.getState().setToolMode("pan") },
     { id: "tool.rect", group: "Tools", title: "Rectangle tool", shortcut: "3", run: () => useTopology.getState().setToolMode("rect") },
@@ -1129,7 +1154,7 @@ export function App() {
                 ? `Credential vault unlocked — ${credentialRefs.length} credential${credentialRefs.length === 1 ? "" : "s"} available to the agent`
                 : "Credential vault locked — unlock it so the agent can reach real (SSH) devices"
             }
-            onClick={() => void requestUnlock()}
+            onClick={() => void (credsUnlocked ? openCredentialManager() : requestUnlock())}
           >
             {credsUnlocked ? <IconUnlock size={14} /> : <IconLock size={14} />}
             <span>{credsUnlocked ? "Credentials unlocked" : "Credentials locked"}</span>

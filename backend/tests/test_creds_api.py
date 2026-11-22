@@ -122,3 +122,72 @@ def test_503_when_store_locked(monkeypatch) -> None:
     monkeypatch.setattr(main, "_CREDS", None)
     c = TestClient(main.app)
     assert c.get("/creds", headers=AUTH).status_code == 503
+
+
+def test_unlock_missing_or_corrupt_file_is_400(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    monkeypatch.setattr(main, "_CREDS", None)
+    c = TestClient(main.app)
+    r = c.post("/creds/unlock", headers=AUTH, json={"path": str(tmp_path / "nope.enc"), "password": "p"})
+    assert r.status_code == 400
+    assert "not found" in r.json()["detail"]
+    bad = tmp_path / "bad.enc"
+    bad.write_bytes(b"garbage")
+    r = c.post("/creds/unlock", headers=AUTH, json={"path": str(bad), "password": "p"})
+    assert r.status_code == 400
+    r = c.post("/creds/unlock", headers=AUTH, json={"path": str(tmp_path), "password": "p"})
+    assert r.status_code == 400
+
+
+def test_unlock_keeps_the_executor(tmp_path: Path, monkeypatch) -> None:
+    """Unlocking swaps creds into the existing executor instead of replacing
+    it (which would drop per-device locks held by running sessions)."""
+    monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    monkeypatch.setattr(main, "_CREDS", None)
+    # Restored afterwards, like _CREDS.
+    monkeypatch.setattr(main._EXECUTOR, "_creds", main._EXECUTOR._creds)
+    before = main._EXECUTOR
+    c = TestClient(main.app)
+    r = c.post(
+        "/creds/unlock",
+        headers=AUTH,
+        json={"path": str(tmp_path / "new" / "c.enc"), "password": "p", "create_if_missing": True},
+    )
+    assert r.status_code == 200
+    assert main._EXECUTOR is before
+    assert main._EXECUTOR._creds is main._CREDS
+    r = c.post("/creds", headers=AUTH, json={"ref": "lab", "username": "u", "password": "p"})
+    assert r.status_code == 200
+    assert main._EXECUTOR is before
+
+
+def test_store_write_failure_is_500_and_keeps_state(tmp_path: Path, monkeypatch) -> None:
+    import shutil
+
+    monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    store = CredentialStore.create(sub / "creds.enc", "pw")
+    monkeypatch.setattr(main, "_CREDS", store)
+    c = TestClient(main.app)
+    shutil.rmtree(sub)
+    r = c.post("/creds", headers=AUTH, json={"ref": "lab", "username": "u", "password": "p"})
+    assert r.status_code == 500
+    assert "cannot write" in r.json()["detail"]
+    assert c.get("/creds", headers=AUTH).json() == {"refs": []}
+
+
+def test_unlock_create_in_unusable_folder_is_400(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    monkeypatch.setattr(main, "_CREDS", None)
+    blocker = tmp_path / "file"
+    blocker.write_text("x")  # a file where the folder should be
+    c = TestClient(main.app)
+    r = c.post(
+        "/creds/unlock",
+        headers=AUTH,
+        json={"path": str(blocker / "sub" / "c.enc"), "password": "p", "create_if_missing": True},
+    )
+    assert r.status_code == 400
+    r = c.post("/creds/unlock", headers=AUTH, json={"path": "bad\x00path.enc", "password": "p"})
+    assert r.status_code == 400

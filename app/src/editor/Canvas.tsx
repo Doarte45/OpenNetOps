@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { uniqueNodeName as uniqueNodeNameIn } from "./nodeNames";
 import ReactFlow, {
   Background,
   BackgroundVariant,
@@ -154,10 +155,7 @@ function pickLinkInterfaces(
 }
 
 function uniqueNodeName(base: string, start: number): string {
-  const taken = new Set(useTopology.getState().nodes.map((n) => n.name.toLowerCase()));
-  let i = start;
-  while (taken.has(`${base}${i}`.toLowerCase())) i += 1;
-  return `${base}${i}`;
+  return uniqueNodeNameIn(base, start, useTopology.getState().nodes);
 }
 
 function selectedNodeIdsNow(): string[] {
@@ -669,7 +667,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       }
       addNode({
         id,
-        name: `${baseName}${existingCount + 1}`,
+        name: uniqueNodeName(baseName, existingCount + 1),
         kind,
         node_type: sym.nodeType,
         x: position.x - DEVICE_BOX / 2,

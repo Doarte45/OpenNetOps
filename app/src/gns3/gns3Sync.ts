@@ -263,7 +263,12 @@ export function gns3ShadowReady(): boolean {
   return !!link && shadowProject === link.project_id;
 }
 
+/** Bumped whenever the shadow is reset or replaced, so a sync in flight can
+ *  tell its shadow was swapped out under it (a refresh, a re-import). */
+let shadowSeq = 0;
+
 export function resetGns3Shadow(): void {
+  shadowSeq += 1;
   shadowProject = null;
   shadowNodes.clear();
   shadowLinks.clear();
@@ -364,7 +369,16 @@ async function reconcileOnce(): Promise<void> {
   if (!canSync()) return;
   const client = useGns3.getState().client!;
   const projectId = shadowProject!;
-  const { nodes, links } = useTopology.getState();
+  const { nodes, links, loadSeq } = useTopology.getState();
+  const seq = shadowSeq;
+  // Another document was opened, or the shadow was reset/replaced (another
+  // project, a refresh, a re-import of the same project) while a GNS3 call
+  // was in flight: everything below would mix stale results into the new
+  // shadow/canvas, so stop. Checked after every await.
+  const stale = () =>
+    useTopology.getState().loadSeq !== loadSeq ||
+    shadowSeq !== seq ||
+    shadowProject !== projectId;
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const linkById = new Map(links.map((l) => [l.id, l]));
 
@@ -376,10 +390,12 @@ async function reconcileOnce(): Promise<void> {
     if (!attempt(key, sl.gns3Id)) continue;
     try {
       await client.gns3DeleteLink(projectId, sl.gns3Id);
+      if (stale()) return;
       failures.delete(key);
       shadowLinks.delete(cid);
       if (l) useTopology.getState().patchLink(cid, { gns3_link_id: undefined });
     } catch (e) {
+      if (stale()) return;
       if (e instanceof SidecarError && /\(404\)/.test(e.detail)) {
         shadowLinks.delete(cid);
         continue;
@@ -397,7 +413,9 @@ async function reconcileOnce(): Promise<void> {
     if (!attempt(key, sn.gns3Id)) continue;
     try {
       await client.gns3DeleteNode(projectId, sn.gns3Id);
+      if (stale()) return;
     } catch (e) {
+      if (stale()) return;
       if (!(e instanceof SidecarError && /\(404\)/.test(e.detail))) {
         failures.set(key, sn.gns3Id);
         report(`Couldn't delete ${sn.name} in GNS3: ${errText(e)}`);
@@ -436,6 +454,9 @@ async function reconcileOnce(): Promise<void> {
         name: n.name,
         vendor_overrides: overrides,
       });
+      // The node now exists in the old project; the next sync of that
+      // project (if reopened) diffs against GNS3 again, so just stop.
+      if (stale()) return;
       failures.delete(key);
       const entry = res.node;
       // Keep the canvas position; GNS3 gets corrected below once the
@@ -456,12 +477,14 @@ async function reconcileOnce(): Promise<void> {
       }
       if (res.warning && entry.name === n.name) report(res.warning);
     } catch (e) {
+      if (stale()) return;
       failures.set(key, sig);
       report(`Couldn't create ${n.name} in GNS3: ${errText(e)}`);
     }
   }
 
   // 4. Renames and moves; restore GNS3 data an undo may have rolled back.
+  if (stale()) return;
   {
     const current = useTopology.getState().nodes;
     for (const n of current) {
@@ -486,6 +509,7 @@ async function reconcileOnce(): Promise<void> {
       if (!attempt(key, sig)) continue;
       try {
         const res = await client.gns3UpdateNode({ project_id: projectId, node_id: sn.gns3Id, ...body });
+        if (stale()) return;
         failures.delete(key);
         if (body.x !== undefined) {
           sn.x = body.x;
@@ -500,6 +524,7 @@ async function reconcileOnce(): Promise<void> {
           }
         }
       } catch (e) {
+        if (stale()) return;
         failures.set(key, sig);
         report(`Couldn't update ${n.name} in GNS3: ${errText(e)}`);
       }
@@ -507,6 +532,7 @@ async function reconcileOnce(): Promise<void> {
   }
 
   // 5. New links between nodes that exist in GNS3.
+  if (stale()) return;
   {
     const st = useTopology.getState();
     const byId = new Map(st.nodes.map((n) => [n.id, n]));
@@ -538,11 +564,13 @@ async function reconcileOnce(): Promise<void> {
           { node_id: sa.gns3Id, adapter_number: ra.port!.adapter_number, port_number: ra.port!.port_number },
           { node_id: sb.gns3Id, adapter_number: rb.port!.adapter_number, port_number: rb.port!.port_number },
         );
+        if (stale()) return;
         failures.delete(key);
         useTopology.getState().patchLink(l.id, { ...ifacePatch, gns3_link_id: res.link_id });
         const now = useTopology.getState().links.find((x) => x.id === l.id)!;
         shadowLinks.set(l.id, { gns3Id: res.link_id, sig: linkSig(now), a: a.id, b: b.id });
       } catch (e) {
+        if (stale()) return;
         failures.set(key, sig);
         report(`Link ${a.name} ↔ ${b.name} not created in GNS3: ${errText(e)}`);
       }
@@ -911,15 +939,20 @@ function installShadow(baseline: Gns3Baseline): void {
   }
 }
 
-let refreshing: Promise<void> | null = null;
+let refreshing: { loadSeq: number; promise: Promise<void> } | null = null;
 
 /** Re-read the linked GNS3 project and merge it into the canvas, three-way
  *  against what both last agreed on: the live baseline during a session, or
  *  the one saved in the file when it was just opened. Local edits waiting to
  *  be pushed go out first. */
 export function refreshFromGns3(): Promise<void> {
-  if (refreshing) return refreshing;
-  refreshing = (async () => {
+  const loadSeq = useTopology.getState().loadSeq;
+  // A refresh started for a previous document can't stand in for this one.
+  if (refreshing && refreshing.loadSeq === loadSeq) return refreshing.promise;
+  const run: { loadSeq: number; promise: Promise<void> } = { loadSeq, promise: Promise.resolve() };
+  /** Another document was opened while a GNS3 call was in flight. */
+  const stale = () => useTopology.getState().loadSeq !== loadSeq;
+  run.promise = (async () => {
     const { client, live } = useGns3.getState();
     const link = useTopology.getState().gns3Link;
     if (!client || !link || !live) {
@@ -931,6 +964,7 @@ export function refreshFromGns3(): Promise<void> {
       let statusBefore: string | undefined;
       if (inSession) {
         await flushGns3();
+        if (stale()) return;
       } else {
         // Reading the project opens it on the server; remember whether it
         // was closed, so moving on closes it again.
@@ -948,7 +982,9 @@ export function refreshFromGns3(): Promise<void> {
       if (statusBefore) noteGns3ProjectOpened(link.project_id, statusBefore);
       applyCredentialDefaults(doc, defaults);
       const s = useTopology.getState();
-      if (s.gns3Link?.project_id !== link.project_id) return; // another document opened
+      // Another document opened meanwhile (even the same project re-imported:
+      // its canvas and baseline are not the ones this refresh read against).
+      if (stale() || s.gns3Link?.project_id !== link.project_id) return;
       const merged = mergeGns3ThreeWay(s.nodes, s.links, baseline, doc);
       s.applyGns3Refresh(merged.nodes, merged.links);
       installShadow(merged.baseline);
@@ -957,11 +993,14 @@ export function refreshFromGns3(): Promise<void> {
       // on the canvas meanwhile.
       void kick();
     } finally {
-      useGns3SyncUi.setState({ busy: running !== null });
-      refreshing = null;
+      if (refreshing === run) {
+        refreshing = null;
+        useGns3SyncUi.setState({ busy: running !== null });
+      }
     }
   })();
-  return refreshing;
+  refreshing = run;
+  return run.promise;
 }
 
 // ---- closing projects ----------------------------------------------------------

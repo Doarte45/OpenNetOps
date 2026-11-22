@@ -467,6 +467,60 @@ export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {
   return { content: [{ type: "text", text }], details: { rejected: true }, terminate: true };
 }
 
+/** `current` with only x/y taken from `positioned` (matched by id); nodes
+ *  missing from `positioned` keep their place. */
+export function mergePositions(current: OnopsNode[], positioned: OnopsNode[]): OnopsNode[] {
+  const pos = new Map(positioned.map((n) => [n.id, n]));
+  return current.map((n) => {
+    const p = pos.get(n.id);
+    return p && (p.x !== n.x || p.y !== n.y) ? { ...n, x: p.x, y: p.y } : n;
+  });
+}
+
+/** Where arrange_nodes puts the listed nodes: `arranged` is `nodes` with the
+ *  listed ones moved (the group keeps its centroid, scaled and de-overlapped);
+ *  names not on the canvas are in `missing`. When none are found, nothing
+ *  moves (`moving` is empty). */
+export function arrangeNodePositions(
+  nodes: OnopsNode[],
+  positions: readonly { name: string; x: number; y: number }[],
+): { arranged: OnopsNode[]; moving: OnopsNode[]; missing: string[] } {
+  const hints = new Map<string, PositionHint>();
+  const missing: string[] = [];
+  for (const p of positions) {
+    const id = findNodeIdByName(nodes, p.name);
+    if (id) hints.set(id, { x: p.x, y: p.y });
+    else missing.push(p.name);
+  }
+  if (hints.size === 0) return { arranged: nodes, moving: [], missing };
+
+  const centre = (n: OnopsNode) => ({ x: n.x + DEVICE_BOX / 2, y: n.y + DEVICE_BOX / 2 });
+  const moving = nodes.filter((n) => hints.has(n.id));
+  const scaled = scaleHints(hints);
+  separate(scaled, new Set(scaled.keys()));
+  // Keep the group's centroid where it is now.
+  let cx = 0, cy = 0, sx = 0, sy = 0;
+  for (const n of moving) {
+    const c = centre(n);
+    const s = scaled.get(n.id)!;
+    cx += c.x; cy += c.y; sx += s.x; sy += s.y;
+  }
+  const dx = (cx - sx) / moving.length, dy = (cy - sy) / moving.length;
+  const all = new Map<string, PositionHint>();
+  for (const n of nodes) {
+    if (n.shape) continue;
+    const s = scaled.get(n.id);
+    all.set(n.id, s ? { x: s.x + dx, y: s.y + dy } : centre(n));
+  }
+  // Clear the nodes that stayed put without moving them.
+  separate(all, new Set(hints.keys()));
+  const arranged = nodes.map((n) => {
+    const c = hints.has(n.id) ? all.get(n.id) : undefined;
+    return c ? { ...n, x: c.x - DEVICE_BOX / 2, y: c.y - DEVICE_BOX / 2 } : n;
+  });
+  return { arranged, moving, missing };
+}
+
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
   const runCommands: AgentTool<typeof runCommandsParams> = {
     name: "run_commands",
@@ -974,7 +1028,6 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     execute: async (_id, params: Static<typeof relayoutParams>, signal) => {
       const store = opts.getStore();
       const direction: LayoutDirection = (params.direction as LayoutDirection) ?? "LR";
-      const laidOut = layoutNodes(store.nodes, store.links, { direction });
       if (store.nodes.length > 0) {
         const counts = { nodes: store.nodes.length, links: store.links.length };
         const decision = await opts.requestApproval({
@@ -995,7 +1048,12 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         });
         if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       }
-      store.replaceTopology(laidOut, store.links);
+      // The user may have edited the canvas while the approval bubble was
+      // open: lay out what is there now, and only move nodes (x, y), so
+      // nothing added, removed or renamed meanwhile is undone.
+      const cur = opts.getStore();
+      const laidOut = layoutNodes(cur.nodes, cur.links, { direction });
+      cur.replaceTopology(mergePositions(cur.nodes, laidOut), cur.links);
       const outcome = await gns3Outcome(opts.getStore());
       return { content: [{ type: "text", text: `Relayout complete (${direction}).${outcome}` }], details: null };
     },
@@ -1014,39 +1072,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: arrangeNodesParams,
     execute: async (_id, params: Static<typeof arrangeNodesParams>, signal) => {
       const store = opts.getStore();
-      const hints = new Map<string, PositionHint>();
-      const missing: string[] = [];
-      for (const p of params.positions) {
-        const id = findNodeIdByName(store.nodes, p.name);
-        if (id) hints.set(id, { x: p.x, y: p.y });
-        else missing.push(p.name);
-      }
-      if (hints.size === 0) throw new Error(`unknown node(s): ${missing.join(", ")}`);
-
-      const centre = (n: OnopsNode) => ({ x: n.x + DEVICE_BOX / 2, y: n.y + DEVICE_BOX / 2 });
-      const moving = store.nodes.filter((n) => hints.has(n.id));
-      const scaled = scaleHints(hints);
-      separate(scaled, new Set(scaled.keys()));
-      // Keep the group's centroid where it is now.
-      let cx = 0, cy = 0, sx = 0, sy = 0;
-      for (const n of moving) {
-        const c = centre(n);
-        const s = scaled.get(n.id)!;
-        cx += c.x; cy += c.y; sx += s.x; sy += s.y;
-      }
-      const dx = (cx - sx) / moving.length, dy = (cy - sy) / moving.length;
-      const all = new Map<string, PositionHint>();
-      for (const n of store.nodes) {
-        if (n.shape) continue;
-        const s = scaled.get(n.id);
-        all.set(n.id, s ? { x: s.x + dx, y: s.y + dy } : centre(n));
-      }
-      // Clear the nodes that stayed put without moving them.
-      separate(all, new Set(hints.keys()));
-      const arranged = store.nodes.map((n) => {
-        const c = hints.has(n.id) ? all.get(n.id) : undefined;
-        return c ? { ...n, x: c.x - DEVICE_BOX / 2, y: c.y - DEVICE_BOX / 2 } : n;
-      });
+      const { moving, missing } = arrangeNodePositions(store.nodes, params.positions);
+      if (moving.length === 0) throw new Error(`unknown node(s): ${missing.join(", ")}`);
 
       const counts = { nodes: store.nodes.length, links: store.links.length };
       const decision = await opts.requestApproval({
@@ -1066,12 +1093,28 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         },
       });
       if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
-      store.replaceTopology(arranged, store.links);
+      // Recompute against the canvas as it is now (the user may have moved,
+      // added or deleted nodes while the approval bubble was open), and only
+      // move nodes: everything else stays as the user left it.
+      const cur = opts.getStore();
+      const now = arrangeNodePositions(cur.nodes, params.positions);
+      if (now.moving.length === 0) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Nothing arranged: ${now.missing.join(", ")} no longer on the canvas.`,
+            },
+          ],
+          details: null,
+        };
+      }
+      cur.replaceTopology(mergePositions(cur.nodes, now.arranged), cur.links);
       const outcome = await gns3Outcome(opts.getStore());
       const text =
-        `Arranged ${moving.length} node(s).${outcome}` +
-        (missing.length ? `
-Unknown node(s): ${missing.join(", ")}` : "");
+        `Arranged ${now.moving.length} node(s).${outcome}` +
+        (now.missing.length ? `
+Unknown node(s): ${now.missing.join(", ")}` : "");
       return { content: [{ type: "text", text }], details: null };
     },
   };

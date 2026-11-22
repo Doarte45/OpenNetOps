@@ -7,8 +7,10 @@ Output: backend/dist/opennetops-backend/ (consumed by app/electron-builder.yml).
 """
 
 import json
+import queue
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -17,6 +19,10 @@ DIST = BACKEND / "dist"
 EXE = DIST / "opennetops-backend" / (
     "opennetops-backend.exe" if sys.platform == "win32" else "opennetops-backend"
 )
+# A frozen one-folder build unpacks nothing, but a cold start on a slow CI
+# disk (or antivirus scanning the exe) can still take a while.
+ANNOUNCE_TIMEOUT = 60  # seconds
+SELF_TEST_TIMEOUT = 120  # seconds
 
 
 def build() -> None:
@@ -38,21 +44,40 @@ def build() -> None:
     )
 
 
+def _readline(stream, timeout: float) -> str:
+    """readline() with a timeout. A thread, because select() doesn't work on
+    Windows pipes."""
+    lines: queue.Queue[str] = queue.Queue()
+    threading.Thread(target=lambda: lines.put(stream.readline()), daemon=True).start()
+    try:
+        return lines.get(timeout=timeout)
+    except queue.Empty:
+        raise RuntimeError(f"sidecar did not announce within {timeout}s") from None
+
+
 def smoke_test() -> None:
     """Start the frozen exe, read its announce line, then check netmiko loads."""
+    # stderr is inherited, not piped: nobody would drain a pipe, and a chatty
+    # sidecar filling it would block (and hang this script).
     proc = subprocess.Popen(
-        [str(EXE), "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        [str(EXE), "--port", "0"], stdout=subprocess.PIPE, stderr=None, text=True
     )
     try:
-        line = proc.stdout.readline()
+        line = _readline(proc.stdout, ANNOUNCE_TIMEOUT)
+        if not line:
+            try:
+                code = proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                code = None
+            raise RuntimeError(f"sidecar closed stdout before announcing (code={code})")
         info = json.loads(line)
-        assert info["port"] and info["token"], line
+        assert info["port"] and info["token"], "announce line missing port/token"
     finally:
         proc.kill()
         proc.wait()
     print(f"smoke test ok: sidecar announced on port {info['port']}")
     # The announce alone doesn't prove netmiko's driver tree was collected.
-    subprocess.run([str(EXE), "--self-test"], check=True)
+    subprocess.run([str(EXE), "--self-test"], check=True, timeout=SELF_TEST_TIMEOUT)
 
 
 if __name__ == "__main__":

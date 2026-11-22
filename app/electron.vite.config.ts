@@ -1,4 +1,4 @@
-import { defineConfig, externalizeDepsPlugin } from "electron-vite";
+import { defineConfig } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
@@ -35,23 +35,23 @@ function cspPlugin(): Plugin {
 }
 
 export default defineConfig({
+  // Main and preload externalize node_modules (electron-vite's default
+  // build.externalizeDeps); the renderer is fully bundled.
   main: {
-    plugins: [externalizeDepsPlugin()],
     build: {
       outDir: "out/main",
       lib: { entry: resolve(__dirname, "electron/main.ts"), formats: ["es"] },
-      rollupOptions: { output: { entryFileNames: "main.js" } },
+      rolldownOptions: { output: { entryFileNames: "main.js" } },
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin()],
     build: {
       outDir: "out/preload",
       lib: {
         entry: resolve(__dirname, "electron/preload.ts"),
         formats: ["cjs"],
       },
-      rollupOptions: { output: { entryFileNames: "preload.cjs" } },
+      rolldownOptions: { output: { entryFileNames: "preload.cjs" } },
     },
   },
   renderer: {
@@ -59,7 +59,7 @@ export default defineConfig({
     plugins: [react(), cspPlugin()],
     build: {
       outDir: "out/renderer",
-      rollupOptions: { input: resolve(__dirname, "index.html") },
+      rolldownOptions: { input: resolve(__dirname, "index.html") },
     },
   },
 });

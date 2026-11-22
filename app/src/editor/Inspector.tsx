@@ -106,7 +106,13 @@ export function Inspector({ vendors, credentialRefs }: Props) {
       <div className="inspector">
         <div className="inspector-header">
           <span className="kind-tag">multi</span>
-          <button className="reject small" onClick={() => removeSelected()}>
+          <button
+            className="reject small"
+            onClick={() => {
+              const ids = selection.filter((s) => s.kind === "node").map((s) => s.id);
+              if (confirmGns3Removal(ids)) removeSelected();
+            }}
+          >
             Delete all
           </button>
         </div>
@@ -198,7 +204,7 @@ function NodeInspector({
   }, [links, allNodes, node.id]);
   const readiness = useMemo(
     () => deriveReadiness(node, backendWarnings, knownCredentialRefs),
-    [node, backendWarnings],
+    [node, backendWarnings, knownCredentialRefs],
   );
 
   return (

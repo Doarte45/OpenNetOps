@@ -238,6 +238,9 @@ export async function runQuickAction(
     toolName: "run_commands",
     content: [{ type: "text" as const, text: resultText }],
     details,
+    // execute() itself threw: there are no batches to show per-device status,
+    // so flag the whole result as failed.
+    isError: execError !== undefined,
   };
   agent.state.messages = [...agent.state.messages, toolResult as any];
 }

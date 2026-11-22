@@ -72,7 +72,8 @@
 .lens-swatch.dashed { background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px); }
 
 /* ---- state check: side panel ---- */
-.state-body { padding: 4px 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.state-body { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.state-body > .hint { margin: 0; padding: 0; }
 .state-actions { display: flex; align-items: center; gap: 8px; }
 .state-check-btn { flex: none; }
 .state-meta { color: var(--text-faint); font-size: 11.5px; }

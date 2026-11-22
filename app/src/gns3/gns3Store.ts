@@ -12,7 +12,7 @@ import type { Gns3Link } from "../editor/topologyStore";
 
 const POLL_MS = 5000;
 
-interface Gns3State {
+export interface Gns3State {
   client: SidecarClient | null;
   link: Gns3Link | null;
   /** Server the sidecar is connected to (normalized URL), if any. */
@@ -90,6 +90,27 @@ export const useGns3 = create<Gns3State>((set, get) => ({
   },
 }));
 
+/** The store's view of a (possibly new) sidecar client and open document.
+ *  A different client instance means the sidecar was respawned: its GNS3
+ *  connection died with it, so drop `connectedUrl`/`live` right away (the
+ *  reconnect effect then starts immediately instead of after a failed poll).
+ *  The first client (initial mount) keeps whatever is there. */
+export function gns3StateFor(
+  s: Pick<Gns3State, "client" | "link" | "status" | "connectedUrl">,
+  sidecar: SidecarClient | null,
+  link: Gns3Link | null,
+): Partial<Gns3State> {
+  const replaced = !!s.client && s.client !== sidecar;
+  const connectedUrl = replaced ? null : s.connectedUrl;
+  return {
+    client: sidecar,
+    link,
+    status: link?.project_id === s.link?.project_id ? s.status : {},
+    ...(replaced ? { connectedUrl: null } : {}),
+    live: !!link && !!connectedUrl && link.server_url === connectedUrl,
+  };
+}
+
 /** Keep the GNS3 store in step with the sidecar and the open document:
  *  reconnect with the remembered server profile when the document is linked
  *  to it, then poll node status while connected. */
@@ -97,12 +118,7 @@ export function useGns3Sync(sidecar: SidecarClient | null, link: Gns3Link | null
   const connectedUrl = useGns3((s) => s.connectedUrl);
 
   useEffect(() => {
-    useGns3.setState((s) => ({
-      client: sidecar,
-      link,
-      status: link?.project_id === s.link?.project_id ? s.status : {},
-      live: !!link && !!s.connectedUrl && link.server_url === s.connectedUrl,
-    }));
+    useGns3.setState((s) => gns3StateFor(s, sidecar, link));
   }, [sidecar, link]);
 
   // Reconnect silently when a remembered profile matches this document.

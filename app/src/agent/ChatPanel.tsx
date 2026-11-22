@@ -165,34 +165,90 @@ function toolVerb(name: string, args: unknown): string {
   return verbs[name] ?? name.replace(/_/g, " ");
 }
 
-interface ParsedBatch {
+export interface ParsedBatch {
   device: string;
   ok: boolean;
   error: string | null;
   results: { command: string; output: string; duration_ms?: number }[];
 }
 
-/** run_commands results are JSON; pull out the per-device batches so they
- *  render as terminal output rather than a JSON blob. */
+function isParsedBatch(b: unknown): b is ParsedBatch {
+  return (
+    !!b &&
+    typeof b === "object" &&
+    typeof (b as ParsedBatch).device === "string" &&
+    typeof (b as ParsedBatch).ok === "boolean" &&
+    Array.isArray((b as ParsedBatch).results)
+  );
+}
+
+function batchList(v: unknown): ParsedBatch[] | null {
+  const list = Array.isArray(v)
+    ? v
+    : v && typeof v === "object" && Array.isArray((v as { batches?: unknown }).batches)
+      ? (v as { batches: unknown[] }).batches
+      : null;
+  const batches = list ? list.filter(isParsedBatch) : [];
+  // Nothing usable: let the caller fall back to the legacy JSON text.
+  return batches.length > 0 ? batches : null;
+}
+
+/** Legacy fallback: a result whose text is the JSON `{batches: [...]}`. */
 function parseBatches(text: string): ParsedBatch[] | null {
   try {
-    const data = JSON.parse(text) as { batches?: unknown };
-    if (!Array.isArray(data.batches)) return null;
-    return data.batches.filter(
-      (b): b is ParsedBatch =>
-        !!b && typeof b === "object" && Array.isArray((b as ParsedBatch).results),
-    );
+    return batchList(JSON.parse(text));
   } catch {
     return null;
   }
 }
 
-function ToolResultBubble({ name, content, enter }: { name: string; content: any[]; enter?: boolean }) {
+/** The per-device batches of a run_commands result (agent tool or quick
+ *  action), so they render as terminal output with per-device status. The
+ *  tool puts human-readable text in `content` and the structured
+ *  BatchResult[] in `details`; older records may only have JSON text. */
+export function batchesFromResult(details: unknown, text: string): ParsedBatch[] | null {
+  return batchList(details) ?? parseBatches(text);
+}
+
+export type ToolCardState = "running" | "skipped" | "rejected" | "failed" | "ok";
+
+/** Status of a tool card: what to colour it and how many batches failed. */
+export function toolCardStatus(
+  name: string,
+  result: { details?: unknown; isError?: boolean; content?: unknown[] } | undefined,
+  stopped?: boolean,
+): { state: ToolCardState; rejected: boolean; batches: ParsedBatch[] | null; failed: number } {
+  if (!result) return { state: stopped ? "skipped" : "running", rejected: false, batches: null, failed: 0 };
+  const rejected = isRejected(result.details);
+  const batches =
+    !rejected && name === "run_commands" ? batchesFromResult(result.details, resultText(result)) : null;
+  const failed = batches && batches.length > 0
+    ? batches.filter((b) => !b.ok).length
+    : result.isError
+      ? 1
+      : 0;
+  const state: ToolCardState = rejected ? "rejected" : failed || result.isError ? "failed" : "ok";
+  return { state, rejected, batches, failed };
+}
+
+function ToolResultBubble({
+  name,
+  content,
+  details,
+  isError,
+  enter,
+}: {
+  name: string;
+  content: any[];
+  details?: unknown;
+  isError?: boolean;
+  enter?: boolean;
+}) {
   const text = content
     .filter((c) => c.type === "text")
     .map((c) => c.text)
     .join("\n");
-  const batches = name === "run_commands" ? parseBatches(text) : null;
+  const batches = name === "run_commands" ? batchesFromResult(details, text) : null;
   if (batches && batches.length > 0) {
     const lines = batches.reduce(
       (n, b) => n + b.results.reduce((m, r) => m + String(r.output ?? "").split("\n").length + 1, 0),
@@ -201,7 +257,7 @@ function ToolResultBubble({ name, content, enter }: { name: string; content: any
     const failed = batches.filter((b) => !b.ok).length;
     return (
       <div className={`msg toolresult${failed ? " failed" : ""}${enter ? " enter" : ""}`}>
-        <details open={lines <= 18}>
+        <details open={failed > 0 || lines <= 18}>
           <summary className="tool-head">
             <span className={`tool-status ${failed ? "err" : "ok"}`} aria-hidden="true">
               {failed ? <IconClose size={10} /> : <IconCheck size={10} />}
@@ -238,10 +294,12 @@ function ToolResultBubble({ name, content, enter }: { name: string; content: any
   }
   const lineCount = text.split("\n").length;
   return (
-    <div className={`msg toolresult${enter ? " enter" : ""}`}>
-      <details open={lineCount <= 12}>
+    <div className={`msg toolresult${isError ? " failed" : ""}${enter ? " enter" : ""}`}>
+      <details open={isError || lineCount <= 12}>
         <summary className="tool-head">
-          <span className="tool-status ok" aria-hidden="true"><IconCheck size={10} /></span>
+          <span className={`tool-status ${isError ? "err" : "ok"}`} aria-hidden="true">
+            {isError ? <IconClose size={10} /> : <IconCheck size={10} />}
+          </span>
           <span className="tool-verb">Result</span>
           <span className="tool-summary">
             {lineCount} line{lineCount === 1 ? "" : "s"}
@@ -308,18 +366,7 @@ function ToolCard({
       ? ((args as { batches?: { device?: string; commands?: string[] }[] } | null)?.batches ?? [])
       : null;
   const text = result ? resultText(result) : "";
-  const rejected = result ? isRejected(result.details) : false;
-  const batches = result && !rejected && name === "run_commands" ? parseBatches(text) : null;
-  const failed = batches ? batches.filter((b) => !b.ok).length : result?.isError ? 1 : 0;
-  const state = !result
-    ? stopped
-      ? "skipped"
-      : "running"
-    : rejected
-      ? "rejected"
-      : failed
-        ? "failed"
-        : "ok";
+  const { state, rejected, batches, failed } = toolCardStatus(name, result, stopped);
   const lines = batches
     ? batches.reduce(
         (n, b) => n + b.results.reduce((m, r) => m + String(r.output ?? "").split("\n").length + 1, 0),
@@ -343,7 +390,7 @@ function ToolCard({
       </span>
       <span className="tool-verb">{rejected ? "Rejected" : toolVerb(name, args)}</span>
       {summary && <span className="tool-summary">{summary}</span>}
-      {failed > 0 && batches && <span className="tool-flag">{failed} failed</span>}
+      {failed > 0 && batches && batches.length > 0 && <span className="tool-flag">{failed} failed</span>}
       {state === "skipped" && <span className="tool-flag muted">Not run</span>}
     </>
   );
@@ -572,6 +619,8 @@ function renderMessage(
         key={`${idx}-tr`}
         name={m.toolName ?? "tool"}
         content={m.content ?? []}
+        details={m.details}
+        isError={m.isError === true}
         enter={enter}
       />,
     ];

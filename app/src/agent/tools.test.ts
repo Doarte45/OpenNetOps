@@ -209,3 +209,67 @@ describe("arrange_nodes", () => {
     expect(useTopology.getState().nodes).toBe(before);
   });
 });
+
+describe("layout tools after a slow approval", () => {
+  async function seed() {
+    useTopology.getState().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    await tools.find((t) => t.name === "generate_topology")!.execute("t", {
+      nodes: [
+        { name: "a", kind: "router" },
+        { name: "b", kind: "router" },
+        { name: "c", kind: "router" },
+      ],
+      links: [{ source: "a", target: "b" }],
+    } as never);
+  }
+  const byName = (name: string) => useTopology.getState().nodes.find((n) => n.name === name);
+
+  it("relayout keeps edits the user made while the bubble was open", async () => {
+    await seed();
+    const { tools } = toolsWith(async () => {
+      // While the approval is pending: rename a, delete c, add d.
+      const s = useTopology.getState();
+      s.updateNode(byName("a")!.id, { name: "a-renamed" });
+      s.removeNodesAndLinks([byName("c")!.id], []);
+      s.addNode({ id: "d", name: "d", kind: "router", node_type: "router", x: 0, y: 0 });
+      return "approve";
+    });
+    await tools.find((t) => t.name === "relayout")!.execute("t", {} as never);
+    const names = useTopology.getState().nodes.map((n) => n.name).sort();
+    expect(names).toEqual(["a-renamed", "b", "d"]);
+  });
+
+  it("arrange_nodes doesn't resurrect deleted nodes or revert renames", async () => {
+    await seed();
+    const { tools } = toolsWith(async () => {
+      const s = useTopology.getState();
+      s.removeNodesAndLinks([byName("c")!.id], []);
+      s.updateNode(byName("b")!.id, { name: "b2" });
+      return "approve";
+    });
+    const result = await tools.find((t) => t.name === "arrange_nodes")!.execute("t", {
+      positions: [
+        { name: "a", x: 0, y: 0 },
+        { name: "c", x: 100, y: 0 },
+      ],
+    } as never);
+    const names = useTopology.getState().nodes.map((n) => n.name).sort();
+    expect(names).toEqual(["a", "b2"]);
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toMatch(/Unknown node\(s\): c/);
+  });
+
+  it("arrange_nodes reports when every listed node is gone after approval", async () => {
+    await seed();
+    const { tools } = toolsWith(async () => {
+      useTopology.getState().removeNodesAndLinks([byName("a")!.id], []);
+      return "approve";
+    });
+    const result = await tools.find((t) => t.name === "arrange_nodes")!.execute("t", {
+      positions: [{ name: "a", x: 0, y: 0 }],
+    } as never);
+    expect((result.content[0] as { text: string }).text).toMatch(/Nothing arranged/);
+    expect(useTopology.getState().nodes.map((n) => n.name).sort()).toEqual(["b", "c"]);
+  });
+});

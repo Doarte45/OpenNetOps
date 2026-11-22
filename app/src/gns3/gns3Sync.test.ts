@@ -422,3 +422,81 @@ describe("reopening a saved GNS3 topology", () => {
     expect(notes).toEqual(["R3 was moved in both places; kept its GNS3 position."]);
   });
 });
+
+describe("switching documents mid-sync", () => {
+  it("drops a reconcile's results when another document is opened while a GNS3 call is in flight", async () => {
+    addPending("R1", 100);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let started = false;
+    const create = gns3.client.gns3CreateNode;
+    gns3.client.gns3CreateNode = async (b: any) => {
+      started = true;
+      await gate;
+      return create(b);
+    };
+    const pending = flushGns3();
+    await expect.poll(() => started).toBe(true);
+
+    // The same project re-imported: a new document whose shadow is already
+    // for project P again.
+    useTopology.getState().loadFromJSON(linkedDoc(), null);
+    adoptCanvasAsGns3State();
+    useGns3.setState({ link: useTopology.getState().gns3Link });
+
+    release();
+    await pending;
+    // Nothing from the old run reached the new document...
+    expect(useTopology.getState().nodes).toEqual([]);
+    expect(gns3.calls).toEqual(["create R1 100,0"]);
+    // ...nor its shadow: otherwise the next sync would see the old canvas
+    // node as "removed" and delete it from GNS3.
+    expect(await flushGns3()).toEqual([]);
+    expect(gns3.calls).toEqual(["create R1 100,0"]);
+  });
+});
+
+describe("refresh across a document switch", () => {
+  it("doesn't merge a refresh into a document opened while it was reading GNS3", async () => {
+    gns3.client.importDoc = linkedDoc([
+      {
+        node_id: "g1",
+        name: "FromOldRefresh",
+        kind: "router",
+        node_type: "qemu",
+        x: 0,
+        y: 0,
+        gns3: { project_id: "P", node_id: "g1", template_id: "T-vyos", ports: PORTS },
+      },
+    ]);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let started = false;
+    const imp = gns3.client.gns3Import;
+    gns3.client.gns3Import = async () => {
+      started = true;
+      await gate;
+      return imp();
+    };
+    const first = refreshFromGns3();
+    await expect.poll(() => started).toBe(true);
+
+    // The same project re-imported as a new document.
+    useTopology.getState().loadFromJSON(linkedDoc(), null);
+    adoptCanvasAsGns3State();
+    useGns3.setState({ link: useTopology.getState().gns3Link });
+
+    // A refresh for the new document isn't folded into the stale one.
+    gns3.client.gns3Import = imp;
+    const second = refreshFromGns3();
+    expect(second).not.toBe(first);
+    await second;
+    const afterSecond = useTopology.getState().nodes.map((n) => n.name);
+
+    release();
+    await first;
+    // The stale refresh changed nothing on top of the new document's own.
+    expect(useTopology.getState().nodes.map((n) => n.name)).toEqual(afterSecond);
+    expect(useGns3SyncUi.getState().busy).toBe(false);
+  });
+});

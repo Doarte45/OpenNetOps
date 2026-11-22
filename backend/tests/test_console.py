@@ -117,3 +117,57 @@ def test_silent_console_times_out():
     conn = ScriptedConsole([])
     with pytest.raises(ConsoleLoginError, match="no CLI prompt"):
         console_login(conn, "vyos", "vyos", "test", deadline=0.3)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "R1#",
+        "R1>",
+        "R1(config)# ",
+        "vyos@vyos:~$ ",
+        "root@alpine:~# ",
+        "[admin@MikroTik] > ",
+        "user@junos> ",
+        "router1%",
+        "user@host% ",
+        "PC1> ",
+        "localhost>",
+        "<Huawei>",
+        "<R1> ",
+    ],
+)
+def test_prompt_detection_accepts_real_prompts(line):
+    assert console._is_prompt(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Loading 100%",
+        "Booting kernel... 50%",
+        "Booting kernel...50%",
+        "Decompressing 12.5%",
+        "[ 42%]",
+        "Press <Enter>",
+        "Press <RETURN> to get started>",
+        "Starting services...",
+        "",
+    ],
+)
+def test_prompt_detection_rejects_boot_output(line):
+    assert not console._is_prompt(line)
+
+
+def test_progress_line_is_not_taken_for_a_prompt():
+    # A progress line before the real login prompt must not end the login.
+    conn = ScriptedConsole(
+        [
+            ("\r", "\nLoading 100%"),
+            ("\r", "\nvyos login: "),
+            ("vyos\r", "vyos\nPassword: "),
+            ("test\r", "\nvyos@vyos:~$ "),
+        ]
+    )
+    console_login(conn, "vyos", "vyos", "test", deadline=5)
+    assert conn.writes == ["\r", "\r", "vyos\r", "test\r"]

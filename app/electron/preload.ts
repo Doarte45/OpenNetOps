@@ -60,7 +60,7 @@ export interface ChatSessionRecord {
   carriedUsage?: { input: number; output: number; cost: number };
   status?: "open" | "settled";
   settledAt?: number;
-  harness?: "claude" | "codex" | "pi";
+  harness?: "claude" | "codex" | "antigravity" | "pi";
 }
 
 export interface OperationRecord {
@@ -98,8 +98,8 @@ export interface Gns3ConnectResult {
 
 const api = {
   harness: {
-    getDefault: (): Promise<"claude" | "codex" | "pi"> => ipcRenderer.invoke("harness:getDefault"),
-    setDefault: (h: "claude" | "codex" | "pi"): Promise<void> => ipcRenderer.invoke("harness:setDefault", h),
+    getDefault: (): Promise<"claude" | "codex" | "antigravity" | "pi"> => ipcRenderer.invoke("harness:getDefault"),
+    setDefault: (h: "claude" | "codex" | "antigravity" | "pi"): Promise<void> => ipcRenderer.invoke("harness:setDefault", h),
   },
   claude: {
     start: (req: unknown): Promise<{ resumed: boolean }> => ipcRenderer.invoke("claude:start", req),
@@ -139,6 +139,25 @@ const api = {
     onClosed: (cb: (key: string, error: string | null) => void) => onKeyed("codex:closed", cb),
     onThreadReset: (cb: (key: string) => void) => onKeyed("codex:threadReset", cb),
   },
+  antigravity: {
+    start: (req: unknown): Promise<{ resumed: boolean }> => ipcRenderer.invoke("antigravity:start", req),
+    send: (key: string, content: unknown): Promise<void> => ipcRenderer.invoke("antigravity:send", key, content),
+    compact: (key: string): Promise<void> => ipcRenderer.invoke("antigravity:compact", key),
+    interrupt: (key: string): Promise<void> => ipcRenderer.invoke("antigravity:interrupt", key),
+    configure: (key: string, config: unknown): Promise<void> =>
+      ipcRenderer.invoke("antigravity:configure", key, config),
+    close: (key: string): Promise<void> => ipcRenderer.invoke("antigravity:close", key),
+    toolResult: (key: string, callId: string, result: unknown): Promise<void> =>
+      ipcRenderer.invoke("antigravity:toolResult", key, callId, result),
+    complete: (req: unknown): Promise<unknown> => ipcRenderer.invoke("antigravity:complete", req),
+    cliStatus: (force?: boolean): Promise<unknown> => ipcRenderer.invoke("antigravity:cliStatus", force),
+    useAutoDetect: (): Promise<unknown> => ipcRenderer.invoke("antigravity:useAutoDetect"),
+    pickCliPath: (): Promise<unknown> => ipcRenderer.invoke("antigravity:pickCliPath"),
+    onEvent: (cb: (key: string, kind: string, payload: unknown) => void) => onKeyed("antigravity:event", cb),
+    onToolCall: (cb: (key: string, call: unknown) => void) => onKeyed("antigravity:toolCall", cb),
+    onClosed: (cb: (key: string, error: string | null) => void) => onKeyed("antigravity:closed", cb),
+    onSessionReset: (cb: (key: string) => void) => onKeyed("antigravity:sessionReset", cb),
+  },
   getSidecar: (): Promise<SidecarInfo> => ipcRenderer.invoke("sidecar:info"),
   openTopologyFile: (): Promise<OpenedFile | null> => ipcRenderer.invoke("dialog:openTopology"),
   saveTopology: (doc: unknown, defaultName?: string): Promise<string | null> =>
@@ -169,13 +188,13 @@ const api = {
       ipcRenderer.invoke("operations:rebindPath", oldPath, newPath),
   },
   settings: {
-    get: (harness: "claude" | "codex" | "pi"): Promise<ModelSettings> =>
+    get: (harness: "claude" | "codex" | "antigravity" | "pi"): Promise<ModelSettings> =>
       ipcRenderer.invoke("settings:get", harness),
-    setSelectedModel: (model: ModelOptionRecord, harness: "claude" | "codex" | "pi"): Promise<void> =>
+    setSelectedModel: (model: ModelOptionRecord, harness: "claude" | "codex" | "antigravity" | "pi"): Promise<void> =>
       ipcRenderer.invoke("settings:setSelectedModel", model, harness),
-    setFavoriteModels: (models: ModelOptionRecord[], harness: "claude" | "codex" | "pi"): Promise<void> =>
+    setFavoriteModels: (models: ModelOptionRecord[], harness: "claude" | "codex" | "antigravity" | "pi"): Promise<void> =>
       ipcRenderer.invoke("settings:setFavoriteModels", models, harness),
-    setThinkingLevel: (level: ThinkingLevel, harness: "claude" | "codex" | "pi"): Promise<void> =>
+    setThinkingLevel: (level: ThinkingLevel, harness: "claude" | "codex" | "antigravity" | "pi"): Promise<void> =>
       ipcRenderer.invoke("settings:setThinkingLevel", level, harness),
     getApiKeyStatus: (): Promise<{ hasKey: boolean }> =>
       ipcRenderer.invoke("settings:getApiKeyStatus"),
@@ -198,7 +217,7 @@ const api = {
     forget: (): Promise<void> => ipcRenderer.invoke("gns3:forget"),
   },
   models: {
-    catalog: (force: boolean, harness: "claude" | "codex" | "pi"): Promise<CatalogSnapshot> =>
+    catalog: (force: boolean, harness: "claude" | "codex" | "antigravity" | "pi"): Promise<CatalogSnapshot> =>
       ipcRenderer.invoke("models:catalog", force, harness),
   },
   /** Tell main whether the open topology has unsaved changes, so closing the

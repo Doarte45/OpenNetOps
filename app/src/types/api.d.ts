@@ -121,9 +121,9 @@ export interface OperationRecord {
   error?: string;
 }
 
-/** Claude Code via the Claude Agent SDK, Codex via `codex app-server`, or
- *  pi-agent-core over OpenRouter. */
-export type AgentHarness = "claude" | "codex" | "pi";
+/** Claude Code via the Claude Agent SDK, Codex via `codex app-server`,
+ *  Antigravity via `agy acp`, or pi-agent-core over OpenRouter. */
+export type AgentHarness = "claude" | "codex" | "antigravity" | "pi";
 
 /** Renderer-side shapes for electron/claudeHarness.ts. */
 export interface ClaudeToolSpec {
@@ -208,6 +208,31 @@ export interface CodexToolCall {
 /** The user's Codex install, as found by electron/codexCli.ts. */
 export type CodexCliStatus = ClaudeCliStatus;
 
+/** Renderer-side shapes for electron/antigravityHarness.ts. */
+export interface AntigravityStartRequest extends ClaudeSessionConfig {
+  key: string;
+  systemPrompt: string;
+  tools: ClaudeToolSpec[];
+}
+
+/** One user message as ACP content blocks. */
+export type AntigravityUserContent = Array<
+  { type: "text"; text: string } | { type: "image"; mimeType: string; data: string }
+>;
+
+export interface AntigravityToolCall {
+  /** Opaque id main uses to route the result back. */
+  callId: string;
+  /** agy's id for the call; also on its tool_call update. */
+  toolCallId: string;
+  /** The OpenNetOps tool name (without agy's mcp_opennetops_ prefix). */
+  name: string;
+  args: unknown;
+}
+
+/** The user's agy install, as found by electron/antigravityCli.ts. */
+export type AntigravityCliStatus = ClaudeCliStatus;
+
 export interface Gns3Project {
   project_id: string;
   name: string;
@@ -267,6 +292,28 @@ export interface Api {
     onClosed(cb: (key: string, error: string | null) => void): () => void;
     /** The chat's Codex thread couldn't be resumed and a new one was started. */
     onThreadReset(cb: (key: string) => void): () => void;
+  };
+  antigravity: {
+    start(req: AntigravityStartRequest): Promise<{ resumed: boolean }>;
+    send(key: string, content: AntigravityUserContent): Promise<void>;
+    /** Have agy compact the session's context. */
+    compact(key: string): Promise<void>;
+    interrupt(key: string): Promise<void>;
+    configure(key: string, config: ClaudeSessionConfig): Promise<void>;
+    close(key: string): Promise<void>;
+    toolResult(key: string, callId: string, result: ClaudeToolResult): Promise<void>;
+    complete(req: { system: string; user: string }): Promise<ClaudeCompletion | null>;
+    cliStatus(force?: boolean): Promise<AntigravityCliStatus>;
+    useAutoDetect(): Promise<AntigravityCliStatus>;
+    pickCliPath(): Promise<AntigravityCliStatus | null>;
+    /** For session `key`: "update" (an ACP session/update), "end" (the turn
+     *  ended: { stopReason, usage }) or "error" ({ message }). */
+    onEvent(cb: (key: string, kind: string, payload: unknown) => void): () => void;
+    onToolCall(cb: (key: string, call: AntigravityToolCall) => void): () => void;
+    /** The agy process exited; `error` is null on a clean exit. */
+    onClosed(cb: (key: string, error: string | null) => void): () => void;
+    /** The chat's agy session couldn't be resumed and a new one was started. */
+    onSessionReset(cb: (key: string) => void): () => void;
   };
   getSidecar(): Promise<SidecarInfo>;
   openTopologyFile(): Promise<OpenedFile | null>;

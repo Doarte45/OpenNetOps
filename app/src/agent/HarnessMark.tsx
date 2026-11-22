@@ -3,6 +3,7 @@ import type { AgentHarness } from "../types/api";
 const MARK: Record<AgentHarness, { short: string; title: string }> = {
   claude: { short: "CC", title: "Claude Code" },
   codex: { short: "CX", title: "Codex" },
+  antigravity: { short: "AG", title: "Antigravity" },
   pi: { short: "OR", title: "OpenRouter (pi agent)" },
 };
 

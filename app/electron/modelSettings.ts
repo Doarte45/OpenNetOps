@@ -79,6 +79,17 @@ export const CODEX_DEFAULT_MODEL: ModelOptionRecord = {
   vision: true,
 };
 
+/** Defaults under the Antigravity harness. The models depend on the Google
+ *  account's plan, so the default is a placeholder that antigravityHarness
+ *  resolves to agy's own default model before each turn. Keep the id in sync
+ *  with AGY_DEFAULT_MODEL_ID in antigravityHarness.ts. */
+export const ANTIGRAVITY_DEFAULT_MODEL: ModelOptionRecord = {
+  id: "antigravity-default",
+  name: "Antigravity default",
+  reasoning: true,
+  vision: true,
+};
+
 export interface SettingsDefaults {
   model: ModelOptionRecord;
   favorites: ModelOptionRecord[];
@@ -91,6 +102,10 @@ export const CLAUDE_DEFAULTS: SettingsDefaults = {
 };
 export const CODEX_DEFAULTS: SettingsDefaults = {
   model: CODEX_DEFAULT_MODEL,
+  favorites: [],
+};
+export const ANTIGRAVITY_DEFAULTS: SettingsDefaults = {
+  model: ANTIGRAVITY_DEFAULT_MODEL,
   favorites: [],
 };
 

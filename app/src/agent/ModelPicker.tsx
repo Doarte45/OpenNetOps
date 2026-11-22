@@ -47,7 +47,8 @@ export function ModelPicker({ variant, onClose }: Props) {
   const loadCatalog = useModels((s) => s.loadCatalog);
   const toggleFavorite = useModels((s) => s.toggleFavorite);
   const harness = useModels((s) => s.harness);
-  const source = harness === "claude" ? "Claude Code" : harness === "codex" ? "Codex" : "OpenRouter";
+  const source =
+    harness === "claude" ? "Claude Code" : harness === "codex" ? "Codex" : harness === "antigravity" ? "Antigravity" : "OpenRouter";
 
   const [query, setQuery] = useState("");
   const [legacyOpen, setLegacyOpen] = useState(false);

@@ -9,11 +9,12 @@ import type { AgentHarness, CatalogModel } from "../types/api";
 import { buildModel, DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
 import { ClaudeAgent } from "./claudeAgent";
 import { CodexAgent } from "./codexAgent";
+import { AntigravityAgent } from "./antigravityAgent";
 
-/** Any harness's agent. ClaudeAgent and CodexAgent mirror the parts of pi's
- *  Agent the UI uses, so most code can treat them alike; narrow on `harness`
- *  where they differ (model config, compaction). */
-export type ChatAgent = Agent | ClaudeAgent | CodexAgent;
+/** Any harness's agent. ClaudeAgent, CodexAgent and AntigravityAgent mirror
+ *  the parts of pi's Agent the UI uses, so most code can treat them alike;
+ *  narrow on `harness` where they differ (model config, compaction). */
+export type ChatAgent = Agent | ClaudeAgent | CodexAgent | AntigravityAgent;
 
 export function isClaudeAgent(agent: ChatAgent): agent is ClaudeAgent {
   return (agent as { harness?: unknown }).harness === "claude";
@@ -23,14 +24,25 @@ export function isCodexAgent(agent: ChatAgent): agent is CodexAgent {
   return (agent as { harness?: unknown }).harness === "codex";
 }
 
-/** An agent driving an external CLI (Claude Code, Codex): it keeps its own
- *  transcript, compacts natively, and holds a session main must close. */
-export function isCliAgent(agent: ChatAgent): agent is ClaudeAgent | CodexAgent {
-  return isClaudeAgent(agent) || isCodexAgent(agent);
+export function isAntigravityAgent(agent: ChatAgent): agent is AntigravityAgent {
+  return (agent as { harness?: unknown }).harness === "antigravity";
+}
+
+/** An agent driving an external CLI (Claude Code, Codex, Antigravity): it
+ *  keeps its own transcript, compacts natively, and holds a session main must
+ *  close. */
+export function isCliAgent(agent: ChatAgent): agent is ClaudeAgent | CodexAgent | AntigravityAgent {
+  return isClaudeAgent(agent) || isCodexAgent(agent) || isAntigravityAgent(agent);
 }
 
 export function harnessOfAgent(agent: ChatAgent): AgentHarness {
-  return isClaudeAgent(agent) ? "claude" : isCodexAgent(agent) ? "codex" : "pi";
+  return isClaudeAgent(agent)
+    ? "claude"
+    : isCodexAgent(agent)
+      ? "codex"
+      : isAntigravityAgent(agent)
+        ? "antigravity"
+        : "pi";
 }
 
 const SYSTEM_PROMPT = `You are an assistant for network engineers, working
@@ -153,8 +165,9 @@ names, when the image labels them). Keep its shape: give every node a
 triangle and a ring stays a ring. Include unlabelled devices drawn in the
 image (e.g. switches between a router and a PC) with a sensible name.`;
 
-/** Added under the Claude Code and Codex harnesses, which put the canvas
- *  state into the conversation itself (see claudeAgent.ts, codexAgent.ts). */
+/** Added under the CLI harnesses (Claude Code, Codex, Antigravity), which
+ *  put the canvas state into the conversation itself (see claudeAgent.ts,
+ *  codexAgent.ts, antigravityAgent.ts). */
 const CLAUDE_CONTEXT_PROMPT = `
 
 ## Canvas context
@@ -220,6 +233,16 @@ export function createAgent(opts: CreateAgentOptions): ChatAgent {
   }
   if (opts.harness === "codex") {
     return new CodexAgent({
+      key: opts.sessionId ?? crypto.randomUUID(),
+      systemPrompt: SYSTEM_PROMPT + CLAUDE_CONTEXT_PROMPT,
+      tools,
+      getTopology: opts.getTopology,
+      model: opts.model ?? DEFAULT_MODEL,
+      thinkingLevel: opts.thinkingLevel ?? "off",
+    });
+  }
+  if (opts.harness === "antigravity") {
+    return new AntigravityAgent({
       key: opts.sessionId ?? crypto.randomUUID(),
       systemPrompt: SYSTEM_PROMPT + CLAUDE_CONTEXT_PROMPT,
       tools,

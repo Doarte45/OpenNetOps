@@ -12,6 +12,7 @@ import { Markdown } from "./Markdown";
 import { harnessOf, useChatSessions } from "./chatSessionStore";
 import { useClaudeCli } from "./claudeCliStore";
 import { useCodexCli } from "./codexCliStore";
+import { useAntigravityCli } from "./antigravityCliStore";
 import { HarnessMark } from "./HarnessMark";
 import type { AgentHarness } from "../types/api";
 import {
@@ -99,12 +100,27 @@ interface Props {
 const HARNESSES: { id: AgentHarness; label: string; hint: string }[] = [
   { id: "claude", label: "Claude Code", hint: "your Claude login" },
   { id: "codex", label: "Codex", hint: "your ChatGPT login" },
+  { id: "antigravity", label: "Antigravity", hint: "your Google login" },
   { id: "pi", label: "OpenRouter", hint: "pi agent · API key" },
 ];
 
 /** The harnesses that run the user's own CLI install, and how to get one. */
 type CliHarness = Exclude<AgentHarness, "pi">;
-const CLI_INFO: Record<CliHarness, { store: typeof useClaudeCli | typeof useCodexCli; name: string; threads: string; setupUrl: string; signIn: string; update: string }> = {
+const CLI_INFO: Record<
+  CliHarness,
+  {
+    store: typeof useClaudeCli | typeof useCodexCli | typeof useAntigravityCli;
+    name: string;
+    threads: string;
+    setupUrl: string;
+    signIn: string;
+    update: string;
+    /** What the CLI status's `outdated` flag means: older than the tested
+     *  version, or any other version (Antigravity's isolation depends on
+     *  behaviour verified on one version only). */
+    versionCheck: "older" | "exact";
+  }
+> = {
   claude: {
     store: useClaudeCli,
     name: "Claude Code",
@@ -112,6 +128,7 @@ const CLI_INFO: Record<CliHarness, { store: typeof useClaudeCli | typeof useCode
     setupUrl: "https://code.claude.com/docs/en/setup",
     signIn: "claude",
     update: "claude update",
+    versionCheck: "older",
   },
   codex: {
     store: useCodexCli,
@@ -120,6 +137,16 @@ const CLI_INFO: Record<CliHarness, { store: typeof useClaudeCli | typeof useCode
     setupUrl: "https://developers.openai.com/codex/cli",
     signIn: "codex login",
     update: "npm i -g @openai/codex@latest",
+    versionCheck: "older",
+  },
+  antigravity: {
+    store: useAntigravityCli,
+    name: "Antigravity CLI",
+    threads: "Antigravity threads",
+    setupUrl: "https://antigravity.google/docs/cli",
+    signIn: "agy",
+    update: "agy update",
+    versionCheck: "exact",
   },
 };
 
@@ -725,16 +752,20 @@ export function ChatPanel({
   // Claude threads run the user's own Claude Code install; check for it
   // whenever one is open (or the harness menu is), so a missing CLI shows up
   // before the user types anything.
-  // Same for Codex threads and the user's Codex install.
+  // Same for Codex and Antigravity threads and the user's own installs.
   const claudeCli = useClaudeCli((s) => s.status);
   const codexCli = useCodexCli((s) => s.status);
+  const agyCli = useAntigravityCli((s) => s.status);
   const claudeChecking = useClaudeCli((s) => s.checking);
   const codexChecking = useCodexCli((s) => s.checking);
+  const agyChecking = useAntigravityCli((s) => s.checking);
   const cliHarness: CliHarness | null = harness === "pi" ? null : harness;
   const cliInfo = cliHarness ? CLI_INFO[cliHarness] : null;
-  const cli = cliHarness === "codex" ? codexCli : cliHarness === "claude" ? claudeCli : null;
-  const cliChecking = cliHarness === "codex" ? codexChecking : claudeChecking;
-  const cliStatusOf = (h: AgentHarness) => (h === "claude" ? claudeCli : h === "codex" ? codexCli : null);
+  const cliStatusOf = (h: AgentHarness) =>
+    h === "claude" ? claudeCli : h === "codex" ? codexCli : h === "antigravity" ? agyCli : null;
+  const cli = cliHarness ? cliStatusOf(cliHarness) : null;
+  const cliChecking =
+    cliHarness === "codex" ? codexChecking : cliHarness === "antigravity" ? agyChecking : claudeChecking;
   const cliBlocked = cli !== null && cli.state !== "ok";
 
   const carriedUsage = useChatSessions(
@@ -771,6 +802,7 @@ export function ChatPanel({
   useEffect(() => {
     if (harness === "claude" || picker === "harness") void useClaudeCli.getState().refresh();
     if (harness === "codex" || picker === "harness") void useCodexCli.getState().refresh();
+    if (harness === "antigravity" || picker === "harness") void useAntigravityCli.getState().refresh();
   }, [harness, picker === "harness"]);
 
   useEffect(() => {
@@ -997,7 +1029,7 @@ export function ChatPanel({
       try {
         await agent.compactNative();
         setNotice(
-          `${agent.harness === "codex" ? "Codex" : "Claude Code"} compacted its context. The chat history here is unchanged.`,
+          `${CLI_INFO[agent.harness].name} compacted its context. The chat history here is unchanged.`,
         );
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
@@ -1272,7 +1304,7 @@ export function ChatPanel({
   // Claude threads count only turns billed to an API key; on a Claude plan
   // there's no spend to show (see claudeBilledCost).
   const usage = harness === "claude" ? { ...piUsage, cost: claudeBilledCost(messages) } : piUsage;
-  // Codex reports no prices: on a ChatGPT plan the plan covers usage.
+  // Codex and Antigravity report no prices: the plan covers usage.
   const showCost = harness === "pi" || (harness === "claude" && usage.cost > 0);
   const context = contextUse(messages, agent.state.model.contextWindow);
 
@@ -1386,8 +1418,18 @@ export function ChatPanel({
       {cliInfo && cli?.state === "ok" && cli.outdated && (
         <div className="cli-banner note" role="status">
           <div className="cli-banner-detail">
-            {cliInfo.name} {cli.version} is older than the version OpenNetOps is tested with. If
-            something fails, update it with <code>{cliInfo.update}</code>.
+            {cliInfo.versionCheck === "exact" ? (
+              <>
+                {cliInfo.name} {cli.version} isn't the version OpenNetOps is tested with. OpenNetOps
+                turns its built-in tools off with a hook that was checked on that version only; if
+                anything looks off, use the tested version.
+              </>
+            ) : (
+              <>
+                {cliInfo.name} {cli.version} is older than the version OpenNetOps is tested with. If
+                something fails, update it with <code>{cliInfo.update}</code>.
+              </>
+            )}
           </div>
         </div>
       )}

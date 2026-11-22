@@ -26,7 +26,9 @@ import { appendLog, initLogFile } from "./logFile";
 import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
 import { claudeCatalog, registerClaudeIpc, stopAllClaudeSessions } from "./claudeHarness";
 import { codexCatalog, registerCodexIpc, stopAllCodexSessions } from "./codexHarness";
+import { antigravityCatalog, registerAntigravityIpc, stopAllAntigravitySessions } from "./antigravityHarness";
 import {
+  ANTIGRAVITY_DEFAULTS,
   CLAUDE_DEFAULTS,
   CODEX_DEFAULTS,
   isThinkingLevel,
@@ -41,13 +43,14 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
 
 /** Agent harnesses: Claude Code through the Claude Agent SDK, Codex through
- *  `codex app-server`, or pi-agent-core over OpenRouter. Each chat thread is bound to one when it's
+ *  `codex app-server`, Antigravity through `agy acp`, or pi-agent-core over
+ *  OpenRouter. Each chat thread is bound to one when it's
  *  created (ChatSessionRecord.harness); this module only keeps the default
  *  for new threads and per-harness model settings. */
-type Harness = "claude" | "codex" | "pi";
+type Harness = "claude" | "codex" | "antigravity" | "pi";
 
 function isHarness(v: unknown): v is Harness {
-  return v === "claude" || v === "codex" || v === "pi";
+  return v === "claude" || v === "codex" || v === "antigravity" || v === "pi";
 }
 
 const LOGS_DIR = join(app.getPath("userData"), "logs");
@@ -846,7 +849,13 @@ function harnessArg(v: unknown): Harness {
 function readSettings(harness: Harness): SettingsFile {
   const p = settingsFilePath(harness);
   const defaults =
-    harness === "claude" ? CLAUDE_DEFAULTS : harness === "codex" ? CODEX_DEFAULTS : undefined;
+    harness === "claude"
+      ? CLAUDE_DEFAULTS
+      : harness === "codex"
+        ? CODEX_DEFAULTS
+        : harness === "antigravity"
+          ? ANTIGRAVITY_DEFAULTS
+          : undefined;
   if (!existsSync(p)) return normalizeSettings(null, defaults);
   try {
     return normalizeSettings(JSON.parse(readFileSync(p, "utf-8")), defaults);
@@ -931,7 +940,7 @@ function readDefaultHarness(): Harness {
 ipcMain.handle("harness:getDefault", async (): Promise<Harness> => readDefaultHarness());
 
 ipcMain.handle("harness:setDefault", async (_e, harness: unknown): Promise<void> => {
-  if (!isHarness(harness)) throw new Error("harness:setDefault requires claude|codex|pi");
+  if (!isHarness(harness)) throw new Error("harness:setDefault requires claude|codex|antigravity|pi");
   const p = harnessFilePath();
   const tmp = `${p}.tmp`;
   writeFileSync(tmp, JSON.stringify({ default: harness }, null, 2), "utf-8");
@@ -1221,12 +1230,14 @@ ipcMain.handle(
     const h = harnessArg(harness);
     if (h === "claude") return claudeCatalog(force === true);
     if (h === "codex") return codexCatalog(force === true);
+    if (h === "antigravity") return antigravityCatalog(force === true);
     return getCatalog(force === true);
   },
 );
 
 registerClaudeIpc();
 registerCodexIpc();
+registerAntigravityIpc();
 
 ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
   if (!mainWindow) return null;
@@ -1285,4 +1296,5 @@ app.on("will-quit", () => {
   stopSidecar();
   stopAllClaudeSessions();
   stopAllCodexSessions();
+  stopAllAntigravitySessions();
 });

@@ -39,6 +39,8 @@ const FIT_PADDING_RATIO = 0.14;
 const FIT_PADDING = `${(FIT_PADDING_RATIO / (2 * (1 + FIT_PADDING_RATIO))) * 100}%` as const;
 /** Don't blow a two-node topology up to giant icons. */
 const FIT_MAX_ZOOM = 1.3;
+// One object, so React Flow doesn't see new fit options on every render.
+const FIT_VIEW_OPTIONS = { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM };
 /** Small diagrams don't need a minimap even when partly off-screen. */
 const MINIMAP_MIN_NODES = 16;
 /** Below this, an automatic refit would make the diagram hard to read. */
@@ -112,7 +114,7 @@ import { DeviceEdge, type DeviceFlowEdge } from "./DeviceEdge";
 import { LensControl } from "../stateCheck/LensControl";
 import { ShapeNode, type ShapeFlowNode } from "./ShapeNode";
 import { TextNode, type TextFlowNode } from "./TextNode";
-import { applyDimensionChanges, type MeasuredSize } from "./measuredNodes";
+import { applyDimensionChanges, pruneMeasured, type MeasuredSize } from "./measuredNodes";
 import { reuseStable } from "./stableFlowItems";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
 import { symbolByKind } from "./symbols";
@@ -371,6 +373,18 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     return prevNodesRef.current;
   }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings, knownCredentialRefs, measured]);
 
+  // Forget sizes of nodes that left the canvas, so a reused id (another file,
+  // the next shape preview) doesn't start out with a stale size.
+  useEffect(() => {
+    setMeasured((prev) => pruneMeasured(prev, rfNodes.map((n) => n.id)));
+  }, [rfNodes]);
+
+  // A drag can end without onNodeDragStop: switching tools mid-drag makes the
+  // nodes undraggable, which drops the drag silently.
+  useEffect(() => {
+    if (toolMode !== "select") draggingRef.current = false;
+  }, [toolMode]);
+
   const rfEdges: DeviceFlowEdge[] = useMemo(() => {
     const nodeById = new Map(nodes.map((n) => [n.id, n]));
 
@@ -472,6 +486,10 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           if (c.dragging && !draggingRef.current) {
             draggingRef.current = true;
             beginHistoryEntry();
+          } else if (c.dragging === false) {
+            // End of drag. Also emitted when React Flow aborts one (the
+            // dragged node is removed mid-drag), which skips onNodeDragStop.
+            draggingRef.current = false;
           }
           updateNode(c.id, { x: c.position.x, y: c.position.y });
         }
@@ -1171,7 +1189,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         // otherwise. The canvas look is styled for 11's (light) defaults.
         forceColorMode="light"
         fitView
-        fitViewOptions={{ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }}
+        fitViewOptions={FIT_VIEW_OPTIONS}
         proOptions={{ hideAttribution: true }}
       >
         <ZoomVar host={wrapperRef} />
@@ -1181,7 +1199,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           <Controls
             showInteractive={false}
             position="bottom-left"
-            fitViewOptions={{ padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM }}
+            fitViewOptions={FIT_VIEW_OPTIONS}
             onZoomIn={stopAutoFit}
             onZoomOut={stopAutoFit}
             onFitView={() => {

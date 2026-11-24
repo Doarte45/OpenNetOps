@@ -652,6 +652,10 @@ body, html, #root {
 .canvas-host .react-flow__node { cursor: grab; }
 .canvas-host .react-flow__node.dragging { cursor: grabbing; }
 .canvas-host .react-flow__edge { cursor: pointer; }
+/* A clicked device keeps keyboard focus, and a key press (a tool shortcut)
+   makes that focus "visible". React Flow only hides the ring on selectable
+   nodes, so in link mode the last device clicked got a stray focus box. */
+.canvas-host .react-flow__node:focus-visible { outline: none; }
 
 /* cursor hints per tool mode */
 .canvas-host.tool-pan .react-flow__pane { cursor: grab; }

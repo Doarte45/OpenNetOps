@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NodeChangeset, type NodeChange } from "@xyflow/react";
-import { applyDimensionChanges } from "./measuredNodes";
+import { applyDimensionChanges, pruneMeasured } from "./measuredNodes";
 
 describe("applyDimensionChanges", () => {
   it("records measured sizes from dimension changes", () => {
@@ -33,7 +33,7 @@ describe("applyDimensionChanges", () => {
   it("updates a resized node without mutating the previous map", () => {
     const prev = { a: { width: 76, height: 100 } };
     const next = applyDimensionChanges(prev, [
-      { id: "a", type: "dimensions", dimensions: { width: 200, height: 80 }, resizing: true },
+      { id: "a", type: "dimensions", dimensions: { width: 200, height: 80 } },
     ]);
     expect(next).toEqual({ a: { width: 200, height: 80 } });
     expect(prev).toEqual({ a: { width: 76, height: 100 } });
@@ -52,5 +52,27 @@ describe("applyDimensionChanges", () => {
       { id: "a", type: "dimensions", dimensions: { width: 76, height: 100 } },
     ]);
     expect(applyDimensionChanges({}, changes)).toEqual({ a: { width: 76, height: 100 } });
+  });
+
+  it("ignores NodeResizer's pointer-based estimates", () => {
+    const prev = { a: { width: 120, height: 30 } };
+    expect(
+      applyDimensionChanges(prev, [
+        { id: "a", type: "dimensions", resizing: true, dimensions: { width: 20, height: 30 } },
+        { id: "a", type: "dimensions", resizing: false, dimensions: { width: 20, height: 30 } },
+      ]),
+    ).toBe(prev);
+  });
+});
+
+describe("pruneMeasured", () => {
+  it("drops sizes of nodes no longer on the canvas", () => {
+    const prev = { a: { width: 1, height: 1 }, "__shape-preview": { width: 300, height: 200 } };
+    expect(pruneMeasured(prev, ["a"])).toEqual({ a: { width: 1, height: 1 } });
+  });
+
+  it("returns the same object when every node is still there", () => {
+    const prev = { a: { width: 1, height: 1 } };
+    expect(pruneMeasured(prev, ["a", "b"])).toBe(prev);
   });
 });

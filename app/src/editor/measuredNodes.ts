@@ -21,7 +21,10 @@ export function applyDimensionChanges(
 ): Record<string, MeasuredSize> {
   let next: Record<string, MeasuredSize> | null = null;
   for (const c of changes) {
-    if (c.type === "dimensions" && c.dimensions) {
+    // Skip NodeResizer's own estimates (`resizing` set): they come from the
+    // pointer, not the DOM, and a text node never renders narrower than its
+    // text. The resized node's real size follows from the ResizeObserver.
+    if (c.type === "dimensions" && c.dimensions && c.resizing === undefined) {
       const cur = (next ?? prev)[c.id];
       const { width, height } = c.dimensions;
       if (cur && cur.width === width && cur.height === height) continue;
@@ -33,4 +36,19 @@ export function applyDimensionChanges(
     }
   }
   return next ?? prev;
+}
+
+/** Drops sizes of nodes that are no longer on the canvas (deleted, replaced
+ *  by opening another file, or the shape-drawing preview). Returns `prev`
+ *  when nothing was dropped. */
+export function pruneMeasured(
+  prev: Record<string, MeasuredSize>,
+  ids: Iterable<string>,
+): Record<string, MeasuredSize> {
+  const keep = new Set(ids);
+  const stale = Object.keys(prev).filter((id) => !keep.has(id));
+  if (stale.length === 0) return prev;
+  const next = { ...prev };
+  for (const id of stale) delete next[id];
+  return next;
 }

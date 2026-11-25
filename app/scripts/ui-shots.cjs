@@ -13,7 +13,7 @@ const http = require("node:http");
 const ROOT = resolve(__dirname, "..");
 const OUT = resolve(process.argv.find((a, i) => i > 1 && !a.startsWith("-") && !a.endsWith(".cjs")) ?? join(ROOT, "ui-shots"));
 // UI_TOPO loads a different .onops (e.g. one produced by an agent tool).
-const TOPO_PATH = process.env.UI_TOPO ? resolve(process.env.UI_TOPO) : resolve(ROOT, "..", "samples", "LLMnetopsLab.onops");
+const TOPO_PATH = process.env.UI_TOPO ? resolve(process.env.UI_TOPO) : resolve(ROOT, "..", "samples", "Setup.onops");
 // UI_W / UI_H / UI_RIGHT_WIDTH reproduce smaller windows and a resized chat panel.
 const W = Number(process.env.UI_W) || 1600;
 const H = Number(process.env.UI_H) || 960;

@@ -45,7 +45,7 @@
     "vitest": "^4.1.12"
   },
   "description": "Agent-driven network operations harness",
-  "author": "OpenNetOps",
-  "homepage": "https://example.com/opennetops",
+  "author": "Doarte45",
+  "homepage": "https://github.com/Doarte45/OpenNetOps",
   "desktopName": "opennetops.desktop"
 }

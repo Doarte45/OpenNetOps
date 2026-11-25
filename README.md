@@ -1,4 +1,4 @@
-# OpenNetOps V2
+# OpenNetOps
 
 Agent-driven network operations harness. A desktop app (Electron) with a
 GNS3-style topology editor where an LLM agent can inspect the diagram, edit

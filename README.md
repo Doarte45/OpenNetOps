@@ -145,3 +145,7 @@ cd app
 npm run typecheck
 npm run test   # vitest unit tests (history-store pruning)
 ```
+
+## License
+
+[MIT](LICENSE)

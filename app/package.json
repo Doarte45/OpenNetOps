@@ -46,6 +46,7 @@
   },
   "description": "Agent-driven network operations harness",
   "author": "Doarte45",
+  "license": "MIT",
   "homepage": "https://github.com/Doarte45/OpenNetOps",
   "desktopName": "opennetops.desktop"
 }

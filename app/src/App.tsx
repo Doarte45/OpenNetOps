@@ -41,7 +41,8 @@ import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { StatePanel } from "./stateCheck/StatePanel";
 import { resetStateCheck, useStateCheck } from "./stateCheck/stateCheckStore";
 import { useComposerBridge } from "./agent/composerBridge";
-import { useOperationHistory } from "./agent/operationHistoryStore";
+import { recordOperation, useOperationHistory } from "./agent/operationHistoryStore";
+import { createOperationRunner } from "./agent/operationRunner";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
 import { MenuButton, type MenuItem } from "./editor/MenuButton";
 import { HelpOverlay } from "./editor/HelpOverlay";
@@ -391,6 +392,28 @@ export function App() {
     return promise;
   }, []);
 
+  // ---- the Operation runner: every command Batch, whatever its Source, runs
+  // through it (Vault unlock, Approval, device status, audit record) ----
+  const runner = useMemo(
+    () =>
+      sidecar
+        ? createOperationRunner({
+            sidecar,
+            requestApproval,
+            requestUnlock,
+            isVaultUnlocked: () => credsUnlockedRef.current,
+            getDevices: () => topologyViewRef.current.devices,
+            getDocument: () => {
+              const { filePath, loadSeq } = useTopology.getState();
+              return { filePath, loadSeq };
+            },
+            setRuntimeStatus: (device, status) => useRuntimeStatus.getState().setStatus(device, status),
+            recordOperation,
+          })
+        : null,
+    [sidecar, requestApproval, requestUnlock],
+  );
+
   // ---- chat sessions: hydrate from disk on mount ----
   const chatHydrated = useChatSessions((s) => s.hydrated);
   const chatSessions = useChatSessions((s) => s.sessions);
@@ -493,16 +516,15 @@ export function App() {
   sessionInitialMessagesRef.current = activeSession?.messages ?? [];
 
   useEffect(() => {
-    if (!sidecar || !activeSessionId) {
+    if (!sidecar || !runner || !activeSessionId) {
       setAgent(null);
       return;
     }
     const next = createAgent({
       sidecar,
+      runner,
       getTopology: () => topologyViewRef.current,
       requestApproval,
-      isVaultUnlocked: () => credsUnlockedRef.current,
-      requestUnlock,
       getRequestContext: () => latestUserText(next.state.messages as unknown[]),
       model: selectedModelRef.current,
       modelInfo: selectedInfoRef.current,
@@ -527,7 +549,7 @@ export function App() {
       next.abort();
       cancelApprovals();
     };
-  }, [sidecar, activeSessionId, requestApproval, requestUnlock, cancelApprovals]);
+  }, [sidecar, runner, activeSessionId, requestApproval, cancelApprovals]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
   // AgentState.model and .thinkingLevel are mutable and consulted for the next
@@ -1272,7 +1294,7 @@ export function App() {
               <StatePanel
                 header={<PanelHeader view="state" onCollapse={togglePanel} />}
                 sidecar={sidecar}
-                ensureUnlocked={requestUnlock}
+                runner={runner}
                 onAskAgent={() => {
                   useComposerBridge
                     .getState()
@@ -1309,7 +1331,7 @@ export function App() {
           onOpenGns3={onOpenGns3}
           showInterfaceLabels={showInterfaceLabels}
           onQuickAction={(deviceName, actionId) => {
-            if (!agent || !sidecar) return;
+            if (!agent || !runner) return;
             const node = useTopology
               .getState()
               .nodes.find((n) => n.name === deviceName);
@@ -1320,42 +1342,34 @@ export function App() {
             // Quick actions append to the transcript directly; doing that
             // mid-turn would interleave with the streaming assistant message
             // (or be overwritten by a summary being written).
-            if (agent.state.isStreaming || pendingApprovalRef.current || compactingRef.current) {
+            const busy = () =>
+              agent.state.isStreaming || !!pendingApprovalRef.current || compactingRef.current;
+            if (busy()) {
               alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
               return;
             }
             const sessionId = agentSessionRef.current.get(agent) ?? null;
-            const busy = () =>
-              agent.state.isStreaming || !!pendingApprovalRef.current || compactingRef.current;
-            const proceed = () => {
-              // Re-checked here: an unlock prompt may have been open while a
-              // run or approval started.
-              if (busy()) {
+            void runQuickAction(agent, runner, action, deviceName, {
+              // Re-checked here: a Vault unlock prompt may have been open
+              // while a run or approval started.
+              canStart: () => {
+                if (!busy()) return true;
                 alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
-                return;
-              }
-              void runQuickAction(agent, sidecar, action, deviceName).finally(() => {
-                setTranscriptTick((t) => t + 1);
-                // Persist the synthetic transcript entries — the agent's own
-                // subscriber doesn't fire for direct state.messages assignment,
-                // so the auto-flush in the messages-mirroring effect never
-                // sees these. Mirror to the session store + disk explicitly.
-                if (!sessionId) return;
-                const msgs = (agent.state.messages ?? []) as unknown[];
-                const updated = updateSessionMessages(sessionId, msgs);
-                if (updated && updated.topologyPath !== null) void persistSession(sessionId);
-              });
+                return false;
+              },
+              onStarted: () => setTranscriptTick((t) => t + 1),
+            }).then((wrote) => {
+              if (!wrote) return;
               setTranscriptTick((t) => t + 1);
-            };
-            if (vendor !== "fake" && !credsUnlockedRef.current) {
-              void requestUnlock(
-                `Quick action "${action.label}" targets real device ${deviceName}.`,
-              ).then((ok) => {
-                if (ok) proceed();
-              });
-              return;
-            }
-            proceed();
+              // Persist the synthetic transcript entries — the agent's own
+              // subscriber doesn't fire for direct state.messages assignment,
+              // so the auto-flush in the messages-mirroring effect never
+              // sees these. Mirror to the session store + disk explicitly.
+              if (!sessionId) return;
+              const msgs = (agent.state.messages ?? []) as unknown[];
+              const updated = updateSessionMessages(sessionId, msgs);
+              if (updated && updated.topologyPath !== null) void persistSession(sessionId);
+            });
           }}
         />
         {tSelection.length > 0 && (

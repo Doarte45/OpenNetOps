@@ -5,6 +5,7 @@ import type { Model } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
 import { buildTools, isRejected, type ApprovalHandler, type TopologyView } from "./tools";
+import type { OperationRunner } from "./operationRunner";
 import type { CatalogModel } from "../types/api";
 import { buildModel, DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
 
@@ -139,11 +140,8 @@ interface CreateAgentOptions {
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
   requestApproval: ApprovalHandler;
-  /** Whether the credential store is currently unlocked. */
-  isVaultUnlocked: () => boolean;
-  /** Prompt the user to unlock the credential store on demand. Resolves true
-   *  once unlocked, false if the user cancels. */
-  requestUnlock: (context?: string) => Promise<boolean>;
+  /** The app's Operation runner: runs the tools' command Batches. */
+  runner: OperationRunner;
   /** Latest natural-language user request, used to label operation-history
    *  records produced by run_commands. */
   getRequestContext?: () => string;
@@ -169,8 +167,7 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     getTopology: opts.getTopology,
     getStore: () => useTopology.getState(),
     requestApproval: opts.requestApproval,
-    isVaultUnlocked: opts.isVaultUnlocked,
-    requestUnlock: opts.requestUnlock,
+    runner: opts.runner,
     getRequestContext: opts.getRequestContext,
   });
 

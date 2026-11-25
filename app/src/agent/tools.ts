@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Static, TSchema } from "typebox";
 import { Type } from "typebox";
-import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
+import type { Batch, SidecarClient } from "../lib/sidecar";
 import {
   genId,
   type OnopsLink,
@@ -20,7 +20,7 @@ import {
 } from "../editor/autoLayout";
 import { nextInterfaceName } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
-import { recordOperation } from "./operationHistoryStore";
+import type { OperationRunner } from "./operationRunner";
 import { useGns3 } from "../gns3/gns3Store";
 import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
@@ -84,48 +84,17 @@ export interface TopologyView {
 
 interface BuildToolsOptions {
   sidecar: SidecarClient;
+  /** Every Operation (run_commands, check_state) goes through it; it owns the
+   *  Vault unlock and the Approval of config Batches. */
+  runner: OperationRunner;
   getTopology: () => TopologyView;
   /** Access the editor's Zustand store. Each call reads fresh state. */
   getStore: () => TopologyState;
+  /** Approval of agent edits to the Topology. */
   requestApproval: ApprovalHandler;
-  /** Whether the credential store is currently unlocked. */
-  isVaultUnlocked: () => boolean;
-  /** Prompt the user to unlock the credential store on demand. Resolves true
-   *  once unlocked, false if the user cancels. */
-  requestUnlock: (context?: string) => Promise<boolean>;
   /** Latest natural-language user request, used to label operation-history
    *  records. Optional — falls back to a generic label when unavailable. */
   getRequestContext?: () => string;
-}
-
-/** Names of batch targets that are real (non-fake) devices and therefore need
- *  credentials. Matching is case-insensitive like findNodeIdByName; unknown
- *  device names count as real (conservative — the backend rejects them anyway). */
-export function realDeviceTargets(
-  batches: Pick<Batch, "device">[],
-  devices: Pick<DeviceSummary, "name" | "vendor">[],
-): string[] {
-  const vendorByName = new Map(devices.map((d) => [d.name.toLowerCase(), d.vendor]));
-  const targets: string[] = [];
-  for (const b of batches) {
-    if (vendorByName.get(b.device.toLowerCase()) === "fake") continue;
-    if (!targets.includes(b.device)) targets.push(b.device);
-  }
-  return targets;
-}
-
-function formatBatchResults(results: BatchResult[]): string {
-  const lines: string[] = [];
-  for (const b of results) {
-    lines.push(`== ${b.device} [${b.mode}] ${b.ok ? "OK" : "FAIL"} ==`);
-    if (b.error) lines.push(`error: ${b.error}`);
-    for (const r of b.results) {
-      lines.push(`$ ${r.command}    (${r.duration_ms} ms${r.truncated ? ", truncated" : ""})`);
-      lines.push(r.output);
-    }
-    lines.push("");
-  }
-  return lines.join("\n").trimEnd();
 }
 
 const runCommandsParams = Type.Object({
@@ -443,7 +412,6 @@ function linkLabel(l: OnopsLink, nodes: OnopsNode[]): string {
 
 const REJECTED_TOPOLOGY_CHANGE =
   "User rejected the topology change. The diagram was not modified.";
-const REJECTED_COMMANDS = "User rejected the config batch. No commands were executed.";
 
 /** `details` of a tool result the user rejected at the approval prompt. */
 export interface RejectedDetails {
@@ -535,84 +503,22 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       "Do NOT write Python scripts — emit command batches with this tool instead.",
     parameters: runCommandsParams,
     execute: async (_toolCallId, params: Static<typeof runCommandsParams>, signal) => {
-      const batches = params.batches as Batch[];
-      const needsApproval = batches.some((b) => b.mode === "config");
-      const startedAt = Date.now();
-      const topologyPath = opts.getStore().filePath;
-      const request = opts.getRequestContext?.() || "Agent run_commands";
-      const devices = [...new Set(batches.map((b) => b.device))];
-      const approval = needsApproval ? "approved" : "not_required";
-      const realTargets = realDeviceTargets(batches, opts.getTopology().devices);
-      if (realTargets.length > 0 && !opts.isVaultUnlocked()) {
-        const ok = await opts.requestUnlock(
-          `The agent wants to run commands on real device(s): ${realTargets.join(", ")}.`,
-        );
-        if (!ok || signal?.aborted) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: "User declined to unlock the credential store; commands targeting real devices were not run.",
-              },
-            ],
-            details: null,
-          };
-        }
+      const outcome = await opts.runner.run({
+        source: "agent",
+        request: opts.getRequestContext?.() || "Agent run_commands",
+        batches: params.batches as Batch[],
+        signal,
+        unlockContext: (targets) => `The agent wants to run commands on real device(s): ${targets.join(", ")}.`,
+      });
+      switch (outcome.status) {
+        case "declined":
+          return { content: [{ type: "text", text: outcome.text }], details: null };
+        case "rejected":
+          return rejectedResult(outcome.text);
       }
-      if (needsApproval) {
-        const decision = await opts.requestApproval({ kind: "commands", batches });
-        // A run stopped while the bubble was up must never execute, whatever
-        // the bubble later resolved to.
-        if (decision === "reject" || signal?.aborted) {
-          recordOperation({
-            source: "agent",
-            request,
-            topologyPath,
-            startedAt,
-            durationMs: Date.now() - startedAt,
-            approval: "rejected",
-            devices,
-            batches: null,
-          });
-          return rejectedResult(REJECTED_COMMANDS);
-        }
-      }
-      const status = useRuntimeStatus.getState();
-      for (const b of batches) status.setStatus(b.device, "running");
-      try {
-        const response = await opts.sidecar.execute(batches);
-        for (const r of response.batches) {
-          status.setStatus(r.device, r.ok ? "success" : "failed");
-        }
-        recordOperation({
-          source: "agent",
-          request,
-          topologyPath,
-          startedAt,
-          durationMs: Date.now() - startedAt,
-          approval,
-          devices,
-          batches: response.batches,
-        });
-        return {
-          content: [{ type: "text", text: formatBatchResults(response.batches) }],
-          details: response.batches,
-        };
-      } catch (e) {
-        for (const b of batches) status.setStatus(b.device, "failed");
-        recordOperation({
-          source: "agent",
-          request,
-          topologyPath,
-          startedAt,
-          durationMs: Date.now() - startedAt,
-          approval,
-          devices,
-          batches: null,
-          error: e instanceof Error ? e.message : String(e),
-        });
-        throw e;
-      }
+      // The sidecar itself failed: surface it as a tool error.
+      if (outcome.error !== undefined) throw new Error(outcome.error);
+      return { content: [{ type: "text", text: outcome.text }], details: outcome.batches };
     },
   };
 
@@ -1139,7 +1045,7 @@ Unknown node(s): ${now.missing.join(", ")}` : "");
         ? latest
         : await runStateCheck({
             sidecar: opts.sidecar,
-            ensureUnlocked: (ctx) => (opts.isVaultUnlocked() ? Promise.resolve(true) : opts.requestUnlock(ctx)),
+            runner: opts.runner,
             summarize: false,
           });
       if (!snap) {

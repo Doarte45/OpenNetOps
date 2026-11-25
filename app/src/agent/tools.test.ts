@@ -1,59 +1,49 @@
 import { describe, expect, it } from "vitest";
-import { buildTools, isRejected, realDeviceTargets, type ApprovalDecision } from "./tools";
+import { buildTools, isRejected, type ApprovalDecision } from "./tools";
+import { createOperationRunner } from "./operationRunner";
+import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
 import { useTopology } from "../editor/topologyStore";
-
-const devices = [
-  { name: "r1", vendor: "cisco_ios" },
-  { name: "SW-Core", vendor: "arista_eos" },
-  { name: "sim1", vendor: "fake" },
-  { name: "sim2", vendor: "fake" },
-];
-
-describe("realDeviceTargets", () => {
-  it("returns nothing for fake-only batches", () => {
-    const batches = [{ device: "sim1" }, { device: "sim2" }];
-    expect(realDeviceTargets(batches, devices)).toEqual([]);
-  });
-
-  it("returns only the real devices from a mixed set, deduplicated", () => {
-    const batches = [
-      { device: "sim1" },
-      { device: "r1" },
-      { device: "r1" },
-      { device: "SW-Core" },
-    ];
-    expect(realDeviceTargets(batches, devices)).toEqual(["r1", "SW-Core"]);
-  });
-
-  it("matches device names case-insensitively", () => {
-    expect(realDeviceTargets([{ device: "SIM1" }], devices)).toEqual([]);
-    expect(realDeviceTargets([{ device: "sw-core" }], devices)).toEqual(["sw-core"]);
-  });
-
-  it("treats unknown devices as real (conservative)", () => {
-    expect(realDeviceTargets([{ device: "ghost" }], devices)).toEqual(["ghost"]);
-  });
-});
+import { batchesFromResult, toolCardStatus } from "./ChatPanel";
 
 // ---- approval gate ----
 
-function toolsWith(requestApproval: () => Promise<ApprovalDecision>) {
+function toolsWith(
+  requestApproval: () => Promise<ApprovalDecision>,
+  execute: (batches: any[]) => Promise<{ batches: any[] }> = async (batches) => ({
+    batches: batches.map((b) => ({ device: b.device, mode: b.mode, ok: true, error: null, results: [] })),
+  }),
+) {
   const executed: unknown[] = [];
+  const records: OperationRecord[] = [];
   const sidecar = {
-    execute: async (batches: unknown) => {
+    execute: async (batches: any[]) => {
       executed.push(batches);
-      return { batches: [] };
+      return execute(batches);
     },
   };
+  const devices = [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }];
+  const runner = createOperationRunner({
+    sidecar,
+    requestApproval,
+    requestUnlock: async () => true,
+    isVaultUnlocked: () => true,
+    getDevices: () => devices,
+    getDocument: () => ({ filePath: null, loadSeq: 0 }),
+    setRuntimeStatus: () => {},
+    recordOperation: (input) => {
+      const r = { ...input, id: "x", status: deriveStatus(input) } as OperationRecord;
+      records.push(r);
+      return r;
+    },
+  });
   const tools = buildTools({
     sidecar: sidecar as never,
-    getTopology: () => ({ devices: [{ name: "sim1", vendor: "fake", tags: [] }], links: [], selected_devices: [] }) as never,
+    runner,
+    getTopology: () => ({ devices, links: [], selected_devices: [] }),
     getStore: () => useTopology.getState(),
     requestApproval,
-    isVaultUnlocked: () => true,
-    requestUnlock: async () => true,
   });
-  return { tools, executed };
+  return { tools, executed, records };
 }
 
 const configBatch = { batches: [{ device: "sim1", mode: "config", commands: ["hostname x"] }] };
@@ -82,8 +72,37 @@ describe("run_commands approval gate", () => {
   it("executes an approved config batch", async () => {
     const { tools, executed } = toolsWith(async () => "approve");
     const run = tools.find((t) => t.name === "run_commands")!;
-    await run.execute("t2", configBatch as never, new AbortController().signal);
+    const result = await run.execute("t2", configBatch as never, new AbortController().signal);
     expect(executed).toHaveLength(1);
+    // The chat card reads the per-device results from `details`.
+    expect(batchesFromResult(result.details, "")).toEqual([
+      { device: "sim1", mode: "config", ok: true, error: null, results: [] },
+    ]);
+  });
+});
+
+describe("run_commands results", () => {
+  it("fails the tool call when the sidecar itself fails", async () => {
+    const { tools, records } = toolsWith(async () => "approve", async () => {
+      throw new Error("sidecar unreachable");
+    });
+    const run = tools.find((t) => t.name === "run_commands")!;
+    const batches = { batches: [{ device: "sim1", mode: "show", commands: ["show version"] }] };
+    await expect(run.execute("t3", batches as never, new AbortController().signal)).rejects.toThrow(
+      "sidecar unreachable",
+    );
+    expect(records[0]).toMatchObject({ source: "agent", status: "failed", error: "sidecar unreachable" });
+  });
+
+  it("returns a failed device as a result, not a tool error", async () => {
+    const { tools } = toolsWith(async () => "approve", async (batches) => ({
+      batches: batches.map((b) => ({ device: b.device, mode: b.mode, ok: false, error: "auth failed", results: [] })),
+    }));
+    const run = tools.find((t) => t.name === "run_commands")!;
+    const batches = { batches: [{ device: "sim1", mode: "show", commands: ["show version"] }] };
+    const result = await run.execute("t4", batches as never, new AbortController().signal);
+    const card = toolCardStatus("run_commands", { details: result.details, content: result.content });
+    expect(card).toMatchObject({ state: "failed", failed: 1, rejected: false });
   });
 });
 

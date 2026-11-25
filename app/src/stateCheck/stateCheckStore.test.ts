@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useTopology } from "../editor/topologyStore";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";
-import { useOperationHistory } from "../agent/operationHistoryStore";
+import { recordOperation, useOperationHistory } from "../agent/operationHistoryStore";
+import { createOperationRunner } from "../agent/operationRunner";
 import { useGns3 } from "../gns3/gns3Store";
 import { resetStateCheck, runStateCheck, useStateCheck } from "./stateCheckStore";
+import { VYOS_COMMANDS } from "./vyos";
 
 function doc(name: string) {
   return {
@@ -48,9 +50,22 @@ function gatedSidecar() {
   return { sidecar: sidecar as any, release, calls: () => calls };
 }
 
+/** The Operation runner wired to the app's real stores, as App.tsx does. */
 const opts = (sidecar: unknown) => ({
   sidecar: sidecar as any,
-  ensureUnlocked: async () => true,
+  runner: createOperationRunner({
+    sidecar: sidecar as any,
+    requestApproval: async () => "approve",
+    requestUnlock: async () => true,
+    isVaultUnlocked: () => true,
+    getDevices: () => [],
+    getDocument: () => {
+      const { filePath, loadSeq } = useTopology.getState();
+      return { filePath, loadSeq };
+    },
+    setRuntimeStatus: (d, s) => useRuntimeStatus.getState().setStatus(d, s),
+    recordOperation,
+  }),
   summarize: false,
 });
 
@@ -82,8 +97,36 @@ describe("runStateCheck and Save", () => {
   });
 });
 
+describe("runStateCheck redaction", () => {
+  it("masks OSPF keys before the results are recorded", async () => {
+    const sidecar = {
+      async execute(batches: { device: string; commands: string[] }[]) {
+        return {
+          batches: batches.map((b) => ({
+            device: b.device,
+            mode: "show",
+            ok: true,
+            error: null,
+            results: b.commands.map((command) => ({
+              command,
+              output: command === VYOS_COMMANDS.config ? "set protocols ospf area 0 authentication md5-key 'LabKey'" : "",
+              duration_ms: 1,
+            })),
+          })),
+        };
+      },
+    };
+    expect(await runStateCheck(opts(sidecar))).not.toBeNull();
+    const recorded = JSON.stringify(useOperationHistory.getState().records[0].batches);
+    expect(recorded).not.toContain("LabKey");
+    expect(recorded).toContain("md5-key '****'");
+  });
+});
+
 describe("runStateCheck across a topology switch", () => {
   it("drops the results of a run whose document was replaced mid-flight", async () => {
+    (globalThis as any).window = { api: { operations: { save: async () => {} } } };
+    useTopology.getState().loadFromJSON(doc("A"), "/labs/a.onops");
     const s = gatedSidecar();
     const run = runStateCheck(opts(s.sidecar));
     await expect.poll(() => s.calls()).toBe(1);
@@ -101,8 +144,13 @@ describe("runStateCheck across a topology switch", () => {
     expect(st.running).toBe(false);
     expect(st.snapshot).toBeNull();
     expect(st.progress).toEqual({});
-    expect(useOperationHistory.getState().records).toHaveLength(0);
     expect(useRuntimeStatus.getState().byName).toEqual({});
+    // The commands did reach the devices: audited against the document they
+    // ran on, not the one open now.
+    const records = useOperationHistory.getState().records;
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ source: "state_check", topologyPath: "/labs/a.onops" });
+    delete (globalThis as any).window;
   });
 
   it("starts a fresh run on the new document instead of joining the stale one", async () => {
@@ -127,8 +175,8 @@ describe("runStateCheck across a topology switch", () => {
     const snap = await second;
     expect(snap).not.toBeNull();
     expect(useStateCheck.getState().running).toBe(false);
-    expect(useOperationHistory.getState().records).toHaveLength(1);
-    expect(useOperationHistory.getState().records[0].source).toBe("state_check");
+    // Both runs are audited (the stale one against its own document).
+    expect(useOperationHistory.getState().records.map((r) => r.source)).toEqual(["state_check", "state_check"]);
   });
 
   it("joins a run already going on the same document", async () => {

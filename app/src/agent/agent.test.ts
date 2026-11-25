@@ -8,6 +8,8 @@ import {
 import type { SidecarClient } from "../lib/sidecar";
 import { createAgent } from "./agent";
 import type { ApprovalDecision } from "./tools";
+import { createOperationRunner } from "./operationRunner";
+import type { OperationRecord } from "./operationHistoryStore";
 
 vi.mock("../editor/topologyStore", () => ({
   genId: () => "id",
@@ -73,8 +75,16 @@ function agentWith(decision: ApprovalDecision, replies: AssistantMessage[]) {
       selected_devices: [],
     }),
     requestApproval: async () => decision,
-    isVaultUnlocked: () => true,
-    requestUnlock: async () => true,
+    runner: createOperationRunner({
+      sidecar: { execute: async () => ({ batches: [] }) },
+      requestApproval: async () => decision,
+      requestUnlock: async () => true,
+      isVaultUnlocked: () => true,
+      getDevices: () => [{ name: "sim1", vendor: "fake" }],
+      getDocument: () => ({ filePath: null, loadSeq: 0 }),
+      setRuntimeStatus: () => {},
+      recordOperation: (input) => ({ ...input, id: "x", status: "ok" }) as OperationRecord,
+    }),
   });
   const stream = scripted(replies);
   agent.streamFunction = stream.fn;

@@ -1,16 +1,13 @@
 import type { Agent } from "@earendil-works/pi-agent-core";
-import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
-import { useRuntimeStatus } from "./runtimeStatusStore";
-import { recordOperation } from "./operationHistoryStore";
-import { useTopology } from "../editor/topologyStore";
+import type { Batch, Mode } from "../lib/sidecar";
+import type { OperationRunner } from "./operationRunner";
 
 export interface QuickAction {
   id: string;
   label: string;
-  /** Show-only by construction: quick actions skip the approval gate and
-   *  record approval "not_required", so a config action must never be added
-   *  here without routing it through requestApproval first. */
-  mode: "show";
+  /** All of today's are `show`. A `config` one would get the Approval bubble
+   *  like any other config Batch (the Operation runner owns that gate). */
+  mode: Mode;
   commands: string[];
 }
 
@@ -100,20 +97,6 @@ export function findQuickAction(vendor: string, actionId: string): QuickAction |
   return quickActionsFor(vendor).find((a) => a.id === actionId) ?? null;
 }
 
-function formatBatchResults(results: BatchResult[]): string {
-  const lines: string[] = [];
-  for (const b of results) {
-    lines.push(`== ${b.device} [${b.mode}] ${b.ok ? "OK" : "FAIL"} ==`);
-    if (b.error) lines.push(`error: ${b.error}`);
-    for (const r of b.results) {
-      lines.push(`$ ${r.command}    (${r.duration_ms} ms${r.truncated ? ", truncated" : ""})`);
-      lines.push(r.output);
-    }
-    lines.push("");
-  }
-  return lines.join("\n").trimEnd();
-}
-
 /** Sessions saved before the fix above have quick-action calls keyed by
  *  `toolCallId` instead of `id`, which leaves their chat card spinning and
  *  sends the model a call with no id. Rewrite them on load. */
@@ -141,26 +124,35 @@ function syntheticToolCallId(): string {
   return `${QUICK_ACTION_ID_PREFIX}${Date.now().toString(36)}_${syntheticIdCounter}`;
 }
 
+export interface QuickActionHooks {
+  /** Checked once the Vault (if needed) is unlocked, just before anything is
+   *  sent or written to the transcript; false backs out silently. */
+  canStart?: () => boolean;
+  /** The in-flight entries were just added to the transcript. */
+  onStarted?: () => void;
+}
+
 /**
- * Run a quick action without invoking the LLM and append the result to the
+ * Run a Quick action without invoking the LLM and append the result to the
  * agent transcript so it (a) shows up in the chat panel and (b) becomes
- * part of the conversation context on the next agent.prompt() call.
+ * part of the conversation context on the next agent.prompt() call. The
+ * execution itself goes through the Operation runner.
  *
  * Mutation strategy: assign a new array to agent.state.messages. Per
  * pi-agent-core, the setter copies the top-level array; it does NOT notify
  * subscribers, so the caller must trigger its own re-render (App.tsx bumps
  * a tick prop passed to ChatPanel).
+ *
+ * Resolves true if it wrote to the transcript (false: the Vault stayed locked
+ * or `canStart` backed out, and nothing ran).
  */
 export async function runQuickAction(
   agent: Agent,
-  sidecar: SidecarClient,
+  runner: OperationRunner,
   action: QuickAction,
   deviceName: string,
-): Promise<void> {
-  // Runtime backstop for the type above (e.g. an action built from data).
-  if (action.mode !== "show") {
-    throw new Error(`quick action ${action.id} is not show-mode; config needs approval`);
-  }
+  hooks: QuickActionHooks = {},
+): Promise<boolean> {
   const toolCallId = syntheticToolCallId();
   const batch: Batch = {
     device: deviceName,
@@ -168,79 +160,63 @@ export async function runQuickAction(
     commands: action.commands,
   };
   const args = { batches: [batch] };
-
-  // Push a synthetic user request + assistant tool call up front so the
-  // transcript shows the in-flight operation immediately. The LLM, on a
-  // future turn, will see this as a normal exchange it already performed.
-  const userMessage = {
-    role: "user" as const,
-    content: [
-      { type: "text" as const, text: `Quick action: ${action.label} on ${deviceName}` },
-    ],
-  };
-  const assistantMessage = {
-    role: "assistant" as const,
-    content: [
-      {
-        // pi-agent-core keys tool calls by `id`; the result's toolCallId
-        // must match it or the chat card never sees its result.
-        type: "toolCall" as const,
-        id: toolCallId,
-        name: "run_commands",
-        arguments: args,
-      },
-    ],
-  };
-  agent.state.messages = [
-    ...agent.state.messages,
-    userMessage as any,
-    assistantMessage as any,
-  ];
-
-  const status = useRuntimeStatus.getState();
-  status.setStatus(deviceName, "running");
-
-  const startedAt = Date.now();
-  const topologyPath = useTopology.getState().filePath;
   const request = `Quick action: ${action.label} on ${deviceName}`;
+  const controller = new AbortController();
 
-  let resultText: string;
-  let ok = false;
-  let details: BatchResult[] | null = null;
-  let execError: string | undefined;
-  try {
-    const response = await sidecar.execute([batch]);
-    details = response.batches;
-    ok = response.batches.every((b) => b.ok);
-    resultText = formatBatchResults(response.batches);
-  } catch (e) {
-    execError = e instanceof Error ? e.message : String(e);
-    resultText = `Quick action failed: ${execError}`;
-  }
+  // Push a synthetic user request + assistant tool call so the transcript
+  // shows the in-flight operation. The LLM, on a future turn, will see this
+  // as a normal exchange it already performed.
+  let callWritten = false;
+  const writeCall = () => {
+    if (callWritten) return;
+    callWritten = true;
+    const userMessage = {
+      role: "user" as const,
+      content: [{ type: "text" as const, text: request }],
+    };
+    const assistantMessage = {
+      role: "assistant" as const,
+      content: [
+        {
+          // pi-agent-core keys tool calls by `id`; the result's toolCallId
+          // must match it or the chat card never sees its result.
+          type: "toolCall" as const,
+          id: toolCallId,
+          name: "run_commands",
+          arguments: args,
+        },
+      ],
+    };
+    agent.state.messages = [...agent.state.messages, userMessage as any, assistantMessage as any];
+    hooks.onStarted?.();
+  };
 
-  status.setStatus(deviceName, ok ? "success" : "failed");
-
-  recordOperation({
+  const outcome = await runner.run({
     source: "quick_action",
     request,
-    topologyPath,
-    startedAt,
-    durationMs: Date.now() - startedAt,
-    approval: "not_required",
-    devices: [deviceName],
-    batches: details,
-    error: execError,
+    batches: [batch],
+    signal: controller.signal,
+    unlockContext: () => `Quick action "${action.label}" targets real device ${deviceName}.`,
+    onStart: () => {
+      if (hooks.canStart && !hooks.canStart()) controller.abort();
+      else writeCall();
+    },
   });
+  // The Vault stayed locked, or the caller backed out: nothing was written.
+  if (outcome.status === "declined") return false;
+  writeCall(); // a rejected run never reached onStart
 
+  const failedToRun = outcome.error !== undefined;
   const toolResult = {
     role: "toolResult" as const,
     toolCallId,
     toolName: "run_commands",
-    content: [{ type: "text" as const, text: resultText }],
-    details,
-    // execute() itself threw: there are no batches to show per-device status,
-    // so flag the whole result as failed.
-    isError: execError !== undefined,
+    content: [{ type: "text" as const, text: failedToRun ? `Quick action failed: ${outcome.error}` : outcome.text }],
+    details: outcome.status === "rejected" ? { rejected: true } : failedToRun ? null : outcome.batches,
+    // The sidecar itself failed: there are no batches to show per-device
+    // status, so flag the whole result as failed.
+    isError: failedToRun,
   };
   agent.state.messages = [...agent.state.messages, toolResult as any];
+  return true;
 }

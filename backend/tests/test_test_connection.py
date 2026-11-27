@@ -6,6 +6,7 @@ The probe goes through `executor._connect_handler()`, so patching
 
 from __future__ import annotations
 
+import asyncio
 import time
 from pathlib import Path
 
@@ -55,7 +56,9 @@ def client(tmp_path: Path, monkeypatch):
             }
         }
     )
-    main._rewire_executor()
+    # A fresh executor per test: a timed-out probe keeps its device lock
+    # until the worker thread ends, which may be after this test's loop.
+    monkeypatch.setattr(main, "_EXECUTOR", ex_mod.Executor(main._TOPOLOGY, store))
     return TestClient(main.app)
 
 
@@ -91,3 +94,57 @@ async def test_hung_probe_times_out(client: TestClient, monkeypatch) -> None:
     assert body["ok"] is False
     assert "timed out" in body["error"]
     assert elapsed < 0.9  # returned before the hung thread's sleep finished
+
+
+def test_locked_store_reports_instead_of_503(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(main, "_CREDS", None)
+    r = client.post("/test_connection", headers=AUTH, json={"device": "R1"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is False
+    assert "not unlocked" in body["error"]
+
+
+def test_console_login_os_without_credential_fails_fast(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(ex_mod, "ConnectHandler", RecordingConn)
+    main._TOPOLOGY.load(
+        {
+            "topology": {
+                "nodes": [
+                    {
+                        "name": "C1",
+                        "netops": {
+                            "vendor": "vyos",
+                            "transport": "console",
+                            "console_host": "10.0.0.5",
+                            "console_port": 5000,
+                        },
+                    }
+                ]
+            }
+        }
+    )
+    r = client.post("/test_connection", headers=AUTH, json={"device": "C1"})
+    body = r.json()
+    assert body["ok"] is False
+    assert "no credential assigned" in body["error"]
+    assert RecordingConn.instances == []  # never connected
+
+
+async def test_probe_waits_for_the_device_lock(client: TestClient, monkeypatch) -> None:
+    """A probe must not open a session while a batch holds the device."""
+    monkeypatch.setattr(ex_mod, "ConnectHandler", RecordingConn)
+    lock = main._EXECUTOR._lock_for("R1")
+    await lock.acquire()
+    transport = httpx.ASGITransport(app=main.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as ac:
+        probe = asyncio.ensure_future(
+            ac.post("/test_connection", headers=AUTH, json={"device": "R1"})
+        )
+        await asyncio.sleep(0.1)
+        assert not probe.done()
+        assert RecordingConn.instances == []
+        lock.release()
+        r = await probe
+    assert r.json()["ok"] is True
+    assert len(RecordingConn.instances) == 1

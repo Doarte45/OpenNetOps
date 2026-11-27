@@ -18,7 +18,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -77,24 +77,52 @@ class Gns3Server:
 
     @staticmethod
     def normalize_url(raw: str) -> str:
-        """Accept `10.0.0.5`, `10.0.0.5:3080` or a full URL."""
+        """Accept `10.0.0.5`, `10.0.0.5:3080`, `::1`, `[::1]:3080` or a full
+        http(s) URL; return `scheme://host:port` (IPv6 hosts bracketed).
+
+        Mirrored by app/electron/gns3Url.ts — keep the two in step.
+        """
         s = raw.strip().rstrip("/")
         if not s:
             raise Gns3Error("GNS3 server address is empty.")
         if "://" not in s:
+            # A bare IPv6 literal (::1, fe80::1) has several colons and no
+            # brackets; without them the last group would read as a port.
+            if s.count(":") > 1 and not s.startswith("[") and "@" not in s:
+                s = f"[{s}]"
             s = f"http://{s}"
-        parsed = urlparse(s)
-        if not parsed.hostname:
+        try:
+            parsed = urlparse(s)
+        except ValueError as e:  # e.g. an unclosed "[" around an IPv6 host
+            raise Gns3Error(f"Not a valid GNS3 server address: {raw!r}") from e
+        scheme = parsed.scheme.lower()
+        if scheme not in ("http", "https"):
+            raise Gns3Error(
+                f"GNS3 server address must use http or https, not {parsed.scheme!r}."
+            )
+        try:
+            host = parsed.hostname
+            port = parsed.port
+        except ValueError as e:
+            raise Gns3Error(f"Not a valid port in GNS3 server address: {raw!r}") from e
+        if not host:
             raise Gns3Error(f"Not a valid GNS3 server address: {raw!r}")
-        if parsed.port is None:
-            s = f"{parsed.scheme}://{parsed.hostname}:3080"
-        else:
-            s = f"{parsed.scheme}://{parsed.hostname}:{parsed.port}"
-        return s
+        if ":" in host:
+            host = f"[{host}]"
+        return f"{scheme}://{host}:{port if port is not None else 3080}"
 
     @property
     def host(self) -> str:
         return urlparse(self.url).hostname or ""
+
+
+def _seg(value: str) -> str:
+    """One URL path segment: ids come from callers (and the renderer), so a
+    `/`, `..` or `?` in one must not change which endpoint is hit."""
+    seg = quote(str(value), safe="")
+    # quote() leaves dots alone, and a bare "." / ".." segment would be
+    # resolved away by URL normalization.
+    return seg.replace(".", "%2E") if seg in (".", "..") else seg
 
 
 class Gns3Client:
@@ -150,23 +178,23 @@ class Gns3Client:
         return await self._request("GET", "/projects")
 
     async def project(self, project_id: str) -> dict[str, Any]:
-        return await self._request("GET", f"/projects/{project_id}")
+        return await self._request("GET", f"/projects/{_seg(project_id)}")
 
     async def open_project(self, project_id: str) -> dict[str, Any]:
-        return await self._request("POST", f"/projects/{project_id}/open", json={})
+        return await self._request("POST", f"/projects/{_seg(project_id)}/open", json={})
 
     async def close_project(self, project_id: str) -> None:
         """Close a project. GNS3 stops its running nodes when it does."""
-        await self._request("POST", f"/projects/{project_id}/close", json={})
+        await self._request("POST", f"/projects/{_seg(project_id)}/close", json={})
 
     async def nodes(self, project_id: str) -> list[dict[str, Any]]:
-        return await self._request("GET", f"/projects/{project_id}/nodes")
+        return await self._request("GET", f"/projects/{_seg(project_id)}/nodes")
 
     async def links(self, project_id: str) -> list[dict[str, Any]]:
-        return await self._request("GET", f"/projects/{project_id}/links")
+        return await self._request("GET", f"/projects/{_seg(project_id)}/links")
 
     async def drawings(self, project_id: str) -> list[dict[str, Any]]:
-        return await self._request("GET", f"/projects/{project_id}/drawings")
+        return await self._request("GET", f"/projects/{_seg(project_id)}/drawings")
 
     async def templates(self) -> list[dict[str, Any]]:
         return await self._request("GET", "/templates")
@@ -175,38 +203,39 @@ class Gns3Client:
         if action not in ("start", "stop", "reload"):
             raise Gns3Error(f"unsupported node action: {action}")
         return await self._request(
-            "POST", f"/projects/{project_id}/nodes/{node_id}/{action}", json={}
+            "POST", f"/projects/{_seg(project_id)}/nodes/{_seg(node_id)}/{_seg(action)}", json={}
         )
 
     async def node(self, project_id: str, node_id: str) -> dict[str, Any]:
-        return await self._request("GET", f"/projects/{project_id}/nodes/{node_id}")
+        return await self._request("GET", f"/projects/{_seg(project_id)}/nodes/{_seg(node_id)}")
 
     async def create_node_from_template(
         self, project_id: str, template_id: str, x: int, y: int
     ) -> dict[str, Any]:
         return await self._request(
             "POST",
-            f"/projects/{project_id}/templates/{template_id}",
+            f"/projects/{_seg(project_id)}/templates/{_seg(template_id)}",
             json={"x": x, "y": y, "compute_id": "local"},
         )
 
     async def update_node(self, project_id: str, node_id: str, body: dict[str, Any]) -> dict[str, Any]:
-        return await self._request("PUT", f"/projects/{project_id}/nodes/{node_id}", json=body)
+        return await self._request("PUT", f"/projects/{_seg(project_id)}/nodes/{_seg(node_id)}", json=body)
 
     async def delete_node(self, project_id: str, node_id: str) -> None:
-        await self._request("DELETE", f"/projects/{project_id}/nodes/{node_id}")
+        await self._request("DELETE", f"/projects/{_seg(project_id)}/nodes/{_seg(node_id)}")
 
     async def create_link(self, project_id: str, ends: list[dict[str, Any]]) -> dict[str, Any]:
-        return await self._request("POST", f"/projects/{project_id}/links", json={"nodes": ends})
+        return await self._request("POST", f"/projects/{_seg(project_id)}/links", json={"nodes": ends})
 
     async def delete_link(self, project_id: str, link_id: str) -> None:
-        await self._request("DELETE", f"/projects/{project_id}/links/{link_id}")
+        await self._request("DELETE", f"/projects/{_seg(project_id)}/links/{_seg(link_id)}")
 
     async def project_action(self, project_id: str, action: str) -> Any:
-        if action not in ("start", "stop"):
+        """Start, stop or reload every node in the project."""
+        if action not in ("start", "stop", "reload"):
             raise Gns3Error(f"unsupported project action: {action}")
         return await self._request(
-            "POST", f"/projects/{project_id}/nodes/{action}", json={}
+            "POST", f"/projects/{_seg(project_id)}/nodes/{_seg(action)}", json={}
         )
 
 

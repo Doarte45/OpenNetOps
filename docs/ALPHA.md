@@ -5,7 +5,9 @@ anything odd.
 
 ## Install
 
-Download one of the two Windows (x64) builds:
+### Windows (x64)
+
+Download one of the two Windows builds:
 
 - **`OpenNetOps-Setup-<version>.exe`**: an installer. It installs for your user
   only, needs no admin rights, and adds a Start menu entry.
@@ -16,6 +18,14 @@ The builds aren't code-signed yet, so Windows SmartScreen will say "Windows
 protected your PC". Click **More info → Run anyway**. Some antivirus tools also
 flag the bundled backend (`opennetops-backend.exe`) as an unknown program; it's
 the local helper that talks to your devices.
+
+### Linux (x64)
+
+- **`OpenNetOps-<version>-x86_64.AppImage`**: runs on most distributions
+  without installing. Make it executable (`chmod +x OpenNetOps-*.AppImage`)
+  and run it. Some distributions need `libfuse2` for AppImages.
+- **`OpenNetOps-<version>-amd64.deb`**: for Debian, Ubuntu and derivatives
+  (`sudo apt install ./OpenNetOps-*.deb`). Adds an OpenNetOps menu entry.
 
 ## First run
 
@@ -37,7 +47,7 @@ the local helper that talks to your devices.
 - The agent can run commands on **real devices over SSH**. It needs your
   approval before any config change, but read each approval before you accept
   it, and use lab gear while testing.
-- Windows only for now.
+- Windows and Linux (x64) only for now; no macOS build yet.
 - No auto-update: install new builds over the old one. Your chats, settings
   and API key are kept.
 

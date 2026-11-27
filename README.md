@@ -1,4 +1,4 @@
-# OpenNetOps V2
+# OpenNetOps
 
 Agent-driven network operations harness. A desktop app (Electron) with a
 GNS3-style topology editor where an LLM agent can inspect the diagram, edit
@@ -145,3 +145,7 @@ cd app
 npm run typecheck
 npm run test   # vitest unit tests (history-store pruning)
 ```
+
+## License
+
+[MIT](LICENSE)

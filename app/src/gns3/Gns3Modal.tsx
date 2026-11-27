@@ -67,6 +67,8 @@ export function Gns3Modal({ onOpenProject, onCloseProject, currentProjectId, onC
         remember,
       });
       setServer({ url: res.url, version: res.version });
+      // Main saved or forgot the password to match the checkbox.
+      setHasSavedPassword((had) => remember && (!!pw || had));
       setProjects(res.projects);
       setUrl(res.url);
       onConnected(res.url);
@@ -85,6 +87,9 @@ export function Gns3Modal({ onOpenProject, onCloseProject, currentProjectId, onC
       await onOpenProject(p, server.url);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      // Also when the open was cancelled (unsaved changes / running agent
+      // confirm declined): the modal stays up and its buttons must work.
       setBusy(null);
     }
   }

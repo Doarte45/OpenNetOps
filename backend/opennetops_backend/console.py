@@ -27,8 +27,21 @@ _LOGIN_FAILED_RE = re.compile(
     r"login incorrect|authentication failed|% (?:bad|login invalid)|login failed|access denied",
     re.I,
 )
-# A CLI prompt: some word-ish characters then one of the usual terminators.
-_PROMPT_RE = re.compile(r"[\w.\-@:~/\[\]() ]{1,80}[>#$%]\s*$")
+# A CLI prompt: the whole (last) line is word-ish characters then one of the
+# usual terminators. Anchored at the start so "Press <Enter>" (the "<" isn't
+# prompt material) can't match on its "Enter>" suffix.
+# Huawei VRP's user view wraps the whole prompt in angle brackets: <R1>.
+_PROMPT_RE = re.compile(
+    r"^\s*(?:[\w.\-@:~/\[\]() ]{1,80}[>#$%]|<[\w.\-@:~/() ]{1,80}>)\s*$"
+)
+# Boot/progress output that otherwise looks like a "%" prompt: "Loading 100%",
+# "Booting kernel... 50%", "[ 42.5%]". A hostname ending in a digit
+# ("router1%") is still a prompt.
+_PROGRESS_RE = re.compile(r"(?:^|[\s.\[(])\d{1,3}(?:\.\d+)?\s*%\s*\]?\s*$")
+
+
+def _is_prompt(line: str) -> bool:
+    return bool(_PROMPT_RE.search(line)) and not _PROGRESS_RE.search(line)
 # CSI / OSC escape sequences plus stray "ESC c" (terminal reset).
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[78c=>]")
 
@@ -154,7 +167,7 @@ def console_login(
         if _PRESS_RETURN_RE.search(recent):
             send("\r")
             continue
-        if _PROMPT_RE.search(tail):
+        if _is_prompt(tail):
             return transcript
         # Nothing recognisable yet (booting, or the line was idle) — nudge it.
         send("\r")

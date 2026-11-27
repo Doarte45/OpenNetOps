@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from typing import Literal, Optional
+from typing import Callable, Literal, Optional, TypeVar
 
 from .creds import Credential, CredentialStore
 from . import console as console_module
@@ -35,6 +35,29 @@ def _connect_handler():
 
 
 Mode = Literal["show", "config"]
+T = TypeVar("T")
+
+
+class DeviceBusyError(Exception):
+    """The device's lock wasn't free within the request's time budget."""
+
+
+def console_login_error(device: Device) -> Optional[str]:
+    """Why a console device can't be reached without a credential, or None.
+
+    Most console images always ask for a login, so connecting without a
+    credential would only hit the login prompt; fail fast instead.
+    """
+    if (
+        not device.credential_ref
+        and device.transport == "console"
+        and device.vendor not in CONSOLE_LOGIN_OPTIONAL_VENDORS
+    ):
+        return (
+            f"no credential assigned — {device.vendor} consoles always ask for a "
+            "login. Pick a credential for this device in the inspector."
+        )
+    return None
 
 DEFAULT_MAX_PARALLEL = 10
 DEFAULT_OUTPUT_LINE_LIMIT = 500
@@ -220,12 +243,68 @@ class Executor:
         # first use; device counts are small, so no eviction.
         self._device_locks: dict[str, asyncio.Lock] = {}
 
+    def set_creds(self, creds: CredentialStore) -> None:
+        """Swap the credential store in place (unlock, edits), keeping the
+        per-device locks and the parallelism bound of in-flight sessions."""
+        self._creds = creds
+
     def _lock_for(self, device_name: str) -> asyncio.Lock:
         lock = self._device_locks.get(device_name)
         if lock is None:
             lock = asyncio.Lock()
             self._device_locks[device_name] = lock
         return lock
+
+    async def run_exclusive(
+        self, device_name: str, fn: Callable[[], T], timeout: float
+    ) -> T:
+        """Run `fn` in a worker thread holding the device's lock and a
+        parallelism slot, and return its result.
+
+        Raises asyncio.TimeoutError if it takes longer than `timeout`. The
+        worker thread can't be killed (only netmiko's own conn/read timeouts
+        free it), so on a timeout the lock and slot stay held until the thread
+        actually finishes: a later session to the same device waits for the
+        abandoned one instead of overlapping it on the same SSH/console line.
+        That wait is bounded by `timeout` too (DeviceBusyError), so a hung
+        session can't hang every later request to the device. Waiting for a
+        parallelism slot is normal queueing and isn't counted.
+        """
+        lock = self._lock_for(device_name)
+        try:
+            await asyncio.wait_for(lock.acquire(), timeout)
+        except asyncio.TimeoutError:
+            raise DeviceBusyError(
+                f"{device_name} is still busy with an earlier session that hasn't "
+                "finished (it may have timed out); try again shortly"
+            ) from None
+        try:
+            await self._semaphore.acquire()
+        except BaseException:
+            lock.release()
+            raise
+
+        def _release(fut: asyncio.Future[T]) -> None:
+            self._semaphore.release()
+            lock.release()
+            # Nobody may be waiting for the result any more (timed out):
+            # retrieve the exception so asyncio doesn't log it as unhandled.
+            if not fut.cancelled():
+                fut.exception()
+
+        try:
+            task = asyncio.ensure_future(asyncio.to_thread(fn))
+        except BaseException:
+            self._semaphore.release()
+            lock.release()
+            raise
+        task.add_done_callback(_release)
+        # Not wait_for: cancelling the waiter (timeout, or the client going
+        # away) must not cancel the task, whose completion releases the lock.
+        done, _ = await asyncio.wait({task}, timeout=timeout)
+        if task not in done:
+            raise asyncio.TimeoutError
+        return task.result()
 
     async def execute(
         self, batches: list[dict]
@@ -251,58 +330,50 @@ class Executor:
             return _run_fake_batch(device, mode, commands, line_limit)
 
         cred: Optional[Credential] = None
-        if (
-            not device.credential_ref
-            and device.transport == "console"
-            and device.vendor not in CONSOLE_LOGIN_OPTIONAL_VENDORS
-        ):
+        login_error = console_login_error(device)
+        if login_error:
             # Fail fast instead of connecting just to hit the login prompt.
-            return BatchResult(
-                device=device_name,
-                mode=mode,
-                ok=False,
-                error=(
-                    f"no credential assigned — {device.vendor} consoles always ask for a "
-                    "login. Pick a credential for this device in the inspector."
-                ),
-            )
+            return BatchResult(device=device_name, mode=mode, ok=False, error=login_error)
         if device.credential_ref or device.transport != "console":
             try:
                 cred = self._creds.get(device.credential_ref)
             except KeyError as e:
                 return BatchResult(device=device_name, mode=mode, ok=False, error=str(e))
 
-        async with self._lock_for(device.name), self._semaphore:
-            # Overall backstop so a response always comes back even if netmiko
-            # misbehaves. Note: cancelling to_thread() does not kill the worker
-            # thread — the netmiko-level conn/read timeouts are what actually
-            # free it; this wait_for only bounds the API response time.
-            timeout = (
-                self._conn_timeout
-                + (console_module.LOGIN_DEADLINE if device.transport == "console" else 0)
-                + self._read_timeout * max(len(commands), 1)
-                + BATCH_TIMEOUT_MARGIN
+        # Overall backstop so a response always comes back even if netmiko
+        # misbehaves; netmiko's conn/read timeouts are what actually free the
+        # worker thread (see run_exclusive).
+        timeout = (
+            self._conn_timeout
+            + (console_module.LOGIN_DEADLINE if device.transport == "console" else 0)
+            + self._read_timeout * max(len(commands), 1)
+            + BATCH_TIMEOUT_MARGIN
+        )
+        username = cred.username if cred else None
+        password = cred.password if cred else None
+        enable_password = cred.enable_password if cred else None
+        try:
+            return await self.run_exclusive(
+                device.name,
+                lambda: _run_batch_sync(
+                    device,
+                    mode,
+                    commands,
+                    username,
+                    password,
+                    enable_password,
+                    line_limit,
+                    self._conn_timeout,
+                    self._read_timeout,
+                ),
+                timeout,
             )
-            try:
-                return await asyncio.wait_for(
-                    asyncio.to_thread(
-                        _run_batch_sync,
-                        device,
-                        mode,
-                        commands,
-                        cred.username if cred else None,
-                        cred.password if cred else None,
-                        cred.enable_password if cred else None,
-                        line_limit,
-                        self._conn_timeout,
-                        self._read_timeout,
-                    ),
-                    timeout,
-                )
-            except asyncio.TimeoutError:
-                return BatchResult(
-                    device=device.name,
-                    mode=mode,
-                    ok=False,
-                    error=f"timed out after {timeout:.0f}s",
-                )
+        except DeviceBusyError as e:
+            return BatchResult(device=device.name, mode=mode, ok=False, error=str(e))
+        except asyncio.TimeoutError:
+            return BatchResult(
+                device=device.name,
+                mode=mode,
+                ok=False,
+                error=f"timed out after {timeout:.0f}s",
+            )

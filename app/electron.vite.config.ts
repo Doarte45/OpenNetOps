@@ -1,4 +1,4 @@
-import { defineConfig, externalizeDepsPlugin } from "electron-vite";
+import { defineConfig } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
@@ -35,26 +35,29 @@ function cspPlugin(): Plugin {
 }
 
 export default defineConfig({
+  // Main and preload externalize node_modules (electron-vite's default
+  // build.externalizeDeps) except where main excludes some below; the
+  // renderer is fully bundled.
   main: {
-    // The Agent SDK (and zod, for its tool schemas) is bundled so the packaged
-    // app still needs no node_modules. Only its JS is: the Claude Code binary
-    // it can also install is never shipped; main runs the user's own install.
-    plugins: [externalizeDepsPlugin({ exclude: ["@anthropic-ai/claude-agent-sdk", "zod"] })],
     build: {
+      // The Agent SDK (and zod, for its tool schemas) is bundled so the
+      // packaged app still needs no node_modules. Only its JS is: the Claude
+      // Code binary it can also install is never shipped; main runs the
+      // user's own install.
+      externalizeDeps: { exclude: ["@anthropic-ai/claude-agent-sdk", "zod"] },
       outDir: "out/main",
       lib: { entry: resolve(__dirname, "electron/main.ts"), formats: ["es"] },
-      rollupOptions: { output: { entryFileNames: "main.js" } },
+      rolldownOptions: { output: { entryFileNames: "main.js" } },
     },
   },
   preload: {
-    plugins: [externalizeDepsPlugin()],
     build: {
       outDir: "out/preload",
       lib: {
         entry: resolve(__dirname, "electron/preload.ts"),
         formats: ["cjs"],
       },
-      rollupOptions: { output: { entryFileNames: "preload.cjs" } },
+      rolldownOptions: { output: { entryFileNames: "preload.cjs" } },
     },
   },
   renderer: {
@@ -62,7 +65,7 @@ export default defineConfig({
     plugins: [react(), cspPlugin()],
     build: {
       outDir: "out/renderer",
-      rollupOptions: { input: resolve(__dirname, "index.html") },
+      rolldownOptions: { input: resolve(__dirname, "index.html") },
     },
   },
 });

@@ -118,7 +118,7 @@ export function recordMode(record: OperationRecord): Mode {
   return "show";
 }
 
-interface RecordOperationInput {
+export interface RecordOperationInput {
   source: OperationRecord["source"];
   request: string;
   topologyPath: string | null;
@@ -130,7 +130,8 @@ interface RecordOperationInput {
   error?: string;
 }
 
-function deriveStatus(input: RecordOperationInput): OperationRecord["status"] {
+/** Status of an Operation from its approval, error and Batch results. */
+export function deriveStatus(input: RecordOperationInput): OperationRecord["status"] {
   if (input.approval === "rejected") return "rejected";
   if (input.error) return "failed";
   const batches = input.batches;
@@ -141,9 +142,9 @@ function deriveStatus(input: RecordOperationInput): OperationRecord["status"] {
   return "partial";
 }
 
-/** Build an OperationRecord and append it to the history store. Shared by both
- *  command-execution chokepoints (run_commands tool + canvas quick actions) so
- *  the audit log stays consistent. */
+/** Build an OperationRecord and append it to the history store. The Operation
+ *  runner (operationRunner.ts) is its only caller, so every Source — agent,
+ *  Quick action, State check — is audited the same way. */
 export function recordOperation(input: RecordOperationInput): OperationRecord {
   const record: OperationRecord = {
     id: uuid(),

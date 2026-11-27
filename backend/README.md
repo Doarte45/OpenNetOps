@@ -2,7 +2,7 @@
 
 FastAPI sidecar that runs netmiko commands on behalf of the agent. Started by
 the Electron app, but runs fine standalone for development and integration
-testing against a real lab device (e.g. the `VyOS-1` VM in `Setup.gns3`).
+testing against a real lab device (e.g. a VyOS VM in GNS3).
 
 ## Setup
 

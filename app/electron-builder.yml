@@ -44,7 +44,7 @@ linux:
   category: Network
   executableName: opennetops
   syncDesktopName: true
-  maintainer: OpenNetOps
+  maintainer: Doarte45 <86274692+Doarte45@users.noreply.github.com>
   synopsis: AI-assisted network operations
   description: Desktop app for building, inspecting and operating network topologies with an AI agent.
   target:

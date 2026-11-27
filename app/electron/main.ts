@@ -38,9 +38,16 @@ import {
   parseModelOptions,
   type SettingsFile,
 } from "./modelSettings";
+import { isOperationRecord, type OperationRecord } from "./operationRecord";
+import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPaths";
+import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
+import { gns3PasswordAfterConnect } from "./gns3Profile";
+import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const PROJECT_ROOT = resolve(__dirname, "..", "..", "..");
+// Not named __dirname: electron-vite injects its own __dirname shim into the
+// ESM main bundle, and a second declaration is a SyntaxError at startup.
+const MAIN_DIR = dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = resolve(MAIN_DIR, "..", "..", "..");
 
 /** Agent harnesses: Claude Code through the Claude Agent SDK, Codex through
  *  `codex app-server`, Antigravity through `agy acp`, or pi-agent-core over
@@ -77,6 +84,20 @@ interface SidecarInfo {
 
 let mainWindow: BrowserWindow | null = null;
 let currentTopologyPath: string | null = null;
+// .onops paths main itself handed to the renderer (open/save dialogs) or that
+// were already persisted in chats.json / operations.json. The renderer may
+// only name one of these back (topology:openPath, chats/operations bindings).
+const approvedTopologyPaths = new ApprovedTopologyPaths();
+
+function approveTopologyPath(p: string | null): void {
+  approvedTopologyPaths.add(p);
+}
+
+function assertApprovedBinding(channel: string, p: string | null): void {
+  if (!approvedTopologyPaths.allowsBinding(p)) {
+    throw new Error(`${channel}: topologyPath is not an opened or saved topology`);
+  }
+}
 
 function isTopologyDoc(doc: unknown): doc is { name?: unknown; topology?: unknown } {
   return (
@@ -236,19 +257,23 @@ function startSidecar(): Promise<SidecarInfo> {
         resolved = true;
         announcedAt = Date.now();
         respawnAttempts = 0;
-        console.log(`[main] sidecar ready on port ${info.port}`);
-        resolveInfo(info);
+        console.log(`[main] sidecar announced on port ${info.port}`);
         // The announce line is printed before uvicorn starts listening,
-        // so wait until the port answers before re-arming state that main
-        // owns (the sidecar starts with no key) and telling the renderer
-        // about the new port/token. The restart broadcast is skipped on
-        // the very first start, where the renderer gets the info via
-        // sidecar:info instead.
+        // so wait until the port answers and re-arm state that main owns
+        // (the sidecar starts with no key) before anyone gets the info —
+        // sidecar:info / gns3:connect callers on the first start, and the
+        // sidecar:restarted broadcast on a respawn. The restart broadcast
+        // is skipped on the very first start, where the renderer gets the
+        // info via sidecar:info instead.
         const isRestart = sidecarHasStartedOnce;
         sidecarHasStartedOnce = true;
         void (async () => {
           await waitForSidecarListening(info);
-          await pushApiKeyToSidecar(info, readApiKey());
+          await pushApiKeyToSidecar(info, await readApiKey());
+          // Died while we waited: the exit handler already rejected.
+          if (sidecarProcess !== child) return;
+          console.log(`[main] sidecar ready on port ${info.port}`);
+          resolveInfo(info);
           if (isRestart) broadcast("sidecar:restarted", info);
         })();
       }
@@ -270,9 +295,15 @@ function startSidecar(): Promise<SidecarInfo> {
       console.log(`[main] sidecar exited (code=${code} signal=${signal})`);
       sidecarProcess = null;
       sidecarReady = null;
-      if (!resolved) {
-        rejectInfo(new Error(`sidecar exited before announcing (code=${code})`));
-      }
+      // A no-op if startup already resolved; otherwise this also covers a
+      // sidecar that announced but died before it was listening.
+      rejectInfo(
+        new Error(
+          resolved
+            ? `sidecar exited during startup (code=${code})`
+            : `sidecar exited before announcing (code=${code})`,
+        ),
+      );
       if (quitting) return;
       if (resolved && Date.now() - announcedAt >= STABLE_UPTIME_MS) {
         // A healthy sidecar crashed: tell the renderer and respawn.
@@ -300,7 +331,7 @@ function startSidecar(): Promise<SidecarInfo> {
       // on its own.
       sidecarProcess = null;
       sidecarReady = null;
-      if (!resolved) rejectInfo(err);
+      rejectInfo(err);
       if (!quitting) broadcast("sidecar:failed", `failed to start sidecar: ${err.message}`);
     });
   });
@@ -331,7 +362,7 @@ function createWindow(): void {
       height: 38,
     },
     webPreferences: {
-      preload: join(__dirname, "..", "preload", "preload.cjs"),
+      preload: join(MAIN_DIR, "..", "preload", "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -354,7 +385,7 @@ function createWindow(): void {
     mainWindow.loadURL(devUrl);
     mainWindow.webContents.openDevTools({ mode: "detach" });
   } else {
-    mainWindow.loadFile(join(__dirname, "..", "renderer", "index.html"));
+    mainWindow.loadFile(join(MAIN_DIR, "..", "renderer", "index.html"));
   }
 
   // The renderer reports whether the open topology has unsaved changes
@@ -406,6 +437,7 @@ ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents
   // forces the next Save through the Save-As dialog so we never overwrite the
   // source file with OpenNetOps JSON.
   currentTopologyPath = path.toLowerCase().endsWith(".onops") ? path : null;
+  approveTopologyPath(currentTopologyPath);
   // Broadcast so the renderer can switch chat sessions (and any future
   // listeners) without depending on the call-site invoking this handler.
   mainWindow.webContents.send("topology:opened", path);
@@ -429,6 +461,7 @@ ipcMain.handle(
       currentTopologyPath = ensureOnopsExt(result.filePath);
     }
     writeDoc(currentTopologyPath, doc);
+    approveTopologyPath(currentTopologyPath);
     return currentTopologyPath;
   },
 );
@@ -448,6 +481,7 @@ ipcMain.handle(
     if (result.canceled || !result.filePath) return null;
     currentTopologyPath = ensureOnopsExt(result.filePath);
     writeDoc(currentTopologyPath, doc);
+    approveTopologyPath(currentTopologyPath);
     return currentTopologyPath;
   },
 );
@@ -471,20 +505,20 @@ ipcMain.handle("topology:openExample", async (): Promise<{ path: string; content
 ipcMain.handle(
   "topology:openPath",
   async (_e, path: unknown): Promise<{ path: string; contents: string }> => {
-    if (typeof path !== "string" || !path.toLowerCase().endsWith(".onops")) {
+    if (!isOnopsPath(path)) {
       throw new Error("topology:openPath requires an .onops path");
     }
     // UNC paths (\\host\share) would make Windows authenticate to that host.
-    if (/^[\\/]{2}/.test(path)) {
+    if (isNetworkPath(path)) {
       throw new Error("topology:openPath does not open network paths");
     }
-    // Only a file some persisted thread is bound to — the inbox is the sole
-    // caller, so anything else is not a request the UI could have made.
-    const norm = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
-    const known = readChatStore().sessions.some(
-      (s) => typeof s.topologyPath === "string" && norm(s.topologyPath) === norm(path),
-    );
-    if (!known) throw new Error("topology:openPath: not a thread's topology");
+    // Only a file main opened/saved itself or that a persisted thread was
+    // bound to at startup — the inbox is the sole caller, so anything else is
+    // not a request the UI could have made. (chats:save can't add to this
+    // set: it only accepts already-approved paths.)
+    if (!approvedTopologyPaths.has(path)) {
+      throw new Error("topology:openPath: not a thread's topology");
+    }
     const contents = readFileSync(path, "utf-8");
     currentTopologyPath = path;
     return { path, contents };
@@ -656,6 +690,7 @@ ipcMain.handle("chats:list", async (): Promise<ChatSessionRecord[]> => {
 
 ipcMain.handle("chats:save", async (_e, session: unknown): Promise<void> => {
   if (!isChatSession(session)) throw new Error("Invalid chat session payload");
+  assertApprovedBinding("chats:save", session.topologyPath);
   const stored = { ...session, messages: dehydrateMessages(session.messages, putChatImage) };
   const store = readChatStore();
   const idx = store.sessions.findIndex((s) => s.id === stored.id);
@@ -680,6 +715,7 @@ ipcMain.handle(
     if (typeof newPath !== "string") {
       throw new Error("chats:rebindPath newPath must be a string");
     }
+    assertApprovedBinding("chats:rebindPath", newPath);
     const store = readChatStore();
     let changed = false;
     for (const s of store.sessions) {
@@ -701,20 +737,6 @@ ipcMain.handle(
 // chats). Writes are atomic (tmp file + rename). The renderer owns lifecycle;
 // main is the durable store. Retention is capped per topology (newest
 // MAX_OPERATIONS_PER_TOPOLOGY by startedAt; oldest evicted on save/list).
-
-interface OperationRecord {
-  id: string;
-  topologyPath: string | null;
-  startedAt: number;
-  durationMs: number;
-  source: "agent" | "quick_action";
-  request: string;
-  approval: "approved" | "rejected" | "not_required";
-  devices: string[];
-  status: "ok" | "partial" | "failed" | "rejected";
-  batches: unknown[] | null;
-  error?: string;
-}
 
 interface OperationStoreFile {
   operations: OperationRecord[];
@@ -749,29 +771,6 @@ function writeOperationStore(store: OperationStoreFile): void {
   renameSync(tmp, p);
 }
 
-function isOperationRecord(v: unknown): v is OperationRecord {
-  if (!v || typeof v !== "object") return false;
-  const o = v as Record<string, unknown>;
-  return (
-    typeof o.id === "string" &&
-    (o.topologyPath === null || typeof o.topologyPath === "string") &&
-    typeof o.startedAt === "number" &&
-    typeof o.durationMs === "number" &&
-    (o.source === "agent" || o.source === "quick_action") &&
-    typeof o.request === "string" &&
-    (o.approval === "approved" ||
-      o.approval === "rejected" ||
-      o.approval === "not_required") &&
-    Array.isArray(o.devices) &&
-    (o.status === "ok" ||
-      o.status === "partial" ||
-      o.status === "failed" ||
-      o.status === "rejected") &&
-    (o.batches === null || Array.isArray(o.batches)) &&
-    (o.error === undefined || typeof o.error === "string")
-  );
-}
-
 function pruneOperations(operations: OperationRecord[]) {
   return pruneByTopologyPath(
     operations,
@@ -791,6 +790,7 @@ ipcMain.handle("operations:list", async (): Promise<OperationRecord[]> => {
 
 ipcMain.handle("operations:save", async (_e, record: unknown): Promise<void> => {
   if (!isOperationRecord(record)) throw new Error("Invalid operation payload");
+  assertApprovedBinding("operations:save", record.topologyPath);
   const store = readOperationStore();
   const idx = store.operations.findIndex((o) => o.id === record.id);
   if (idx === -1) store.operations.push(record);
@@ -814,6 +814,7 @@ ipcMain.handle(
     if (typeof newPath !== "string") {
       throw new Error("operations:rebindPath newPath must be a string");
     }
+    assertApprovedBinding("operations:rebindPath", newPath);
     const store = readOperationStore();
     let changed = false;
     for (const o of store.operations) {
@@ -955,38 +956,26 @@ ipcMain.handle("harness:setDefault", async (_e, harness: unknown): Promise<void>
 // exists. On change (and at startup) we push the plaintext key to the running
 // sidecar over the authenticated loopback so it can proxy to OpenRouter.
 
-function apiKeyFilePath(): string {
-  return join(app.getPath("userData"), "openrouter.key.enc");
+const apiKeyFile = new EncryptedSecretFile(
+  join(app.getPath("userData"), "openrouter.key.enc"),
+  safeStorage,
+  "openrouter.key.enc",
+);
+
+async function readApiKey(): Promise<string | null> {
+  const key = (await apiKeyFile.read())?.trim();
+  return key || null;
 }
 
-function readApiKey(): string | null {
-  const p = apiKeyFilePath();
-  if (!existsSync(p)) return null;
-  if (!safeStorage.isEncryptionAvailable()) return null;
+async function writeApiKey(key: string): Promise<void> {
   try {
-    const buf = Buffer.from(readFileSync(p, "utf-8"), "base64");
-    const key = safeStorage.decryptString(buf).trim();
-    return key || null;
+    await apiKeyFile.write(key);
   } catch (e) {
-    console.warn("[main] failed to read openrouter.key.enc:", e);
-    return null;
+    if (e instanceof SecretUnavailableError) {
+      throw new Error("OS encryption is unavailable; cannot securely store the API key");
+    }
+    throw e;
   }
-}
-
-function writeApiKey(key: string): void {
-  if (!safeStorage.isEncryptionAvailable()) {
-    throw new Error("OS encryption is unavailable; cannot securely store the API key");
-  }
-  const encrypted = safeStorage.encryptString(key).toString("base64");
-  const p = apiKeyFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, encrypted, "utf-8");
-  renameSync(tmp, p);
-}
-
-function clearApiKey(): void {
-  const p = apiKeyFilePath();
-  if (existsSync(p)) rmSync(p);
 }
 
 async function pushApiKeyToSidecar(info: SidecarInfo, key: string | null): Promise<void> {
@@ -1032,7 +1021,7 @@ async function pushApiKeyWhenReady(key: string | null): Promise<void> {
 }
 
 ipcMain.handle("settings:getApiKeyStatus", async (): Promise<{ hasKey: boolean }> => {
-  return { hasKey: readApiKey() !== null };
+  return { hasKey: (await readApiKey()) !== null };
 });
 
 ipcMain.handle("settings:setApiKey", async (_e, key: unknown): Promise<void> => {
@@ -1040,12 +1029,12 @@ ipcMain.handle("settings:setApiKey", async (_e, key: unknown): Promise<void> => 
     throw new Error("settings:setApiKey requires a non-empty string");
   }
   const trimmed = key.trim();
-  writeApiKey(trimmed);
+  await writeApiKey(trimmed);
   await pushApiKeyWhenReady(trimmed);
 });
 
 ipcMain.handle("settings:clearApiKey", async (): Promise<void> => {
-  clearApiKey();
+  apiKeyFile.clear();
   await pushApiKeyWhenReady(null);
 });
 
@@ -1065,9 +1054,11 @@ function gns3ProfilePath(): string {
   return join(app.getPath("userData"), "gns3.json");
 }
 
-function gns3PasswordPath(): string {
-  return join(app.getPath("userData"), "gns3.password.enc");
-}
+const gns3PasswordFile = new EncryptedSecretFile(
+  join(app.getPath("userData"), "gns3.password.enc"),
+  safeStorage,
+  "gns3.password.enc",
+);
 
 function readGns3Profile(): Gns3Profile | null {
   try {
@@ -1081,29 +1072,26 @@ function readGns3Profile(): Gns3Profile | null {
   return null;
 }
 
-function readGns3Password(): string | null {
-  const p = gns3PasswordPath();
-  if (!existsSync(p) || !safeStorage.isEncryptionAvailable()) return null;
-  try {
-    return safeStorage.decryptString(Buffer.from(readFileSync(p, "utf-8"), "base64"));
-  } catch (e) {
-    console.warn("[main] failed to read gns3.password.enc:", e);
-    return null;
-  }
-}
-
-function writeGns3Profile(profile: Gns3Profile, password: string | null | undefined): void {
+async function writeGns3Profile(
+  profile: Gns3Profile,
+  password: string | null | undefined,
+): Promise<void> {
   const p = gns3ProfilePath();
   writeFileSync(`${p}.tmp`, JSON.stringify(profile, null, 2), "utf-8");
   renameSync(`${p}.tmp`, p);
   if (password === undefined) return; // keep whatever is stored
-  const pw = gns3PasswordPath();
-  if (password === null || !safeStorage.isEncryptionAvailable()) {
-    if (existsSync(pw)) rmSync(pw);
+  if (password === null) {
+    gns3PasswordFile.clear();
     return;
   }
-  writeFileSync(`${pw}.tmp`, safeStorage.encryptString(password).toString("base64"), "utf-8");
-  renameSync(`${pw}.tmp`, pw);
+  try {
+    await gns3PasswordFile.write(password);
+  } catch (e) {
+    // gns3:connect checked availability up front; if it changed since, don't
+    // leave an old password behind for this new profile.
+    gns3PasswordFile.clear();
+    throw e;
+  }
 }
 
 ipcMain.handle(
@@ -1111,7 +1099,7 @@ ipcMain.handle(
   async (): Promise<{ url: string; username: string; hasPassword: boolean } | null> => {
     const profile = readGns3Profile();
     if (!profile) return null;
-    return { ...profile, hasPassword: existsSync(gns3PasswordPath()) };
+    return { ...profile, hasPassword: gns3PasswordFile.exists() };
   },
 );
 
@@ -1121,12 +1109,23 @@ ipcMain.handle("gns3:connect", async (_e, req: unknown): Promise<unknown> => {
   const username = typeof r.username === "string" ? r.username.trim() : "";
   if (!url) throw new Error("GNS3 server address is required");
   const typed = typeof r.password === "string" ? r.password : null;
+  const remember = r.remember === true;
+  // Fail before connecting rather than silently dropping the password.
+  if (remember && typed && !(await gns3PasswordFile.available())) {
+    throw new Error(
+      "OS encryption is unavailable, so the GNS3 password can't be remembered. " +
+        "Untick \"Remember password\" to connect without saving it.",
+    );
+  }
   const saved = readGns3Profile();
   // No password typed: reuse the remembered one, but only for the same
-  // server and user it was saved for.
+  // server and user it was saved for. The saved URL is the sidecar's
+  // normalized form, so compare normalized ("10.0.0.5" == "http://10.0.0.5:3080").
   const password =
     typed ??
-    (saved && saved.url === url && saved.username === username ? readGns3Password() : null);
+    (saved && sameGns3Server(saved.url, url) && saved.username === username
+      ? await gns3PasswordFile.read()
+      : null);
 
   const info = await startSidecar();
   const res = await fetch(`http://127.0.0.1:${info.port}/gns3/connect`, {
@@ -1138,24 +1137,21 @@ ipcMain.handle("gns3:connect", async (_e, req: unknown): Promise<unknown> => {
   if (!res.ok) {
     throw new Error(typeof body?.detail === "string" ? body.detail : `HTTP ${res.status}`);
   }
-  // Remember the server on success. The password follows the checkbox when
-  // one was typed; otherwise whatever was stored stays as it is.
+  // Remember the server on success. The password follows the checkbox: a
+  // typed one is saved only when ticked, and unticking forgets the stored
+  // one even when it was reused for this connection.
   // Saved under the sidecar's normalized URL (e.g. "10.0.0.5" ->
   // "http://10.0.0.5:3080"), which is also what imported documents record,
   // so a document can find its server's profile to reconnect.
-  const remember = r.remember === true;
-  const savedUrl = typeof body?.url === "string" ? body.url : url;
-  writeGns3Profile(
-    { url: savedUrl, username },
-    typed === null ? undefined : remember ? typed : null,
-  );
+  const savedUrl =
+    typeof body?.url === "string" ? body.url : (normalizeGns3Url(url) ?? url);
+  await writeGns3Profile({ url: savedUrl, username }, gns3PasswordAfterConnect(typed, remember));
   return body;
 });
 
 ipcMain.handle("gns3:forget", async (): Promise<void> => {
-  for (const p of [gns3ProfilePath(), gns3PasswordPath()]) {
-    if (existsSync(p)) rmSync(p);
-  }
+  if (existsSync(gns3ProfilePath())) rmSync(gns3ProfilePath());
+  gns3PasswordFile.clear();
 });
 
 // ---------------- models: OpenRouter catalog ----------------
@@ -1255,8 +1251,20 @@ ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
 
 // ---------------- lifecycle ----------------
 
+/** Approve every path already persisted by chats/operations, so threads bound
+ *  to them in earlier runs can still be reopened from the inbox. */
+function seedApprovedTopologyPaths(): void {
+  for (const s of readChatStore().sessions) {
+    if (typeof s?.topologyPath === "string") approveTopologyPath(s.topologyPath);
+  }
+  for (const o of readOperationStore().operations) {
+    if (typeof o?.topologyPath === "string") approveTopologyPath(o.topologyPath);
+  }
+}
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
+  seedApprovedTopologyPaths();
   // Kick the sidecar off early so it's warm by the time the renderer asks.
   // The announce path pushes the stored OpenRouter key on every (re)start.
   startSidecar().catch((e) => console.error("[main] sidecar start failed:", e));

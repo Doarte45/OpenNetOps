@@ -390,3 +390,70 @@ def test_console_topology_validation():
     assert ("B", "console_only_vendor") in codes
     assert ("C", "invalid_transport") in codes
     assert topo.get("C").transport == "ssh"
+
+
+async def test_timed_out_session_keeps_device_lock_until_worker_finishes(stores, monkeypatch):
+    """A batch that hits the backstop returns early, but its worker thread is
+    still in the session: the next batch on that device must wait for it."""
+    spans: list[tuple[str, float, float]] = []
+    guard = threading.Lock()
+
+    class SpanConn(FakeConn):
+        def send_command(self, cmd, read_timeout=None):
+            started = time.monotonic()
+            time.sleep(0.4 if cmd == "slow" else 0.01)
+            with guard:
+                spans.append((cmd, started, time.monotonic()))
+            return super().send_command(cmd, read_timeout)
+
+    monkeypatch.setattr(ex_mod, "ConnectHandler", SpanConn)
+    monkeypatch.setattr(ex_mod, "BATCH_TIMEOUT_MARGIN", 0.05)
+    topo, creds = stores
+    executor = Executor(topo, creds, conn_timeout=0.05, read_timeout=0.05)
+
+    [first] = await executor.execute([{"device": "R1", "commands": ["slow"]}])
+    assert not first.ok and "timed out" in first.error
+    assert executor._lock_for("R1").locked()  # worker still running
+
+    # A request while the abandoned session runs doesn't overlap it, and
+    # doesn't hang either: it gives up within its own time budget.
+    started = time.monotonic()
+    [busy] = await executor.execute([{"device": "R1", "commands": ["fast"]}])
+    assert not busy.ok and "still busy" in busy.error
+    assert time.monotonic() - started < 0.35
+    assert [c for c, _, _ in spans] == []  # nothing ran alongside "slow"
+
+    # Once the worker ends the device is free again.
+    while executor._lock_for("R1").locked():
+        await asyncio.sleep(0.02)
+    [second] = await executor.execute([{"device": "R1", "commands": ["fast"]}])
+    assert second.ok
+    by_cmd = {c: (s, e) for c, s, e in spans}
+    assert by_cmd["fast"][0] >= by_cmd["slow"][1]
+    assert not executor._lock_for("R1").locked()
+
+
+async def test_run_exclusive_releases_on_worker_error(stores):
+    topo, creds = stores
+    executor = Executor(topo, creds)
+
+    def boom():
+        raise RuntimeError("worker failed")
+
+    with pytest.raises(RuntimeError, match="worker failed"):
+        await executor.run_exclusive("R1", boom, 5)
+    assert not executor._lock_for("R1").locked()
+    assert await executor.run_exclusive("R1", lambda: 42, 5) == 42
+
+
+async def test_set_creds_keeps_device_locks(stores, tmp_path: Path):
+    topo, creds = stores
+    executor = Executor(topo, creds)
+    lock = executor._lock_for("R1")
+    other = CredentialStore.create(tmp_path / "other.enc", "pw")
+    other.put("lab", Credential(username="someone", password="else"))
+    executor.set_creds(other)
+    assert executor._lock_for("R1") is lock
+    [r] = await executor.execute([{"device": "R1", "commands": ["show version"]}])
+    assert r.ok
+    assert FakeConn.instances[-1].kwargs["username"] == "someone"

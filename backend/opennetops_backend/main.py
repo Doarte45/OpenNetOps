@@ -270,8 +270,15 @@ def _warm_netmiko() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global _GNS3
     threading.Thread(target=_warm_netmiko, daemon=True).start()
     yield
+    if _GNS3 is not None:
+        client, _GNS3 = _GNS3, None
+        try:
+            await client.aclose()
+        except Exception:
+            pass
 
 
 app = FastAPI(title="OpenNetOps backend", lifespan=lifespan)
@@ -305,18 +312,33 @@ async def vendors() -> dict[str, list[str]]:
 
 @app.post("/creds/unlock", dependencies=[Depends(_auth)])
 async def unlock_creds(req: UnlockRequest) -> dict[str, list[str]]:
-    global _CREDS, _EXECUTOR
+    global _CREDS
     path = Path(req.path)
+
+    def _open() -> CredentialStore:
+        # PBKDF2 (600k iterations) plus file I/O: run off the event loop so
+        # other requests (status polls, the chat stream) aren't stalled.
+        try:
+            exists = path.exists()
+        except (OSError, ValueError) as e:  # unreadable parent, NUL byte, too long
+            raise CredentialStoreError(f"cannot use credential file path {path}: {e}") from e
+        if not exists and req.create_if_missing:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                raise CredentialStoreError(
+                    f"cannot create folder {path.parent}: {e.strerror or e}"
+                ) from e
+            return CredentialStore.create(path, req.password)
+        return CredentialStore.unlock(path, req.password)
+
     try:
-        if not path.exists() and req.create_if_missing:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            _CREDS = CredentialStore.create(path, req.password)
-        else:
-            _CREDS = CredentialStore.unlock(path, req.password)
+        store = await asyncio.to_thread(_open)
     except CredentialStoreError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    _EXECUTOR = Executor(_TOPOLOGY, _CREDS)
-    return {"refs": _CREDS.list_refs()}  # type: ignore[union-attr]
+    _CREDS = store
+    _rewire_executor()
+    return {"refs": store.list_refs()}
 
 
 @app.post("/config/openrouter-key", dependencies=[Depends(_auth)])
@@ -348,9 +370,20 @@ def _cred_metas(store: CredentialStore) -> list[CredentialMeta]:
 
 
 def _rewire_executor() -> None:
-    global _EXECUTOR
+    """Point the executor at the current credential store. Updated in place:
+    a new Executor would drop the per-device locks (and the parallelism
+    bound) that in-flight sessions hold."""
     if _CREDS is not None:
-        _EXECUTOR = Executor(_TOPOLOGY, _CREDS)
+        _EXECUTOR.set_creds(_CREDS)
+
+
+def _store_write(fn) -> None:
+    """Run a credential-store write, turning a disk failure into an HTTP
+    error (the in-memory store is only changed once the write succeeded)."""
+    try:
+        fn()
+    except CredentialStoreError as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @app.get(
@@ -372,15 +405,16 @@ async def create_cred(req: CredentialCreateRequest) -> CredentialListResponse:
     store = _require_creds()
     if req.ref in store.list_refs():
         raise HTTPException(status_code=409, detail=f"credential ref already exists: {req.ref}")
-    store.put(
-        req.ref,
-        Credential(
-            username=req.username,
-            password=req.password,
-            enable_password=req.enable_password or None,
-        ),
+    _store_write(
+        lambda: store.put(
+            req.ref,
+            Credential(
+                username=req.username,
+                password=req.password,
+                enable_password=req.enable_password or None,
+            ),
+        )
     )
-    _rewire_executor()
     return CredentialListResponse(refs=_cred_metas(store))
 
 
@@ -401,15 +435,16 @@ async def update_cred(ref: str, req: CredentialUpdateRequest) -> CredentialListR
         new_enable = req.enable_password or None
     else:
         new_enable = existing.enable_password
-    store.put(
-        ref,
-        Credential(
-            username=req.username if req.username is not None else existing.username,
-            password=req.password if req.password is not None else existing.password,
-            enable_password=new_enable,
-        ),
+    _store_write(
+        lambda: store.put(
+            ref,
+            Credential(
+                username=req.username if req.username is not None else existing.username,
+                password=req.password if req.password is not None else existing.password,
+                enable_password=new_enable,
+            ),
+        )
     )
-    _rewire_executor()
     return CredentialListResponse(refs=_cred_metas(store))
 
 
@@ -422,8 +457,7 @@ async def delete_cred(ref: str) -> CredentialListResponse:
     store = _require_creds()
     if ref not in store.list_refs():
         raise HTTPException(status_code=404, detail=f"unknown credential ref: {ref}")
-    store.delete(ref)
-    _rewire_executor()
+    _store_write(lambda: store.delete(ref))
     return CredentialListResponse(refs=_cred_metas(store))
 
 
@@ -450,11 +484,19 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
         return TestConnectionResponse(ok=False, error=str(e))
     if device.vendor == "fake":
         return TestConnectionResponse(ok=True)
+    # Same fail-fast as the executor: these consoles always ask for a login.
+    login_error = executor_module.console_login_error(device)
+    if login_error:
+        return TestConnectionResponse(ok=False, error=login_error)
     cred: Optional[Credential] = None
     if device.credential_ref or device.transport != "console":
-        creds = _require_creds()
+        if _CREDS is None:
+            return TestConnectionResponse(
+                ok=False,
+                error="credential store not unlocked — unlock it to test this device",
+            )
         try:
-            cred = creds.get(device.credential_ref)
+            cred = _CREDS.get(device.credential_ref)
         except KeyError as e:
             return TestConnectionResponse(ok=False, error=str(e))
 
@@ -475,9 +517,11 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
         console_module.LOGIN_DEADLINE if device.transport == "console" else 0
     )
     try:
-        # Same backstop pattern as the executor: netmiko's conn_timeout does
-        # the real work; wait_for bounds the API response if it misbehaves.
-        await asyncio.wait_for(asyncio.to_thread(_probe), timeout)
+        # Through the executor's per-device lock, so a probe never opens a
+        # session alongside a running batch (or an abandoned, timed-out one)
+        # on the same device. netmiko's conn_timeout does the real work; the
+        # timeout only bounds the API response if it misbehaves.
+        await _EXECUTOR.run_exclusive(device.name, _probe, timeout)
     except asyncio.TimeoutError:
         return TestConnectionResponse(ok=False, error="connection test timed out")
     except Exception as e:
@@ -604,10 +648,12 @@ async def gns3_status(project_id: str) -> list[Gns3NodeStatus]:
 async def gns3_node_action(req: Gns3NodeActionRequest) -> list[Gns3NodeStatus]:
     client = _require_gns3()
     try:
-        if req.node_ids is None and req.action in ("start", "stop"):
+        if req.node_ids is None:
+            # Every node in the project (GNS3 has project-wide start, stop
+            # and reload endpoints).
             await client.project_action(req.project_id, req.action)
         else:
-            for node_id in req.node_ids or []:
+            for node_id in req.node_ids:
                 await client.node_action(req.project_id, node_id, req.action)
         return _status_list(await client.nodes(req.project_id))
     except gns3_module.Gns3Error as e:

@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Static, TSchema } from "typebox";
 import { Type } from "typebox";
-import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
+import type { Batch, SidecarClient } from "../lib/sidecar";
 import {
   genId,
   type OnopsLink,
@@ -20,7 +20,7 @@ import {
 } from "../editor/autoLayout";
 import { nextInterfaceName } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
-import { recordOperation } from "./operationHistoryStore";
+import type { OperationRunner } from "./operationRunner";
 import { useGns3 } from "../gns3/gns3Store";
 import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
@@ -84,48 +84,17 @@ export interface TopologyView {
 
 interface BuildToolsOptions {
   sidecar: SidecarClient;
+  /** Every Operation (run_commands, check_state) goes through it; it owns the
+   *  Vault unlock and the Approval of config Batches. */
+  runner: OperationRunner;
   getTopology: () => TopologyView;
   /** Access the editor's Zustand store. Each call reads fresh state. */
   getStore: () => TopologyState;
+  /** Approval of agent edits to the Topology. */
   requestApproval: ApprovalHandler;
-  /** Whether the credential store is currently unlocked. */
-  isVaultUnlocked: () => boolean;
-  /** Prompt the user to unlock the credential store on demand. Resolves true
-   *  once unlocked, false if the user cancels. */
-  requestUnlock: (context?: string) => Promise<boolean>;
   /** Latest natural-language user request, used to label operation-history
    *  records. Optional — falls back to a generic label when unavailable. */
   getRequestContext?: () => string;
-}
-
-/** Names of batch targets that are real (non-fake) devices and therefore need
- *  credentials. Matching is case-insensitive like findNodeIdByName; unknown
- *  device names count as real (conservative — the backend rejects them anyway). */
-export function realDeviceTargets(
-  batches: Pick<Batch, "device">[],
-  devices: Pick<DeviceSummary, "name" | "vendor">[],
-): string[] {
-  const vendorByName = new Map(devices.map((d) => [d.name.toLowerCase(), d.vendor]));
-  const targets: string[] = [];
-  for (const b of batches) {
-    if (vendorByName.get(b.device.toLowerCase()) === "fake") continue;
-    if (!targets.includes(b.device)) targets.push(b.device);
-  }
-  return targets;
-}
-
-function formatBatchResults(results: BatchResult[]): string {
-  const lines: string[] = [];
-  for (const b of results) {
-    lines.push(`== ${b.device} [${b.mode}] ${b.ok ? "OK" : "FAIL"} ==`);
-    if (b.error) lines.push(`error: ${b.error}`);
-    for (const r of b.results) {
-      lines.push(`$ ${r.command}    (${r.duration_ms} ms${r.truncated ? ", truncated" : ""})`);
-      lines.push(r.output);
-    }
-    lines.push("");
-  }
-  return lines.join("\n").trimEnd();
 }
 
 const runCommandsParams = Type.Object({
@@ -443,7 +412,6 @@ function linkLabel(l: OnopsLink, nodes: OnopsNode[]): string {
 
 const REJECTED_TOPOLOGY_CHANGE =
   "User rejected the topology change. The diagram was not modified.";
-const REJECTED_COMMANDS = "User rejected the config batch. No commands were executed.";
 
 /** `details` of a tool result the user rejected at the approval prompt. */
 export interface RejectedDetails {
@@ -469,9 +437,9 @@ export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {
 
 /** The topology as the agent reads it: devices, links with per-end interface
  *  names, and the canvas selection. list_devices returns this, and the Claude
- *  harness injects it into user messages (claudeAgent.ts). */
-/** The topology as text for the agent. `extra` lines (e.g. GNS3 project
- *  details) go in their own paragraph before the canvas selection. */
+ *  harness injects it into user messages (claudeAgent.ts). `extra` lines
+ *  (e.g. GNS3 project details) go in their own paragraph before the canvas
+ *  selection. */
 export function formatTopology(topo: TopologyView, extra: string[] = []): string {
   const lines: string[] = [];
   if (topo.devices.length === 0) {
@@ -506,6 +474,60 @@ export function formatTopology(topo: TopologyView, extra: string[] = []): string
   return lines.join("\n");
 }
 
+/** `current` with only x/y taken from `positioned` (matched by id); nodes
+ *  missing from `positioned` keep their place. */
+export function mergePositions(current: OnopsNode[], positioned: OnopsNode[]): OnopsNode[] {
+  const pos = new Map(positioned.map((n) => [n.id, n]));
+  return current.map((n) => {
+    const p = pos.get(n.id);
+    return p && (p.x !== n.x || p.y !== n.y) ? { ...n, x: p.x, y: p.y } : n;
+  });
+}
+
+/** Where arrange_nodes puts the listed nodes: `arranged` is `nodes` with the
+ *  listed ones moved (the group keeps its centroid, scaled and de-overlapped);
+ *  names not on the canvas are in `missing`. When none are found, nothing
+ *  moves (`moving` is empty). */
+export function arrangeNodePositions(
+  nodes: OnopsNode[],
+  positions: readonly { name: string; x: number; y: number }[],
+): { arranged: OnopsNode[]; moving: OnopsNode[]; missing: string[] } {
+  const hints = new Map<string, PositionHint>();
+  const missing: string[] = [];
+  for (const p of positions) {
+    const id = findNodeIdByName(nodes, p.name);
+    if (id) hints.set(id, { x: p.x, y: p.y });
+    else missing.push(p.name);
+  }
+  if (hints.size === 0) return { arranged: nodes, moving: [], missing };
+
+  const centre = (n: OnopsNode) => ({ x: n.x + DEVICE_BOX / 2, y: n.y + DEVICE_BOX / 2 });
+  const moving = nodes.filter((n) => hints.has(n.id));
+  const scaled = scaleHints(hints);
+  separate(scaled, new Set(scaled.keys()));
+  // Keep the group's centroid where it is now.
+  let cx = 0, cy = 0, sx = 0, sy = 0;
+  for (const n of moving) {
+    const c = centre(n);
+    const s = scaled.get(n.id)!;
+    cx += c.x; cy += c.y; sx += s.x; sy += s.y;
+  }
+  const dx = (cx - sx) / moving.length, dy = (cy - sy) / moving.length;
+  const all = new Map<string, PositionHint>();
+  for (const n of nodes) {
+    if (n.shape) continue;
+    const s = scaled.get(n.id);
+    all.set(n.id, s ? { x: s.x + dx, y: s.y + dy } : centre(n));
+  }
+  // Clear the nodes that stayed put without moving them.
+  separate(all, new Set(hints.keys()));
+  const arranged = nodes.map((n) => {
+    const c = hints.has(n.id) ? all.get(n.id) : undefined;
+    return c ? { ...n, x: c.x - DEVICE_BOX / 2, y: c.y - DEVICE_BOX / 2 } : n;
+  });
+  return { arranged, moving, missing };
+}
+
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
   const runCommands: AgentTool<typeof runCommandsParams> = {
     name: "run_commands",
@@ -520,84 +542,22 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       "Do NOT write Python scripts — emit command batches with this tool instead.",
     parameters: runCommandsParams,
     execute: async (_toolCallId, params: Static<typeof runCommandsParams>, signal) => {
-      const batches = params.batches as Batch[];
-      const needsApproval = batches.some((b) => b.mode === "config");
-      const startedAt = Date.now();
-      const topologyPath = opts.getStore().filePath;
-      const request = opts.getRequestContext?.() || "Agent run_commands";
-      const devices = [...new Set(batches.map((b) => b.device))];
-      const approval = needsApproval ? "approved" : "not_required";
-      const realTargets = realDeviceTargets(batches, opts.getTopology().devices);
-      if (realTargets.length > 0 && !opts.isVaultUnlocked()) {
-        const ok = await opts.requestUnlock(
-          `The agent wants to run commands on real device(s): ${realTargets.join(", ")}.`,
-        );
-        if (!ok || signal?.aborted) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: "User declined to unlock the credential store; commands targeting real devices were not run.",
-              },
-            ],
-            details: null,
-          };
-        }
+      const outcome = await opts.runner.run({
+        source: "agent",
+        request: opts.getRequestContext?.() || "Agent run_commands",
+        batches: params.batches as Batch[],
+        signal,
+        unlockContext: (targets) => `The agent wants to run commands on real device(s): ${targets.join(", ")}.`,
+      });
+      switch (outcome.status) {
+        case "declined":
+          return { content: [{ type: "text", text: outcome.text }], details: null };
+        case "rejected":
+          return rejectedResult(outcome.text);
       }
-      if (needsApproval) {
-        const decision = await opts.requestApproval({ kind: "commands", batches });
-        // A run stopped while the bubble was up must never execute, whatever
-        // the bubble later resolved to.
-        if (decision === "reject" || signal?.aborted) {
-          recordOperation({
-            source: "agent",
-            request,
-            topologyPath,
-            startedAt,
-            durationMs: Date.now() - startedAt,
-            approval: "rejected",
-            devices,
-            batches: null,
-          });
-          return rejectedResult(REJECTED_COMMANDS);
-        }
-      }
-      const status = useRuntimeStatus.getState();
-      for (const b of batches) status.setStatus(b.device, "running");
-      try {
-        const response = await opts.sidecar.execute(batches);
-        for (const r of response.batches) {
-          status.setStatus(r.device, r.ok ? "success" : "failed");
-        }
-        recordOperation({
-          source: "agent",
-          request,
-          topologyPath,
-          startedAt,
-          durationMs: Date.now() - startedAt,
-          approval,
-          devices,
-          batches: response.batches,
-        });
-        return {
-          content: [{ type: "text", text: formatBatchResults(response.batches) }],
-          details: response.batches,
-        };
-      } catch (e) {
-        for (const b of batches) status.setStatus(b.device, "failed");
-        recordOperation({
-          source: "agent",
-          request,
-          topologyPath,
-          startedAt,
-          durationMs: Date.now() - startedAt,
-          approval,
-          devices,
-          batches: null,
-          error: e instanceof Error ? e.message : String(e),
-        });
-        throw e;
-      }
+      // The sidecar itself failed: surface it as a tool error.
+      if (outcome.error !== undefined) throw new Error(outcome.error);
+      return { content: [{ type: "text", text: outcome.text }], details: outcome.batches };
     },
   };
 
@@ -985,7 +945,6 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     execute: async (_id, params: Static<typeof relayoutParams>, signal) => {
       const store = opts.getStore();
       const direction: LayoutDirection = (params.direction as LayoutDirection) ?? "LR";
-      const laidOut = layoutNodes(store.nodes, store.links, { direction });
       if (store.nodes.length > 0) {
         const counts = { nodes: store.nodes.length, links: store.links.length };
         const decision = await opts.requestApproval({
@@ -1006,7 +965,12 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         });
         if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       }
-      store.replaceTopology(laidOut, store.links);
+      // The user may have edited the canvas while the approval bubble was
+      // open: lay out what is there now, and only move nodes (x, y), so
+      // nothing added, removed or renamed meanwhile is undone.
+      const cur = opts.getStore();
+      const laidOut = layoutNodes(cur.nodes, cur.links, { direction });
+      cur.replaceTopology(mergePositions(cur.nodes, laidOut), cur.links);
       const outcome = await gns3Outcome(opts.getStore());
       return { content: [{ type: "text", text: `Relayout complete (${direction}).${outcome}` }], details: null };
     },
@@ -1025,39 +989,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: arrangeNodesParams,
     execute: async (_id, params: Static<typeof arrangeNodesParams>, signal) => {
       const store = opts.getStore();
-      const hints = new Map<string, PositionHint>();
-      const missing: string[] = [];
-      for (const p of params.positions) {
-        const id = findNodeIdByName(store.nodes, p.name);
-        if (id) hints.set(id, { x: p.x, y: p.y });
-        else missing.push(p.name);
-      }
-      if (hints.size === 0) throw new Error(`unknown node(s): ${missing.join(", ")}`);
-
-      const centre = (n: OnopsNode) => ({ x: n.x + DEVICE_BOX / 2, y: n.y + DEVICE_BOX / 2 });
-      const moving = store.nodes.filter((n) => hints.has(n.id));
-      const scaled = scaleHints(hints);
-      separate(scaled, new Set(scaled.keys()));
-      // Keep the group's centroid where it is now.
-      let cx = 0, cy = 0, sx = 0, sy = 0;
-      for (const n of moving) {
-        const c = centre(n);
-        const s = scaled.get(n.id)!;
-        cx += c.x; cy += c.y; sx += s.x; sy += s.y;
-      }
-      const dx = (cx - sx) / moving.length, dy = (cy - sy) / moving.length;
-      const all = new Map<string, PositionHint>();
-      for (const n of store.nodes) {
-        if (n.shape) continue;
-        const s = scaled.get(n.id);
-        all.set(n.id, s ? { x: s.x + dx, y: s.y + dy } : centre(n));
-      }
-      // Clear the nodes that stayed put without moving them.
-      separate(all, new Set(hints.keys()));
-      const arranged = store.nodes.map((n) => {
-        const c = hints.has(n.id) ? all.get(n.id) : undefined;
-        return c ? { ...n, x: c.x - DEVICE_BOX / 2, y: c.y - DEVICE_BOX / 2 } : n;
-      });
+      const { moving, missing } = arrangeNodePositions(store.nodes, params.positions);
+      if (moving.length === 0) throw new Error(`unknown node(s): ${missing.join(", ")}`);
 
       const counts = { nodes: store.nodes.length, links: store.links.length };
       const decision = await opts.requestApproval({
@@ -1077,12 +1010,28 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
         },
       });
       if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
-      store.replaceTopology(arranged, store.links);
+      // Recompute against the canvas as it is now (the user may have moved,
+      // added or deleted nodes while the approval bubble was open), and only
+      // move nodes: everything else stays as the user left it.
+      const cur = opts.getStore();
+      const now = arrangeNodePositions(cur.nodes, params.positions);
+      if (now.moving.length === 0) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: `Nothing arranged: ${now.missing.join(", ")} no longer on the canvas.`,
+            },
+          ],
+          details: null,
+        };
+      }
+      cur.replaceTopology(mergePositions(cur.nodes, now.arranged), cur.links);
       const outcome = await gns3Outcome(opts.getStore());
       const text =
-        `Arranged ${moving.length} node(s).${outcome}` +
-        (missing.length ? `
-Unknown node(s): ${missing.join(", ")}` : "");
+        `Arranged ${now.moving.length} node(s).${outcome}` +
+        (now.missing.length ? `
+Unknown node(s): ${now.missing.join(", ")}` : "");
       return { content: [{ type: "text", text }], details: null };
     },
   };
@@ -1107,7 +1056,7 @@ Unknown node(s): ${missing.join(", ")}` : "");
         ? latest
         : await runStateCheck({
             sidecar: opts.sidecar,
-            ensureUnlocked: (ctx) => (opts.isVaultUnlocked() ? Promise.resolve(true) : opts.requestUnlock(ctx)),
+            runner: opts.runner,
             summarize: false,
           });
       if (!snap) {

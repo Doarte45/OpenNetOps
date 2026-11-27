@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { SidecarClient } from "../lib/sidecar";
+import type { OperationRunner } from "../agent/operationRunner";
 import { useTopology } from "../editor/topologyStore";
 import { useCanvasHighlight } from "../editor/canvasHighlight";
 import { Markdown } from "../agent/Markdown";
@@ -16,14 +17,15 @@ function time(ts: number): string {
 interface Props {
   header: ReactNode;
   sidecar: SidecarClient | null;
-  ensureUnlocked: (context: string) => Promise<boolean>;
+  /** Null until the sidecar is up. */
+  runner: OperationRunner | null;
   /** Hand the findings to the agent chat. */
   onAskAgent: () => void;
 }
 
 /** Side-panel view for "Check state": run it, read the summary and the
  *  findings (each with its evidence), and drill into each device. */
-export function StatePanel({ header, sidecar, ensureUnlocked, onAskAgent }: Props) {
+export function StatePanel({ header, sidecar, runner, onAskAgent }: Props) {
   const running = useStateCheck((s) => s.running);
   const progress = useStateCheck((s) => s.progress);
   const snapshot = useStateCheck((s) => s.snapshot);
@@ -35,8 +37,8 @@ export function StatePanel({ header, sidecar, ensureUnlocked, onAskAgent }: Prop
   const done = Object.values(progress).filter((p) => p === "done" || p === "failed").length;
 
   function check() {
-    if (!sidecar || running) return;
-    void runStateCheck({ sidecar, ensureUnlocked, summarize: true });
+    if (!sidecar || !runner || running) return;
+    void runStateCheck({ sidecar, runner, summarize: true });
   }
 
   return (

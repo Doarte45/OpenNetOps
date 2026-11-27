@@ -378,3 +378,88 @@ def test_api_edits(monkeypatch):
     assert "POST /v2/projects/P/close" in calls
     assert "DELETE /v2/projects/P/links/L1" in calls
     assert "DELETE /v2/projects/P/nodes/new" in calls
+
+
+@pytest.mark.parametrize(
+    "raw,url",
+    [
+        ("::1", "http://[::1]:3080"),
+        ("[::1]:3081", "http://[::1]:3081"),
+        ("http://[FE80::1]", "http://[fe80::1]:3080"),
+        ("HTTP://Gns3.Lab:80/v2", "http://gns3.lab:80"),
+    ],
+)
+def test_normalize_url_ipv6_and_case(raw, url):
+    assert Gns3Server.normalize_url(raw) == url
+    # The normalized URL is usable as an httpx base URL.
+    assert httpx.URL(f"{url}/v2/version").host
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["ftp://gns3.lab", "file:///etc/passwd", "http://h:notaport", "http://[::1", "::1/v2", "http://[bad]:3080"],
+)
+def test_normalize_url_rejects_bad_scheme_and_port(raw):
+    with pytest.raises(Gns3Error):
+        Gns3Server.normalize_url(raw)
+
+
+async def test_client_encodes_path_segments():
+    seen: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req.url.raw_path.decode())
+        return httpx.Response(200, json={})
+
+    client = Gns3Client(SERVER, transport=_fake_gns3(handler))
+    await client.node("P", "../../version")
+    await client.project("..")
+    await client.delete_link("P", "L?x=1")
+    await client.aclose()
+    assert seen == [
+        "/v2/projects/P/nodes/..%2F..%2Fversion",
+        "/v2/projects/%2E%2E",
+        "/v2/projects/P/links/L%3Fx%3D1",
+    ]
+
+
+def test_api_reload_all_nodes(monkeypatch):
+    calls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(f"{req.method} {req.url.path}")
+        if req.url.path == "/v2/version":
+            return httpx.Response(200, json={"version": "2.2.61"})
+        if req.url.path == "/v2/projects":
+            return httpx.Response(200, json=[])
+        if req.url.path == "/v2/projects/P/nodes" and req.method == "GET":
+            return httpx.Response(200, json=[{"node_id": "n1", "name": "R1", "status": "started"}])
+        return httpx.Response(204)
+
+    real_client = gns3.Gns3Client
+    monkeypatch.setattr(
+        gns3, "Gns3Client", lambda server: real_client(server, transport=_fake_gns3(handler))
+    )
+    monkeypatch.setattr(main, "_TOKEN", "tok")
+    monkeypatch.setattr(main, "_GNS3", None)
+    auth = {"Authorization": "Bearer tok"}
+    c = TestClient(main.app)
+    assert c.post("/gns3/connect", headers=auth, json={"url": "10.0.0.5"}).status_code == 200
+    r = c.post("/gns3/nodes/action", headers=auth, json={"project_id": "P", "action": "reload"})
+    assert r.status_code == 200
+    assert "POST /v2/projects/P/nodes/reload" in calls
+    assert r.json() == [{"node_id": "n1", "name": "R1", "status": "started"}]
+
+
+def test_lifespan_closes_gns3_client(monkeypatch):
+    closed: list[bool] = []
+
+    class FakeClient:
+        async def aclose(self):
+            closed.append(True)
+
+    monkeypatch.setattr(main, "_GNS3", FakeClient())
+    with TestClient(main.app):
+        pass
+    assert closed == [True]
+    assert main._GNS3 is None

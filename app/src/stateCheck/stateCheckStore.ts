@@ -6,11 +6,10 @@
  */
 
 import { create } from "zustand";
-import type { SidecarClient } from "../lib/sidecar";
+import type { BatchResult, SidecarClient } from "../lib/sidecar";
 import { useTopology, type OnopsNode } from "../editor/topologyStore";
 import { useGns3 } from "../gns3/gns3Store";
-import { useRuntimeStatus } from "../agent/runtimeStatusStore";
-import { recordOperation } from "../agent/operationHistoryStore";
+import type { OperationRunner } from "../agent/operationRunner";
 import { useModels } from "../agent/modelStore";
 import { sidecarComplete } from "../agent/sidecarComplete";
 import { runChecks } from "./checks";
@@ -60,6 +59,9 @@ export const useStateCheck = create<StateCheckStore>((set) => ({
  *  The app calls this whenever another topology is opened. */
 export function resetStateCheck(): void {
   useStateCheck.setState({
+    // A run still in flight belongs to the previous document; it bails out
+    // without touching this store once its commands return (see doRun).
+    running: false,
     snapshot: null,
     progress: {},
     summary: { status: "idle", text: null },
@@ -94,25 +96,40 @@ function skipReason(n: OnopsNode): string | null {
 }
 
 export interface RunOptions {
+  /** For the LLM summary. */
   sidecar: SidecarClient;
-  /** Make sure the credential vault is unlocked; false if the user declined. */
-  ensureUnlocked: (context: string) => Promise<boolean>;
+  /** Runs the show Batches (and asks for the Vault if it is locked). */
+  runner: OperationRunner;
   /** Write the LLM summary afterwards (the agent's tool skips it: the agent
    *  is the summary). */
   summarize: boolean;
 }
 
-let inflight: Promise<Snapshot | null> | null = null;
+let inflight: { loadSeq: number; promise: Promise<Snapshot | null> } | null = null;
 
-/** Run a state check (or join the one already running). Resolves null when
- *  it couldn't start; the reason is in the store's `error`. */
+/** Run a state check (or join the one already running on this document).
+ *  Resolves null when it couldn't start, or when another document was opened
+ *  before it finished; the reason (if any) is in the store's `error`. */
 export function runStateCheck(opts: RunOptions): Promise<Snapshot | null> {
-  if (!inflight) inflight = doRun(opts).finally(() => (inflight = null));
-  return inflight;
+  const loadSeq = useTopology.getState().loadSeq;
+  // A run on a previous document can't answer for this one.
+  if (inflight && inflight.loadSeq === loadSeq) return inflight.promise;
+  const run: { loadSeq: number; promise: Promise<Snapshot | null> } = {
+    loadSeq,
+    promise: Promise.resolve(null),
+  };
+  run.promise = doRun(opts, loadSeq).finally(() => {
+    if (inflight === run) inflight = null;
+  });
+  inflight = run;
+  return run.promise;
 }
 
-async function doRun(opts: RunOptions): Promise<Snapshot | null> {
-  const { nodes, links, filePath } = useTopology.getState();
+async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null> {
+  /** Another document was opened since this run started: its results (and
+   *  device names) mean nothing there, so nothing may be written back. */
+  const stale = () => useTopology.getState().loadSeq !== loadSeq;
+  const { nodes, links } = useTopology.getState();
   // Nodes without an OS (switches, clouds, NAT) aren't checked or listed.
   const devices = nodes.filter((n) => isDevice(n) && !!n.netops?.vendor);
   const targets = devices.filter((n) => skipReason(n) === null);
@@ -125,24 +142,6 @@ async function doRun(opts: RunOptions): Promise<Snapshot | null> {
     });
     return null;
   }
-  const ok = await opts.ensureUnlocked(
-    `Checking state runs show commands on ${targets.map((n) => n.name).join(", ")}.`,
-  );
-  if (!ok) {
-    useStateCheck.setState({ error: "The credential vault is locked, so the devices couldn't be reached." });
-    return null;
-  }
-
-  const startedAt = Date.now();
-  useStateCheck.setState({
-    running: true,
-    error: null,
-    progress: Object.fromEntries(targets.map((n) => [n.id, "pending" as DeviceProgress])),
-  });
-  const setProgress = (id: string, p: DeviceProgress) =>
-    useStateCheck.setState((s) => ({ progress: { ...s.progress, [id]: p } }));
-  const status = useRuntimeStatus.getState();
-
   const results: Record<string, DeviceResult> = {};
   for (const n of devices) {
     const reason = skipReason(n);
@@ -157,63 +156,64 @@ async function doRun(opts: RunOptions): Promise<Snapshot | null> {
       };
   }
 
-  const batches = await Promise.all(
-    targets.map(async (n) => {
+  const setProgress = (id: string, p: DeviceProgress) => {
+    if (!stale()) useStateCheck.setState((s) => ({ progress: { ...s.progress, [id]: p } }));
+  };
+  const controller = new AbortController();
+  let startedAt = Date.now();
+  const outcome = await opts.runner.run({
+    source: "state_check",
+    request: "Check state",
+    batches: targets.map((n) => ({
+      device: n.name,
+      mode: "show" as const,
+      commands: VYOS_COMMAND_LIST,
+      max_lines: MAX_LINES,
+    })),
+    signal: controller.signal,
+    unlockContext: () => `Checking state runs show commands on ${targets.map((n) => n.name).join(", ")}.`,
+    onStart: () => {
+      // Opened another document while the Vault prompt was up.
+      if (stale()) return controller.abort();
+      startedAt = Date.now();
+      useStateCheck.setState({
+        running: true,
+        error: null,
+        progress: Object.fromEntries(targets.map((n) => [n.id, "running" as DeviceProgress])),
+      });
+    },
+    // The OSPF config carries authentication keys: mask them before the
+    // output is kept anywhere (snapshot, operation history, panel).
+    redact: redactVyosResult,
+    onBatch: (b, i) => {
+      const n = targets[i];
       const vendor = n.netops!.vendor;
-      setProgress(n.id, "running");
-      status.setStatus(n.name, "running");
-      try {
-        const res = await opts.sidecar.execute([
-          { device: n.name, mode: "show", commands: VYOS_COMMAND_LIST, max_lines: MAX_LINES },
-        ]);
-        const b = res.batches[0];
-        // The OSPF config carries authentication keys: mask them before the
-        // output is kept anywhere (snapshot, operation history, panel).
-        for (const r of b?.results ?? []) {
-          if (r.command === VYOS_COMMANDS.config) r.output = redactSecrets(r.output);
-        }
-        const raw = (b?.results ?? []).map((r) => ({ command: r.command, output: r.output }));
-        if (!b || !b.ok) {
-          results[n.id] = {
-            status: "failed",
-            nodeId: n.id,
-            name: n.name,
-            vendor,
-            error: b?.error ?? "no result",
-            raw,
-          };
-        } else {
-          results[n.id] = { status: "ok", nodeId: n.id, name: n.name, vendor, facts: parseVyos(raw) };
-        }
-        setProgress(n.id, b?.ok ? "done" : "failed");
-        status.setStatus(n.name, b?.ok ? "success" : "failed");
-        return b ?? null;
-      } catch (e) {
-        const error = e instanceof Error ? e.message : String(e);
-        results[n.id] = { status: "failed", nodeId: n.id, name: n.name, vendor, error, raw: [] };
-        setProgress(n.id, "failed");
-        status.setStatus(n.name, "failed");
-        return null;
-      }
-    }),
-  );
+      const raw = b.results.map((r) => ({ command: r.command, output: r.output }));
+      results[n.id] = b.ok
+        ? { status: "ok", nodeId: n.id, name: n.name, vendor, facts: parseVyos(raw) }
+        : { status: "failed", nodeId: n.id, name: n.name, vendor, error: b.error ?? "no result", raw };
+      setProgress(n.id, b.ok ? "done" : "failed");
+    },
+  });
+  if (outcome.status === "declined") {
+    if (!stale()) {
+      useStateCheck.setState({ error: "The credential vault is locked, so the devices couldn't be reached." });
+    }
+    return null;
+  }
+
+  if (stale()) {
+    // Don't leave `running` stuck, unless a newer run (on the new document)
+    // owns it now.
+    if (!inflight || inflight.loadSeq === loadSeq) useStateCheck.setState({ running: false });
+    return null;
+  }
 
   // Check against the topology as it is now (it may have been edited while
   // the commands ran).
   const now = useTopology.getState();
   const checked = runChecks({ nodes: now.nodes, links: now.links, devices: results });
   const snapshot: Snapshot = { ...checked, at: Date.now(), durationMs: Date.now() - startedAt };
-
-  recordOperation({
-    source: "state_check",
-    request: "Check state",
-    topologyPath: filePath,
-    startedAt,
-    durationMs: snapshot.durationMs,
-    approval: "not_required",
-    devices: targets.map((n) => n.name),
-    batches: batches.filter((b): b is NonNullable<typeof b> => !!b),
-  });
 
   useStateCheck.setState((s) => ({
     running: false,
@@ -224,6 +224,16 @@ async function doRun(opts: RunOptions): Promise<Snapshot | null> {
   }));
   if (opts.summarize) void writeSummary(opts.sidecar, snapshot);
   return snapshot;
+}
+
+/** Mask the secrets in a VyOS Batch's `show configuration` output. */
+function redactVyosResult(b: BatchResult): BatchResult {
+  return {
+    ...b,
+    results: b.results.map((r) =>
+      r.command === VYOS_COMMANDS.config ? { ...r, output: redactSecrets(r.output) } : r,
+    ),
+  };
 }
 
 /** (Re)write the LLM summary for the current snapshot. */

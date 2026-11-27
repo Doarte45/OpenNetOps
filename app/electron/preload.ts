@@ -68,7 +68,7 @@ export interface OperationRecord {
   topologyPath: string | null;
   startedAt: number;
   durationMs: number;
-  source: "agent" | "quick_action";
+  source: "agent" | "quick_action" | "state_check";
   request: string;
   approval: "approved" | "rejected" | "not_required";
   devices: string[];

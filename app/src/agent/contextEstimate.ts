@@ -4,11 +4,20 @@ import { contentText, type AssistantMessage, type Message, type Usage } from "@e
  * Token estimates and transcript serialization for compaction.
  *
  * pi-agent-core 0.84 shipped these with its compaction harness; 1.0 removed
- * the harness. They're carried over here unchanged (4 characters per token,
- * the same usage rules) so the context meter and the auto-compaction
- * threshold behave exactly as before. pi-ai 1.x has its own estimator
- * (`@earendil-works/pi-ai/utils/estimate`, 3.5 characters per token); moving
- * to it would make compaction kick in somewhat earlier.
+ * the harness. The estimates are carried over here unchanged (4 characters
+ * per token, the same usage rules) so the context meter and the
+ * auto-compaction threshold behave exactly as before. pi-ai 1.x has its own
+ * estimator (`@earendil-works/pi-ai/utils/estimate`, 3.5 characters per
+ * token); moving to it would make compaction kick in somewhat earlier.
+ *
+ * `serializeConversation` deliberately differs from 0.84: it leaves the
+ * model's reasoning (thinking blocks) out of the summary input, as pi's own
+ * compaction does since pi-durable 1.7. Providers return summaries of the
+ * real reasoning, and replayed thinking is often not part of the live
+ * context (a block that doesn't match its request is dropped), so including
+ * it can make the summary request larger than the context it summarizes.
+ * Visible text, tool calls and tool results record what happened.
+ * `estimateTokens` still counts thinking: it is part of what the model gets.
  */
 
 export const DEFAULT_COMPACTION_SETTINGS = {
@@ -99,7 +108,8 @@ function truncate(text: string, maxChars: number): string {
   return `${text.slice(0, maxChars)}\n\n[... ${text.length - maxChars} more characters truncated]`;
 }
 
-/** Plain-text rendering of a conversation for the summary prompt. */
+/** Plain-text rendering of a conversation for the summary prompt. Thinking
+ *  blocks are left out on purpose (see the header comment). */
 export function serializeConversation(messages: readonly unknown[]): string {
   const parts: string[] = [];
   for (const msg of messages) {
@@ -108,18 +118,15 @@ export function serializeConversation(messages: readonly unknown[]): string {
       const text = contentText(msg.content, "");
       if (text) parts.push(`[User]: ${text}`);
     } else if (msg.role === "assistant") {
-      const thinking: string[] = [];
       const calls: string[] = [];
       for (const block of msg.content) {
-        if (block.type === "thinking") thinking.push(block.thinking);
-        else if (block.type === "toolCall") {
+        if (block.type === "toolCall") {
           const args = Object.entries(block.arguments ?? {})
             .map(([k, v]) => `${k}=${safeJsonStringify(v)}`)
             .join(", ");
           calls.push(`${block.name}(${args})`);
         }
       }
-      if (thinking.length > 0) parts.push(`[Assistant thinking]: ${thinking.join("\n")}`);
       if (msg.content.some((b) => b.type === "text")) parts.push(`[Assistant]: ${contentText(msg.content)}`);
       if (calls.length > 0) parts.push(`[Assistant tool calls]: ${calls.join("; ")}`);
     } else {

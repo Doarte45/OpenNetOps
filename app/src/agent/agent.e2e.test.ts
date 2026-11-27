@@ -3,13 +3,15 @@
  * provider) against a local stand-in for the sidecar's OpenAI-compatible
  * proxy. Checks what goes over the wire and how the transcript ends up, for
  * the flows the app relies on: a saved chat reopened, tool calls with
- * approval, and Stop mid-stream.
+ * approval, Stop mid-stream, and recovering from a context overflow.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SidecarClient } from "../lib/sidecar";
 import { createAgent } from "./agent";
+import { compactConversation, isSummaryMessage } from "./compaction";
+import { describeRunError, isOverflowReply, runWithOverflowRecovery, type RunEnd } from "./runRecovery";
 import { createOperationRunner } from "./operationRunner";
 import type { OperationRecord } from "./operationHistoryStore";
 import { repairQuickActionCalls } from "./quickActions";
@@ -85,6 +87,40 @@ const toolReply =
     res.end("data: [DONE]\n\n");
   };
 
+/** What OpenRouter answers when the request doesn't fit the model. */
+const OVERFLOW_TEXT =
+  "This endpoint's maximum context length is 1000 tokens. However, you requested about 5000 tokens.";
+const overflowReply: Reply = (res) => {
+  res.writeHead(400, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: { message: OVERFLOW_TEXT, code: 400 } }));
+};
+
+/** What the sidecar answers when no OpenRouter key is set. */
+const KEY_MISSING = "OpenRouter API key not set — add it in Models settings.";
+const unavailableReply: Reply = (res) => {
+  res.writeHead(503, { "content-type": "application/json" });
+  res.end(JSON.stringify({ detail: KEY_MISSING }));
+};
+
+/** The non-streaming answer to a compaction's summary call. */
+const summaryReply =
+  (text: string): Reply =>
+  (res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 500, completion_tokens: 40 },
+      }),
+    );
+  };
+
+/** Calls `onRequest` when the request arrives and never answers. */
+const stallingReply =
+  (onRequest: () => void): Reply =>
+  () =>
+    onRequest();
+
 /** Sends one delta and then never finishes, like a slow model. */
 const hangingReply: Reply = (res) => {
   sse(res);
@@ -114,6 +150,8 @@ afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
+const sidecar = () => ({ chatBaseUrl: baseUrl, authToken: "sidecar-token" }) as SidecarClient;
+
 function setup(
   script: Reply[],
   decision: ApprovalDecision = "approve",
@@ -124,7 +162,7 @@ function setup(
   const executed: unknown[] = [];
   const approvals: unknown[] = [];
   const agent = createAgent({
-    sidecar: { chatBaseUrl: baseUrl, authToken: "sidecar-token" } as SidecarClient,
+    sidecar: sidecar(),
     getTopology: () => ({
       devices: [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }],
       links: [],
@@ -318,5 +356,188 @@ describe("createAgent end to end (openai-completions)", () => {
     // no dangling tool call.
     expect(results.map((r) => r.toolCallId).sort()).toEqual(["call_1", "call_2"]);
     expect(agent.state.isStreaming).toBe(false);
+  });
+});
+
+/** ChatPanel's send(), minus React: the run with its one compact-and-retry
+ *  after an overflow (compactTranscript there; compactConversation here),
+ *  and a Stop that aborts both the compaction and the run. */
+function chatSend(agent: ReturnType<typeof setup>["agent"]) {
+  let aborted = false;
+  let compaction: AbortController | null = null;
+  const stop = () => {
+    aborted = true;
+    compaction?.abort();
+    agent.abort();
+  };
+  const send = (text: string): Promise<RunEnd> =>
+    runWithOverflowRecovery(() => agent.prompt(text), {
+      messages: () => agent.state.messages,
+      compact: async (transcript) => {
+        compaction = new AbortController();
+        try {
+          const outcome = await compactConversation(
+            sidecar(),
+            transcript,
+            agent.state.model.contextWindow,
+            compaction.signal,
+          );
+          if (compaction.signal.aborted) return "stopped";
+          if (!outcome.ok) return "unchanged";
+          agent.state.messages = withSystemOf(agent.state.messages, outcome.messages) as any;
+          return "compacted";
+        } finally {
+          compaction = null;
+        }
+      },
+      continueRun: () => agent.continue(),
+      hasQueuedMessages: () => agent.hasQueuedMessages(),
+      stopped: () => aborted,
+    });
+  return { send, stop };
+}
+
+/** An earlier exchange, so there is something older than the latest one to
+ *  summarize. */
+const earlier = savedChat.slice(0, 2);
+const isStreamed = (c: Captured) => c.body.stream === true;
+const errorReplies = (agent: ReturnType<typeof setup>["agent"]) =>
+  conversationOf(agent.state.messages).filter((m: any) => m.stopReason === "error");
+
+describe("context overflow recovery (end to end)", () => {
+  it("compacts and retries once, without the failed reply", async () => {
+    const { agent } = setup([overflowReply, summaryReply("## Goal\nBuild a topology"), textReply("Up to date.")]);
+    agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
+    const { send } = chatSend(agent);
+
+    expect(await send("What changed?")).toEqual({ kind: "done" });
+
+    expect(requests.map(isStreamed)).toEqual([true, false, true]);
+    // The summary call is the sidecar one-shot, on the conversation before
+    // the failed request.
+    expect(requests[1].body.messages[1].content).toContain("Build this topology");
+    // The retry carries the prompt, the summary and the new user message,
+    // and nothing of the failed reply.
+    const retry = requests[2].body;
+    expect(systemish(retry.messages[0].role)).toBe(true);
+    expect(roles(retry).slice(1)).toEqual(["user", "user"]);
+    expect(JSON.stringify(retry.messages[1].content)).toContain("Build a topology");
+    expect(JSON.stringify(retry.messages[2].content)).toContain("What changed?");
+
+    const conversation = conversationOf(agent.state.messages) as any[];
+    expect(isSummaryMessage(conversation[0])).toBe(true);
+    expect(conversation.map((m) => m.role)).toEqual(["user", "user", "assistant"]);
+    expect(conversation.at(-1)).toMatchObject({ stopReason: "stop" });
+    expect(errorReplies(agent)).toHaveLength(0);
+  });
+
+  it("recovers an overflow in the middle of a tool-call chain", async () => {
+    const { agent } = setup([
+      toolReply([{ id: "call_1", name: "list_devices", args: {} }]),
+      overflowReply,
+      summaryReply("## Goal\nBuild a topology"),
+      textReply("sim1 is the only device."),
+    ]);
+    agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
+    const { send } = chatSend(agent);
+
+    expect(await send("Which devices?")).toEqual({ kind: "done" });
+
+    expect(requests.map(isStreamed)).toEqual([true, true, false, true]);
+    // The run picks up after the tool result; the latest exchange is whole.
+    const retry = requests[3].body;
+    expect(roles(retry).slice(1)).toEqual(["user", "user", "assistant", "tool"]);
+    const conversation = conversationOf(agent.state.messages) as any[];
+    expect(conversation.map((m) => m.role)).toEqual(["user", "user", "assistant", "toolResult", "assistant"]);
+    expect(errorReplies(agent)).toHaveLength(0);
+  });
+
+  it("stops with the error when there is nothing older to compact", async () => {
+    const { agent } = setup([overflowReply, textReply("never sent")]);
+    const { send } = chatSend(agent);
+
+    expect(await send("A very long paste")).toEqual({ kind: "error", overflow: true });
+
+    // No summary call, no retry.
+    expect(requests).toHaveLength(1);
+    const last = agent.state.messages.at(-1) as any;
+    expect(isOverflowReply(last)).toBe(true);
+    expect(describeRunError(last)).toBe(`${OVERFLOW_TEXT} (HTTP 400)`);
+  });
+
+  it("doesn't retry a second time when the retry overflows too", async () => {
+    const { agent } = setup([overflowReply, summaryReply("## Goal\nBuild a topology"), overflowReply, textReply("never sent")]);
+    agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
+    const { send } = chatSend(agent);
+
+    expect(await send("What changed?")).toEqual({ kind: "error", overflow: true });
+
+    expect(requests.map(isStreamed)).toEqual([true, false, true]);
+    // Only the second failure remains, after the compacted conversation.
+    expect(errorReplies(agent)).toHaveLength(1);
+    expect(isOverflowReply(agent.state.messages.at(-1))).toBe(true);
+    expect(isSummaryMessage(conversationOf(agent.state.messages)[0])).toBe(true);
+  });
+
+  it("Stop during the recovery compaction ends everything", async () => {
+    let stop = () => {};
+    const { agent } = setup([overflowReply, stallingReply(() => stop()), textReply("never sent")]);
+    agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
+    const chat = chatSend(agent);
+    stop = chat.stop;
+
+    expect(await chat.send("What changed?")).toEqual({ kind: "stopped" });
+
+    expect(requests.map(isStreamed)).toEqual([true, false]);
+    // Nothing was compacted; the failed reply stays as the record.
+    const conversation = conversationOf(agent.state.messages) as any[];
+    expect(conversation.some(isSummaryMessage)).toBe(false);
+    expect(isOverflowReply(conversation.at(-1))).toBe(true);
+    expect(agent.state.isStreaming).toBe(false);
+  });
+
+  it("Stop during the retry ends the run with no further retry", async () => {
+    const { agent } = setup([overflowReply, summaryReply("## Goal\nBuild a topology"), hangingReply, textReply("never sent")]);
+    agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
+    const chat = chatSend(agent);
+    const unsubscribe = agent.subscribe((e) => {
+      if (e.type === "message_update") chat.stop();
+    });
+
+    expect(await chat.send("What changed?")).toEqual({ kind: "stopped" });
+    unsubscribe();
+
+    expect(requests.map(isStreamed)).toEqual([true, false, true]);
+    expect(agent.state.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "aborted" });
+    expect(errorReplies(agent)).toHaveLength(0);
+  });
+
+  it("shows a non-overflow error (no key: 503) without retrying", async () => {
+    const { agent } = setup([unavailableReply, textReply("never sent")]);
+    agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
+    const { send } = chatSend(agent);
+
+    expect(await send("Hello")).toEqual({ kind: "error", overflow: false });
+
+    expect(requests).toHaveLength(1);
+    const last = agent.state.messages.at(-1) as any;
+    expect(last).toMatchObject({ role: "assistant", stopReason: "error" });
+    expect(isOverflowReply(last)).toBe(false);
+    // The sidecar's message, not its JSON.
+    expect(describeRunError(last)).toBe(`${KEY_MISSING} (HTTP 503)`);
+  });
+
+  it("a plain Stop is not an error", async () => {
+    const { agent } = setup([hangingReply, textReply("never sent")]);
+    const chat = chatSend(agent);
+    const unsubscribe = agent.subscribe((e) => {
+      if (e.type === "message_update") chat.stop();
+    });
+
+    expect(await chat.send("check everything")).toEqual({ kind: "stopped" });
+    unsubscribe();
+
+    expect(requests).toHaveLength(1);
+    expect(errorReplies(agent)).toHaveLength(0);
   });
 });

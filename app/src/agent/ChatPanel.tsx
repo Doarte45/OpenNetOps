@@ -47,6 +47,7 @@ import {
 import { useCatalogInfo, useModels } from "./modelStore";
 import { sessionUsage } from "./sessionUsage";
 import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools";
+import { runErrorNotice, runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
 import {
   IconArrowUp,
   IconBrain,
@@ -604,6 +605,16 @@ function renderMessage(
       }
     });
     flushText();
+    // pi ends a run on a provider error with this reply; say why it stopped.
+    // (A user Stop is "aborted" and says nothing.)
+    const failure = runErrorNotice(m);
+    if (failure) {
+      out.push(
+        <div key={`${idx}-a-error`} className={`msg error${enterCls}`} role="alert">
+          <strong>{failure.title}</strong> {failure.text}
+        </div>,
+      );
+    }
     return out;
   }
 
@@ -696,6 +707,8 @@ export function ChatPanel({
   // Set when the user presses Stop, so the resulting rejection isn't surfaced
   // as an error bubble.
   const abortedRef = useRef(false);
+  // Mirrors `running` for handlers that read it synchronously (Stop).
+  const runningRef = useRef(false);
 
   // Slash-command menu state. The menu opens when the composer holds a single
   // "/"-prefixed token with no whitespace; `submenu` switches the menu to an
@@ -976,6 +989,18 @@ export function ChatPanel({
   /** Summarize older messages into one, freeing context. Returns false if
    *  it was aborted with Stop. */
   async function compact(auto: boolean): Promise<boolean> {
+    return (await compactTranscript(auto ? "auto" : "manual")) !== "stopped";
+  }
+
+  /** Summarize older messages of `source` (by default the agent's
+   *  transcript) and make the result the agent's transcript. `mode` picks
+   *  the notice: "auto" before a send, "overflow" after a request that was
+   *  too long, "manual" for /compact. */
+  async function compactTranscript(
+    mode: "manual" | "auto" | "overflow",
+    source?: unknown[],
+  ): Promise<RecoveryCompaction> {
+    const auto = mode !== "manual";
     const sessionId = useChatSessions.getState().activeSessionId;
     const before = agent.state.messages as unknown[];
     const beforeLength = before.length;
@@ -989,11 +1014,11 @@ export function ChatPanel({
     try {
       const outcome = await compactConversation(
         sidecar,
-        before,
+        source ?? before,
         agent.state.model.contextWindow,
         controller.signal,
       );
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return "stopped";
       if (!outcome.ok) {
         // An automatic attempt that finds nothing to do stays quiet.
         if (outcome.reason === "failed") {
@@ -1001,22 +1026,24 @@ export function ChatPanel({
         } else if (!auto) {
           setNotice("Nothing to summarize yet: only the latest exchange is in the chat.");
         }
-        return true;
+        return "unchanged";
       }
       // The chat may have been switched while the summary was being written;
       // the caller must not go on to prompt this (now detached) agent.
-      if (sessionId === null || useChatSessions.getState().activeSessionId !== sessionId) return false;
+      if (sessionId === null || useChatSessions.getState().activeSessionId !== sessionId) return "stopped";
       // Something else wrote to the transcript meanwhile (e.g. a quick
       // action); the summary no longer covers it, so drop the summary.
-      if (agent.state.messages !== before || before.length !== beforeLength) return true;
+      if (agent.state.messages !== before || before.length !== beforeLength) return "unchanged";
       (agent.state as { messages: unknown[] }).messages = withSystemOf(before, outcome.messages);
       await useChatSessions.getState().applyCompaction(sessionId, outcome.messages, outcome.carried);
       setNotice(
-        auto
-          ? "The chat was close to the model's context limit, so earlier messages were summarized."
-          : null,
+        mode === "overflow"
+          ? "The request was too long for the model's context, so earlier messages were summarized and it was sent again."
+          : auto
+            ? "The chat was close to the model's context limit, so earlier messages were summarized."
+            : null,
       );
-      return true;
+      return "compacted";
     } finally {
       compactAbortRef.current = null;
       setCompacting(false);
@@ -1075,14 +1102,23 @@ export function ChatPanel({
     setAttachNotice(null);
     closeMenu();
     setRunning(true);
+    runningRef.current = true;
     setError(null);
     setNotice(null);
     abortedRef.current = false;
     try {
-      await agent.prompt(buildUserMessage(text, images));
-      // pi delivers queued messages after each step, but a run that ends
-      // early (a rejected approval, a provider error) leaves them waiting.
-      while (!abortedRef.current && agent.hasQueuedMessages()) await agent.continue();
+      // A provider error ends the run with an error reply (shown in the
+      // transcript); one that says the request was too long is retried once
+      // after compacting.
+      const end = await runWithOverflowRecovery(() => agent.prompt(buildUserMessage(text, images)), {
+        messages: () => agent.state.messages,
+        compact: (transcript) => compactTranscript("overflow", transcript),
+        continueRun: () => agent.continue(),
+        hasQueuedMessages: () => agent.hasQueuedMessages(),
+        stopped: () => abortedRef.current,
+      });
+      // Queued messages would hit the same wall; give them back.
+      if (end.kind === "error" && end.overflow) returnQueuedToComposer();
     } catch (e) {
       // A user-initiated Stop rejects too; that isn't an error worth showing.
       if (!abortedRef.current) {
@@ -1090,6 +1126,7 @@ export function ChatPanel({
         returnQueuedToComposer();
       }
     } finally {
+      runningRef.current = false;
       setRunning(false);
       setStatus(null);
       setStartedAt(null);
@@ -1099,7 +1136,9 @@ export function ChatPanel({
   function stop() {
     if (compactAbortRef.current) {
       compactAbortRef.current.abort();
-      return;
+      // A compaction on its own (/compact, or before a send) just ends; one
+      // that recovers a run ends the run too.
+      if (!runningRef.current) return;
     }
     abortedRef.current = true;
     returnQueuedToComposer();

@@ -37,6 +37,8 @@ const answer = (chars = 40, timestamp = 1, totalTokens = 0) => ({
   timestamp,
 });
 const turn = (resultChars = 40) => [user(), toolCall(), toolResult(resultChars), answer()];
+/** The leading system message pi 1.x keeps in the agent's transcript. */
+const system = { role: "system", content: text(40_000), timestamp: 0 };
 
 describe("splitForCompaction", () => {
   it("keeps whole turns from the end, cutting on a user message", () => {
@@ -77,6 +79,12 @@ describe("contextUse / needsCompaction", () => {
     const fresh = contextUse([summary, user(40, 2), answer(40, 3, 120_000), user(40, 6), answer(40, 7, 900)], 128_000);
     expect(fresh.tokens).toBe(900);
   });
+
+  it("leaves the agent's system message out of the estimate, as before", () => {
+    const withPrompt = contextUse([system, user(400)], 128_000);
+    expect(withPrompt.tokens).toBe(contextUse([user(400)], 128_000).tokens);
+    expect(withPrompt.tokens).toBe(100);
+  });
 });
 
 describe("compactConversation", () => {
@@ -106,6 +114,29 @@ describe("compactConversation", () => {
     expect(outcome.carried.cost).toBeCloseTo(1.501);
     const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body.messages[1].content).toContain("[Tool result]:");
+  });
+
+  it("summarizes only the conversation when the transcript starts with the system message", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: "summary" } }], usage: {} })),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    // Only the prompt precedes the last turn: nothing to summarize.
+    expect(await compactConversation(sidecar, [system, ...turn(40_000)], 4_000)).toEqual({
+      ok: false,
+      reason: "nothing-to-compact",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const messages = [...turn(4000), ...turn(4000), ...turn(40)];
+    const outcome = await compactConversation(sidecar, [system, ...messages], 4_000);
+    if (!outcome.ok) throw new Error("expected a compaction");
+    // The result is conversation only; ChatPanel puts the agent's system
+    // message back in front (withSystemOf).
+    expect(outcome.messages.some((m) => (m as { role: string }).role === "system")).toBe(false);
+    expect(outcome.messages.slice(1)).toEqual(messages.slice(8));
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.messages[1].content).not.toContain(system.content);
   });
 
   it("reports a failed summary call", async () => {

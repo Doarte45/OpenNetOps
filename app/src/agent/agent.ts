@@ -198,7 +198,11 @@ export function createAgent(opts: CreateAgentOptions): Agent {
     // A rejection at the approval prompt ends the run, so the model never
     // gets a turn to retry or argue. Tool results carry `terminate` too, but
     // pi only honors that when every call in the batch set it; this also
-    // covers a rejection alongside, say, a list_devices call.
-    shouldStopAfterTurn: ({ toolResults }) => toolResults.some((r) => isRejected(r.details)),
+    // covers a rejection alongside, say, a list_devices call. Error and
+    // aborted turns end the run anyway.
+    finishTurn: ({ message, toolResults }) => {
+      if (message.stopReason === "error" || message.stopReason === "aborted") return;
+      return toolResults.some((r) => isRejected(r.details)) ? { action: "end" } : undefined;
+    },
   });
 }

@@ -42,10 +42,16 @@ function assistant(content: AssistantMessage["content"]): AssistantMessage {
 /** A stream function that replays one scripted assistant message per call. */
 function scripted(replies: AssistantMessage[]) {
   const calls = { count: 0 };
-  const fn: StreamFn = () => {
+  const fn: StreamFn = (_model, _context, options) => {
     const message = replies[Math.min(calls.count++, replies.length - 1)];
     const stream = createAssistantMessageEventStream();
     queueMicrotask(() => {
+      // Like a real provider, a request made after Stop ends as aborted.
+      if (options?.signal?.aborted) {
+        const aborted: AssistantMessage = { ...message, content: [], stopReason: "aborted" };
+        stream.push({ type: "error", reason: "aborted", error: aborted });
+        return;
+      }
       stream.push({ type: "start", partial: message });
       stream.push({
         type: "done",
@@ -169,5 +175,64 @@ describe("messages queued mid-run", () => {
     await agent.continue();
     expect(calls.count).toBe(2);
     expect(userTexts(agent.state.messages)).toEqual(["set the hostname", "just do r2"]);
+  });
+});
+
+describe("system prompt (pi 1.x keeps it in the transcript)", () => {
+  it("starts a new agent's transcript with one system message, sent with every request", async () => {
+    const seen: unknown[][] = [];
+    const { agent } = agentWith("approve", [assistant([{ type: "text", text: "Hi." }])]);
+    const replay = agent.streamFunction;
+    agent.streamFunction = (model, context, options) => {
+      seen.push([...context.messages]);
+      return replay(model, context, options);
+    };
+    expect(agent.state.messages).toHaveLength(1);
+    expect(agent.state.messages[0]).toMatchObject({ role: "system" });
+    expect(agent.state.systemPrompt).toContain("OpenNetOps");
+    await agent.prompt("hello");
+    expect((seen[0][0] as { role: string }).role).toBe("system");
+    expect(seen[0].filter((m) => (m as { role: string }).role === "system")).toHaveLength(1);
+  });
+});
+
+describe("Stop while an approval is up", () => {
+  it("runs nothing, answers every call in the batch and asks the model nothing more", async () => {
+    let decide: (d: ApprovalDecision) => void = () => {};
+    const approval = new Promise<ApprovalDecision>((resolve) => (decide = resolve));
+    const { agent, calls } = agentWith("approve", [
+      assistant([configCall, listCall]),
+      assistant([{ type: "text", text: "never" }]),
+    ]);
+    // Swap the runner's approval for one we control: the user hits Stop
+    // while it's on screen, and the app then settles it (cancelApprovals).
+    agent.subscribe((e) => {
+      if (e.type === "tool_execution_start" && e.toolName === "run_commands") {
+        queueMicrotask(() => {
+          agent.abort();
+          decide("reject");
+        });
+      }
+    });
+    const executed: unknown[] = [];
+    const runCommands = agent.state.tools.find((t) => t.name === "run_commands")!;
+    const original = runCommands.execute;
+    runCommands.execute = async (id, params, signal, onUpdate) => {
+      await approval;
+      if (signal?.aborted) throw new Error("Operation aborted");
+      executed.push(params);
+      return original(id, params, signal, onUpdate);
+    };
+    await agent.prompt("set the hostname").catch(() => {});
+    expect(executed).toHaveLength(0);
+    // The loop's follow-up request ends as aborted at once; no new reply.
+    expect(calls.count).toBeLessThanOrEqual(2);
+    expect(agent.state.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "aborted" });
+    const results = agent.state.messages.filter((m) => m.role === "toolResult") as {
+      toolCallId: string;
+      isError: boolean;
+    }[];
+    expect(results.map((r) => r.toolCallId).sort()).toEqual(["c1", "c2"]);
+    expect(results.every((r) => r.isError)).toBe(true);
   });
 });

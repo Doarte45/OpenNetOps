@@ -1,16 +1,15 @@
 import {
-  convertToLlm,
   DEFAULT_COMPACTION_SETTINGS,
   estimateContextTokens,
   estimateTokens,
   serializeConversation,
   shouldCompact,
-  type AgentMessage,
-} from "@earendil-works/pi-agent-core";
+} from "./contextEstimate";
 import type { SidecarClient } from "../lib/sidecar";
 import { DEFAULT_MODEL_ID } from "./models";
 import { addUsage, sessionUsage, type SessionUsage } from "./sessionUsage";
 import { sidecarComplete } from "./sidecarComplete";
+import { conversationOf } from "./transcript";
 
 /** How full the model's context window is. */
 export interface ContextUse {
@@ -30,16 +29,16 @@ export function contextUse(messages: unknown[], contextWindow: number): ContextU
 /** Replies kept verbatim through a compaction still report the usage of the
  *  larger context they were sent with. Drop those so pi estimates from the
  *  text until a reply made after the compaction reports real numbers. */
-function withoutStaleUsage(messages: unknown[]): AgentMessage[] {
+function withoutStaleUsage(messages: unknown[]): unknown[] {
   const summary = [...messages].reverse().find(isSummaryMessage);
-  if (!summary) return messages as AgentMessage[];
+  if (!summary) return messages;
   return messages.map((m) => {
     const msg = m as { role?: unknown; timestamp?: unknown };
     if (msg.role !== "assistant" || !(typeof msg.timestamp === "number")) return m;
     if (msg.timestamp > summary.timestamp) return m;
     const { usage: _stale, ...rest } = m as { usage?: unknown };
     return rest;
-  }) as AgentMessage[];
+  });
 }
 
 /** Headroom kept free for the next reply. pi's default (16k) would be half
@@ -114,7 +113,7 @@ export function splitForCompaction(
   let cut = -1;
   let kept = 0;
   for (let i = messages.length - 1; i > 0; i--) {
-    kept += estimateTokens(messages[i] as AgentMessage);
+    kept += estimateTokens(messages[i]);
     if (!isUserTurnStart(messages[i])) continue;
     if (cut !== -1 && kept > keepRecentTokens) break;
     cut = i;
@@ -160,8 +159,8 @@ Be concise, but keep exact identifiers verbatim.`;
 
 function transcriptFor(older: unknown[]): string {
   const previous = older.filter(isSummaryMessage).map(summaryText);
-  const rest = older.filter((m) => !isSummaryMessage(m)) as AgentMessage[];
-  let text = serializeConversation(convertToLlm(rest));
+  const rest = older.filter((m) => !isSummaryMessage(m));
+  let text = serializeConversation(rest);
   if (text.length > MAX_TRANSCRIPT_CHARS) {
     text = `[... earliest part omitted ...]\n\n${text.slice(-MAX_TRANSCRIPT_CHARS)}`;
   }
@@ -187,15 +186,19 @@ export type CompactionOutcome =
   /** The summary call failed or was aborted. */
   | { ok: false; reason: "failed" };
 
-/** Replace everything but the most recent turns with an LLM-written summary. */
+/** Replace everything but the most recent turns with an LLM-written summary.
+ *  `transcript` may be the agent's whole transcript; system messages (the
+ *  prompt) are left out of the split and of the result, which is the new
+ *  conversation only (see transcript.ts). */
 export async function compactConversation(
   sidecar: SidecarClient,
-  messages: unknown[],
+  transcript: unknown[],
   contextWindow: number,
   signal?: AbortSignal,
 ): Promise<CompactionOutcome> {
   // Keep less than the default when the window itself is small.
   const keep = Math.min(DEFAULT_COMPACTION_SETTINGS.keepRecentTokens, Math.floor(contextWindow / 4));
+  const messages = conversationOf(transcript);
   const split = splitForCompaction(messages, keep);
   if (!split) return { ok: false, reason: "nothing-to-compact" };
   const result = await sidecarComplete(

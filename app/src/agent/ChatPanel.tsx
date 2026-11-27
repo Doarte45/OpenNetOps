@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent, AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
+import { conversationOf, withSystemOf } from "./transcript";
 import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
@@ -610,7 +611,7 @@ function renderMessage(
     // Shown inside its call's card.
     if (m.toolCallId && results.get(m.toolCallId) === m) return [];
     // A rejection ends the run with no closing assistant message (see
-    // shouldStopAfterTurn in agent.ts), so the bubble itself has to say so.
+    // finishTurn in agent.ts), so the bubble itself has to say so.
     if (isRejected(m.details)) {
       return [<RejectedBubble key={`${idx}-tr`} name={m.toolName ?? "tool"} content={m.content ?? []} enter={enter} />];
     }
@@ -1008,7 +1009,7 @@ export function ChatPanel({
       // Something else wrote to the transcript meanwhile (e.g. a quick
       // action); the summary no longer covers it, so drop the summary.
       if (agent.state.messages !== before || before.length !== beforeLength) return true;
-      (agent.state as { messages: unknown[] }).messages = outcome.messages;
+      (agent.state as { messages: unknown[] }).messages = withSystemOf(before, outcome.messages);
       await useChatSessions.getState().applyCompaction(sessionId, outcome.messages, outcome.carried);
       setNotice(
         auto
@@ -1204,7 +1205,8 @@ export function ChatPanel({
     }
   }
 
-  const messages = agent.state.messages ?? [];
+  // The chat shows the conversation; the agent's system message isn't part of it.
+  const messages = conversationOf(agent.state.messages ?? []);
   // Messages at or past this index arrived while the thread was open and get
   // the arrival animation; the ones it opened with don't. Shrinks with
   // compaction, which rewrites the transcript in place.

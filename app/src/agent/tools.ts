@@ -428,7 +428,7 @@ export function isRejected(details: unknown): details is RejectedDetails {
 
 /** Result for a change the user rejected. Returned rather than thrown, so the
  *  model gets a plain answer instead of a tool error. `terminate` ends the run
- *  when every call in the batch was rejected; shouldStopAfterTurn in agent.ts
+ *  when every call in the batch was rejected; finishTurn in agent.ts
  *  covers batches where another tool ran alongside. Either way the model gets
  *  no further turn to retry or argue. */
 export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {

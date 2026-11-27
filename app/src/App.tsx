@@ -52,6 +52,7 @@ import { useTopology } from "./editor/topologyStore";
 import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
+import { conversationOf, withSystemOf } from "./agent/transcript";
 import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
 
 /** The app mark: a hub with four spokes, same as build/icon.svg. */
@@ -535,8 +536,13 @@ export function App() {
     const seed = sessionInitialMessagesRef.current;
     if (Array.isArray(seed) && seed.length > 0) {
       // The agent's message format is the same shape we persisted, so we can
-      // cast without conversion.
-      (next.state as { messages: unknown[] }).messages = repairQuickActionCalls(seed);
+      // cast without conversion. The new agent's transcript already starts
+      // with its system message (the current prompt and tools); keep it in
+      // front, since saved chats carry no system message of their own.
+      (next.state as { messages: unknown[] }).messages = withSystemOf(
+        next.state.messages,
+        repairQuickActionCalls(seed),
+      );
     }
     agentKeyRef.current++;
     agentSessionRef.current.set(next, activeSessionId);
@@ -666,7 +672,7 @@ export function App() {
           if (!live || live.titleGenerated === true) return;
           if (agent.state.isStreaming) return;
           if (titleInFlightRef.current.has(sessionId)) return;
-          const liveMessages = (agent.state.messages ?? []) as unknown[];
+          const liveMessages = conversationOf(agent.state.messages ?? []);
           void runTitleGeneration(liveMessages);
         }, TITLE_IDLE_MS);
       }
@@ -674,7 +680,7 @@ export function App() {
 
     const flush = () => {
       timer = null;
-      const messages = (agent.state.messages ?? []) as unknown[];
+      const messages = conversationOf(agent.state.messages ?? []);
       // By id, not "active": this also runs from the cleanup after a chat
       // switch, when the active chat is already the new one.
       const updated = updateSessionMessages(sessionId, messages);
@@ -1366,7 +1372,7 @@ export function App() {
               // so the auto-flush in the messages-mirroring effect never
               // sees these. Mirror to the session store + disk explicitly.
               if (!sessionId) return;
-              const msgs = (agent.state.messages ?? []) as unknown[];
+              const msgs = conversationOf(agent.state.messages ?? []);
               const updated = updateSessionMessages(sessionId, msgs);
               if (updated && updated.topologyPath !== null) void persistSession(sessionId);
             });

@@ -7,6 +7,8 @@
 # read-only token that isn't persisted into .git/config. Only the small
 # publish job, which runs no project code, can write to the repo.
 # Actions are pinned to commit SHAs (tag in the trailing comment).
+# The backend venv is created by uv from backend/uv.lock (`uv sync --locked`),
+# so release builds get exactly the locked dependency set; uv itself is pinned.
 name: release
 
 on:
@@ -26,6 +28,7 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        id: python
         with:
           python-version: "3.13"
 
@@ -38,8 +41,8 @@ jobs:
       - name: Backend venv
         working-directory: backend
         run: |
-          python -m venv .venv
-          .venv\Scripts\python -m pip install -e ".[dev,package]"
+          python -m pip install uv==0.13.8
+          python -m uv sync --locked --all-extras --python "${{ steps.python.outputs.python-path }}"
 
       - name: Backend tests
         working-directory: backend
@@ -74,6 +77,7 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        id: python
         with:
           python-version: "3.13"
 
@@ -86,8 +90,8 @@ jobs:
       - name: Backend venv
         working-directory: backend
         run: |
-          python -m venv .venv
-          .venv/bin/python -m pip install -e ".[dev,package]"
+          python -m pip install uv==0.13.8
+          python -m uv sync --locked --all-extras --python "${{ steps.python.outputs.python-path }}"
 
       - name: Backend tests
         working-directory: backend

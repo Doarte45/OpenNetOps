@@ -5,6 +5,8 @@ import { consoleLoginRequired, deriveReadiness, statusClass, statusLabel } from 
 import { symbolByKind } from "./symbols";
 import { IconClose, IconMore } from "../ui/icons";
 import { MenuButton } from "./MenuButton";
+import { removeSelectionAfter } from "./removeSelection";
+import { confirmDialog, notifyError } from "../ui/notify";
 import { rememberTemplateDefault } from "../gns3/templateDefaults";
 import { useGns3 } from "../gns3/gns3Store";
 import { useCredentialRefs } from "./credentialRefsStore";
@@ -108,10 +110,7 @@ export function Inspector({ vendors, credentialRefs }: Props) {
           <span className="kind-tag">multi</span>
           <button
             className="reject small"
-            onClick={() => {
-              const ids = selection.filter((s) => s.kind === "node").map((s) => s.id);
-              if (confirmGns3Removal(ids)) removeSelected();
-            }}
+            onClick={() => void removeSelectionAfter(confirmGns3Removal, removeSelected)}
           >
             Delete all
           </button>
@@ -229,12 +228,13 @@ function NodeInspector({
               label: `Delete ${node.name || "device"}`,
               shortcut: "Del",
               danger: true,
-              run: () => {
+              run: async () => {
                 const ok =
                   gns3?.node_id && useTopology.getState().gns3Link
-                    ? confirmGns3Removal([node.id])
-                    : confirm(`Delete ${node.name}?`);
-                if (ok) removeNode(node.id);
+                    ? await confirmGns3Removal([node.id])
+                    : await confirmDialog({ title: `Delete ${node.name}?`, confirmLabel: "Delete", danger: true });
+                // The dialog doesn't freeze the app: skip a node gone meanwhile.
+                if (ok && useTopology.getState().nodes.some((n) => n.id === node.id)) removeNode(node.id);
               },
             },
           ]}
@@ -279,7 +279,7 @@ function NodeInspector({
           if (!next || clash) {
             // Device names are how the agent and the sidecar address nodes;
             // a duplicate would make commands ambiguous.
-            if (clash) alert(`A node named "${next}" already exists.`);
+            if (clash) notifyError(`A node named "${next}" already exists.`);
             setName(node.name);
             return;
           }

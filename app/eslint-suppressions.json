@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "src/App.tsx": {
-    "no-alert": {
-      "count": 15
-    }
-  },
   "src/agent/ChatPanel.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -22,11 +17,6 @@
   "src/agent/ChatPanel.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 18
-    }
-  },
-  "src/agent/ThreadInbox.tsx": {
-    "no-alert": {
-      "count": 1
     }
   },
   "src/agent/agent.e2e.test.ts": {
@@ -69,11 +59,6 @@
       "count": 1
     }
   },
-  "src/editor/Inspector.tsx": {
-    "no-alert": {
-      "count": 2
-    }
-  },
   "src/editor/topologyStore.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 7
@@ -92,9 +77,6 @@
   "src/gns3/gns3Sync.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "no-alert": {
-      "count": 2
     }
   },
   "src/lib/sidecar.ts": {

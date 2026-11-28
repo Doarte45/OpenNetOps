@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Enabled by `git config core.hooksPath .githooks` (app's npm `prepare` does it).
+# Runs the fast check; never bypass it with --no-verify.
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+
+# Non-blocking nudge towards small, reviewable commits.
+changed="$(git diff --cached --numstat --no-renames | awk '$1 != "-" { n += $1 + $2 } END { print n + 0 }')"
+if (( changed > 800 )); then
+  echo "WARNING: this commit changes $changed lines (staged). Consider splitting it into smaller commits." >&2
+fi
+
+exec bash "$ROOT/scripts/check.sh" --fast

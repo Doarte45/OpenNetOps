@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Enabled by `git config core.hooksPath .githooks` (app's npm `prepare` does it).
+# Runs the full check before anything leaves this machine.
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+exec bash "$ROOT/scripts/check.sh"

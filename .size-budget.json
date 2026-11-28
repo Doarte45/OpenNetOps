@@ -3,7 +3,7 @@
   "limit": 500,
   "files": {
     "app/electron/main.ts": 1206,
-    "app/src/App.tsx": 1425,
+    "app/src/App.tsx": 1416,
     "app/src/agent/ChatPanel.tsx": 1567,
     "app/src/agent/agent.e2e.test.ts": 573,
     "app/src/agent/tools.ts": 1094,

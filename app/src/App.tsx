@@ -36,7 +36,9 @@ import {
 import type { Gns3Project } from "./types/api";
 import { Inspector } from "./editor/Inspector";
 import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
-import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
+import { ActivityBar, PanelHeader, SIDE_VIEW_LABELS, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { BrandMark } from "./ui/BrandMark";
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { StatePanel } from "./stateCheck/StatePanel";
 import { resetStateCheck, useStateCheck } from "./stateCheck/stateCheckStore";
@@ -54,25 +56,6 @@ import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
 import { conversationOf, withSystemOf } from "./agent/transcript";
 import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
-
-/** The app mark: a hub with four spokes, same as build/icon.svg. */
-function BrandMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true">
-      <g stroke="var(--accent)" strokeWidth="5" strokeLinecap="round">
-        <line x1="32" y1="32" x2="12" y2="12" />
-        <line x1="32" y1="32" x2="52" y2="12" />
-        <line x1="32" y1="32" x2="12" y2="52" />
-        <line x1="32" y1="32" x2="52" y2="52" />
-      </g>
-      <circle cx="12" cy="12" r="7" fill="var(--accent)" />
-      <circle cx="52" cy="12" r="7" fill="var(--accent)" />
-      <circle cx="12" cy="52" r="7" fill="var(--accent)" />
-      <circle cx="52" cy="52" r="7" fill="var(--accent)" />
-      <circle cx="32" cy="32" r="10" fill="var(--warn)" />
-    </svg>
-  );
-}
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -1271,6 +1254,7 @@ export function App() {
         />
         {panelOpen && (
           <>
+            <ErrorBoundary key={sideView} name={`${SIDE_VIEW_LABELS[sideView]} panel`} fallbackClassName="side-panel">
             {sideView === "threads" && (
               <ThreadInbox
                 topologyPath={tFilePath}
@@ -1319,11 +1303,13 @@ export function App() {
                 header={<PanelHeader view="operations" onCollapse={togglePanel} />}
               />
             )}
+            </ErrorBoundary>
             <div className="col-resizer" onMouseDown={startColResize("panel")} />
           </>
         )}
         <div className="canvas-area">
         <div className="canvas-main">
+        <ErrorBoundary name="Canvas" fallbackClassName="canvas-host">
         <CanvasToolbar />
         <Canvas
           onToggleInterfaceLabels={() => {
@@ -1378,9 +1364,12 @@ export function App() {
             });
           }}
         />
+        </ErrorBoundary>
         {tSelection.length > 0 && (
           <aside className="inspector-float" aria-label="Inspector">
-            <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+            <ErrorBoundary name="Inspector">
+              <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+            </ErrorBoundary>
           </aside>
         )}
         </div>
@@ -1392,6 +1381,7 @@ export function App() {
           className="right-col"
           style={{ display: agentPanelOpen ? undefined : "none" }}
         >
+          <ErrorBoundary name="Chat panel">
           {agent && sidecar ? (
             <ChatPanel
               key={agentKeyRef.current}
@@ -1418,6 +1408,7 @@ export function App() {
               )}
             </div>
           )}
+          </ErrorBoundary>
         </div>
       </div>
     </div>

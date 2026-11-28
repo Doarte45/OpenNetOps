@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { App } from "./App";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import "@fontsource-variable/inter";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
@@ -9,6 +10,8 @@ import "./stateCheck/stateCheck.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <ErrorBoundary name="OpenNetOps" scope="window">
+      <App />
+    </ErrorBoundary>
   </React.StrictMode>,
 );

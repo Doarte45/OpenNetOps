@@ -7,12 +7,18 @@ export interface CompletionRequest {
   user: string;
   maxTokens: number;
   temperature?: number;
+  /** OpenRouter's `reasoning` object, sent as given (e.g. `{ effort: "none" }`).
+   *  Left out of the body when undefined. */
+  reasoning?: { effort: string };
 }
 
 export interface CompletionResult {
   text: string;
   /** Tokens and spend as reported by OpenRouter; zeros when it reports none. */
   usage: SessionUsage;
+  /** `usage.prompt_tokens` as reported, or null when the provider reported
+   *  none (`usage.input` is 0 then), so callers can tell the two apart. */
+  reportedPromptTokens: number | null;
 }
 
 function num(v: unknown): number {
@@ -40,6 +46,7 @@ export async function sidecarComplete(
         model: req.model,
         max_tokens: req.maxTokens,
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+        ...(req.reasoning !== undefined ? { reasoning: req.reasoning } : {}),
         messages: [
           { role: "system", content: req.system },
           { role: "user", content: req.user },
@@ -57,6 +64,7 @@ export async function sidecarComplete(
     };
     const text = json?.choices?.[0]?.message?.content;
     if (typeof text !== "string" || !text.trim()) return null;
+    const prompt = json.usage?.prompt_tokens;
     return {
       text: text.trim(),
       usage: {
@@ -64,6 +72,7 @@ export async function sidecarComplete(
         output: num(json.usage?.completion_tokens),
         cost: num(json.usage?.cost),
       },
+      reportedPromptTokens: typeof prompt === "number" && Number.isFinite(prompt) ? prompt : null,
     };
   } catch (e) {
     if (signal?.aborted) return null;

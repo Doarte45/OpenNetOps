@@ -102,15 +102,18 @@ const unavailableReply: Reply = (res) => {
   res.end(JSON.stringify({ detail: KEY_MISSING }));
 };
 
+/** A reply in the format the summary prompt asks for. */
+const SUMMARY = "## Goal\nBuild a topology\n\n## Findings\n- r1 and r2 are linked";
+
 /** The non-streaming answer to a compaction's summary call. */
 const summaryReply =
-  (text: string): Reply =>
+  (text: string, promptTokens = 500): Reply =>
   (res) => {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(
       JSON.stringify({
         choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 500, completion_tokens: 40 },
+        usage: { prompt_tokens: promptTokens, completion_tokens: 40 },
       }),
     );
   };
@@ -406,7 +409,7 @@ const errorReplies = (agent: ReturnType<typeof setup>["agent"]) =>
 
 describe("context overflow recovery (end to end)", () => {
   it("compacts and retries once, without the failed reply", async () => {
-    const { agent } = setup([overflowReply, summaryReply("## Goal\nBuild a topology"), textReply("Up to date.")]);
+    const { agent } = setup([overflowReply, summaryReply(SUMMARY), textReply("Up to date.")]);
     agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
     const { send } = chatSend(agent);
 
@@ -435,7 +438,7 @@ describe("context overflow recovery (end to end)", () => {
     const { agent } = setup([
       toolReply([{ id: "call_1", name: "list_devices", args: {} }]),
       overflowReply,
-      summaryReply("## Goal\nBuild a topology"),
+      summaryReply(SUMMARY),
       textReply("sim1 is the only device."),
     ]);
     agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
@@ -465,8 +468,35 @@ describe("context overflow recovery (end to end)", () => {
     expect(describeRunError(last)).toBe(`${OVERFLOW_TEXT} (HTTP 400)`);
   });
 
+  it("stops with the error when the summary model dropped the prompt", async () => {
+    // GPT-5.4-mini's failure: HTTP 200, 8 prompt tokens billed for a huge
+    // request, and a well-formed-looking reply that summarizes nothing.
+    const { agent } = setup([overflowReply, summaryReply(SUMMARY, 8), textReply("never sent")]);
+    const huge = [
+      { role: "user", content: [{ type: "text", text: "show run\n" + "x".repeat(60_000) }], timestamp: 1 },
+      { ...savedChat[1], content: [{ type: "text", text: "Read it." }] },
+    ];
+    agent.state.messages = withSystemOf(agent.state.messages, huge) as any;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { send } = chatSend(agent);
+
+    expect(await send("What changed?")).toEqual({ kind: "error", overflow: true });
+    warn.mockRestore();
+
+    // Overflow, the summary call, and no retry.
+    expect(requests.map(isStreamed)).toEqual([true, false]);
+    expect(requests[1].body.model).toBe("openai/gpt-6-luna");
+    expect(requests[1].body.reasoning).toEqual({ effort: "none" });
+    // The history is untouched and the overflow stays as the shown error.
+    const conversation = conversationOf(agent.state.messages) as any[];
+    expect(conversation.some(isSummaryMessage)).toBe(false);
+    expect(conversation.slice(0, 2)).toEqual(huge);
+    expect(errorReplies(agent)).toHaveLength(1);
+    expect(isOverflowReply(conversation.at(-1))).toBe(true);
+  });
+
   it("doesn't retry a second time when the retry overflows too", async () => {
-    const { agent } = setup([overflowReply, summaryReply("## Goal\nBuild a topology"), overflowReply, textReply("never sent")]);
+    const { agent } = setup([overflowReply, summaryReply(SUMMARY), overflowReply, textReply("never sent")]);
     agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
     const { send } = chatSend(agent);
 
@@ -497,7 +527,7 @@ describe("context overflow recovery (end to end)", () => {
   });
 
   it("Stop during the retry ends the run with no further retry", async () => {
-    const { agent } = setup([overflowReply, summaryReply("## Goal\nBuild a topology"), hangingReply, textReply("never sent")]);
+    const { agent } = setup([overflowReply, summaryReply(SUMMARY), hangingReply, textReply("never sent")]);
     agent.state.messages = withSystemOf(agent.state.messages, earlier) as any;
     const chat = chatSend(agent);
     const unsubscribe = agent.subscribe((e) => {

@@ -86,4 +86,31 @@ describe("normalizeSettings", () => {
     expect(s.favoriteModels).toEqual([{ id: "a/b", name: "B", reasoning: true, vision: false }]);
     expect(s.thinkingLevel).toBe("off");
   });
+
+  describe("the retired ~openai/gpt-mini-latest alias", () => {
+    const mini = { id: "~openai/gpt-mini-latest", name: "GPT Mini Latest", reasoning: true, vision: true };
+    const other = { id: "x/y", name: "Y", reasoning: false, vision: true };
+
+    it("is no longer the default", () => {
+      expect(DEFAULT_MODEL.id).toBe("~openai/gpt-luna-latest");
+      expect(DEFAULT_FAVORITES.map((m) => m.id)).not.toContain(mini.id);
+    });
+
+    it("moves a saved selection and favorite to GPT Luna Latest, in place", () => {
+      const s = normalizeSettings({ selectedModel: mini, favoriteModels: [other, mini], thinkingLevel: "low" });
+      expect(s.selectedModel).toEqual(DEFAULT_MODEL);
+      expect(s.favoriteModels).toEqual([other, DEFAULT_MODEL]);
+      expect(s.thinkingLevel).toBe("low");
+    });
+
+    it("doesn't duplicate Luna when it's already a favorite", () => {
+      const s = normalizeSettings({ selectedModel: other, favoriteModels: [DEFAULT_MODEL, mini] });
+      expect(s.selectedModel).toEqual(other);
+      expect(s.favoriteModels).toEqual([DEFAULT_MODEL]);
+    });
+
+    it("moves a legacy selectedModelId too", () => {
+      expect(normalizeSettings({ selectedModelId: mini.id }).selectedModel).toEqual(DEFAULT_MODEL);
+    });
+  });
 });

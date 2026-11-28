@@ -10,12 +10,18 @@ export interface CompletionRequest {
   temperature?: number;
   /** Harness of the thread the call is for. Defaults to "pi". */
   harness?: AgentHarness;
+  /** OpenRouter's `reasoning` object, sent as given (e.g. `{ effort: "none" }`).
+   *  Left out of the body when undefined. */
+  reasoning?: { effort: string };
 }
 
 export interface CompletionResult {
   text: string;
   /** Tokens and spend as reported by OpenRouter; zeros when it reports none. */
   usage: SessionUsage;
+  /** `usage.prompt_tokens` as reported, or null when the provider reported
+   *  none (`usage.input` is 0 then), so callers can tell the two apart. */
+  reportedPromptTokens: number | null;
 }
 
 function num(v: unknown): number {
@@ -41,7 +47,8 @@ export async function sidecarComplete(
       const cli =
         req.harness === "claude" ? window.api.claude : req.harness === "codex" ? window.api.codex : window.api.antigravity;
       const result = await cli.complete({ system: req.system, user: req.user });
-      return signal?.aborted ? null : result;
+      // The CLI's usage isn't a prompt_tokens report.
+      return signal?.aborted || !result ? null : { ...result, reportedPromptTokens: null };
     } catch (e) {
       console.warn(`[${label}] ${req.harness} completion failed:`, e);
       return null;
@@ -58,6 +65,7 @@ export async function sidecarComplete(
         model: req.model,
         max_tokens: req.maxTokens,
         ...(req.temperature !== undefined ? { temperature: req.temperature } : {}),
+        ...(req.reasoning !== undefined ? { reasoning: req.reasoning } : {}),
         messages: [
           { role: "system", content: req.system },
           { role: "user", content: req.user },
@@ -75,6 +83,7 @@ export async function sidecarComplete(
     };
     const text = json?.choices?.[0]?.message?.content;
     if (typeof text !== "string" || !text.trim()) return null;
+    const prompt = json.usage?.prompt_tokens;
     return {
       text: text.trim(),
       usage: {
@@ -82,6 +91,7 @@ export async function sidecarComplete(
         output: num(json.usage?.completion_tokens),
         cost: num(json.usage?.cost),
       },
+      reportedPromptTokens: typeof prompt === "number" && Number.isFinite(prompt) ? prompt : null,
     };
   } catch (e) {
     if (signal?.aborted) return null;

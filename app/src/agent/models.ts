@@ -34,11 +34,14 @@ const GENERIC_EFFORTS: ThinkingLevel[] = ["low", "medium", "high"];
 
 /** Default model for new installs and for internal calls (e.g. chat
  *  auto-titling) so picking an expensive model doesn't inflate those. It's an
- *  OpenRouter `-latest` alias, so it tracks the newest GPT Mini on its own.
+ *  OpenRouter `-latest` alias, so it tracks the newest GPT Luna on its own.
+ *  (It used to be `~openai/gpt-mini-latest`; OpenAI's small models continued
+ *  as the Luna line, so that alias stopped moving and stayed on gpt-5.4-mini.
+ *  Saved settings are migrated in electron/modelSettings.ts.)
  *  Keep in sync with DEFAULT_MODEL in electron/modelSettings.ts. */
 export const DEFAULT_MODEL: ModelOption = {
-  id: "~openai/gpt-mini-latest",
-  name: "GPT Mini Latest",
+  id: "~openai/gpt-luna-latest",
+  name: "GPT Luna Latest",
   reasoning: true,
   vision: true,
 };

@@ -2,10 +2,12 @@ import { create } from "zustand";
 import type { AgentHarness, ChatSessionRecord } from "../types/api";
 import { isSummaryMessage } from "./compaction";
 import { addUsage, NO_USAGE, type SessionUsage } from "./sessionUsage";
+import { conversationOf } from "./transcript";
 
 /** Local in-renderer copy of a persisted chat session. Mirrors the main-process
  *  ChatSessionRecord exactly; `messages` is opaque to this store (the Agent
- *  owns the runtime shape — we just persist whatever it produces). */
+ *  owns the runtime shape — we just persist whatever it produces), except
+ *  that the agent's system messages are never kept (see transcript.ts). */
 export type ChatSession = ChatSessionRecord;
 
 /** The harness a thread runs on. Threads saved before harnesses existed
@@ -227,7 +229,8 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
     }
   },
 
-  updateSessionMessages(id, messages) {
+  updateSessionMessages(id, transcript) {
+    const messages = conversationOf(transcript);
     let updated: ChatSession | null = null;
     set((s) => ({
       sessions: s.sessions.map((sess) => {
@@ -248,7 +251,8 @@ export const useChatSessions = create<ChatSessionState>((set, get) => ({
     return updated;
   },
 
-  async applyCompaction(id, messages, carried) {
+  async applyCompaction(id, transcript, carried) {
+    const messages = conversationOf(transcript);
     let updated: ChatSession | undefined;
     set((s) => ({
       sessions: s.sessions.map((sess) => {

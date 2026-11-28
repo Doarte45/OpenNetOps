@@ -11,6 +11,7 @@ import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
 import { findQuickAction, runQuickAction } from "./quickActions";
 import type { SidecarClient } from "../lib/sidecar";
 import type { TopologyView } from "./tools";
+import { loose } from "./looseMessage";
 
 vi.mock("../editor/topologyStore", () => ({
   genId: () => "id",
@@ -158,7 +159,7 @@ describe("Claude harness and the Operation runner", () => {
 
     fake.finish("Done.");
     await done;
-    const result = (agent.state.messages as any[]).find((m) => m.role === "toolResult");
+    const result = loose(agent.state.messages.find((m) => m.role === "toolResult"));
     expect(result).toMatchObject({ toolName: "run_commands", isError: false });
   });
 

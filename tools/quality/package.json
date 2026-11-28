@@ -1,0 +1,13 @@
+{
+  "name": "opennetops-quality-tools",
+  "private": true,
+  "description": "Lint and architecture-check tooling for scripts/check.sh. Kept apart from app/ because typescript-eslint and dependency-cruiser need the TypeScript 6 compiler API, which TypeScript 7 (the app's compiler) no longer ships.",
+  "type": "module",
+  "devDependencies": {
+    "dependency-cruiser": "18.7.2",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2"
+  }
+}

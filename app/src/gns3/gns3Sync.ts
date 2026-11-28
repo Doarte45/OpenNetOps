@@ -42,6 +42,7 @@ import {
   loadTemplateDefaults,
   vendorOverrides,
 } from "./templateDefaults";
+import { confirmDialog } from "../ui/notify";
 
 // ---- UI state ---------------------------------------------------------------
 
@@ -161,8 +162,8 @@ export function portsFullMessage(node: OnopsNode, count: number): string {
 }
 
 /** Ask before deleting nodes that exist in GNS3 (their disks go with them).
- *  Returns true when there's nothing to ask about or the user agreed. */
-export function confirmGns3Removal(nodeIds: string[]): boolean {
+ *  Resolves true when there's nothing to ask about or the user agreed. */
+export async function confirmGns3Removal(nodeIds: string[]): Promise<boolean> {
   const s = useTopology.getState();
   if (!s.gns3Link) return true;
   const ids = new Set(nodeIds);
@@ -171,10 +172,8 @@ export function confirmGns3Removal(nodeIds: string[]): boolean {
     .map((n) => n.name);
   if (names.length === 0) return true;
   const list = names.length <= 5 ? names.join(", ") : `${names.slice(0, 5).join(", ")} and ${names.length - 5} more`;
-  return confirm(
-    `Delete ${list} from the GNS3 project too?\n\n` +
-      "Their disks are deleted with them. Undo brings them back as blank nodes.",
-  );
+  const message = "Their disks are deleted with them. Undo brings them back as blank nodes.";
+  return confirmDialog({ title: `Delete ${list} from the GNS3 project too?`, message, confirmLabel: "Delete", danger: true });
 }
 
 // ---- templates ----------------------------------------------------------------
@@ -1030,7 +1029,8 @@ export async function closeGns3Project(projectId: string, name: string): Promise
   const running = await runningNodes(projectId);
   if (running.length > 0) {
     const list = running.length <= 5 ? running.join(", ") : `${running.slice(0, 5).join(", ")} and ${running.length - 5} more`;
-    if (!confirm(`Close ${name} on the GNS3 server?\n\nGNS3 stops its running nodes: ${list}.`)) return false;
+    const message = `GNS3 stops its running nodes: ${list}.`;
+    if (!(await confirmDialog({ title: `Close ${name} on the GNS3 server?`, message, confirmLabel: "Close project" }))) return false;
   }
   await client.gns3CloseProject(projectId);
   openedByUs.delete(projectId);

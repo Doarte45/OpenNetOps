@@ -1,20 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
 import { isCliAgent, type ChatAgent } from "./agent";
-import { claudeBilledCost } from "./claudeAgent";
+import { CliBanner, cliName, HarnessChip, harnessUsage, HarnessMenu, useCliBlocked } from "./HarnessControls";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
+import { conversationOf, withSystemOf } from "./transcript";
 import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
 import { ChatStats } from "./ChatStats";
-import { EntityLink } from "./EntityLink";
 import { Markdown } from "./Markdown";
 import { harnessOf, useChatSessions } from "./chatSessionStore";
-import { useClaudeCli } from "./claudeCliStore";
-import { useCodexCli } from "./codexCliStore";
-import { useAntigravityCli } from "./antigravityCliStore";
-import { HarnessMark } from "./HarnessMark";
-import type { AgentHarness } from "../types/api";
 import {
   compactConversation,
   contextUse,
@@ -51,8 +46,9 @@ import {
   type ThinkingLevel,
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
-import { sessionUsage } from "./sessionUsage";
+import { batchesFromResult, resultText, summarizeToolArgs, toolCardStatus, toolVerb } from "./toolSummary";
 import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools";
+import { runErrorNotice, runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
 import {
   IconArrowUp,
   IconBrain,
@@ -95,200 +91,6 @@ interface Props {
   /** Reports compaction starting/ending so the owner can hold off writes to
    *  the transcript (quick actions) that the summary would overwrite. */
   onCompactingChange?(compacting: boolean): void;
-}
-
-const HARNESSES: { id: AgentHarness; label: string; hint: string }[] = [
-  { id: "claude", label: "Claude Code", hint: "your Claude login" },
-  { id: "codex", label: "Codex", hint: "your ChatGPT login" },
-  { id: "antigravity", label: "Antigravity", hint: "your Google login" },
-  { id: "pi", label: "OpenRouter", hint: "pi agent · API key" },
-];
-
-/** The harnesses that run the user's own CLI install, and how to get one. */
-type CliHarness = Exclude<AgentHarness, "pi">;
-const CLI_INFO: Record<
-  CliHarness,
-  {
-    store: typeof useClaudeCli | typeof useCodexCli | typeof useAntigravityCli;
-    name: string;
-    threads: string;
-    setupUrl: string;
-    signIn: string;
-    update: string;
-    /** What the CLI status's `outdated` flag means: older than the tested
-     *  version, or any other version (Antigravity's isolation depends on
-     *  behaviour verified on one version only). */
-    versionCheck: "older" | "exact";
-  }
-> = {
-  claude: {
-    store: useClaudeCli,
-    name: "Claude Code",
-    threads: "Claude threads",
-    setupUrl: "https://code.claude.com/docs/en/setup",
-    signIn: "claude",
-    update: "claude update",
-    versionCheck: "older",
-  },
-  codex: {
-    store: useCodexCli,
-    name: "Codex",
-    threads: "Codex threads",
-    setupUrl: "https://developers.openai.com/codex/cli",
-    signIn: "codex login",
-    update: "npm i -g @openai/codex@latest",
-    versionCheck: "older",
-  },
-  antigravity: {
-    store: useAntigravityCli,
-    name: "Antigravity CLI",
-    threads: "Antigravity threads",
-    setupUrl: "https://antigravity.google/docs/cli",
-    signIn: "agy",
-    update: "agy update",
-    versionCheck: "exact",
-  },
-};
-
-/** Device names in a tool call as clickable chips, comma-separated. */
-function DeviceChips({ names }: { names: string[] }) {
-  return (
-    <>
-      {names.map((name, i) => (
-        <span key={`${name}-${i}`}>
-          {i > 0 && ", "}
-          <EntityLink entity={{ kind: "device", name }} />
-        </span>
-      ))}
-    </>
-  );
-}
-
-/** Build a one-line summary of a tool call's args for the chip — domain-aware
- *  so the common case (run_commands) shows something useful at a glance, with
- *  the target devices clickable. */
-function summarizeToolArgs(name: string, args: unknown): React.ReactNode {
-  if (!args || typeof args !== "object") return null;
-  const a = args as Record<string, unknown>;
-  if (name === "run_commands" && Array.isArray(a.batches)) {
-    const batches = a.batches as Record<string, unknown>[];
-    const n = batches.length;
-    const first = batches[0];
-    const mode = first?.mode as string | undefined;
-    const devices = batches
-      .map((b) => b?.device)
-      .filter((d): d is string => typeof d === "string" && d.length > 0);
-    if (n === 1 && first) {
-      const cmds = (first.commands as string[] | undefined) ?? [];
-      return (
-        <>
-          {cmds.length} {mode === "config" ? "config " : ""}command{cmds.length === 1 ? "" : "s"} on{" "}
-          {devices.length ? <DeviceChips names={devices} /> : "?"}
-        </>
-      );
-    }
-    return (
-      <>
-        {n} batches in parallel{mode === "config" ? " (config)" : ""}
-        {devices.length > 0 && (
-          <>
-            {" on "}
-            <DeviceChips names={[...new Set(devices)]} />
-          </>
-        )}
-      </>
-    );
-  }
-  if (name === "list_devices") return null;
-  if (name === "check_state") return (a.refresh ? "re-checked every device" : null);
-  // Generic fallback: list keys.
-  const keys = Object.keys(a);
-  return keys.length === 0 ? null : keys.join(", ");
-}
-
-function toolVerb(name: string, args: unknown): string {
-  if (name === "run_commands") {
-    const batches = (args as { batches?: { mode?: string }[] } | null)?.batches ?? [];
-    return batches.some((b) => b?.mode === "config") ? "Configured" : "Ran";
-  }
-  const verbs: Record<string, string> = {
-    list_devices: "Listed devices",
-    check_state: "Checked state",
-    generate_topology: "Generated topology",
-    add_nodes: "Added nodes",
-    add_links: "Added links",
-    remove_items: "Removed items",
-    update_node: "Updated node",
-    relayout: "Re-laid out the diagram",
-    arrange_nodes: "Arranged nodes",
-  };
-  return verbs[name] ?? name.replace(/_/g, " ");
-}
-
-export interface ParsedBatch {
-  device: string;
-  ok: boolean;
-  error: string | null;
-  results: { command: string; output: string; duration_ms?: number }[];
-}
-
-function isParsedBatch(b: unknown): b is ParsedBatch {
-  return (
-    !!b &&
-    typeof b === "object" &&
-    typeof (b as ParsedBatch).device === "string" &&
-    typeof (b as ParsedBatch).ok === "boolean" &&
-    Array.isArray((b as ParsedBatch).results)
-  );
-}
-
-function batchList(v: unknown): ParsedBatch[] | null {
-  const list = Array.isArray(v)
-    ? v
-    : v && typeof v === "object" && Array.isArray((v as { batches?: unknown }).batches)
-      ? (v as { batches: unknown[] }).batches
-      : null;
-  const batches = list ? list.filter(isParsedBatch) : [];
-  // Nothing usable: let the caller fall back to the legacy JSON text.
-  return batches.length > 0 ? batches : null;
-}
-
-/** Legacy fallback: a result whose text is the JSON `{batches: [...]}`. */
-function parseBatches(text: string): ParsedBatch[] | null {
-  try {
-    return batchList(JSON.parse(text));
-  } catch {
-    return null;
-  }
-}
-
-/** The per-device batches of a run_commands result (agent tool or quick
- *  action), so they render as terminal output with per-device status. The
- *  tool puts human-readable text in `content` and the structured
- *  BatchResult[] in `details`; older records may only have JSON text. */
-export function batchesFromResult(details: unknown, text: string): ParsedBatch[] | null {
-  return batchList(details) ?? parseBatches(text);
-}
-
-export type ToolCardState = "running" | "skipped" | "rejected" | "failed" | "ok";
-
-/** Status of a tool card: what to colour it and how many batches failed. */
-export function toolCardStatus(
-  name: string,
-  result: { details?: unknown; isError?: boolean; content?: unknown[] } | undefined,
-  stopped?: boolean,
-): { state: ToolCardState; rejected: boolean; batches: ParsedBatch[] | null; failed: number } {
-  if (!result) return { state: stopped ? "skipped" : "running", rejected: false, batches: null, failed: 0 };
-  const rejected = isRejected(result.details);
-  const batches =
-    !rejected && name === "run_commands" ? batchesFromResult(result.details, resultText(result)) : null;
-  const failed = batches && batches.length > 0
-    ? batches.filter((b) => !b.ok).length
-    : result.isError
-      ? 1
-      : 0;
-  const state: ToolCardState = rejected ? "rejected" : failed || result.isError ? "failed" : "ok";
-  return { state, rejected, batches, failed };
 }
 
 function ToolResultBubble({
@@ -392,13 +194,6 @@ function RejectedBubble({ name, content, enter }: { name: string; content: any[]
 /** Map of toolCallId → its toolResult message, so a call and its output
  *  render as one card. */
 export type ToolResults = Map<string, any>;
-
-function resultText(result: any): string {
-  return ((result?.content ?? []) as any[])
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
-    .join("\n");
-}
 
 /** A tool call and (once it arrives) its result, as one collapsible card:
  *  status · what ran · where, with the output below. */
@@ -663,6 +458,16 @@ function renderMessage(
       }
     });
     flushText();
+    // pi ends a run on a provider error with this reply; say why it stopped.
+    // (A user Stop is "aborted" and says nothing.)
+    const failure = runErrorNotice(m);
+    if (failure) {
+      out.push(
+        <div key={`${idx}-a-error`} className={`msg error${enterCls}`} role="alert">
+          <strong>{failure.title}</strong> {failure.text}
+        </div>,
+      );
+    }
     return out;
   }
 
@@ -670,7 +475,7 @@ function renderMessage(
     // Shown inside its call's card.
     if (m.toolCallId && results.get(m.toolCallId) === m) return [];
     // A rejection ends the run with no closing assistant message (see
-    // shouldStopAfterTurn in agent.ts), so the bubble itself has to say so.
+    // finishTurn in agent.ts), so the bubble itself has to say so.
     if (isRejected(m.details)) {
       return [<RejectedBubble key={`${idx}-tr`} name={m.toolName ?? "tool"} content={m.content ?? []} enter={enter} />];
     }
@@ -755,6 +560,8 @@ export function ChatPanel({
   // Set when the user presses Stop, so the resulting rejection isn't surfaced
   // as an error bubble.
   const abortedRef = useRef(false);
+  // Mirrors `running` for handlers that read it synchronously (Stop).
+  const runningRef = useRef(false);
 
   // Slash-command menu state. The menu opens when the composer holds a single
   // "/"-prefixed token with no whitespace; `submenu` switches the menu to an
@@ -793,29 +600,8 @@ export function ChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nextAttachmentId = useRef(0);
 
-  const activeSessionId = useChatSessions((s) => s.activeSessionId);
-  const harness = useChatSessions((s) =>
-    harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)),
-  );
-  const harnessLabel = HARNESSES.find((h) => h.id === harness)!.label;
-  // Claude threads run the user's own Claude Code install; check for it
-  // whenever one is open (or the harness menu is), so a missing CLI shows up
-  // before the user types anything.
-  // Same for Codex and Antigravity threads and the user's own installs.
-  const claudeCli = useClaudeCli((s) => s.status);
-  const codexCli = useCodexCli((s) => s.status);
-  const agyCli = useAntigravityCli((s) => s.status);
-  const claudeChecking = useClaudeCli((s) => s.checking);
-  const codexChecking = useCodexCli((s) => s.checking);
-  const agyChecking = useAntigravityCli((s) => s.checking);
-  const cliHarness: CliHarness | null = harness === "pi" ? null : harness;
-  const cliInfo = cliHarness ? CLI_INFO[cliHarness] : null;
-  const cliStatusOf = (h: AgentHarness) =>
-    h === "claude" ? claudeCli : h === "codex" ? codexCli : h === "antigravity" ? agyCli : null;
-  const cli = cliHarness ? cliStatusOf(cliHarness) : null;
-  const cliChecking =
-    cliHarness === "codex" ? codexChecking : cliHarness === "antigravity" ? agyChecking : claudeChecking;
-  const cliBlocked = cli !== null && cli.state !== "ok";
+  const harness = useChatSessions((s) => harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)));
+  const cliBlocked = useCliBlocked(harness, picker === "harness");
 
   const carriedUsage = useChatSessions(
     (s) => s.sessions.find((c) => c.id === s.activeSessionId)?.carriedUsage,
@@ -847,12 +633,6 @@ export function ChatPanel({
     (input.trim().length > 0 || attachments.length > 0);
 
   const commandMatches = useMemo(() => filterCommands(query), [query]);
-
-  useEffect(() => {
-    if (harness === "claude" || picker === "harness") void useClaudeCli.getState().refresh();
-    if (harness === "codex" || picker === "harness") void useCodexCli.getState().refresh();
-    if (harness === "antigravity" || picker === "harness") void useAntigravityCli.getState().refresh();
-  }, [harness, picker === "harness"]);
 
   useEffect(() => {
     const unsubscribe = agent.subscribe((event: AgentEvent) => {
@@ -1077,9 +857,7 @@ export function ChatPanel({
       setStartedAt(Date.now());
       try {
         await agent.compactNative();
-        setNotice(
-          `${CLI_INFO[agent.harness].name} compacted its context. The chat history here is unchanged.`,
-        );
+        setNotice(`${cliName(agent.harness)} compacted its context. The chat history here is unchanged.`);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
@@ -1089,6 +867,20 @@ export function ChatPanel({
       }
       return true;
     }
+    return (await compactTranscript(auto ? "auto" : "manual")) !== "stopped";
+  }
+
+  /** Summarize older messages of `source` (by default the agent's
+   *  transcript) and make the result the agent's transcript. `mode` picks
+   *  the notice: "auto" before a send, "overflow" after a request that was
+   *  too long, "manual" for /compact. */
+  async function compactTranscript(
+    mode: "manual" | "auto" | "overflow",
+    source?: unknown[],
+  ): Promise<RecoveryCompaction> {
+    // A CLI harness compacts its own transcript; there's nothing to do here.
+    if (isCliAgent(agent)) return "unchanged";
+    const auto = mode !== "manual";
     const sessionId = useChatSessions.getState().activeSessionId;
     const before = agent.state.messages as unknown[];
     const beforeLength = before.length;
@@ -1102,11 +894,11 @@ export function ChatPanel({
     try {
       const outcome = await compactConversation(
         sidecar,
-        before,
+        source ?? before,
         agent.state.model.contextWindow,
         controller.signal,
       );
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted) return "stopped";
       if (!outcome.ok) {
         // An automatic attempt that finds nothing to do stays quiet.
         if (outcome.reason === "failed") {
@@ -1114,22 +906,24 @@ export function ChatPanel({
         } else if (!auto) {
           setNotice("Nothing to summarize yet: only the latest exchange is in the chat.");
         }
-        return true;
+        return "unchanged";
       }
       // The chat may have been switched while the summary was being written;
       // the caller must not go on to prompt this (now detached) agent.
-      if (sessionId === null || useChatSessions.getState().activeSessionId !== sessionId) return false;
+      if (sessionId === null || useChatSessions.getState().activeSessionId !== sessionId) return "stopped";
       // Something else wrote to the transcript meanwhile (e.g. a quick
       // action); the summary no longer covers it, so drop the summary.
-      if (agent.state.messages !== before || before.length !== beforeLength) return true;
-      (agent.state as { messages: unknown[] }).messages = outcome.messages;
+      if (agent.state.messages !== before || before.length !== beforeLength) return "unchanged";
+      (agent.state as { messages: unknown[] }).messages = withSystemOf(before, outcome.messages);
       await useChatSessions.getState().applyCompaction(sessionId, outcome.messages, outcome.carried);
       setNotice(
-        auto
-          ? "The chat was close to the model's context limit, so earlier messages were summarized."
-          : null,
+        mode === "overflow"
+          ? "The request was too long for the model's context, so earlier messages were summarized and it was sent again."
+          : auto
+            ? "The chat was close to the model's context limit, so earlier messages were summarized."
+            : null,
       );
-      return true;
+      return "compacted";
     } finally {
       compactAbortRef.current = null;
       setCompacting(false);
@@ -1188,14 +982,23 @@ export function ChatPanel({
     setAttachNotice(null);
     closeMenu();
     setRunning(true);
+    runningRef.current = true;
     setError(null);
     setNotice(null);
     abortedRef.current = false;
     try {
-      await agent.prompt(buildUserMessage(text, images));
-      // pi delivers queued messages after each step, but a run that ends
-      // early (a rejected approval, a provider error) leaves them waiting.
-      while (!abortedRef.current && agent.hasQueuedMessages()) await agent.continue();
+      // A provider error ends the run with an error reply (shown in the
+      // transcript); one that says the request was too long is retried once
+      // after compacting.
+      const end = await runWithOverflowRecovery(() => agent.prompt(buildUserMessage(text, images)), {
+        messages: () => agent.state.messages,
+        compact: (transcript) => compactTranscript("overflow", transcript),
+        continueRun: () => agent.continue(),
+        hasQueuedMessages: () => agent.hasQueuedMessages(),
+        stopped: () => abortedRef.current,
+      });
+      // Queued messages would hit the same wall; give them back.
+      if (end.kind === "error" && end.overflow) returnQueuedToComposer();
     } catch (e) {
       // A user-initiated Stop rejects too; that isn't an error worth showing.
       if (!abortedRef.current) {
@@ -1203,6 +1006,7 @@ export function ChatPanel({
         returnQueuedToComposer();
       }
     } finally {
+      runningRef.current = false;
       setRunning(false);
       setStatus(null);
       setStartedAt(null);
@@ -1212,7 +1016,9 @@ export function ChatPanel({
   function stop() {
     if (compactAbortRef.current) {
       compactAbortRef.current.abort();
-      return;
+      // A compaction on its own (/compact, or before a send) just ends; one
+      // that recovers a run ends the run too.
+      if (!runningRef.current) return;
     }
     abortedRef.current = true;
     returnQueuedToComposer();
@@ -1318,7 +1124,8 @@ export function ChatPanel({
     }
   }
 
-  const messages = agent.state.messages ?? [];
+  // The chat shows the conversation; the agent's system message isn't part of it.
+  const messages = conversationOf(agent.state.messages ?? []);
   // A thread's transcript belongs to the harness that wrote it.
   const harnessLocked = messages.length > 0 || running || compacting;
   // Messages at or past this index arrived while the thread was open and get
@@ -1349,12 +1156,7 @@ export function ChatPanel({
   }
   // Read from the live transcript rather than the persisted session, which
   // is only mirrored after a debounce.
-  const piUsage = sessionUsage(messages, carriedUsage);
-  // Claude threads count only turns billed to an API key; on a Claude plan
-  // there's no spend to show (see claudeBilledCost).
-  const usage = harness === "claude" ? { ...piUsage, cost: claudeBilledCost(messages) } : piUsage;
-  // Codex and Antigravity report no prices: the plan covers usage.
-  const showCost = harness === "pi" || (harness === "claude" && usage.cost > 0);
+  const { usage, showCost } = harnessUsage(harness, messages, carriedUsage);
   const context = contextUse(messages, agent.state.model.contextWindow);
 
   return (
@@ -1424,64 +1226,7 @@ export function ChatPanel({
         )}
         {notice && <div className="msg notice enter">{notice}</div>}
       </div>
-      {cliInfo && cli && cli.state !== "ok" && (
-        <div className="cli-banner" role="alert">
-          <div className="cli-banner-title">
-            {cli.state === "missing" ? (
-              `${cliInfo.name} isn't installed, or OpenNetOps couldn't find it.`
-            ) : (
-              <>
-                {cliInfo.name} at <code title={cli.path}>{cli.path}</code> didn't run.
-              </>
-            )}
-          </div>
-          <div className="cli-banner-detail">
-            {cli.state === "missing" ? (
-              <>
-                {cliInfo.threads} use your own install and sign-in. Install {cliInfo.name} (
-                <a href={cliInfo.setupUrl} target="_blank" rel="noreferrer">
-                  setup guide
-                </a>
-                ), run <code>{cliInfo.signIn}</code> once to sign in, then Recheck. Or start a
-                thread on another harness instead.
-              </>
-            ) : (
-              cli.error
-            )}
-          </div>
-          <div className="cli-banner-actions">
-            <button className="cli-banner-btn" onClick={() => void cliInfo.store.getState().refresh()} disabled={cliChecking}>
-              {cliChecking ? "Checking…" : "Recheck"}
-            </button>
-            <button className="cli-banner-btn" onClick={() => void cliInfo.store.getState().locate()} disabled={cliChecking}>
-              Locate…
-            </button>
-            {cli.state === "invalid" && cli.source === "configured" && (
-              <button className="cli-banner-btn" onClick={() => void cliInfo.store.getState().useAutoDetect()} disabled={cliChecking}>
-                Auto-detect
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      {cliInfo && cli?.state === "ok" && cli.outdated && (
-        <div className="cli-banner note" role="status">
-          <div className="cli-banner-detail">
-            {cliInfo.versionCheck === "exact" ? (
-              <>
-                {cliInfo.name} {cli.version} isn't the version OpenNetOps is tested with. OpenNetOps
-                turns its built-in tools off with a hook that was checked on that version only; if
-                anything looks off, use the tested version.
-              </>
-            ) : (
-              <>
-                {cliInfo.name} {cli.version} is older than the version OpenNetOps is tested with. If
-                something fails, update it with <code>{cliInfo.update}</code>.
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      <CliBanner harness={harness} />
       {queued.length > 0 && (
         <div className="composer-queue">
           <div className="composer-queue-head">
@@ -1597,20 +1342,8 @@ export function ChatPanel({
           disabled={compacting}
         />
       <div className="composer-bar" ref={barRef}>
-        <button
-          className={`composer-chip harness${picker === "harness" ? " open" : ""}`}
-          aria-label={`Harness: ${harnessLabel}`}
-          onClick={() => setPicker((p) => (p === "harness" ? null : "harness"))}
-          disabled={harnessLocked}
-          title={
-            harnessLocked
-              ? `This thread runs on ${harnessLabel}. Start a new thread to use another harness.`
-              : "Agent harness for this thread"
-          }
-        >
-          <HarnessMark harness={harness} labelled={false} />
-          {!harnessLocked && <IconChevronDown size={11} />}
-        </button>
+        <HarnessChip harness={harness} locked={harnessLocked} open={picker === "harness"}
+          onToggle={() => setPicker((p) => (p === "harness" ? null : "harness"))} />
         <button
           className={`composer-chip${picker === "model" ? " open" : ""}`}
           onClick={() => setPicker((p) => (p === "model" ? null : "model"))}
@@ -1677,34 +1410,7 @@ export function ChatPanel({
             e.target.value = "";
           }}
         />
-        {picker === "harness" && !harnessLocked && (
-          <div className="composer-popover reasoning" role="menu">
-            {HARNESSES.map((h) => (
-              <button
-                key={h.id}
-                className={`chip-menu-item${h.id === harness ? " selected" : ""}`}
-                onClick={() => {
-                  if (activeSessionId) useChatSessions.getState().setHarness(activeSessionId, h.id);
-                  closePicker();
-                }}
-                role="menuitemradio"
-                aria-checked={h.id === harness}
-              >
-                <span className="harness-menu-name">
-                  <HarnessMark harness={h.id} labelled={false} />
-                  {h.label}
-                </span>
-                <span className="chip-menu-hint">
-                  {(() => {
-                    const st = cliStatusOf(h.id);
-                    return st && st.state !== "ok" ? "not found" : st?.state === "ok" ? `v${st.version}` : h.hint;
-                  })()}
-                </span>
-              </button>
-            ))}
-            <div className="chip-menu-note">Fixed once the thread has messages.</div>
-          </div>
-        )}
+        {picker === "harness" && !harnessLocked && <HarnessMenu harness={harness} onClose={closePicker} />}
         {picker === "model" && (
           <div className="composer-popover">
             <ModelPicker variant="popover" onClose={closePicker} />

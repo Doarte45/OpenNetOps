@@ -32,11 +32,24 @@ export interface SettingsFile {
 
 /** Keep in sync with DEFAULT_MODEL in src/agent/models.ts. */
 export const DEFAULT_MODEL: ModelOptionRecord = {
-  id: "~openai/gpt-mini-latest",
-  name: "GPT Mini Latest",
+  id: "~openai/gpt-luna-latest",
+  name: "GPT Luna Latest",
   reasoning: true,
   vision: true,
 };
+
+/** Aliases that stopped tracking their family, mapped to what replaced
+ *  them. OpenAI's small models continued as the Luna line, so
+ *  `~openai/gpt-mini-latest` stayed on gpt-5.4-mini (which also silently
+ *  ignores long prompts). It was the default model and a default favorite,
+ *  so saved settings are moved over. */
+const RETIRED_ALIASES: Record<string, ModelOptionRecord> = {
+  "~openai/gpt-mini-latest": DEFAULT_MODEL,
+};
+
+function replaceRetired(m: ModelOptionRecord): ModelOptionRecord {
+  return RETIRED_ALIASES[m.id] ?? m;
+}
 
 /** Seed favorites for new installs. OpenRouter's `~vendor/family-latest`
  *  aliases always route to the newest model in the family, so this list
@@ -144,7 +157,9 @@ export function isThinkingLevel(v: unknown): v is ThinkingLevel {
  *  id is resolved against them. A legacy id that isn't a custom was one of the
  *  old premade models, all of which supported reasoning and most of which
  *  accepted images; the renderer swaps in the catalog's display name (and
- *  real capabilities) once it loads. */
+ *  real capabilities) once it loads. Retired aliases (RETIRED_ALIASES) are
+ *  replaced in the selected model and the favorites. `defaults` picks the
+ *  harness's seed model and favorites (OpenRouter's when left out). */
 export function normalizeSettings(
   raw: unknown,
   defaults: SettingsDefaults = OPENROUTER_DEFAULTS,
@@ -164,8 +179,10 @@ export function normalizeSettings(
   }
 
   return {
-    selectedModel: selectedModel ?? defaults.model,
-    favoriteModels,
+    selectedModel: selectedModel ? replaceRetired(selectedModel) : defaults.model,
+    // Replaced in place, keeping the list's order; a replacement that's
+    // already a favorite isn't added twice.
+    favoriteModels: parseModelOptions(favoriteModels.map(replaceRetired)),
     thinkingLevel: isThinkingLevel(s.thinkingLevel) ? s.thinkingLevel : "off",
   };
 }

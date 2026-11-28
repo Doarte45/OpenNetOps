@@ -26,7 +26,12 @@ const {
   parseAuthUrl,
   shellQuote,
   toCatalogModel,
-} = await import("./antigravityHarness");
+} = {
+  ...(await import("./antigravityHarness")),
+  ...(await import("./antigravityProfile")),
+  ...(await import("./antigravityMcp")),
+  ...(await import("./antigravityCatalog")),
+};
 const { parseVersion } = await import("./antigravityCli");
 
 /** session/new as agy 1.5.14 returns it (trimmed). */

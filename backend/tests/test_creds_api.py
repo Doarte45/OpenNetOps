@@ -12,6 +12,8 @@ from opennetops_backend.creds import CredentialStore
 
 TOKEN = "test-sidecar-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
+CONTROL_TOKEN = "test-control-token"
+CONTROL = {"Authorization": f"Bearer {CONTROL_TOKEN}"}
 
 
 @pytest.fixture
@@ -126,16 +128,17 @@ def test_503_when_store_locked(monkeypatch) -> None:
 
 def test_unlock_missing_or_corrupt_file_is_400(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    monkeypatch.setattr(main, "_CONTROL_TOKEN", CONTROL_TOKEN)
     monkeypatch.setattr(main, "_CREDS", None)
     c = TestClient(main.app)
-    r = c.post("/creds/unlock", headers=AUTH, json={"path": str(tmp_path / "nope.enc"), "password": "p"})
+    r = c.post("/creds/unlock", headers=CONTROL, json={"path": str(tmp_path / "nope.enc"), "password": "p"})
     assert r.status_code == 400
     assert "not found" in r.json()["detail"]
     bad = tmp_path / "bad.enc"
     bad.write_bytes(b"garbage")
-    r = c.post("/creds/unlock", headers=AUTH, json={"path": str(bad), "password": "p"})
+    r = c.post("/creds/unlock", headers=CONTROL, json={"path": str(bad), "password": "p"})
     assert r.status_code == 400
-    r = c.post("/creds/unlock", headers=AUTH, json={"path": str(tmp_path), "password": "p"})
+    r = c.post("/creds/unlock", headers=CONTROL, json={"path": str(tmp_path), "password": "p"})
     assert r.status_code == 400
 
 
@@ -143,6 +146,7 @@ def test_unlock_keeps_the_executor(tmp_path: Path, monkeypatch) -> None:
     """Unlocking swaps creds into the existing executor instead of replacing
     it (which would drop per-device locks held by running sessions)."""
     monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    monkeypatch.setattr(main, "_CONTROL_TOKEN", CONTROL_TOKEN)
     monkeypatch.setattr(main, "_CREDS", None)
     # Restored afterwards, like _CREDS.
     monkeypatch.setattr(main._EXECUTOR, "_creds", main._EXECUTOR._creds)
@@ -150,8 +154,8 @@ def test_unlock_keeps_the_executor(tmp_path: Path, monkeypatch) -> None:
     c = TestClient(main.app)
     r = c.post(
         "/creds/unlock",
-        headers=AUTH,
-        json={"path": str(tmp_path / "new" / "c.enc"), "password": "p", "create_if_missing": True},
+        headers=CONTROL,
+        json={"path": str(tmp_path / "c.enc"), "password": "p", "create_if_missing": True},
     )
     assert r.status_code == 200
     assert main._EXECUTOR is before
@@ -179,15 +183,16 @@ def test_store_write_failure_is_500_and_keeps_state(tmp_path: Path, monkeypatch)
 
 def test_unlock_create_in_unusable_folder_is_400(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    monkeypatch.setattr(main, "_CONTROL_TOKEN", CONTROL_TOKEN)
     monkeypatch.setattr(main, "_CREDS", None)
     blocker = tmp_path / "file"
     blocker.write_text("x")  # a file where the folder should be
     c = TestClient(main.app)
     r = c.post(
         "/creds/unlock",
-        headers=AUTH,
+        headers=CONTROL,
         json={"path": str(blocker / "sub" / "c.enc"), "password": "p", "create_if_missing": True},
     )
     assert r.status_code == 400
-    r = c.post("/creds/unlock", headers=AUTH, json={"path": "bad\x00path.enc", "password": "p"})
+    r = c.post("/creds/unlock", headers=CONTROL, json={"path": "bad\x00path.enc", "password": "p"})
     assert r.status_code == 400

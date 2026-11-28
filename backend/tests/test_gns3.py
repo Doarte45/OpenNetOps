@@ -167,7 +167,7 @@ def test_build_document_nodes_and_console():
 
 def test_build_document_links_and_interface_names():
     doc = _doc()
-    links = {l["link_id"]: l for l in doc["topology"]["links"]}
+    links = {link["link_id"]: link for link in doc["topology"]["links"]}
     assert set(links) == {"L1", "L2"}  # dangling link dropped
     # From the ports list, then port_name_format ("ether{port1}" -> ether3).
     assert links["L1"]["source_interface"] == "eth1"

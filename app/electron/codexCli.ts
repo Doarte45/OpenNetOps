@@ -12,11 +12,11 @@
 // through a shell, so a codex.cmd is resolved to that native binary
 // (resolveNpmShim).
 
-import { app } from "electron";
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, extname, join } from "node:path";
+import { cliPathStore } from "./harnessStores";
 
 /** The Codex version the harness was built and tested against. The app-server
  *  protocol it speaks (dynamic tools in particular) is still experimental, so
@@ -36,27 +36,10 @@ const isWindows = process.platform === "win32";
 const exe = isWindows ? "codex.exe" : "codex";
 const npmShim = "codex.cmd";
 
-function configFilePath(): string {
-  return join(app.getPath("userData"), "codex-cli.json");
-}
+const configuredPath = cliPathStore("codex-cli.json", "codex");
 
-export function readConfiguredPath(): string | null {
-  try {
-    const p = configFilePath();
-    if (!existsSync(p)) return null;
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as { path?: unknown };
-    return typeof parsed.path === "string" && parsed.path.trim() ? parsed.path : null;
-  } catch (e) {
-    console.warn("[codex] failed to read codex-cli.json:", e);
-    return null;
-  }
-}
-
-export function writeConfiguredPath(path: string | null): void {
-  const p = configFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, JSON.stringify(path ? { path } : {}, null, 2), "utf-8");
-  renameSync(tmp, p);
+export async function writeConfiguredPath(path: string | null): Promise<void> {
+  await configuredPath.write(path);
   cached = null;
 }
 
@@ -155,7 +138,7 @@ let cached: CodexCliStatus | null = null;
  *  configured path; a missing/broken result is rechecked on each call. */
 export async function codexCliStatus(force = false): Promise<CodexCliStatus> {
   if (!force && cached?.state === "ok") return cached;
-  const configured = readConfiguredPath();
+  const configured = await configuredPath.read();
   const candidates: Array<{ path: string; source: Source }> = [];
   if (configured) candidates.push({ path: configured, source: "configured" });
   for (const p of pathLocations()) candidates.push({ path: p, source: "path" });

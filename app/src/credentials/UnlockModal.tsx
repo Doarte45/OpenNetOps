@@ -1,18 +1,28 @@
 import { useEffect, useState } from "react";
-import type { SidecarClient } from "../lib/sidecar";
 
 interface Props {
-  sidecar: SidecarClient;
   /** Why the prompt appeared, e.g. "The agent wants to run commands on r1." */
   context?: string;
   onUnlocked(path: string, refs: string[]): void;
   onCancel(): void;
 }
 
-const STORAGE_KEY = "opennetops.credPath";
+/** Where the renderer kept the Vault path before Electron main remembered
+ *  it. Now only a starting point for the file dialog. */
+const LEGACY_STORAGE_KEY = "opennetops.credPath";
 
-export function UnlockModal({ sidecar, context, onUnlocked, onCancel }: Props) {
-  const [path, setPath] = useState<string>(() => localStorage.getItem(STORAGE_KEY) ?? "");
+function legacyPath(): string | undefined {
+  try {
+    return localStorage.getItem(LEGACY_STORAGE_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function UnlockModal({ context, onUnlocked, onCancel }: Props) {
+  // Main decides which file the Vault is: the one it remembered from the last
+  // unlock, or one the user picks in its native dialog. The path can't be typed.
+  const [path, setPath] = useState<string>("");
   const [password, setPassword] = useState("");
   const [createIfMissing, setCreateIfMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -26,9 +36,27 @@ export function UnlockModal({ sidecar, context, onUnlocked, onCancel }: Props) {
     return () => document.removeEventListener("keydown", onKey);
   }, [onCancel]);
 
+  useEffect(() => {
+    let live = true;
+    window.api
+      .rememberedCredPath()
+      .then((p) => {
+        if (live && p) setPath((cur) => cur || p);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
   async function pickFile() {
-    const p = await window.api.pickCredPath();
-    if (p) setPath(p);
+    setError(null);
+    try {
+      const p = await window.api.pickCredPath(path || legacyPath());
+      if (p) setPath(p);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function unlock() {
@@ -36,9 +64,17 @@ export function UnlockModal({ sidecar, context, onUnlocked, onCancel }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const { refs } = await sidecar.unlockCreds(path, password, createIfMissing);
-      localStorage.setItem(STORAGE_KEY, path);
-      onUnlocked(path, refs);
+      const result = await window.api.unlockCreds(path, password, createIfMissing);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      try {
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+      } catch {
+        /* storage unavailable: nothing to clean up */
+      }
+      onUnlocked(path, result.refs);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -64,8 +100,9 @@ export function UnlockModal({ sidecar, context, onUnlocked, onCancel }: Props) {
         <div style={{ display: "flex", gap: 6 }}>
           <input
             value={path}
-            onChange={(e) => setPath(e.target.value)}
-            placeholder="C:\path\to\creds.enc"
+            readOnly
+            placeholder="Choose a file with Browse…"
+            title={path || undefined}
           />
           <button className="reject" onClick={pickFile}>Browse…</button>
         </div>

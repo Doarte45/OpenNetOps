@@ -4,13 +4,14 @@ import { SidecarClient } from "./lib/sidecar";
 import { ChatPanel } from "./agent/ChatPanel";
 import { UnlockModal } from "./credentials/UnlockModal";
 import { CredentialManagerModal } from "./credentials/CredentialManagerModal";
-import { createAgent, harnessOfAgent, isCliAgent, type ChatAgent } from "./agent/agent";
+import { createAgent, isCliAgent, type ChatAgent } from "./agent/agent";
+import { useAgentModelSync } from "./agent/useAgentModelSync";
 import { harnessOf, useChatSessions, type ChatSession } from "./agent/chatSessionStore";
 import { ThreadInbox } from "./agent/ThreadInbox";
 import { threadDevices, useThreadActivity } from "./agent/threads";
 import { useCatalogInfo, useModels } from "./agent/modelStore";
 import { ModelManagerModal } from "./agent/ModelManagerModal";
-import { buildModel, effectiveThinkingLevel, reasoningSupport } from "./agent/models";
+import { effectiveThinkingLevel, reasoningSupport } from "./agent/models";
 import { generateChatTitle } from "./agent/titleGenerator";
 import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/tools";
 import { NodePalette } from "./editor/NodePalette";
@@ -35,7 +36,11 @@ import {
 import type { Gns3Project } from "./types/api";
 import { Inspector } from "./editor/Inspector";
 import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
-import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
+import { ActivityBar, PanelHeader, SIDE_VIEW_LABELS, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { BrandMark } from "./ui/BrandMark";
+import { notify, notifyError } from "./ui/notify";
+import { AGENT_BUSY_MESSAGE, confirmDiscard, confirmStopRun as askStopRun } from "./appPrompts";
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { StatePanel } from "./stateCheck/StatePanel";
 import { resetStateCheck, useStateCheck } from "./stateCheck/stateCheckStore";
@@ -48,29 +53,12 @@ import { HelpOverlay } from "./editor/HelpOverlay";
 import { MOD } from "./editor/shortcuts";
 import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
+import { removeSelectionAfter } from "./editor/removeSelection";
 import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
+import { conversationOf, withSystemOf } from "./agent/transcript";
 import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
-
-/** The app mark: a hub with four spokes, same as build/icon.svg. */
-function BrandMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true">
-      <g stroke="var(--accent)" strokeWidth="5" strokeLinecap="round">
-        <line x1="32" y1="32" x2="12" y2="12" />
-        <line x1="32" y1="32" x2="52" y2="12" />
-        <line x1="32" y1="32" x2="12" y2="52" />
-        <line x1="32" y1="32" x2="52" y2="52" />
-      </g>
-      <circle cx="12" cy="12" r="7" fill="var(--accent)" />
-      <circle cx="52" cy="12" r="7" fill="var(--accent)" />
-      <circle cx="12" cy="52" r="7" fill="var(--accent)" />
-      <circle cx="52" cy="52" r="7" fill="var(--accent)" />
-      <circle cx="32" cy="32" r="10" fill="var(--warn)" />
-    </svg>
-  );
-}
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -515,21 +503,15 @@ export function App() {
   // one; anything that writes a transcript must check they belong together.
   const agentSessionRef = useRef(new WeakMap<ChatAgent, string>());
   sessionInitialMessagesRef.current = activeSession?.messages ?? [];
-  // The thread's harness picks the agent implementation, and the model
-  // settings shown (each harness keeps its own).
+  // The thread's harness picks the agent and its model settings.
   const activeHarness = harnessOf(activeSession);
-  // The harness whose model settings are loaded (lags during a switch).
-  const modelsHarness = useModels((s) => s.settingsFor);
-  useEffect(() => {
-    void useModels.getState().setHarness(activeHarness);
-  }, [activeHarness]);
 
   useEffect(() => {
     if (!sidecar || !runner || !activeSessionId) {
       setAgent(null);
       return;
     }
-    const next = createAgent({
+    const next: ChatAgent = createAgent({
       harness: activeHarness,
       sessionId: activeSessionId,
       sidecar,
@@ -546,8 +528,13 @@ export function App() {
     const seed = sessionInitialMessagesRef.current;
     if (Array.isArray(seed) && seed.length > 0) {
       // The agent's message format is the same shape we persisted, so we can
-      // cast without conversion.
-      (next.state as { messages: unknown[] }).messages = repairQuickActionCalls(seed);
+      // cast without conversion. The new agent's transcript already starts
+      // with its system message (the current prompt and tools); keep it in
+      // front, since saved chats carry no system message of their own.
+      (next.state as { messages: unknown[] }).messages = withSystemOf(
+        next.state.messages,
+        repairQuickActionCalls(seed),
+      );
     }
     agentKeyRef.current++;
     agentSessionRef.current.set(next, activeSessionId);
@@ -555,9 +542,9 @@ export function App() {
     // The agent belongs to one chat on one sidecar. When either changes, its
     // run must end here: otherwise it keeps running unseen, its approvals pop
     // up in the next chat (where Approve would run *its* commands), and Stop
-    // no longer reaches it. The Claude Code and Codex harnesses also hold a
-    // CLI session per chat: dispose() closes it and settles its run without
-    // writing into the chat that's active now (abort() would).
+    // no longer reaches it. A CLI harness also holds a session per chat:
+    // dispose() closes it and settles its run without writing into the
+    // chat that's active now (abort() would).
     return () => {
       if (isCliAgent(next)) next.dispose();
       else next.abort();
@@ -566,25 +553,8 @@ export function App() {
   }, [sidecar, runner, activeSessionId, activeHarness, requestApproval, cancelApprovals]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
-  // AgentState.model and .thinkingLevel are mutable and consulted for the next
-  // turn, so swapping them mid-conversation just changes what subsequent
-  // prompts use — analogous to seeding agent.state.messages by assignment.
-  useEffect(() => {
-    if (!agent || !sidecar) return;
-    // Right after a switch between threads on different harnesses, the
-    // store still holds the other harness's model until it re-hydrates.
-    if (harnessOfAgent(agent) !== modelsHarness) return;
-    if (isCliAgent(agent)) {
-      agent.configure(selectedModel, effectiveLevel);
-      return;
-    }
-    (agent.state as { model: unknown }).model = buildModel(
-      selectedModel,
-      selectedInfo,
-      sidecar.chatBaseUrl,
-    );
-    (agent.state as { thinkingLevel: unknown }).thinkingLevel = effectiveLevel;
-  }, [agent, sidecar, modelsHarness, selectedModel, selectedInfo, effectiveLevel]);
+  const chatBaseUrl = sidecar?.chatBaseUrl ?? null;
+  useAgentModelSync({ agent, chatBaseUrl, activeHarness, selectedModel, selectedInfo, effectiveLevel });
 
   // ---- title generation: dedup in-flight requests across renders ----
   const titleInFlightRef = useRef<Set<string>>(new Set());
@@ -644,10 +614,8 @@ export function App() {
       if (titleInFlightRef.current.has(sessionId)) return;
       titleInFlightRef.current.add(sessionId);
       try {
-        const harness = harnessOf(
-          useChatSessions.getState().sessions.find((s) => s.id === sessionId),
-        );
-        const title = await generateChatTitle(sc, messagesSnapshot, harness);
+        const session = useChatSessions.getState().sessions.find((s) => s.id === sessionId);
+        const title = await generateChatTitle(sc, messagesSnapshot, harnessOf(session));
         await markTitleGenerated(sessionId, title ?? undefined);
       } catch (e) {
         console.warn("[title] generation failed:", e);
@@ -690,7 +658,7 @@ export function App() {
           if (!live || live.titleGenerated === true) return;
           if (agent.state.isStreaming) return;
           if (titleInFlightRef.current.has(sessionId)) return;
-          const liveMessages = (agent.state.messages ?? []) as unknown[];
+          const liveMessages = conversationOf(agent.state.messages ?? []);
           void runTitleGeneration(liveMessages);
         }, TITLE_IDLE_MS);
       }
@@ -698,7 +666,7 @@ export function App() {
 
     const flush = () => {
       timer = null;
-      const messages = (agent.state.messages ?? []) as unknown[];
+      const messages = conversationOf(agent.state.messages ?? []);
       // By id, not "active": this also runs from the cleanup after a chat
       // switch, when the active chat is already the new one.
       const updated = updateSessionMessages(sessionId, messages);
@@ -760,9 +728,8 @@ export function App() {
   compactingRef.current = compacting;
   const agentBusy = agentRunning || pendingApproval !== null || compacting;
   /** Ask before abandoning a live run; true means go ahead. */
-  function confirmStopRun(): boolean {
-    if (!agentBusy) return true;
-    return confirm("The agent is still running in this thread. Stop it and continue?");
+  function confirmStopRun(): Promise<boolean> {
+    return askStopRun(agentBusy);
   }
   /** End the live run now (the agent effect's cleanup would also do this on a
    *  chat switch, but some callers change the topology first). */
@@ -775,8 +742,8 @@ export function App() {
     pendingUnlockRef.current?.settle(false);
   }, [cancelApprovals]);
 
-  function onNewThread() {
-    if (!confirmStopRun()) return;
+  async function onNewThread() {
+    if (!(await confirmStopRun())) return;
     stopRun();
     newSessionForPath(tFilePath);
   }
@@ -785,26 +752,26 @@ export function App() {
   async function onOpenThread(session: ChatSession) {
     if (session.id === activeSessionId) return;
     if (session.topologyPath === tFilePath) {
-      if (!confirmStopRun()) return;
+      if (!(await confirmStopRun())) return;
       stopRun();
       switchTo(session.id);
       return;
     }
     if (session.topologyPath === null) {
-      alert("This thread belongs to an unsaved project that is no longer open.");
+      notify("This thread belongs to an unsaved project that is no longer open.");
       return;
     }
     // A running agent reads whatever topology is on the canvas, so it must
     // not outlive a switch to another file.
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes to this topology?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty, "Discard unsaved changes to this topology?"))) return;
     stopRun();
     try {
       const file = await window.api.openTopologyPath(session.topologyPath);
       loadFromJSON(JSON.parse(file.contents), file.path);
       switchTo(session.id);
     } catch (e) {
-      alert(`Couldn't open ${session.topologyPath}: ${e}`);
+      notifyError(`Couldn't open ${session.topologyPath}: ${e}`);
     }
   }
 
@@ -886,8 +853,8 @@ export function App() {
 
   // ---- file menu actions ----
   async function onOpen() {
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     const file = await window.api.openTopologyFile();
     if (!file) return;
     stopRun();
@@ -901,7 +868,7 @@ export function App() {
       // The onTopologyOpened broadcast from main also fires here; that handler
       // is what spawns the fresh chat for this file.
     } catch (e) {
-      alert(`Failed to parse topology JSON: ${e}`);
+      notifyError(`Failed to parse topology JSON: ${e}`);
     }
   }
   function onOpenGns3() {
@@ -912,8 +879,8 @@ export function App() {
    *  stays linked to the GNS3 project. */
   async function openGns3Project(project: Gns3Project): Promise<void> {
     if (!sidecar) throw new Error("The sidecar is not running yet.");
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     const defaults = loadTemplateDefaults();
     const doc = await sidecar.gns3Import(project.project_id, vendorOverrides(defaults));
     applyCredentialDefaults(doc, defaults);
@@ -927,8 +894,8 @@ export function App() {
     setGns3ModalOpen(false);
   }
   async function onOpenExample() {
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     stopRun();
     try {
       const file = await window.api.openExampleTopology();
@@ -936,7 +903,7 @@ export function App() {
       loadFromJSON(JSON.parse(file.contents), null);
       newSessionForPath(null);
     } catch (e) {
-      alert(`Failed to open the example topology: ${e}`);
+      notifyError(`Failed to open the example topology: ${e}`);
     }
   }
   async function onSave(): Promise<boolean> {
@@ -955,7 +922,7 @@ export function App() {
       }
       return true;
     } catch (e) {
-      alert(`Failed to save: ${e}`);
+      notifyError(`Failed to save: ${e}`);
       return false;
     }
   }
@@ -971,12 +938,12 @@ export function App() {
         await rebindOperationsToPath(saved);
       }
     } catch (e) {
-      alert(`Failed to save: ${e}`);
+      notifyError(`Failed to save: ${e}`);
     }
   }
-  function onNew() {
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+  async function onNew() {
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     stopRun();
     window.api.resetTopologyPath();
     newProject();
@@ -1043,7 +1010,7 @@ export function App() {
         void onOpen();
       } else if (key === "n") {
         e.preventDefault();
-        onNew();
+        void onNew();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -1094,7 +1061,7 @@ export function App() {
       group: "File",
       title: "Refresh from GNS3",
       run: () =>
-        void refreshFromGns3().catch((e) => alert(e instanceof Error ? e.message : String(e))),
+        void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))),
     },
     { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
@@ -1106,11 +1073,7 @@ export function App() {
       group: "Edit",
       title: "Delete selection",
       shortcut: "Del",
-      run: () => {
-        const s = useTopology.getState();
-        const ids = s.selection.filter((x) => x.kind === "node").map((x) => x.id);
-        if (confirmGns3Removal(ids)) s.removeSelected();
-      },
+      run: () => void removeSelectionAfter(confirmGns3Removal, () => useTopology.getState().removeSelected()),
     },
     { id: "tool.select", group: "Tools", title: "Select tool", shortcut: "1", run: () => useTopology.getState().setToolMode("select") },
     { id: "tool.pan", group: "Tools", title: "Pan tool", shortcut: "2", run: () => useTopology.getState().setToolMode("pan") },
@@ -1258,7 +1221,6 @@ export function App() {
 
       {sidecar && pendingUnlock && (
         <UnlockModal
-          sidecar={sidecar}
           context={pendingUnlock.context}
           onUnlocked={(path, refs) => {
             setCredPath(path);
@@ -1289,6 +1251,7 @@ export function App() {
         />
         {panelOpen && (
           <>
+            <ErrorBoundary key={sideView} name={`${SIDE_VIEW_LABELS[sideView]} panel`} fallbackClassName="side-panel">
             {sideView === "threads" && (
               <ThreadInbox
                 topologyPath={tFilePath}
@@ -1337,11 +1300,13 @@ export function App() {
                 header={<PanelHeader view="operations" onCollapse={togglePanel} />}
               />
             )}
+            </ErrorBoundary>
             <div className="col-resizer" onMouseDown={startColResize("panel")} />
           </>
         )}
         <div className="canvas-area">
         <div className="canvas-main">
+        <ErrorBoundary name="Canvas" fallbackClassName="canvas-host">
         <CanvasToolbar />
         <Canvas
           onToggleInterfaceLabels={() => {
@@ -1369,7 +1334,7 @@ export function App() {
             const busy = () =>
               agent.state.isStreaming || !!pendingApprovalRef.current || compactingRef.current;
             if (busy()) {
-              alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+              notify(AGENT_BUSY_MESSAGE);
               return;
             }
             const sessionId = agentSessionRef.current.get(agent) ?? null;
@@ -1378,7 +1343,7 @@ export function App() {
               // while a run or approval started.
               canStart: () => {
                 if (!busy()) return true;
-                alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+                notify(AGENT_BUSY_MESSAGE);
                 return false;
               },
               onStarted: () => setTranscriptTick((t) => t + 1),
@@ -1390,15 +1355,18 @@ export function App() {
               // so the auto-flush in the messages-mirroring effect never
               // sees these. Mirror to the session store + disk explicitly.
               if (!sessionId) return;
-              const msgs = (agent.state.messages ?? []) as unknown[];
+              const msgs = conversationOf(agent.state.messages ?? []);
               const updated = updateSessionMessages(sessionId, msgs);
               if (updated && updated.topologyPath !== null) void persistSession(sessionId);
             });
           }}
         />
+        </ErrorBoundary>
         {tSelection.length > 0 && (
           <aside className="inspector-float" aria-label="Inspector">
-            <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+            <ErrorBoundary name="Inspector">
+              <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+            </ErrorBoundary>
           </aside>
         )}
         </div>
@@ -1410,6 +1378,7 @@ export function App() {
           className="right-col"
           style={{ display: agentPanelOpen ? undefined : "none" }}
         >
+          <ErrorBoundary name="Chat panel">
           {agent && sidecar ? (
             <ChatPanel
               key={agentKeyRef.current}
@@ -1436,6 +1405,7 @@ export function App() {
               )}
             </div>
           )}
+          </ErrorBoundary>
         </div>
       </div>
     </div>

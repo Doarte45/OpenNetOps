@@ -16,7 +16,6 @@ from fastapi.testclient import TestClient
 
 from opennetops_backend import main
 
-
 TOKEN = "test-sidecar-token"
 
 

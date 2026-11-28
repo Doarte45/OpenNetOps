@@ -19,7 +19,11 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .vendors import CONSOLE_LOGIN_OPTIONAL_VENDORS, CONSOLE_ONLY_VENDORS, VENDOR_TO_DEVICE_TYPE
+from .vendors import (
+    CONSOLE_LOGIN_OPTIONAL_VENDORS,
+    CONSOLE_ONLY_VENDORS,
+    VENDOR_TO_DEVICE_TYPE,
+)
 
 Transport = Literal["ssh", "console"]
 

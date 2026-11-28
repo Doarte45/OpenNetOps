@@ -1,0 +1,998 @@
+[
+  {
+    "type": "cycle",
+    "from": "src/agent/operationRunner.ts",
+    "to": "src/agent/tools.ts",
+    "unresolvedTo": "./tools",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/agent/tools.ts",
+        "dependencyTypes": [
+          "local",
+          "type-only",
+          "import"
+        ]
+      },
+      {
+        "name": "src/agent/operationRunner.ts",
+        "dependencyTypes": [
+          "local",
+          "type-only",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/agent/tools.ts",
+    "to": "src/stateCheck/stateCheckStore.ts",
+    "unresolvedTo": "../stateCheck/stateCheckStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/stateCheck/stateCheckStore.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/agent/operationRunner.ts",
+        "dependencyTypes": [
+          "local",
+          "type-only",
+          "import"
+        ]
+      },
+      {
+        "name": "src/agent/tools.ts",
+        "dependencyTypes": [
+          "local",
+          "type-only",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/editor/autoLayout.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "./topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/editor/topologyStore.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/editor/autoLayout.ts",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/editor/Inspector.tsx",
+    "to": "src/gns3/Gns3TemplatePicker.tsx",
+    "unresolvedTo": "../gns3/Gns3TemplatePicker",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/gns3/Gns3TemplatePicker.tsx",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      },
+      {
+        "name": "src/editor/Inspector.tsx",
+        "dependencyTypes": [
+          "local",
+          "import"
+        ]
+      }
+    ]
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/agent.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/ChatPanel.tsx",
+    "to": "src/stateCheck/StateCheckCard.tsx",
+    "unresolvedTo": "../stateCheck/StateCheckCard",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/EntityLink.tsx",
+    "to": "src/editor/canvasBridge.ts",
+    "unresolvedTo": "../editor/canvasBridge",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/EntityLink.tsx",
+    "to": "src/editor/canvasHighlight.ts",
+    "unresolvedTo": "../editor/canvasHighlight",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/EntityLink.tsx",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/entityRefs.test.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/entityRefs.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.test.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/editor/autoLayout.ts",
+    "unresolvedTo": "../editor/autoLayout",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/editor/interfaces.ts",
+    "unresolvedTo": "../editor/interfaces",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/editor/symbols.ts",
+    "unresolvedTo": "../editor/symbols",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/gns3/gns3Store.ts",
+    "unresolvedTo": "../gns3/gns3Store",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/gns3/gns3Sync.ts",
+    "unresolvedTo": "../gns3/gns3Sync",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/gns3/Gns3TemplatePicker.tsx",
+    "unresolvedTo": "../gns3/Gns3TemplatePicker",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/stateCheck/digest.ts",
+    "unresolvedTo": "../stateCheck/digest",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/agent/tools.ts",
+    "to": "src/stateCheck/stateCheckStore.ts",
+    "unresolvedTo": "../stateCheck/stateCheckStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Canvas.tsx",
+    "to": "src/agent/quickActions.ts",
+    "unresolvedTo": "../agent/quickActions",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Canvas.tsx",
+    "to": "src/gns3/gns3Store.ts",
+    "unresolvedTo": "../gns3/gns3Store",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Canvas.tsx",
+    "to": "src/gns3/gns3Sync.ts",
+    "unresolvedTo": "../gns3/gns3Sync",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Canvas.tsx",
+    "to": "src/gns3/Gns3SyncBar.tsx",
+    "unresolvedTo": "../gns3/Gns3SyncBar",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Canvas.tsx",
+    "to": "src/gns3/Gns3TemplatePicker.tsx",
+    "unresolvedTo": "../gns3/Gns3TemplatePicker",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Canvas.tsx",
+    "to": "src/stateCheck/LensControl.tsx",
+    "unresolvedTo": "../stateCheck/LensControl",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/DeviceEdge.tsx",
+    "to": "src/stateCheck/canvasLens.tsx",
+    "unresolvedTo": "../stateCheck/canvasLens",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/DeviceNode.tsx",
+    "to": "src/agent/runtimeStatusStore.ts",
+    "unresolvedTo": "../agent/runtimeStatusStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/DeviceNode.tsx",
+    "to": "src/agent/threads.ts",
+    "unresolvedTo": "../agent/threads",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/DeviceNode.tsx",
+    "to": "src/gns3/gns3Store.ts",
+    "unresolvedTo": "../gns3/gns3Store",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/DeviceNode.tsx",
+    "to": "src/stateCheck/canvasLens.tsx",
+    "unresolvedTo": "../stateCheck/canvasLens",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Inspector.tsx",
+    "to": "src/gns3/gns3Store.ts",
+    "unresolvedTo": "../gns3/gns3Store",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Inspector.tsx",
+    "to": "src/gns3/gns3Sync.ts",
+    "unresolvedTo": "../gns3/gns3Sync",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Inspector.tsx",
+    "to": "src/gns3/Gns3TemplatePicker.tsx",
+    "unresolvedTo": "../gns3/Gns3TemplatePicker",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/Inspector.tsx",
+    "to": "src/gns3/templateDefaults.ts",
+    "unresolvedTo": "../gns3/templateDefaults",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/editor/OperationHistoryPanel.tsx",
+    "to": "src/agent/operationHistoryStore.ts",
+    "unresolvedTo": "../agent/operationHistoryStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/gns3.test.ts",
+    "to": "src/editor/readiness.ts",
+    "unresolvedTo": "../editor/readiness",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/gns3.test.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/gns3Store.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/gns3Sync.test.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/gns3Sync.ts",
+    "to": "src/editor/symbols.ts",
+    "unresolvedTo": "../editor/symbols",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/gns3Sync.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/Gns3SyncBar.tsx",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/Gns3TemplatePicker.tsx",
+    "to": "src/editor/Inspector.tsx",
+    "unresolvedTo": "../editor/Inspector",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/gns3/templateDefaults.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/checks.test.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/checks.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/digest.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/StateCheckCard.tsx",
+    "to": "src/agent/tools.ts",
+    "unresolvedTo": "../agent/tools",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/StateCheckCard.tsx",
+    "to": "src/editor/canvasHighlight.ts",
+    "unresolvedTo": "../editor/canvasHighlight",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.test.ts",
+    "to": "src/agent/operationHistoryStore.ts",
+    "unresolvedTo": "../agent/operationHistoryStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.test.ts",
+    "to": "src/agent/operationRunner.ts",
+    "unresolvedTo": "../agent/operationRunner",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.test.ts",
+    "to": "src/agent/runtimeStatusStore.ts",
+    "unresolvedTo": "../agent/runtimeStatusStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.test.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.test.ts",
+    "to": "src/gns3/gns3Store.ts",
+    "unresolvedTo": "../gns3/gns3Store",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.ts",
+    "to": "src/agent/modelStore.ts",
+    "unresolvedTo": "../agent/modelStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.ts",
+    "to": "src/agent/operationRunner.ts",
+    "unresolvedTo": "../agent/operationRunner",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.ts",
+    "to": "src/agent/sidecarComplete.ts",
+    "unresolvedTo": "../agent/sidecarComplete",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.ts",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/stateCheckStore.ts",
+    "to": "src/gns3/gns3Store.ts",
+    "unresolvedTo": "../gns3/gns3Store",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/StatePanel.tsx",
+    "to": "src/agent/Markdown.tsx",
+    "unresolvedTo": "../agent/Markdown",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/StatePanel.tsx",
+    "to": "src/agent/operationRunner.ts",
+    "unresolvedTo": "../agent/operationRunner",
+    "dependencyTypes": [
+      "local",
+      "type-only",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/StatePanel.tsx",
+    "to": "src/editor/canvasHighlight.ts",
+    "unresolvedTo": "../editor/canvasHighlight",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/stateCheck/StatePanel.tsx",
+    "to": "src/editor/topologyStore.ts",
+    "unresolvedTo": "../editor/topologyStore",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "no-cross-feature"
+    }
+  }
+]

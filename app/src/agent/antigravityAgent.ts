@@ -19,20 +19,28 @@
 // resume that failed) are replayed into the next user message, and the
 // topology is sent whenever it changed.
 
+import type { TSchema } from "typebox";
+import { objAt, strAt, type Params } from "../lib/wire";
 import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type {
   AssistantMessage,
-  ImageContent,
   TextContent,
   ThinkingContent,
   ToolCall,
-  ToolResultMessage,
   UserMessage,
+  JsonObject,
 } from "@earendil-works/pi-ai";
-import type { AntigravityToolCall, AntigravityUserContent, ClaudeToolResult } from "../types/api";
-import { describeMessages, emptyUsage, isQuickAction } from "./claudeAgent";
+import type { AntigravityToolCall, AntigravityUserContent } from "../types/api";
+import {
+  describeMessages,
+  emptyUsage,
+  isQuickAction,
+  runAgentTool,
+  STOPPED_RESULT,
+} from "./cliAgentShared";
 import type { ModelOption, ThinkingLevel } from "./models";
-import { formatTopology, isRejected, type TopologyView } from "./tools";
+import { CliAgentBase } from "./cliAgentBase";
+import { formatTopology, type TopologyView } from "./topologyView";
 
 const DEFAULT_CONTEXT_WINDOW = 1_048_576;
 /** How long a new prompt waits for an interrupted turn to wind down. */
@@ -47,7 +55,7 @@ interface AntigravityAgentOptions {
   /** Chat session id; main maps it to an agy session. */
   key: string;
   systemPrompt: string;
-  tools: AgentTool<any>[];
+  tools: AgentTool<TSchema>[];
   getTopology: () => TopologyView;
   model: ModelOption;
   thinkingLevel: ThinkingLevel;
@@ -58,7 +66,6 @@ interface Run {
   reject(e: Error): void;
 }
 
-type Params = Record<string, any>;
 
 /** ACP's per-turn usage → pi usage. agy counts cached tokens apart from
  *  inputTokens already (input + cached read + output = total), as pi does.
@@ -74,13 +81,14 @@ export function usageFrom(u: Params | null | undefined, target: AssistantMessage
 }
 
 /** agy adds a `toolSummary` to every call's arguments. */
-function cleanArgs(args: unknown): Record<string, unknown> {
+/** Tool arguments as agy sent them (parsed JSON), minus its toolSummary. */
+function cleanArgs(args: unknown): JsonObject {
   if (!args || typeof args !== "object" || Array.isArray(args)) return {};
-  const { toolSummary: _summary, ...rest } = args as Record<string, unknown>;
+  const { toolSummary: _summary, ...rest } = args as JsonObject;
   return rest;
 }
 
-export class AntigravityAgent {
+export class AntigravityAgent extends CliAgentBase {
   readonly harness = "antigravity" as const;
 
   /** Mirrors pi's AgentState closely enough for ChatPanel and App. */
@@ -89,17 +97,14 @@ export class AntigravityAgent {
     streamingMessage?: AgentMessage;
     isStreaming: boolean;
     model: { id: string; name: string; contextWindow: number };
-    tools: AgentTool<any>[];
+    tools: AgentTool<TSchema>[];
     thinkingLevel: ThinkingLevel;
   };
 
   private readonly opts: AntigravityAgentOptions;
-  private listeners = new Set<(e: AgentEvent) => void>();
   private offIpc: Array<() => void> = [];
   private started: Promise<void> | null = null;
   private run: Run | null = null;
-  /** Messages sent while running; delivered when the run ends (continue()). */
-  private queue: UserMessage[] = [];
   /** Set after Stop/rejection: drop events until the cut-off turn ends. */
   private draining: Promise<void> | null = null;
   private endDrain: (() => void) | null = null;
@@ -107,17 +112,12 @@ export class AntigravityAgent {
   private lastTopology: string | null = null;
   /** ACP toolCallIds already shown (agy repeats tool_call updates). */
   private seenCalls = new Set<string>();
-  /** Tool results waiting for their assistant message to be committed. */
-  private heldResults: ToolResultMessage[] = [];
   /** The turn's last assistant message, which gets the turn's usage. */
   private usageTarget: AssistantMessage | null = null;
   private configured: { model: string; thinkingLevel: ThinkingLevel };
-  private toolAbort = new AbortController();
-  /** Tail of the queue of executionMode "sequential" tools (the approval-gated
-   *  ones): only one approval can be on screen at a time. */
-  private sequentialTail: Promise<void> = Promise.resolve();
 
   constructor(opts: AntigravityAgentOptions) {
+    super();
     this.opts = opts;
     this.configured = { model: opts.model.id, thinkingLevel: opts.thinkingLevel };
     this.state = {
@@ -138,11 +138,6 @@ export class AntigravityAgent {
 
   // ---------------- pi Agent surface ----------------
 
-  subscribe(listener: (e: AgentEvent) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
   async prompt(message: AgentMessage): Promise<void> {
     if (this.run) throw new Error("The agent is already running.");
     await this.draining;
@@ -154,32 +149,6 @@ export class AntigravityAgent {
       this.emit({ type: "agent_start" });
       this.deliver(user);
     });
-  }
-
-  async continue(): Promise<void> {
-    if (this.queue.length === 0) return;
-    const [first, ...rest] = this.queue;
-    this.queue = rest;
-    await this.prompt(first);
-  }
-
-  /** Queue a message typed while the agent is working (ACP has no steering);
-   *  ChatPanel's send() loop delivers it with continue() once the run ends. */
-  steer(message: AgentMessage): void {
-    this.queue.push(message as UserMessage);
-  }
-
-  hasQueuedMessages(): boolean {
-    return this.queue.length > 0;
-  }
-
-  clearAllQueues(): void {
-    this.queue = [];
-  }
-
-  abort(): void {
-    this.cutTurn();
-    this.finishRun();
   }
 
   // ---------------- harness-specific ----------------
@@ -226,10 +195,6 @@ export class AntigravityAgent {
   }
 
   // ---------------- internals ----------------
-
-  private emit(e: AgentEvent): void {
-    for (const l of this.listeners) l(e);
-  }
 
   /** Set up main's session and load the chat's agy session. */
   private ensureStarted(): Promise<void> {
@@ -322,10 +287,10 @@ export class AntigravityAgent {
     if (kind !== "update" || this.compacting) return;
     switch (p.sessionUpdate) {
       case "agent_message_chunk":
-        if (p.content?.type === "text") this.appendText("text", String(p.content.text ?? ""));
+        if (strAt(p, "content", "type") === "text") this.appendText("text", strAt(p, "content", "text") ?? "");
         break;
       case "agent_thought_chunk":
-        if (p.content?.type === "text") this.appendText("thinking", String(p.content.text ?? ""));
+        if (strAt(p, "content", "type") === "text") this.appendText("thinking", strAt(p, "content", "text") ?? "");
         break;
       case "tool_call":
       case "tool_call_update":
@@ -409,7 +374,7 @@ export class AntigravityAgent {
     const msg = this.state.streamingMessage as AssistantMessage | undefined;
     if (msg && msg.content.length === 0) this.state.streamingMessage = undefined;
     this.commitStreaming();
-    if (this.usageTarget) usageFrom(p.usage, this.usageTarget.usage);
+    if (this.usageTarget) usageFrom(objAt(p, "usage"), this.usageTarget.usage);
     if (p.stopReason === "refusal") {
       this.failRun(new Error("Antigravity: the model refused to continue."));
       return;
@@ -418,94 +383,35 @@ export class AntigravityAgent {
   }
 
   private async onToolCall(call: AntigravityToolCall): Promise<void> {
-    const stopped = (): Promise<void> =>
-      window.api.antigravity.toolResult(this.opts.key, call.callId, {
-        content: [{ type: "text", text: "Stopped by the user." }],
-        isError: true,
-      });
+    const api = window.api.antigravity;
     // A call that arrives after Stop or a rejection must not run: it could
     // pop an approval or touch devices after the user stopped the agent.
-    if (!this.run || this.draining) return stopped();
+    if (!this.run || this.draining) return api.toolResult(this.opts.key, call.callId, STOPPED_RESULT);
     const tool = this.opts.tools.find((t) => t.name === call.name);
     const signal = this.toolAbort.signal;
-    let release = () => {};
-    if (tool?.executionMode === "sequential") {
-      const prev = this.sequentialTail;
-      this.sequentialTail = new Promise<void>((r) => (release = r));
-      await prev;
-      if (signal.aborted) {
-        release();
-        return stopped();
-      }
-    }
+    const release = await this.sequential.enter(tool, signal);
+    if (!release) return api.toolResult(this.opts.key, call.callId, STOPPED_RESULT);
     try {
-      await this.executeTool(call, tool, signal);
+      const toolCallId = call.toolCallId;
+      // The tool_call update normally shows the call first; if it hasn't (or
+      // never will), show it now so the result has a call to follow.
+      if (!this.seenCalls.has(toolCallId)) {
+        this.onToolCallUpdate({ name: TOOL_PREFIX + call.name, toolCallId, rawInput: call.args });
+      }
+      this.emit({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args });
+      const run = { tool, toolCallId, name: call.name, args: call.args, signal, synced: "agySynced" as const };
+      const { result, msg, rejected } = await runAgentTool(run);
+      this.heldResults.push(msg);
+      this.flushResults();
+      this.emit({ type: "tool_execution_end", toolCallId, toolName: call.name, result: msg, isError: msg.isError } as AgentEvent);
+      await api.toolResult(this.opts.key, call.callId, result);
+      // A rejection at the approval prompt ends the run, as with pi.
+      if (rejected) {
+        this.cutTurn();
+        this.finishRun();
+      }
     } finally {
       release();
-    }
-  }
-
-  private async executeTool(
-    call: AntigravityToolCall,
-    tool: AntigravityAgentOptions["tools"][number] | undefined,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const toolCallId = call.toolCallId;
-    // The tool_call update normally shows the call first; if it hasn't (or
-    // never will), show it now so the result has a call to follow.
-    if (!this.seenCalls.has(toolCallId)) {
-      this.onToolCallUpdate({ name: TOOL_PREFIX + call.name, toolCallId, rawInput: call.args });
-    }
-    this.emit({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args });
-    let result: ClaudeToolResult;
-    let details: unknown = null;
-    try {
-      if (!tool) throw new Error(`unknown tool: ${call.name}`);
-      const out = await tool.execute(toolCallId, call.args as never, signal);
-      details = out.details;
-      result = {
-        content: out.content.map((c) =>
-          c.type === "text" ? { type: "text", text: c.text } : { type: "image", data: c.data, mimeType: c.mimeType },
-        ),
-      };
-    } catch (e) {
-      result = { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true };
-    }
-    const msg: Synced<ToolResultMessage> = {
-      role: "toolResult",
-      toolCallId,
-      toolName: call.name,
-      content: result.content.map((c) =>
-        c.type === "text"
-          ? ({ type: "text", text: c.text } as TextContent)
-          : ({ type: "image", data: c.data, mimeType: c.mimeType } as ImageContent),
-      ),
-      details,
-      isError: !!result.isError,
-      timestamp: Date.now(),
-      agySynced: true,
-    };
-    this.heldResults.push(msg);
-    this.flushResults();
-    this.emit({ type: "tool_execution_end", toolCallId, toolName: call.name, result: msg, isError: msg.isError } as AgentEvent);
-    await window.api.antigravity.toolResult(this.opts.key, call.callId, result);
-    // A rejection at the approval prompt ends the run, as with pi.
-    if (isRejected(details)) {
-      this.cutTurn();
-      this.finishRun();
-    }
-  }
-
-  /** Append held tool results once no assistant message is mid-stream, so
-   *  they always follow the message that called them. */
-  private flushResults(): void {
-    if (this.state.streamingMessage || this.heldResults.length === 0) return;
-    const results = this.heldResults;
-    this.heldResults = [];
-    this.state.messages = [...this.state.messages, ...results];
-    for (const r of results) {
-      this.emit({ type: "message_start", message: r });
-      this.emit({ type: "message_end", message: r });
     }
   }
 
@@ -522,13 +428,8 @@ export class AntigravityAgent {
     this.lastTopology = null;
   }
 
-  private abortTools(): void {
-    this.toolAbort.abort();
-    this.toolAbort = new AbortController();
-  }
-
   /** Stop the in-flight turn and ignore its remaining events. */
-  private cutTurn(): void {
+  protected cutTurn(): void {
     if (!this.run || this.draining) return;
     let done!: () => void;
     const drained = new Promise<void>((r) => (done = r));
@@ -545,7 +446,7 @@ export class AntigravityAgent {
     void window.api.antigravity.interrupt(this.opts.key);
   }
 
-  private settle(): Run | null {
+  protected settle(): Run | null {
     const run = this.run;
     this.run = null;
     this.compacting = false;
@@ -564,11 +465,4 @@ export class AntigravityAgent {
     return run;
   }
 
-  private finishRun(): void {
-    this.settle()?.resolve();
-  }
-
-  private failRun(e: unknown): void {
-    this.settle()?.reject(e instanceof Error ? e : new Error(String(e)));
-  }
 }

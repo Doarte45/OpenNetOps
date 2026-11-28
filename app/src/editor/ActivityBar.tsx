@@ -9,7 +9,7 @@ export type SideView = "threads" | "devices" | "state" | "issues" | "operations"
 
 export const SIDE_VIEWS: SideView[] = ["threads", "devices", "state", "issues", "operations"];
 
-const LABEL: Record<SideView, string> = {
+export const SIDE_VIEW_LABELS: Record<SideView, string> = {
   threads: "Threads",
   devices: "Devices",
   state: "State",
@@ -81,8 +81,8 @@ export function ActivityBar({ active, panelOpen, badges, onSelect }: Props) {
             key={view}
             className={`activity-item${selected ? " active" : ""}`}
             onClick={() => onSelect(view)}
-            title={`${LABEL[view]}${selected ? ` — click to hide (${MOD}+B)` : ""}`}
-            aria-label={LABEL[view]}
+            title={`${SIDE_VIEW_LABELS[view]}${selected ? ` — click to hide (${MOD}+B)` : ""}`}
+            aria-label={SIDE_VIEW_LABELS[view]}
             aria-pressed={selected}
           >
             {ICON[view]}
@@ -112,7 +112,7 @@ export function PanelHeader({
 }) {
   return (
     <div className="side-panel-header">
-      <span className="side-panel-title">{LABEL[view]}</span>
+      <span className="side-panel-title">{SIDE_VIEW_LABELS[view]}</span>
       {actions}
     </div>
   );

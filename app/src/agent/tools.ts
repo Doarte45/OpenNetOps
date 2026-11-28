@@ -21,6 +21,7 @@ import {
 import { nextInterfaceName } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import type { OperationRunner } from "./operationRunner";
+import { formatTopology, type TopologyView } from "./topologyView";
 import { useGns3 } from "../gns3/gns3Store";
 import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
@@ -56,31 +57,7 @@ export type ApprovalRequest =
 
 export type ApprovalHandler = (req: ApprovalRequest) => Promise<ApprovalDecision>;
 
-export interface DeviceSummary {
-  name: string;
-  vendor: string;
-  mgmt_ip: string;
-  tags: string[];
-  /** "console" when reached through a (GNS3) console rather than SSH. */
-  transport?: "ssh" | "console";
-  /** Live GNS3 run state ("started", "stopped", …) when known. */
-  gns3_status?: string | null;
-}
-
-export interface LinkSummary {
-  source: string; // device name
-  source_interface?: string;
-  target: string;
-  target_interface?: string;
-}
-
-export interface TopologyView {
-  devices: DeviceSummary[];
-  links: LinkSummary[];
-  /** Device names the user currently has selected on the canvas. The agent
-   *  should treat this as a default scope for ambiguous requests. */
-  selected_devices: string[];
-}
+export type { DeviceSummary, LinkSummary, TopologyView } from "./topologyView";
 
 interface BuildToolsOptions {
   sidecar: SidecarClient;
@@ -428,50 +405,11 @@ export function isRejected(details: unknown): details is RejectedDetails {
 
 /** Result for a change the user rejected. Returned rather than thrown, so the
  *  model gets a plain answer instead of a tool error. `terminate` ends the run
- *  when every call in the batch was rejected; shouldStopAfterTurn in agent.ts
+ *  when every call in the batch was rejected; finishTurn in agent.ts
  *  covers batches where another tool ran alongside. Either way the model gets
  *  no further turn to retry or argue. */
 export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {
   return { content: [{ type: "text", text }], details: { rejected: true }, terminate: true };
-}
-
-/** The topology as the agent reads it: devices, links with per-end interface
- *  names, and the canvas selection. list_devices returns this, and the Claude
- *  harness injects it into user messages (claudeAgent.ts). `extra` lines
- *  (e.g. GNS3 project details) go in their own paragraph before the canvas
- *  selection. */
-export function formatTopology(topo: TopologyView, extra: string[] = []): string {
-  const lines: string[] = [];
-  if (topo.devices.length === 0) {
-    lines.push("(no topology loaded)");
-  } else {
-    lines.push("Devices:");
-    for (const d of topo.devices) {
-      const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
-      const via =
-        d.transport === "console" ? ", via console" : d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
-      const run = d.gns3_status ? `, GNS3 node ${d.gns3_status}` : "";
-      lines.push(`- ${d.name} (${d.vendor}${via}${run})${tag}`);
-    }
-  }
-  if (topo.links.length > 0) {
-    lines.push("");
-    lines.push("Links:");
-    for (const l of topo.links) {
-      const a = l.source_interface ? `${l.source}:${l.source_interface}` : l.source;
-      const b = l.target_interface ? `${l.target}:${l.target_interface}` : l.target;
-      lines.push(`- ${a} ↔ ${b}`);
-    }
-  }
-  if (extra.length > 0) {
-    lines.push("");
-    lines.push(...extra);
-  }
-  if (topo.selected_devices.length > 0) {
-    lines.push("");
-    lines.push(`Selected on canvas: ${topo.selected_devices.join(", ")}`);
-  }
-  return lines.join("\n");
 }
 
 /** `current` with only x/y taken from `positioned` (matched by id); nodes

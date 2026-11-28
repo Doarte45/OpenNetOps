@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSupportedThinkingLevels, type Message, type Model } from "@earendil-works/pi-ai";
+import { getSupportedThinkingLevels, normalizeContext, type Message, type Model } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 import type { CatalogModel } from "../types/api";
 import {
@@ -300,7 +300,7 @@ async function payloadFor(
   let captured: Record<string, any> | undefined;
   const stream = streamSimple(
     model,
-    { messages },
+    normalizeContext({ messages }),
     {
       apiKey: "test",
       // Mirrors pi-agent-core: "off" is passed as no reasoning option.

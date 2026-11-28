@@ -245,6 +245,8 @@ export interface Gns3ConnectResult {
   projects: Gns3Project[];
 }
 
+export type VaultUnlockResult = { ok: true; refs: string[] } | { ok: false; error: string };
+
 export interface Api {
   /** Default harness for new threads (each thread keeps its own). */
   harness: {
@@ -328,7 +330,13 @@ export interface Api {
   openTopologyPath(path: string): Promise<OpenedFile>;
   appInfo(): Promise<{ version: string; logsDir: string }>;
   openLogsFolder(): Promise<void>;
-  pickCredPath(): Promise<string | null>;
+  /** Pick the Vault file in a native dialog; main approves what is picked.
+   *  `suggested` only sets where the dialog starts. */
+  pickCredPath(suggested?: string): Promise<string | null>;
+  /** The Vault path main remembered from the last successful unlock. */
+  rememberedCredPath(): Promise<string | null>;
+  /** Unlock (or create) the Vault at a path main approved. */
+  unlockCreds(path: string, password: string, createIfMissing: boolean): Promise<VaultUnlockResult>;
   chats: {
     list(): Promise<ChatSessionRecord[]>;
     save(session: ChatSessionRecord): Promise<void>;

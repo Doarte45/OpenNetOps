@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import { buildTools, isRejected, type ApprovalDecision } from "./tools";
 import { createOperationRunner } from "./operationRunner";
 import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
 import { useTopology } from "../editor/topologyStore";
-import { batchesFromResult, toolCardStatus } from "./ChatPanel";
+import { batchesFromResult, toolCardStatus } from "./toolSummary";
 
 // ---- approval gate ----
 
@@ -290,5 +291,73 @@ describe("layout tools after a slow approval", () => {
     } as never);
     expect((result.content[0] as { text: string }).text).toMatch(/Nothing arranged/);
     expect(useTopology.getState().nodes.map((n) => n.name).sort()).toEqual(["b", "c"]);
+  });
+});
+
+// ---- argument validation (pi-ai 1.5+ validates with pi-schema, not TypeBox) ----
+
+describe("tool arguments as the agent loop validates them", () => {
+  const { tools } = toolsWith(async () => "approve");
+  const validate = (name: string, args: Record<string, unknown>) =>
+    validateToolArguments(tools.find((t) => t.name === name)!, {
+      type: "toolCall",
+      id: "c1",
+      name,
+      arguments: args as never,
+    });
+
+  it("accepts well-formed calls unchanged", () => {
+    const cases: [string, Record<string, unknown>][] = [
+      ["run_commands", configBatch],
+      ["list_devices", {}],
+      ["check_state", { refresh: true }],
+      [
+        "generate_topology",
+        {
+          nodes: [
+            { name: "r1", kind: "router", position: { x: 10, y: 20 } },
+            { name: "r2", kind: "router" },
+          ],
+          links: [{ source: "r1", target: "r2" }],
+          layout: "LR",
+        },
+      ],
+      ["add_links", { links: [{ source: "r1", target: "r2", source_interface: "eth0" }] }],
+      ["update_node", { name: "r1", patch: { new_name: "core1" } }],
+      ["relayout", { direction: "TB" }],
+      [
+        "arrange_nodes",
+        {
+          positions: [
+            { name: "r1", x: 0, y: 0 },
+            { name: "r2", x: 100, y: 0 },
+          ],
+        },
+      ],
+    ];
+    for (const [name, args] of cases) expect(validate(name, args), name).toEqual(args);
+  });
+
+  it("coerces the loose types models send", () => {
+    expect(validate("check_state", { refresh: "true" })).toEqual({ refresh: true });
+    expect(
+      validate("arrange_nodes", {
+        positions: [
+          { name: "r1", x: "0", y: "5" },
+          { name: "r2", x: 100, y: "0" },
+        ],
+      }),
+    ).toEqual({
+      positions: [
+        { name: "r1", x: 0, y: 5 },
+        { name: "r2", x: 100, y: 0 },
+      ],
+    });
+  });
+
+  it("rejects calls that break the schema", () => {
+    expect(() => validate("run_commands", { batches: [] })).toThrow();
+    expect(() => validate("run_commands", { batches: [{ device: "sim1", mode: "write", commands: ["x"] }] })).toThrow();
+    expect(() => validate("generate_topology", { nodes: [{ name: "r1", kind: "toaster" }], links: [] })).toThrow();
   });
 });

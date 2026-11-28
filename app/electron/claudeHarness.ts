@@ -25,13 +25,7 @@
 // (Bash, Read, Edit...) either, only the opennetops MCP tools.
 
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
-import {
-  claudeCliStatus,
-  pathToStore,
-  requireClaudeCli,
-  writeConfiguredPath,
-  type ClaudeCliStatus,
-} from "./claudeCli";
+import { claudeCliStatus, pathToStore, requireClaudeCli, writeConfiguredPath, type ClaudeCliStatus } from "./claudeCli";
 import {
   createSdkMcpServer,
   getSessionInfo,
@@ -455,7 +449,7 @@ export function registerClaudeIpc(): void {
    *  main runs whatever is stored, so the renderer must not be able to name
    *  an arbitrary file. */
   ipcMain.handle("claude:useAutoDetect", async (): Promise<ClaudeCliStatus> => {
-    writeConfiguredPath(null);
+    await writeConfiguredPath(null);
     modelCache = null;
     return claudeCliStatus(true);
   });
@@ -473,7 +467,7 @@ export function registerClaudeIpc(): void {
     };
     const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (result.canceled || !result.filePaths[0]) return null;
-    writeConfiguredPath(pathToStore(result.filePaths[0]));
+    await writeConfiguredPath(pathToStore(result.filePaths[0]));
     modelCache = null;
     return claudeCliStatus(true);
   });

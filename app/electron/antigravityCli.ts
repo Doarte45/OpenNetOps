@@ -6,11 +6,11 @@
 // picked, then PATH, then the installer's default locations) and checks that
 // it runs.
 
-import { app } from "electron";
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { cliPathStore } from "./harnessStores";
 
 /** The agy version the harness was built and tested against. Its isolation
  *  (a workspace PreToolUse hook; see antigravityHarness.ts) was verified on
@@ -29,27 +29,10 @@ export type AgyCliStatus =
 const isWindows = process.platform === "win32";
 const exe = isWindows ? "agy.exe" : "agy";
 
-function configFilePath(): string {
-  return join(app.getPath("userData"), "antigravity-cli.json");
-}
+const configuredPath = cliPathStore("antigravity-cli.json", "antigravity");
 
-export function readConfiguredPath(): string | null {
-  try {
-    const p = configFilePath();
-    if (!existsSync(p)) return null;
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as { path?: unknown };
-    return typeof parsed.path === "string" && parsed.path.trim() ? parsed.path : null;
-  } catch (e) {
-    console.warn("[antigravity] failed to read antigravity-cli.json:", e);
-    return null;
-  }
-}
-
-export function writeConfiguredPath(path: string | null): void {
-  const p = configFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, JSON.stringify(path ? { path } : {}, null, 2), "utf-8");
-  renameSync(tmp, p);
+export async function writeConfiguredPath(path: string | null): Promise<void> {
+  await configuredPath.write(path);
   cached = null;
 }
 
@@ -101,7 +84,7 @@ let cached: AgyCliStatus | null = null;
  *  configured path; a missing/broken result is rechecked on each call. */
 export async function agyCliStatus(force = false): Promise<AgyCliStatus> {
   if (!force && cached?.state === "ok") return cached;
-  const configured = readConfiguredPath();
+  const configured = await configuredPath.read();
   const candidates: Array<{ path: string; source: Source }> = [];
   if (configured) candidates.push({ path: configured, source: "configured" });
   for (const p of pathLocations()) candidates.push({ path: p, source: "path" });

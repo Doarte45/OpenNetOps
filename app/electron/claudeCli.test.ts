@@ -39,7 +39,7 @@ describe("claudeCliStatus", () => {
   };
   let emptyHome: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     emptyHome = mkdtempSync(join(tmpdir(), "onops-home-"));
     process.env.HOME = emptyHome;
     process.env.USERPROFILE = emptyHome;
@@ -47,7 +47,7 @@ describe("claudeCliStatus", () => {
     process.env.APPDATA = emptyHome;
     delete process.env.npm_config_prefix;
     delete process.env.NPM_CONFIG_PREFIX;
-    writeConfiguredPath(null);
+    await writeConfiguredPath(null);
   });
   afterEach(() => {
     restore();
@@ -66,7 +66,7 @@ describe("claudeCliStatus", () => {
 
   it("reports a configured path that doesn't exist instead of silently auto-detecting", async () => {
     process.env.PATH = "";
-    writeConfiguredPath(join(emptyHome, "nope", exe));
+    await writeConfiguredPath(join(emptyHome, "nope", exe));
     const status = await claudeCliStatus(true);
     expect(status).toMatchObject({ state: "invalid", source: "configured" });
   });
@@ -170,7 +170,7 @@ describe("claudeCliStatus", () => {
   it.skipIf(process.platform !== "win32")("resolves a configured shim when it's checked", async () => {
     process.env.PATH = "";
     const prefix = npmInstall({ binary: "placeholder" });
-    writeConfiguredPath(join(prefix, "claude.cmd"));
+    await writeConfiguredPath(join(prefix, "claude.cmd"));
     const status = await claudeCliStatus(true);
     expect(status).toMatchObject({ state: "invalid", path: join(prefix, "claude.cmd"), source: "configured" });
     if (status.state === "invalid") expect(status.error).toMatch(/incomplete/);

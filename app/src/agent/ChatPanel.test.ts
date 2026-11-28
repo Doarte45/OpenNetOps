@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { batchesFromResult, statusLabel, toolCardStatus } from "./ChatPanel";
+import { statusLabel } from "./ChatPanel";
+import { batchesFromResult, toolCardStatus } from "./toolSummary";
 
 const tools = [
   { name: "run_commands", label: "Run commands on devices" },

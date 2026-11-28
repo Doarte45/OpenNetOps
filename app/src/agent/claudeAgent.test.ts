@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { ClaudeAgent, claudeBilledCost } from "./claudeAgent";
+import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
+import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import type { TSchema } from "typebox";
+import { loose } from "./looseMessage";
+import { ClaudeAgent } from "./claudeAgent";
+import { claudeBilledCost } from "./claudeStream";
 import { rejectedResult, type TopologyView } from "./tools";
 
 /** A stand-in for window.api.claude: records what the agent sends and lets
@@ -91,14 +95,14 @@ describe("ClaudeAgent", () => {
     description: "List devices",
     parameters: { type: "object", properties: {} },
     execute: vi.fn(async () => ({ content: [{ type: "text", text: "Devices: r1" }], details: null })),
-  } as unknown as AgentTool<any>;
+  } as unknown as AgentTool<TSchema>;
   const removeItems = {
     name: "remove_items",
     label: "Remove",
     description: "Remove",
     parameters: { type: "object", properties: {} },
     execute: vi.fn(async () => rejectedResult("User rejected the topology change.")),
-  } as unknown as AgentTool<any>;
+  } as unknown as AgentTool<TSchema>;
 
   function makeAgent() {
     return new ClaudeAgent({
@@ -141,7 +145,7 @@ describe("ClaudeAgent", () => {
     fake.result([first.uuid], 0.01);
     await done;
 
-    const msgs = agent.state.messages as any[];
+    const msgs = agent.state.messages.map(loose);
     expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "toolResult", "assistant"]);
     // The display transcript keeps only what the user typed.
     expect(msgs[0].content).toEqual([{ type: "text", text: "what's on r1?" }]);
@@ -160,7 +164,7 @@ describe("ClaudeAgent", () => {
     fake.textMessage("t3", "Any time.");
     fake.result([fake.sent[1]!.uuid], 0.015);
     await second;
-    expect((agent.state.messages.at(-1) as any).usage.cost.total).toBeCloseTo(0.005);
+    expect(loose(agent.state.messages.at(-1)).usage.cost.total).toBeCloseTo(0.005);
 
     // The canvas changed: the topology goes along again.
     topo = { ...topology, selected_devices: [] };
@@ -178,7 +182,7 @@ describe("ClaudeAgent", () => {
     fake.textMessage("t1", "Hello.");
     fake.result([fake.sent[0]!.uuid], 0.02);
     await done;
-    const reply = agent.state.messages.at(-1) as any;
+    const reply = loose(agent.state.messages.at(-1));
     expect(reply.usage.cost.total).toBe(0);
     expect(reply.claudeBilled).toBeUndefined();
     expect(claudeBilledCost(agent.state.messages)).toBe(0);
@@ -191,7 +195,7 @@ describe("ClaudeAgent", () => {
     fake.textMessage("t2", "Hi again.");
     fake.result([fake.sent[1]!.uuid], 0.03);
     await second;
-    expect((agent.state.messages.at(-1) as any).usage.cost.total).toBeCloseTo(0.01);
+    expect(loose(agent.state.messages.at(-1)).usage.cost.total).toBeCloseTo(0.01);
     expect(claudeBilledCost(agent.state.messages)).toBeCloseTo(0.01);
   });
 
@@ -210,7 +214,7 @@ describe("ClaudeAgent", () => {
     await done;
 
     expect(fake.api.interrupt).toHaveBeenCalledOnce();
-    const last = agent.state.messages.at(-1) as any;
+    const last = loose(agent.state.messages.at(-1));
     expect(last).toMatchObject({ role: "toolResult", toolName: "remove_items", details: { rejected: true } });
     // Frames from the cut-off turn are dropped.
     fake.textMessage("late", "Shall I try again?");
@@ -229,8 +233,8 @@ describe("ClaudeAgent", () => {
     agent.state.messages = [
       ...agent.state.messages,
       user("Quick action: Show interfaces on r1"),
-      { role: "assistant", content: [{ type: "toolCall", id: "q1", name: "run_commands", arguments: { batches: [] } }] } as any,
-      { role: "toolResult", toolCallId: "q1", toolName: "run_commands", content: [{ type: "text", text: "Gi0/0 up" }] } as any,
+      { role: "assistant", content: [{ type: "toolCall", id: "q1", name: "run_commands", arguments: { batches: [] } }] } as unknown as AgentMessage,
+      { role: "toolResult", toolCallId: "q1", toolName: "run_commands", content: [{ type: "text", text: "Gi0/0 up" }] } as unknown as AgentMessage,
     ];
     void agent.prompt(user("anything down?"));
     await flush();
@@ -291,11 +295,11 @@ describe("ClaudeAgent", () => {
         if (signal.aborted) return rejectedResult("Stopped.");
         return { content: [{ type: "text", text: "ran" }], details: null };
       }),
-    } as unknown as AgentTool<any>;
+    } as unknown as AgentTool<TSchema>;
     return { tool, approvals, signals };
   }
 
-  function makeGatedAgent(tool: AgentTool<any>) {
+  function makeGatedAgent(tool: AgentTool<TSchema>) {
     return new ClaudeAgent({
       key: "chat-1",
       systemPrompt: "sys",
@@ -360,7 +364,7 @@ describe("ClaudeAgent", () => {
       fake.textMessage("t2", "Done.");
       fake.result([fake.sent[1]!.uuid], 0.002);
       await expect(second).resolves.toBeUndefined();
-      expect((agent.state.messages.at(-1) as any).content[0].text).toBe("Done.");
+      expect(loose(agent.state.messages.at(-1)).content[0].text).toBe("Done.");
     } finally {
       vi.useRealTimers();
     }
@@ -381,7 +385,7 @@ describe("ClaudeAgent", () => {
     fake.toolCall({ callId: "c2", name: "list_devices", args: { y: 4, x: 3 } });
     fake.toolCall({ callId: "c1", name: "list_devices", args: { y: 2, x: 1 } });
     await flush();
-    const ids = agent.state.messages.filter((m: any) => m.role === "toolResult").map((m: any) => m.toolCallId);
+    const ids = agent.state.messages.filter((m) => m.role === "toolResult").map((m) => (m as ToolResultMessage).toolCallId);
     expect(ids).toEqual(["b", "a"]);
     fake.result([fake.sent[0]!.uuid], 0.001);
     await done;

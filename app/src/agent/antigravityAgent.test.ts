@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
+import type { TSchema } from "typebox";
+import { loose } from "./looseMessage";
 import { AntigravityAgent, usageFrom } from "./antigravityAgent";
-import { emptyUsage } from "./claudeAgent";
+import { emptyUsage } from "./cliAgentShared";
 import { rejectedResult, type TopologyView } from "./tools";
 
 type Content = Array<{ type: string; text?: string; mimeType?: string; data?: string }>;
@@ -98,14 +100,14 @@ describe("AntigravityAgent", () => {
     description: "List devices",
     parameters: { type: "object", properties: {} },
     execute: vi.fn(async () => ({ content: [{ type: "text", text: "Devices: r1" }], details: null })),
-  } as unknown as AgentTool<any>;
+  } as unknown as AgentTool<TSchema>;
   const removeItems = {
     name: "remove_items",
     label: "Remove",
     description: "Remove",
     parameters: { type: "object", properties: {} },
     execute: vi.fn(async () => rejectedResult("User rejected the topology change.")),
-  } as unknown as AgentTool<any>;
+  } as unknown as AgentTool<TSchema>;
 
   function makeAgent() {
     return new AntigravityAgent({
@@ -148,17 +150,19 @@ describe("AntigravityAgent", () => {
     ]);
 
     fake.say("r1 is a fake router.");
-    expect((agent.state.streamingMessage as any).content[0].text).toBe("r1 is a fake router.");
+    expect(loose(agent.state.streamingMessage).content[0].text).toBe("r1 is a fake router.");
     fake.update({ sessionUpdate: "usage_update", used: 10_005, size: 1_048_576 });
     // As agy 1.5.14 reports it: input excludes the cached tokens.
     fake.end("end_turn", { inputTokens: 11434, outputTokens: 47, cachedReadTokens: 7218, thoughtTokens: 9, totalTokens: 18708 });
     await done;
 
-    const msgs = agent.state.messages as any[];
+    const msgs = agent.state.messages.map(loose);
     expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "toolResult", "assistant"]);
-    expect(msgs[1].content[0]).toEqual({ type: "thinking", thinking: "Let me look." });
     // agy's tool_call arrives twice and carries a toolSummary; neither shows.
-    expect(msgs[1].content.slice(1)).toEqual([{ type: "toolCall", id: "call_1", name: "list_devices", arguments: {} }]);
+    expect(msgs[1].content).toEqual([
+      { type: "thinking", thinking: "Let me look." },
+      { type: "toolCall", id: "call_1", name: "list_devices", arguments: {} },
+    ]);
     expect(msgs[1].stopReason).toBe("toolUse");
     expect(msgs[2]).toMatchObject({ toolCallId: "call_1", toolName: "list_devices", isError: false });
     expect(msgs[3].content).toEqual([{ type: "text", text: "r1 is a fake router." }]);
@@ -180,7 +184,7 @@ describe("AntigravityAgent", () => {
     fake.say("The write_file tool is turned off here.");
     fake.end();
     await done;
-    const msgs = agent.state.messages as any[];
+    const msgs = agent.state.messages.map(loose);
     expect(msgs.map((m) => m.role)).toEqual(["user", "assistant"]);
     expect(msgs[1].content).toEqual([{ type: "text", text: "The write_file tool is turned off here." }]);
   });
@@ -193,7 +197,7 @@ describe("AntigravityAgent", () => {
     await flush();
     fake.end();
     await done;
-    const msgs = agent.state.messages as any[];
+    const msgs = agent.state.messages.map(loose);
     expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "toolResult"]);
     expect(msgs[1].content).toEqual([{ type: "toolCall", id: "mcp-1", name: "list_devices", arguments: { verbose: true } }]);
     expect(msgs[2]).toMatchObject({ toolCallId: "mcp-1", isError: false });
@@ -229,7 +233,7 @@ describe("AntigravityAgent", () => {
     fake.toolCall("call_1", "remove_items", { ids: ["r1"] });
     await done;
     expect(fake.api.interrupt).toHaveBeenCalled();
-    expect((agent.state.messages.at(-1) as any).details).toEqual({ rejected: true });
+    expect(loose(agent.state.messages.at(-1)).details).toEqual({ rejected: true });
 
     // A straggler from the cancelled turn is refused, not run.
     fake.toolCall("call_2", "list_devices", {});
@@ -245,7 +249,7 @@ describe("AntigravityAgent", () => {
     const agent = makeAgent();
     agent.state.messages = [
       user("earlier question"),
-      { role: "assistant", content: [{ type: "text", text: "earlier answer" }], agySynced: true } as any,
+      { role: "assistant", content: [{ type: "text", text: "earlier answer" }], agySynced: true } as unknown as AgentMessage,
     ];
     void agent.prompt(user("follow-up"));
     await flush();
@@ -259,10 +263,10 @@ describe("AntigravityAgent", () => {
     install(fakeAgyApi(true));
     const agent = makeAgent();
     agent.state.messages = [
-      { ...user("seen"), agySynced: true } as any,
-      { role: "assistant", content: [{ type: "text", text: "seen too" }], agySynced: true } as any,
+      { ...user("seen"), agySynced: true } as unknown as AgentMessage,
+      { role: "assistant", content: [{ type: "text", text: "seen too" }], agySynced: true } as unknown as AgentMessage,
       user("Quick action: show version on r1"),
-      { role: "assistant", content: [{ type: "toolCall", toolCallId: "q1", name: "run_commands", arguments: {} }] } as any,
+      { role: "assistant", content: [{ type: "toolCall", toolCallId: "q1", name: "run_commands", arguments: {} }] } as unknown as AgentMessage,
     ];
     void agent.prompt(user("what did that show?"));
     await flush();
@@ -275,7 +279,7 @@ describe("AntigravityAgent", () => {
   it("replays everything after agy lost the session mid-chat", async () => {
     install(fakeAgyApi(true));
     const agent = makeAgent();
-    agent.state.messages = [{ ...user("seen"), agySynced: true } as any];
+    agent.state.messages = [{ ...user("seen"), agySynced: true } as unknown as AgentMessage];
     fake.sessionReset();
     void agent.prompt(user("again"));
     await flush();
@@ -290,7 +294,7 @@ describe("AntigravityAgent", () => {
     agent.abort();
     await done;
     expect(fake.api.interrupt).toHaveBeenCalled();
-    expect((agent.state.messages.at(-1) as any).stopReason).toBe("aborted");
+    expect(loose(agent.state.messages.at(-1)).stopReason).toBe("aborted");
     const count = agent.state.messages.length;
     fake.say("late");
     expect(agent.state.messages.length).toBe(count);
@@ -301,7 +305,7 @@ describe("AntigravityAgent", () => {
     fake.say("fresh");
     fake.end();
     await next;
-    expect((agent.state.messages.at(-1) as any).content[0].text).toBe("fresh");
+    expect(loose(agent.state.messages.at(-1)).content[0].text).toBe("fresh");
   });
 
   it("compacts without adding agy's reply to the chat", async () => {

@@ -90,13 +90,16 @@ import work.
 
 ## Getting started
 
-1. **Backend:** `cd backend && python -m venv .venv && .venv\Scripts\python -m pip install -e ".[dev]"` (see `backend/README.md`)
+1. **Backend:** `cd backend && uv sync --all-extras` (needs [uv](https://docs.astral.sh/uv/); see `backend/README.md`)
 2. **App:** `cd app && npm install && npm run dev`
 3. **API key:** in the running app, open the model settings (toolbar) and
    paste your OpenRouter key (`sk-or-v1-...`). It is stored encrypted under
    the app's user-data directory — do **not** put it in a `.env`.
 4. **Credentials (real devices only):** `File → Manage credentials…` after
    unlocking/creating a credential file. Fake-vendor devices need none.
+
+`npm install` in `app/` also enables the repo's git hooks, which run
+`scripts/check.sh` (the definition of passing; see `AGENTS.md`).
 
 ### Packaged layout
 
@@ -113,9 +116,7 @@ Packaged builds also log main-process and sidecar output to
 ## Building a release
 
 ```powershell
-cd backend
-.venv\Scripts\python -m pip install -e ".[package]"   # PyInstaller, once
-cd ..\app
+cd app   # PyInstaller comes with the backend's `uv sync --all-extras`
 npm run dist        # freeze sidecar + build app + installers
 npm run dist:app    # same, reusing the last sidecar build
 ```

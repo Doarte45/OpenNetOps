@@ -11,20 +11,17 @@
 // resolved to the binary it launches (resolveNpmShim), and that binary is
 // what gets run and handed to the SDK.
 
-import { app } from "electron";
 import { execFile } from "node:child_process";
 import {
   closeSync,
-  existsSync,
   openSync,
   readFileSync,
   readSync,
-  renameSync,
   statSync,
-  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, extname, join, resolve } from "node:path";
+import { cliPathStore } from "./harnessStores";
 
 /** The Claude Code version the Agent SDK in package.json was built against
  *  (its manifest.json). Older installs may lack options the harness uses. */
@@ -52,27 +49,10 @@ const npmShim = "claude.cmd";
 
 type Source = "configured" | "path" | "default";
 
-function configFilePath(): string {
-  return join(app.getPath("userData"), "claude-cli.json");
-}
+const configuredPath = cliPathStore("claude-cli.json", "claude");
 
-export function readConfiguredPath(): string | null {
-  try {
-    const p = configFilePath();
-    if (!existsSync(p)) return null;
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as { path?: unknown };
-    return typeof parsed.path === "string" && parsed.path.trim() ? parsed.path : null;
-  } catch (e) {
-    console.warn("[claude] failed to read claude-cli.json:", e);
-    return null;
-  }
-}
-
-export function writeConfiguredPath(path: string | null): void {
-  const p = configFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, JSON.stringify(path ? { path } : {}, null, 2), "utf-8");
-  renameSync(tmp, p);
+export async function writeConfiguredPath(path: string | null): Promise<void> {
+  await configuredPath.write(path);
   cached = null;
 }
 
@@ -241,7 +221,7 @@ let cached: ClaudeCliStatus | null = null;
  *  configured path; a missing/broken result is rechecked on each call. */
 export async function claudeCliStatus(force = false): Promise<ClaudeCliStatus> {
   if (!force && cached?.state === "ok") return cached;
-  const configured = readConfiguredPath();
+  const configured = await configuredPath.read();
   const candidates: Array<{ path: string; source: Source }> = [];
   if (configured) candidates.push({ path: configured, source: "configured" });
   for (const p of pathLocations()) candidates.push({ path: p, source: "path" });

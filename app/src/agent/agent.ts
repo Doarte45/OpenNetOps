@@ -217,6 +217,9 @@ interface CreateAgentOptions {
   thinkingLevel?: ThinkingLevel;
 }
 
+/** Without a harness (or with "pi") it's pi's Agent. */
+export function createAgent(opts: CreateAgentOptions & { harness?: "pi" }): Agent;
+export function createAgent(opts: CreateAgentOptions): ChatAgent;
 export function createAgent(opts: CreateAgentOptions): ChatAgent {
   const tools = toolsFor(opts);
   if (opts.harness === "claude") {
@@ -298,7 +301,11 @@ export function createPiAgent(opts: CreateAgentOptions, tools = toolsFor(opts)):
     // A rejection at the approval prompt ends the run, so the model never
     // gets a turn to retry or argue. Tool results carry `terminate` too, but
     // pi only honors that when every call in the batch set it; this also
-    // covers a rejection alongside, say, a list_devices call.
-    shouldStopAfterTurn: ({ toolResults }) => toolResults.some((r) => isRejected(r.details)),
+    // covers a rejection alongside, say, a list_devices call. Error and
+    // aborted turns end the run anyway.
+    finishTurn: ({ message, toolResults }) => {
+      if (message.stopReason === "error" || message.stopReason === "aborted") return;
+      return toolResults.some((r) => isRejected(r.details)) ? { action: "end" } : undefined;
+    },
   });
 }

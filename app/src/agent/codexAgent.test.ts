@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
+import type { TSchema } from "typebox";
+import { loose } from "./looseMessage";
 import { CodexAgent, usageFrom } from "./codexAgent";
-import { emptyUsage } from "./claudeAgent";
+import { emptyUsage } from "./cliAgentShared";
 import { rejectedResult, type TopologyView } from "./tools";
 
 /** A stand-in for window.api.codex: records what the agent sends and lets the
@@ -79,14 +81,14 @@ describe("CodexAgent", () => {
     description: "List devices",
     parameters: { type: "object", properties: {} },
     execute: vi.fn(async () => ({ content: [{ type: "text", text: "Devices: r1" }], details: null })),
-  } as unknown as AgentTool<any>;
+  } as unknown as AgentTool<TSchema>;
   const removeItems = {
     name: "remove_items",
     label: "Remove",
     description: "Remove",
     parameters: { type: "object", properties: {} },
     execute: vi.fn(async () => rejectedResult("User rejected the topology change.")),
-  } as unknown as AgentTool<any>;
+  } as unknown as AgentTool<TSchema>;
 
   function makeAgent() {
     return new CodexAgent({
@@ -128,12 +130,12 @@ describe("CodexAgent", () => {
     fake.usage(5245, 0, 21);
 
     fake.agentMessage("msg-1", "r1 is a fake router.");
-    expect((agent.state.streamingMessage as any).content[0].text).toBe("r1 is a fake router.");
+    expect(loose(agent.state.streamingMessage).content[0].text).toBe("r1 is a fake router.");
     fake.usage(5326, 5120, 68);
     fake.completed();
     await done;
 
-    const msgs = agent.state.messages as any[];
+    const msgs = agent.state.messages.map(loose);
     expect(msgs.map((m) => m.role)).toEqual(["user", "assistant", "toolResult", "assistant"]);
     expect(msgs[0].content).toEqual([{ type: "text", text: "what's on the canvas?" }]);
     expect(msgs[1].content[0]).toMatchObject({ type: "toolCall", id: "exec-1", name: "list_devices" });
@@ -181,7 +183,7 @@ describe("CodexAgent", () => {
     fake.toolCall("exec-1", "remove_items", { ids: ["r1"] });
     await done;
     expect(fake.api.interrupt).toHaveBeenCalled();
-    expect((agent.state.messages.at(-1) as any).details).toEqual({ rejected: true });
+    expect(loose(agent.state.messages.at(-1)).details).toEqual({ rejected: true });
 
     // A straggler from the interrupted turn is refused, not run.
     fake.toolCall("exec-2", "list_devices", {});
@@ -197,7 +199,7 @@ describe("CodexAgent", () => {
     const agent = makeAgent();
     agent.state.messages = [
       user("earlier question"),
-      { role: "assistant", content: [{ type: "text", text: "earlier answer" }], codexSynced: true } as any,
+      { role: "assistant", content: [{ type: "text", text: "earlier answer" }], codexSynced: true } as unknown as AgentMessage,
     ];
     void agent.prompt(user("follow-up"));
     await flush();
@@ -211,10 +213,10 @@ describe("CodexAgent", () => {
     install(fakeCodexApi(true));
     const agent = makeAgent();
     agent.state.messages = [
-      { ...user("seen"), codexSynced: true } as any,
-      { role: "assistant", content: [{ type: "text", text: "seen too" }], codexSynced: true } as any,
+      { ...user("seen"), codexSynced: true } as unknown as AgentMessage,
+      { role: "assistant", content: [{ type: "text", text: "seen too" }], codexSynced: true } as unknown as AgentMessage,
       user("Quick action: show version on r1"),
-      { role: "assistant", content: [{ type: "toolCall", toolCallId: "q1", name: "run_commands", arguments: {} }] } as any,
+      { role: "assistant", content: [{ type: "toolCall", toolCallId: "q1", name: "run_commands", arguments: {} }] } as unknown as AgentMessage,
     ];
     void agent.prompt(user("what did that show?"));
     await flush();
@@ -241,7 +243,7 @@ describe("CodexAgent", () => {
     fake.agentMessage("msg-3", "fresh");
     fake.completed();
     await next;
-    expect((agent.state.messages.at(-1) as any).content[0].text).toBe("fresh");
+    expect(loose(agent.state.messages.at(-1)).content[0].text).toBe("fresh");
   });
 
   it("applies model changes per turn without restarting", () => {

@@ -11,7 +11,9 @@ vi.mock("electron", () => ({
   ipcMain: { handle: () => {} },
 }));
 
-const { effortFor, mcpDisableArg, toCatalogModel } = await import("./codexHarness");
+const { effortFor } = await import("./codexHarness");
+const { mcpDisableArg } = await import("./codexIsolation");
+const { toCatalogModel } = await import("./codexCatalog");
 const { olderThan, parseVersion } = await import("./codexCli");
 
 describe("codex catalog", () => {

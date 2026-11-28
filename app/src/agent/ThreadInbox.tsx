@@ -3,6 +3,7 @@ import autoAnimate from "@formkit/auto-animate";
 import { harnessOf, useChatSessions, type ChatSession } from "./chatSessionStore";
 import { HarnessMark } from "./HarnessMark";
 import { IconCheck, IconChevronRight, IconFolder } from "../ui/icons";
+import { confirmDialog } from "../ui/notify";
 import { buildInbox, isSettled, topologyLabel, useThreadActivity, type LivePhase } from "./threads";
 
 interface Props {
@@ -149,8 +150,10 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
   const phaseOf = (s: ChatSession) => (live?.sessionId === s.id ? live.phase : null);
 
   async function onDelete(s: ChatSession) {
-    if (!confirm(`Delete thread "${s.title}"? This cannot be undone.`)) return;
-    const wasActive = s.id === activeSessionId;
+    const message = "This cannot be undone.";
+    if (!(await confirmDialog({ title: `Delete thread "${s.title}"?`, message, confirmLabel: "Delete", danger: true }))) return;
+    // Read now, not from this render: the dialog doesn't freeze the app.
+    const wasActive = s.id === useChatSessions.getState().activeSessionId;
     await remove(s.id);
     if (!wasActive) return;
     // Stay on the open topology: fall back to its newest open thread.

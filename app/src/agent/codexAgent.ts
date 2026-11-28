@@ -17,20 +17,30 @@
 // failed) are replayed into the next user message, and the topology is sent
 // whenever it changed.
 
+import type { TSchema } from "typebox";
+import { numAt, objAt, strAt, type Params } from "../lib/wire";
 import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type {
   AssistantMessage,
-  ImageContent,
   TextContent,
   ThinkingContent,
   ToolCall,
-  ToolResultMessage,
   UserMessage,
+  JsonObject,
 } from "@earendil-works/pi-ai";
-import type { ClaudeToolResult, CodexToolCall, CodexUserInput } from "../types/api";
-import { describeMessages, emptyUsage, isQuickAction } from "./claudeAgent";
+import type { CodexToolCall, CodexUserInput } from "../types/api";
+import {
+  describeMessages,
+  emptyUsage,
+  isQuickAction,
+  runAgentTool,
+  STOPPED_RESULT,
+  strings,
+  uuid,
+} from "./cliAgentShared";
 import type { ModelOption, ThinkingLevel } from "./models";
-import { formatTopology, isRejected, type TopologyView } from "./tools";
+import { CliAgentBase } from "./cliAgentBase";
+import { formatTopology, type TopologyView } from "./topologyView";
 
 const DEFAULT_CONTEXT_WINDOW = 256_000;
 /** How long a new prompt waits for an interrupted turn to wind down. */
@@ -42,7 +52,7 @@ interface CodexAgentOptions {
   /** Chat session id; main maps it to a Codex thread. */
   key: string;
   systemPrompt: string;
-  tools: AgentTool<any>[];
+  tools: AgentTool<TSchema>[];
   getTopology: () => TopologyView;
   model: ModelOption;
   thinkingLevel: ThinkingLevel;
@@ -53,11 +63,6 @@ interface Run {
   reject(e: Error): void;
 }
 
-type Params = Record<string, any>;
-
-function uuid(): string {
-  return crypto.randomUUID();
-}
 
 /** Codex's token counts → pi usage. Codex counts cached input inside
  *  inputTokens; pi keeps it apart. */
@@ -72,7 +77,7 @@ export function usageFrom(u: Params | undefined, target: AssistantMessage["usage
   target.totalTokens = target.input + target.cacheRead + target.cacheWrite + target.output;
 }
 
-export class CodexAgent {
+export class CodexAgent extends CliAgentBase {
   readonly harness = "codex" as const;
 
   /** Mirrors pi's AgentState closely enough for ChatPanel and App. */
@@ -81,17 +86,14 @@ export class CodexAgent {
     streamingMessage?: AgentMessage;
     isStreaming: boolean;
     model: { id: string; name: string; contextWindow: number };
-    tools: AgentTool<any>[];
+    tools: AgentTool<TSchema>[];
     thinkingLevel: ThinkingLevel;
   };
 
   private readonly opts: CodexAgentOptions;
-  private listeners = new Set<(e: AgentEvent) => void>();
   private offIpc: Array<() => void> = [];
   private started: Promise<void> | null = null;
   private run: Run | null = null;
-  /** Messages sent while running; delivered when the run ends (continue()). */
-  private queue: UserMessage[] = [];
   /** Set after Stop/rejection: drop events until the cut-off turn ends. */
   private draining: Promise<void> | null = null;
   private endDrain: (() => void) | null = null;
@@ -99,19 +101,14 @@ export class CodexAgent {
   private lastTopology: string | null = null;
   /** Blocks of the streaming message, by Codex item id. */
   private blocks = new Map<string, TextContent | ThinkingContent>();
-  /** Tool results waiting for their assistant message to be committed. */
-  private heldResults: ToolResultMessage[] = [];
   /** The assistant message that turn's next token-usage report belongs to. */
   private usageTarget: AssistantMessage | null = null;
   /** Error reported by an `error` notification, for the failed turn. */
   private turnError: string | null = null;
   private configured: { model: string; thinkingLevel: ThinkingLevel };
-  private toolAbort = new AbortController();
-  /** Tail of the queue of executionMode "sequential" tools (the approval-gated
-   *  ones): only one approval can be on screen at a time. */
-  private sequentialTail: Promise<void> = Promise.resolve();
 
   constructor(opts: CodexAgentOptions) {
+    super();
     this.opts = opts;
     this.configured = { model: opts.model.id, thinkingLevel: opts.thinkingLevel };
     this.state = {
@@ -132,11 +129,6 @@ export class CodexAgent {
 
   // ---------------- pi Agent surface ----------------
 
-  subscribe(listener: (e: AgentEvent) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
   async prompt(message: AgentMessage): Promise<void> {
     if (this.run) throw new Error("The agent is already running.");
     await this.draining;
@@ -149,32 +141,6 @@ export class CodexAgent {
       this.emit({ type: "agent_start" });
       this.deliver(user);
     });
-  }
-
-  async continue(): Promise<void> {
-    if (this.queue.length === 0) return;
-    const [first, ...rest] = this.queue;
-    this.queue = rest;
-    await this.prompt(first);
-  }
-
-  /** Queue a message typed while the agent is working; ChatPanel's send()
-   *  loop delivers it with continue() once the run ends. */
-  steer(message: AgentMessage): void {
-    this.queue.push(message as UserMessage);
-  }
-
-  hasQueuedMessages(): boolean {
-    return this.queue.length > 0;
-  }
-
-  clearAllQueues(): void {
-    this.queue = [];
-  }
-
-  abort(): void {
-    this.cutTurn();
-    this.finishRun();
   }
 
   // ---------------- harness-specific ----------------
@@ -217,10 +183,6 @@ export class CodexAgent {
   }
 
   // ---------------- internals ----------------
-
-  private emit(e: AgentEvent): void {
-    for (const l of this.listeners) l(e);
-  }
 
   /** Set up main's session and load the chat's Codex thread. */
   private ensureStarted(): Promise<void> {
@@ -308,7 +270,7 @@ export class CodexAgent {
     if (!this.run) return;
     switch (method) {
       case "item/started":
-        this.onItemStarted(p.item ?? {});
+        this.onItemStarted(objAt(p, "item") ?? {});
         break;
       case "item/agentMessage/delta":
         this.appendDelta(p.itemId, "text", p.delta);
@@ -317,21 +279,19 @@ export class CodexAgent {
         this.appendDelta(p.itemId, "thinking", p.delta);
         break;
       case "item/completed":
-        this.onItemCompleted(p.item ?? {});
+        this.onItemCompleted(objAt(p, "item") ?? {});
         break;
       case "thread/tokenUsage/updated": {
-        const u = p.tokenUsage ?? {};
-        if (this.usageTarget) usageFrom(u.last, this.usageTarget.usage);
-        if (typeof u.modelContextWindow === "number") {
-          this.state.model = { ...this.state.model, contextWindow: u.modelContextWindow };
-        }
+        if (this.usageTarget) usageFrom(objAt(p, "tokenUsage", "last"), this.usageTarget.usage);
+        const window = numAt(p, "tokenUsage", "modelContextWindow");
+        if (window !== undefined) this.state.model = { ...this.state.model, contextWindow: window };
         break;
       }
       case "error":
-        if (!p.willRetry) this.turnError = p.error?.message ?? "Codex reported an error.";
+        if (!p.willRetry) this.turnError = strAt(p, "error", "message") ?? "Codex reported an error.";
         break;
       case "turn/completed":
-        this.onTurnCompleted(p.turn ?? {});
+        this.onTurnCompleted(objAt(p, "turn") ?? {});
         break;
     }
   }
@@ -363,20 +323,20 @@ export class CodexAgent {
     const id = String(item.id ?? "");
     if (item.type === "agentMessage") {
       const msg = this.streaming();
-      const block: TextContent = { type: "text", text: item.text ?? "" };
+      const block: TextContent = { type: "text", text: strAt(item, "text") ?? "" };
       this.blocks.set(id, block);
       msg.content.push(block);
       this.update(msg);
     } else if (item.type === "reasoning") {
       const msg = this.streaming();
-      const block: ThinkingContent = { type: "thinking", thinking: (item.summary ?? []).join("\n") };
+      const block: ThinkingContent = { type: "thinking", thinking: strings(item.summary).join("\n") };
       this.blocks.set(id, block);
       msg.content.push(block);
       this.update(msg);
     } else if (item.type === "dynamicToolCall") {
       // The call ends this assistant message; its result follows it.
       const msg = this.streaming();
-      const call: ToolCall = { type: "toolCall", id, name: String(item.tool ?? ""), arguments: item.arguments ?? {} };
+      const call: ToolCall = { type: "toolCall", id, name: String(item.tool ?? ""), arguments: (objAt(item, "arguments") ?? {}) as JsonObject };
       msg.content.push(call);
       msg.stopReason = "toolUse";
       this.commitStreaming();
@@ -422,96 +382,37 @@ export class CodexAgent {
     if (msg && msg.content.length === 0) this.state.streamingMessage = undefined;
     this.commitStreaming();
     if (turn.status === "failed") {
-      this.failRun(new Error(`Codex: ${turn.error?.message ?? this.turnError ?? "the turn failed."}`));
+      this.failRun(new Error(`Codex: ${strAt(turn, "error", "message") ?? this.turnError ?? "the turn failed."}`));
       return;
     }
     this.finishRun();
   }
 
   private async onToolCall(call: CodexToolCall): Promise<void> {
-    const stopped = (): Promise<void> =>
-      window.api.codex.toolResult(this.opts.key, call.callId, {
-        content: [{ type: "text", text: "Stopped by the user." }],
-        isError: true,
-      });
+    const api = window.api.codex;
     // A call that arrives after Stop or a rejection must not run: it could
     // pop an approval or touch devices after the user stopped the agent.
-    if (!this.run || this.draining) return stopped();
+    if (!this.run || this.draining) return api.toolResult(this.opts.key, call.callId, STOPPED_RESULT);
     const tool = this.opts.tools.find((t) => t.name === call.name);
     const signal = this.toolAbort.signal;
-    let release = () => {};
-    if (tool?.executionMode === "sequential") {
-      const prev = this.sequentialTail;
-      this.sequentialTail = new Promise<void>((r) => (release = r));
-      await prev;
-      if (signal.aborted) {
-        release();
-        return stopped();
-      }
-    }
+    const release = await this.sequential.enter(tool, signal);
+    if (!release) return api.toolResult(this.opts.key, call.callId, STOPPED_RESULT);
     try {
-      await this.executeTool(call, tool, signal);
+      const toolCallId = call.toolCallId;
+      this.emit({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args });
+      const run = { tool, toolCallId, name: call.name, args: call.args, signal, synced: "codexSynced" as const };
+      const { result, msg, rejected } = await runAgentTool(run);
+      this.heldResults.push(msg);
+      this.flushResults();
+      this.emit({ type: "tool_execution_end", toolCallId, toolName: call.name, result: msg, isError: msg.isError } as AgentEvent);
+      await api.toolResult(this.opts.key, call.callId, result);
+      // A rejection at the approval prompt ends the run, as with pi.
+      if (rejected) {
+        this.cutTurn();
+        this.finishRun();
+      }
     } finally {
       release();
-    }
-  }
-
-  private async executeTool(
-    call: CodexToolCall,
-    tool: CodexAgentOptions["tools"][number] | undefined,
-    signal: AbortSignal,
-  ): Promise<void> {
-    const toolCallId = call.toolCallId;
-    this.emit({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args });
-    let result: ClaudeToolResult;
-    let details: unknown = null;
-    try {
-      if (!tool) throw new Error(`unknown tool: ${call.name}`);
-      const out = await tool.execute(toolCallId, call.args as never, signal);
-      details = out.details;
-      result = {
-        content: out.content.map((c) =>
-          c.type === "text" ? { type: "text", text: c.text } : { type: "image", data: c.data, mimeType: c.mimeType },
-        ),
-      };
-    } catch (e) {
-      result = { content: [{ type: "text", text: e instanceof Error ? e.message : String(e) }], isError: true };
-    }
-    const msg: Synced<ToolResultMessage> = {
-      role: "toolResult",
-      toolCallId,
-      toolName: call.name,
-      content: result.content.map((c) =>
-        c.type === "text"
-          ? ({ type: "text", text: c.text } as TextContent)
-          : ({ type: "image", data: c.data, mimeType: c.mimeType } as ImageContent),
-      ),
-      details,
-      isError: !!result.isError,
-      timestamp: Date.now(),
-      codexSynced: true,
-    };
-    this.heldResults.push(msg);
-    this.flushResults();
-    this.emit({ type: "tool_execution_end", toolCallId, toolName: call.name, result: msg, isError: msg.isError } as AgentEvent);
-    await window.api.codex.toolResult(this.opts.key, call.callId, result);
-    // A rejection at the approval prompt ends the run, as with pi.
-    if (isRejected(details)) {
-      this.cutTurn();
-      this.finishRun();
-    }
-  }
-
-  /** Append held tool results once no assistant message is mid-stream, so
-   *  they always follow the message that called them. */
-  private flushResults(): void {
-    if (this.state.streamingMessage || this.heldResults.length === 0) return;
-    const results = this.heldResults;
-    this.heldResults = [];
-    this.state.messages = [...this.state.messages, ...results];
-    for (const r of results) {
-      this.emit({ type: "message_start", message: r });
-      this.emit({ type: "message_end", message: r });
     }
   }
 
@@ -532,13 +433,8 @@ export class CodexAgent {
     this.lastTopology = null;
   }
 
-  private abortTools(): void {
-    this.toolAbort.abort();
-    this.toolAbort = new AbortController();
-  }
-
   /** Stop the in-flight turn and ignore its remaining events. */
-  private cutTurn(): void {
+  protected cutTurn(): void {
     if (!this.run || this.draining) return;
     let done!: () => void;
     const drained = new Promise<void>((r) => (done = r));
@@ -555,7 +451,7 @@ export class CodexAgent {
     void window.api.codex.interrupt(this.opts.key);
   }
 
-  private settle(): Run | null {
+  protected settle(): Run | null {
     const run = this.run;
     this.run = null;
     // Keep a partial reply that was cut off, as pi does.
@@ -573,11 +469,4 @@ export class CodexAgent {
     return run;
   }
 
-  private finishRun(): void {
-    this.settle()?.resolve();
-  }
-
-  private failRun(e: unknown): void {
-    this.settle()?.reject(e instanceof Error ? e : new Error(String(e)));
-  }
 }

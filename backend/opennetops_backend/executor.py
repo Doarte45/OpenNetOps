@@ -12,9 +12,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable, Literal, Optional, TypeVar
 
-from .creds import Credential, CredentialStore
 from . import console as console_module
 from . import fake_device
+from .creds import Credential, CredentialStore
 from .topology import Device, TopologyStore
 from .vendors import CONSOLE_LOGIN_OPTIONAL_VENDORS, device_type_for
 

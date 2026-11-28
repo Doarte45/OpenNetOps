@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-check/
 venv/
 .pytest_cache/
 .mypy_cache/
@@ -40,3 +41,6 @@ style-lab
 favicon-mockups
 *.log
 ui-shots/
+
+# Claude Code per-user settings
+.claude/settings.local.json

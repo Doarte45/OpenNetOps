@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const BINS = {
   eslint: "node_modules/eslint/bin/eslint.js",
-  depcruise: "node_modules/dependency-cruiser/bin/dependency-cruise.mjs",
+  depcruise: "node_modules/dependency-cruiser/bin/dependency-cruiser.mjs",
 };
 
 export function ensureInstalled() {

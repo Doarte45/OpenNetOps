@@ -1221,7 +1221,6 @@ export function App() {
 
       {sidecar && pendingUnlock && (
         <UnlockModal
-          sidecar={sidecar}
           context={pendingUnlock.context}
           onUnlocked={(path, refs) => {
             setCredPath(path);

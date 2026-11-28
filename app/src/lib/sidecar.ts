@@ -159,18 +159,6 @@ export class SidecarClient {
     return this.req("/vendors");
   }
 
-  async unlockCreds(
-    path: string,
-    password: string,
-    createIfMissing: boolean,
-  ): Promise<{ refs: string[] }> {
-    return this.req("/creds/unlock", {
-      path,
-      password,
-      create_if_missing: createIfMissing,
-    });
-  }
-
   async listCreds(): Promise<CredentialListResponse> {
     return this.req("/creds");
   }

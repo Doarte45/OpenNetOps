@@ -71,7 +71,9 @@ def smoke_test() -> None:
                 code = None
             raise RuntimeError(f"sidecar closed stdout before announcing (code={code})")
         info = json.loads(line)
-        assert info["port"] and info["token"], "announce line missing port/token"
+        assert info["port"] and info["token"] and info["control_token"], (
+            "announce line missing port/token/control_token"
+        )
     finally:
         proc.kill()
         proc.wait()

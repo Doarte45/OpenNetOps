@@ -37,6 +37,9 @@ import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPat
 import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
 import { gns3PasswordAfterConnect } from "./gns3Profile";
 import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
+import { JsonStore } from "./jsonStore";
+import { parseSidecarAnnounce, type SidecarInfo } from "./sidecarAnnounce";
+import { ApprovedVaultPaths, registerVaultIpc, vaultPathStore } from "./vaultPaths";
 
 // Not named __dirname: electron-vite injects its own __dirname shim into the
 // ESM main bundle, and a second declaration is a SyntaxError at startup.
@@ -60,10 +63,8 @@ function backendDir(): string {
     : join(PROJECT_ROOT, "backend");
 }
 
-interface SidecarInfo {
-  port: number;
-  token: string;
-}
+// From the announce line; only main holds it (see sidecarAnnounce.ts).
+let sidecarControlToken = "";
 
 let mainWindow: BrowserWindow | null = null;
 let currentTopologyPath: string | null = null;
@@ -207,16 +208,6 @@ function startSidecar(): Promise<SidecarInfo> {
       process.stdout.write(`[sidecar] ${text}`);
       appendLog(`[sidecar] ${text}`);
     };
-    const parseAnnounce = (line: string): SidecarInfo | null => {
-      try {
-        const v = JSON.parse(line) as Partial<SidecarInfo>;
-        return v && typeof v.port === "number" && typeof v.token === "string"
-          ? (v as SidecarInfo)
-          : null;
-      } catch {
-        return null;
-      }
-    };
     child.stdout?.on("data", (chunk: Buffer) => {
       const text = chunk.toString();
       if (resolved) {
@@ -230,11 +221,13 @@ function startSidecar(): Promise<SidecarInfo> {
       while (!resolved && (nl = stdoutBuf.indexOf("\n")) !== -1) {
         const line = stdoutBuf.slice(0, nl + 1);
         stdoutBuf = stdoutBuf.slice(nl + 1);
-        const info = parseAnnounce(line.trim());
-        if (!info) {
+        const announce = parseSidecarAnnounce(line.trim());
+        if (!announce) {
           echoStdout(line);
           continue;
         }
+        const info = announce.info;
+        sidecarControlToken = announce.controlToken;
         // The announce line carries the session's bearer token: it is never
         // echoed to the console or main.log.
         resolved = true;
@@ -515,8 +508,8 @@ ipcMain.handle("app:openLogs", async (): Promise<void> => {
 //
 // Sessions are stored in a single JSON file under userData. The renderer owns
 // session lifecycle (create, rename, delete, switch); main is the durable
-// store. Writes are atomic (tmp file + rename) so a crash mid-write won't
-// corrupt the file. Retention is capped per topology (newest
+// store. It is a JsonStore (jsonStore.ts): updates are serialized and writes
+// atomic, so racing saves don't lose each other. Retention is capped per topology (newest
 // MAX_CHAT_SESSIONS_PER_TOPOLOGY by updatedAt; oldest evicted on save/list).
 // The renderer may briefly hold evicted records in memory until next launch;
 // deleting an already-evicted id is a harmless no-op.
@@ -540,34 +533,15 @@ interface ChatStoreFile {
   sessions: ChatSessionRecord[];
 }
 
-function chatsFilePath(): string {
-  return join(app.getPath("userData"), "chats.json");
-}
-
-function readChatStore(): ChatStoreFile {
-  const p = chatsFilePath();
-  if (!existsSync(p)) return { sessions: [] };
-  try {
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as unknown;
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      Array.isArray((parsed as ChatStoreFile).sessions)
-    ) {
-      return parsed as ChatStoreFile;
-    }
-  } catch (e) {
-    console.warn("[main] failed to parse chats.json; starting empty:", e);
-  }
-  return { sessions: [] };
-}
-
-function writeChatStore(store: ChatStoreFile): void {
-  const p = chatsFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, JSON.stringify(store, null, 2), "utf-8");
-  renameSync(tmp, p);
-}
+const chatStore = new JsonStore<ChatStoreFile>(join(app.getPath("userData"), "chats.json"), {
+  fallback: () => ({ sessions: [] }),
+  parse: (raw) =>
+    raw && typeof raw === "object" && Array.isArray((raw as ChatStoreFile).sessions)
+      ? (raw as ChatStoreFile)
+      : { sessions: [] },
+  onCorrupt: (e) => console.warn("[main] failed to parse chats.json; starting empty:", e),
+  indent: 2,
+});
 
 function isChatSession(v: unknown): v is ChatSessionRecord {
   if (!v || typeof v !== "object") return false;
@@ -648,14 +622,15 @@ function gcChatImages(keep: Set<string>): void {
 }
 
 ipcMain.handle("chats:list", async (): Promise<ChatSessionRecord[]> => {
-  const store = readChatStore();
-  const pruned = pruneChatSessions(store.sessions);
-  // One-time cleanup of legacy oversized files at hydration.
-  if (pruned.changed) writeChatStore({ sessions: pruned.items });
-  // The renderer lists once, at startup, so this is where orphaned images
-  // are collected.
-  gcChatImages(collectImageRefs(pruned.items));
-  return pruned.items.map((s) => ({
+  const { sessions } = await chatStore.update((store) => {
+    const pruned = pruneChatSessions(store.sessions);
+    // The renderer lists once, at startup, so this is where orphaned images
+    // are collected (inside the update, so a racing save's images survive).
+    gcChatImages(collectImageRefs(pruned.items));
+    // One-time cleanup of legacy oversized files at hydration.
+    return pruned.changed ? { sessions: pruned.items } : undefined;
+  });
+  return sessions.map((s) => ({
     ...s,
     messages: inflateMessages(s.messages, getChatImage),
   }));
@@ -664,19 +639,21 @@ ipcMain.handle("chats:list", async (): Promise<ChatSessionRecord[]> => {
 ipcMain.handle("chats:save", async (_e, session: unknown): Promise<void> => {
   if (!isChatSession(session)) throw new Error("Invalid chat session payload");
   assertApprovedBinding("chats:save", session.topologyPath);
-  const stored = { ...session, messages: dehydrateMessages(session.messages, putChatImage) };
-  const store = readChatStore();
-  const idx = store.sessions.findIndex((s) => s.id === stored.id);
-  if (idx === -1) store.sessions.push(stored);
-  else store.sessions[idx] = stored;
-  writeChatStore({ sessions: pruneChatSessions(store.sessions).items });
+  await chatStore.update((store) => {
+    const stored = { ...session, messages: dehydrateMessages(session.messages, putChatImage) };
+    const idx = store.sessions.findIndex((s) => s.id === stored.id);
+    if (idx === -1) store.sessions.push(stored);
+    else store.sessions[idx] = stored;
+    return { sessions: pruneChatSessions(store.sessions).items };
+  });
 });
 
 ipcMain.handle("chats:delete", async (_e, id: unknown): Promise<void> => {
   if (typeof id !== "string") throw new Error("chats:delete requires a string id");
-  const store = readChatStore();
-  const next = store.sessions.filter((s) => s.id !== id);
-  if (next.length !== store.sessions.length) writeChatStore({ sessions: next });
+  await chatStore.update((store) => {
+    const next = store.sessions.filter((s) => s.id !== id);
+    return next.length !== store.sessions.length ? { sessions: next } : undefined;
+  });
 });
 
 ipcMain.handle(
@@ -689,17 +666,18 @@ ipcMain.handle(
       throw new Error("chats:rebindPath newPath must be a string");
     }
     assertApprovedBinding("chats:rebindPath", newPath);
-    const store = readChatStore();
-    let changed = false;
-    for (const s of store.sessions) {
-      if (s.topologyPath === oldPath) {
-        s.topologyPath = newPath;
-        s.updatedAt = Date.now();
-        changed = true;
+    await chatStore.update((store) => {
+      let changed = false;
+      for (const s of store.sessions) {
+        if (s.topologyPath === oldPath) {
+          s.topologyPath = newPath;
+          s.updatedAt = Date.now();
+          changed = true;
+        }
       }
-    }
-    // Rebinding can merge one group into another and push it over the cap.
-    if (changed) writeChatStore({ sessions: pruneChatSessions(store.sessions).items });
+      // Rebinding can merge one group into another and push it over the cap.
+      return changed ? { sessions: pruneChatSessions(store.sessions).items } : undefined;
+    });
   },
 );
 
@@ -707,7 +685,7 @@ ipcMain.handle(
 //
 // Each run_commands / quick-action execution is recorded as one OperationRecord
 // in a single JSON file under userData, keyed by topology path (same scheme as
-// chats). Writes are atomic (tmp file + rename). The renderer owns lifecycle;
+// chats), as a JsonStore like chats.json. The renderer owns lifecycle;
 // main is the durable store. Retention is capped per topology (newest
 // MAX_OPERATIONS_PER_TOPOLOGY by startedAt; oldest evicted on save/list).
 
@@ -715,34 +693,18 @@ interface OperationStoreFile {
   operations: OperationRecord[];
 }
 
-function operationsFilePath(): string {
-  return join(app.getPath("userData"), "operations.json");
-}
-
-function readOperationStore(): OperationStoreFile {
-  const p = operationsFilePath();
-  if (!existsSync(p)) return { operations: [] };
-  try {
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as unknown;
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      Array.isArray((parsed as OperationStoreFile).operations)
-    ) {
-      return parsed as OperationStoreFile;
-    }
-  } catch (e) {
-    console.warn("[main] failed to parse operations.json; starting empty:", e);
-  }
-  return { operations: [] };
-}
-
-function writeOperationStore(store: OperationStoreFile): void {
-  const p = operationsFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, JSON.stringify(store, null, 2), "utf-8");
-  renameSync(tmp, p);
-}
+const operationStore = new JsonStore<OperationStoreFile>(
+  join(app.getPath("userData"), "operations.json"),
+  {
+    fallback: () => ({ operations: [] }),
+    parse: (raw) =>
+      raw && typeof raw === "object" && Array.isArray((raw as OperationStoreFile).operations)
+        ? (raw as OperationStoreFile)
+        : { operations: [] },
+    onCorrupt: (e) => console.warn("[main] failed to parse operations.json; starting empty:", e),
+    indent: 2,
+  },
+);
 
 function pruneOperations(operations: OperationRecord[]) {
   return pruneByTopologyPath(
@@ -754,28 +716,31 @@ function pruneOperations(operations: OperationRecord[]) {
 }
 
 ipcMain.handle("operations:list", async (): Promise<OperationRecord[]> => {
-  const store = readOperationStore();
-  const pruned = pruneOperations(store.operations);
-  // One-time cleanup of legacy oversized files at hydration.
-  if (pruned.changed) writeOperationStore({ operations: pruned.items });
-  return pruned.items;
+  const { operations } = await operationStore.update((store) => {
+    const pruned = pruneOperations(store.operations);
+    // One-time cleanup of legacy oversized files at hydration.
+    return pruned.changed ? { operations: pruned.items } : undefined;
+  });
+  return operations;
 });
 
 ipcMain.handle("operations:save", async (_e, record: unknown): Promise<void> => {
   if (!isOperationRecord(record)) throw new Error("Invalid operation payload");
   assertApprovedBinding("operations:save", record.topologyPath);
-  const store = readOperationStore();
-  const idx = store.operations.findIndex((o) => o.id === record.id);
-  if (idx === -1) store.operations.push(record);
-  else store.operations[idx] = record;
-  writeOperationStore({ operations: pruneOperations(store.operations).items });
+  await operationStore.update((store) => {
+    const idx = store.operations.findIndex((o) => o.id === record.id);
+    if (idx === -1) store.operations.push(record);
+    else store.operations[idx] = record;
+    return { operations: pruneOperations(store.operations).items };
+  });
 });
 
 ipcMain.handle("operations:delete", async (_e, id: unknown): Promise<void> => {
   if (typeof id !== "string") throw new Error("operations:delete requires a string id");
-  const store = readOperationStore();
-  const next = store.operations.filter((o) => o.id !== id);
-  if (next.length !== store.operations.length) writeOperationStore({ operations: next });
+  await operationStore.update((store) => {
+    const next = store.operations.filter((o) => o.id !== id);
+    return next.length !== store.operations.length ? { operations: next } : undefined;
+  });
 });
 
 ipcMain.handle(
@@ -788,16 +753,17 @@ ipcMain.handle(
       throw new Error("operations:rebindPath newPath must be a string");
     }
     assertApprovedBinding("operations:rebindPath", newPath);
-    const store = readOperationStore();
-    let changed = false;
-    for (const o of store.operations) {
-      if (o.topologyPath === oldPath) {
-        o.topologyPath = newPath;
-        changed = true;
+    await operationStore.update((store) => {
+      let changed = false;
+      for (const o of store.operations) {
+        if (o.topologyPath === oldPath) {
+          o.topologyPath = newPath;
+          changed = true;
+        }
       }
-    }
-    // Rebinding can merge one group into another and push it over the cap.
-    if (changed) writeOperationStore({ operations: pruneOperations(store.operations).items });
+      // Rebinding can merge one group into another and push it over the cap.
+      return changed ? { operations: pruneOperations(store.operations).items } : undefined;
+    });
   },
 );
 
@@ -808,56 +774,44 @@ ipcMain.handle(
 // atomic-write + tolerant-read approach as chats.json. Validation and the
 // migration from the old premade/custom shape live in modelSettings.ts.
 
-function settingsFilePath(): string {
-  return join(app.getPath("userData"), "settings.json");
-}
-
-function readSettings(): SettingsFile {
-  const p = settingsFilePath();
-  if (!existsSync(p)) return normalizeSettings(null);
-  try {
-    return normalizeSettings(JSON.parse(readFileSync(p, "utf-8")));
-  } catch (e) {
-    console.warn("[main] failed to parse settings.json; using defaults:", e);
-    return normalizeSettings(null);
-  }
-}
-
-function writeSettings(settings: SettingsFile): void {
-  const p = settingsFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, JSON.stringify(settings, null, 2), "utf-8");
-  renameSync(tmp, p);
-}
+const settingsStore = new JsonStore<SettingsFile>(join(app.getPath("userData"), "settings.json"), {
+  fallback: () => normalizeSettings(null),
+  parse: normalizeSettings,
+  onCorrupt: (e) => console.warn("[main] failed to parse settings.json; using defaults:", e),
+  indent: 2,
+});
 
 ipcMain.handle("settings:get", async (): Promise<SettingsFile> => {
-  return readSettings();
+  return settingsStore.read();
 });
 
 ipcMain.handle("settings:setSelectedModel", async (_e, model: unknown): Promise<void> => {
   const parsed = parseModelOption(model);
   if (!parsed) throw new Error("settings:setSelectedModel requires {id,name,reasoning}");
-  const settings = readSettings();
-  settings.selectedModel = parsed;
-  writeSettings(settings);
+  await settingsStore.update((settings) => {
+    settings.selectedModel = parsed;
+    return settings;
+  });
 });
 
 ipcMain.handle("settings:setFavoriteModels", async (_e, models: unknown): Promise<void> => {
   if (!Array.isArray(models) || models.some((m) => !parseModelOption(m))) {
     throw new Error("settings:setFavoriteModels requires an array of {id,name,reasoning}");
   }
-  const settings = readSettings();
-  settings.favoriteModels = parseModelOptions(models);
-  writeSettings(settings);
+  await settingsStore.update((settings) => {
+    settings.favoriteModels = parseModelOptions(models);
+    return settings;
+  });
 });
 
 ipcMain.handle("settings:setThinkingLevel", async (_e, level: unknown): Promise<void> => {
   if (!isThinkingLevel(level)) {
     throw new Error(`settings:setThinkingLevel requires one of ${THINKING_LEVELS.join("|")}`);
   }
-  const settings = readSettings();
-  settings.thinkingLevel = level;
-  writeSettings(settings);
+  await settingsStore.update((settings) => {
+    settings.thinkingLevel = level;
+    return settings;
+  });
 });
 
 // ---------------- OpenRouter API key: encrypted secret + sidecar push ----------------
@@ -962,9 +916,20 @@ interface Gns3Profile {
   username: string;
 }
 
-function gns3ProfilePath(): string {
-  return join(app.getPath("userData"), "gns3.json");
-}
+const gns3ProfileStore = new JsonStore<Gns3Profile | null>(
+  join(app.getPath("userData"), "gns3.json"),
+  {
+    // Missing or unreadable: no profile.
+    fallback: () => null,
+    parse: (raw) => {
+      const r = raw as Partial<Gns3Profile> | null;
+      return r && typeof r.url === "string" && r.url.trim()
+        ? { url: r.url, username: typeof r.username === "string" ? r.username : "" }
+        : null;
+    },
+    indent: 2,
+  },
+);
 
 const gns3PasswordFile = new EncryptedSecretFile(
   join(app.getPath("userData"), "gns3.password.enc"),
@@ -972,25 +937,11 @@ const gns3PasswordFile = new EncryptedSecretFile(
   "gns3.password.enc",
 );
 
-function readGns3Profile(): Gns3Profile | null {
-  try {
-    const raw = JSON.parse(readFileSync(gns3ProfilePath(), "utf-8"));
-    if (raw && typeof raw.url === "string" && raw.url.trim()) {
-      return { url: raw.url, username: typeof raw.username === "string" ? raw.username : "" };
-    }
-  } catch {
-    /* missing or unreadable: no profile */
-  }
-  return null;
-}
-
 async function writeGns3Profile(
   profile: Gns3Profile,
   password: string | null | undefined,
 ): Promise<void> {
-  const p = gns3ProfilePath();
-  writeFileSync(`${p}.tmp`, JSON.stringify(profile, null, 2), "utf-8");
-  renameSync(`${p}.tmp`, p);
+  await gns3ProfileStore.write(profile);
   if (password === undefined) return; // keep whatever is stored
   if (password === null) {
     gns3PasswordFile.clear();
@@ -1009,7 +960,7 @@ async function writeGns3Profile(
 ipcMain.handle(
   "gns3:getProfile",
   async (): Promise<{ url: string; username: string; hasPassword: boolean } | null> => {
-    const profile = readGns3Profile();
+    const profile = await gns3ProfileStore.read();
     if (!profile) return null;
     return { ...profile, hasPassword: gns3PasswordFile.exists() };
   },
@@ -1029,7 +980,7 @@ ipcMain.handle("gns3:connect", async (_e, req: unknown): Promise<unknown> => {
         "Untick \"Remember password\" to connect without saving it.",
     );
   }
-  const saved = readGns3Profile();
+  const saved = await gns3ProfileStore.read();
   // No password typed: reuse the remembered one, but only for the same
   // server and user it was saved for. The saved URL is the sidecar's
   // normalized form, so compare normalized ("10.0.0.5" == "http://10.0.0.5:3080").
@@ -1062,7 +1013,7 @@ ipcMain.handle("gns3:connect", async (_e, req: unknown): Promise<unknown> => {
 });
 
 ipcMain.handle("gns3:forget", async (): Promise<void> => {
-  if (existsSync(gns3ProfilePath())) rmSync(gns3ProfilePath());
+  await gns3ProfileStore.remove();
   gns3PasswordFile.clear();
 });
 
@@ -1084,29 +1035,18 @@ interface CatalogSnapshot {
 
 let catalogCache: CatalogSnapshot | null = null;
 
-function catalogFilePath(): string {
-  return join(app.getPath("userData"), "openrouter-models.json");
-}
-
-function readCatalogFile(): CatalogSnapshot | null {
-  const p = catalogFilePath();
-  if (!existsSync(p)) return null;
-  try {
-    const parsed = JSON.parse(readFileSync(p, "utf-8")) as Partial<CatalogSnapshot>;
-    if (typeof parsed.fetchedAt !== "number" || !Array.isArray(parsed.models)) return null;
-    return { fetchedAt: parsed.fetchedAt, models: parsed.models.filter(isCatalogModel) };
-  } catch (e) {
-    console.warn("[main] failed to read openrouter-models.json:", e);
-    return null;
-  }
-}
-
-function writeCatalogFile(snapshot: CatalogSnapshot): void {
-  const p = catalogFilePath();
-  const tmp = `${p}.tmp`;
-  writeFileSync(tmp, JSON.stringify(snapshot), "utf-8");
-  renameSync(tmp, p);
-}
+const catalogStore = new JsonStore<CatalogSnapshot | null>(
+  join(app.getPath("userData"), "openrouter-models.json"),
+  {
+    fallback: () => null,
+    parse: (raw) => {
+      const r = raw as Partial<CatalogSnapshot> | null;
+      if (!r || typeof r.fetchedAt !== "number" || !Array.isArray(r.models)) return null;
+      return { fetchedAt: r.fetchedAt, models: r.models.filter(isCatalogModel) };
+    },
+    onCorrupt: (e) => console.warn("[main] failed to read openrouter-models.json:", e),
+  },
+);
 
 async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
   if (!force && catalogCache && Date.now() - catalogCache.fetchedAt < CATALOG_TTL_MS) {
@@ -1119,7 +1059,7 @@ async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
     if (models.length === 0) throw new Error("OpenRouter catalog was empty");
     catalogCache = { fetchedAt: Date.now(), models };
     try {
-      writeCatalogFile(catalogCache);
+      await catalogStore.write(catalogCache);
     } catch (e) {
       console.warn("[main] failed to write openrouter-models.json:", e);
     }
@@ -1127,7 +1067,7 @@ async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
   } catch (e) {
     console.warn("[main] models:catalog fetch failed; using cached copy:", e);
     // Keep the stale fetchedAt so the next call retries the network.
-    catalogCache = catalogCache ?? readCatalogFile();
+    catalogCache = catalogCache ?? (await catalogStore.read());
     return catalogCache ?? { fetchedAt: 0, models: [] };
   }
 }
@@ -1136,39 +1076,35 @@ ipcMain.handle("models:catalog", async (_e, force: unknown): Promise<CatalogSnap
   return getCatalog(force === true);
 });
 
-ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
-  if (!mainWindow) return null;
-  // Default to Documents rather than the working directory, which for an
-  // installed build is under Program Files / the install dir.
-  const defaultDir = join(app.getPath("documents"), "OpenNetOps");
-  mkdirSync(defaultDir, { recursive: true });
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: "Select / create credential file",
-    defaultPath: join(defaultDir, "creds.enc"),
-    filters: [{ name: "Encrypted credentials", extensions: ["enc"] }],
-  });
-  return result.canceled ? null : result.filePath ?? null;
+registerVaultIpc({
+  ipcMain,
+  dialog,
+  getWindow: () => mainWindow,
+  defaultDir: join(app.getPath("documents"), "OpenNetOps"),
+  ensureDir: (dir) => mkdirSync(dir, { recursive: true }),
+  approved: new ApprovedVaultPaths(vaultPathStore(join(app.getPath("userData"), "vault.json"))),
+  getControl: async () => ({ port: (await startSidecar()).port, controlToken: sidecarControlToken }),
 });
 
 // ---------------- lifecycle ----------------
 
 /** Approve every path already persisted by chats/operations, so threads bound
  *  to them in earlier runs can still be reopened from the inbox. */
-function seedApprovedTopologyPaths(): void {
-  for (const s of readChatStore().sessions) {
+async function seedApprovedTopologyPaths(): Promise<void> {
+  for (const s of (await chatStore.read()).sessions) {
     if (typeof s?.topologyPath === "string") approveTopologyPath(s.topologyPath);
   }
-  for (const o of readOperationStore().operations) {
+  for (const o of (await operationStore.read()).operations) {
     if (typeof o?.topologyPath === "string") approveTopologyPath(o.topologyPath);
   }
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  seedApprovedTopologyPaths();
   // Kick the sidecar off early so it's warm by the time the renderer asks.
   // The announce path pushes the stored OpenRouter key on every (re)start.
   startSidecar().catch((e) => console.error("[main] sidecar start failed:", e));
+  await seedApprovedTopologyPaths();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

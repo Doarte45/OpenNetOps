@@ -1,8 +1,10 @@
 """FastAPI sidecar entrypoint.
 
 Started by the Electron main process. Binds to 127.0.0.1 on a free port and
-prints a single JSON line to stdout with `{port, token}` so the parent can
-discover both. Every request must carry `Authorization: Bearer <token>`.
+prints a JSON line `{port, token, control_token}` to stdout for the parent.
+Requests carry `Authorization: Bearer <token>`, except POST /creds/unlock, which
+takes the control token: only Electron main holds it, so only main picks the
+Vault file.
 """
 
 from __future__ import annotations
@@ -16,7 +18,6 @@ import socket
 import sys
 import threading
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any, Literal, Optional
 
 import httpx
@@ -29,6 +30,7 @@ from pydantic import BaseModel, Field
 from . import console as console_module
 from . import executor as executor_module
 from . import gns3 as gns3_module
+from . import vault_file
 from .creds import Credential, CredentialStore, CredentialStoreError
 from .executor import DEFAULT_CONN_TIMEOUT, Executor
 from .topology import TopologyStore, TopologyWarning
@@ -55,6 +57,8 @@ class _NoCreds:
 # ---- state holders (populated in lifespan) -------------------------------
 
 _TOKEN: str = ""
+# Held by Electron main only (never handed to the renderer); gates the Vault path.
+_CONTROL_TOKEN: str = ""
 _TOPOLOGY = TopologyStore()
 _CREDS: Optional[CredentialStore] = None
 _EXECUTOR: Executor = Executor(_TOPOLOGY, _NoCreds())  # type: ignore[arg-type]
@@ -82,6 +86,12 @@ async def _auth(authorization: str = Header(default="")) -> None:
     expected = f"Bearer {_TOKEN}"
     if not _TOKEN or not secrets.compare_digest(authorization, expected):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="bad token")
+
+
+async def _control_auth(authorization: str = Header(default="")) -> None:
+    expected = f"Bearer {_CONTROL_TOKEN}"
+    if not _CONTROL_TOKEN or not secrets.compare_digest(authorization, expected):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="bad control token")
 
 
 # ---- request / response models -------------------------------------------
@@ -310,30 +320,16 @@ async def vendors() -> dict[str, list[str]]:
     return {"vendors": supported_vendors()}
 
 
-@app.post("/creds/unlock", dependencies=[Depends(_auth)])
+@app.post("/creds/unlock", dependencies=[Depends(_control_auth)])
 async def unlock_creds(req: UnlockRequest) -> dict[str, list[str]]:
     global _CREDS
-    path = Path(req.path)
-
-    def _open() -> CredentialStore:
-        # PBKDF2 (600k iterations) plus file I/O: run off the event loop so
-        # other requests (status polls, the chat stream) aren't stalled.
-        try:
-            exists = path.exists()
-        except (OSError, ValueError) as e:  # unreadable parent, NUL byte, too long
-            raise CredentialStoreError(f"cannot use credential file path {path}: {e}") from e
-        if not exists and req.create_if_missing:
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-            except OSError as e:
-                raise CredentialStoreError(
-                    f"cannot create folder {path.parent}: {e.strerror or e}"
-                ) from e
-            return CredentialStore.create(path, req.password)
-        return CredentialStore.unlock(path, req.password)
 
     try:
-        store = await asyncio.to_thread(_open)
+        # Off the event loop so other requests (status polls, the chat stream)
+        # aren't stalled by PBKDF2 (600k iterations).
+        store = await asyncio.to_thread(
+            vault_file.open_vault, req.path, req.password, req.create_if_missing
+        )
     except CredentialStoreError as e:
         raise HTTPException(status_code=400, detail=str(e))
     _CREDS = store
@@ -831,7 +827,7 @@ def _pick_free_port() -> int:
 
 
 def run() -> None:
-    global _TOKEN
+    global _TOKEN, _CONTROL_TOKEN
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=0, help="0 = pick a free port")
     parser.add_argument(
@@ -842,10 +838,14 @@ def run() -> None:
     args = parser.parse_args()
 
     _TOKEN = args.token or secrets.token_urlsafe(32)
+    _CONTROL_TOKEN = os.environ.get("OPENNETOPS_CONTROL_TOKEN") or secrets.token_urlsafe(32)
+    if _CONTROL_TOKEN == _TOKEN:
+        parser.error("OPENNETOPS_CONTROL_TOKEN must differ from the session token")
     port = args.port or _pick_free_port()
 
     # Announce ourselves to the parent process on stdout, one JSON line.
-    sys.stdout.write(json.dumps({"port": port, "token": _TOKEN}) + "\n")
+    announce = {"port": port, "token": _TOKEN, "control_token": _CONTROL_TOKEN}
+    sys.stdout.write(json.dumps(announce) + "\n")
     sys.stdout.flush()
 
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")

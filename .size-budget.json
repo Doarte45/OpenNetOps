@@ -2,7 +2,7 @@
   "$comment": "Line budgets: see scripts/size-budget.mjs. Budgeted files may shrink but not grow; others may not exceed limit. Lower with: node scripts/size-budget.mjs --tighten",
   "limit": 500,
   "files": {
-    "app/electron/main.ts": 1206,
+    "app/electron/main.ts": 1154,
     "app/src/App.tsx": 1425,
     "app/src/agent/ChatPanel.tsx": 1567,
     "app/src/agent/agent.e2e.test.ts": 573,

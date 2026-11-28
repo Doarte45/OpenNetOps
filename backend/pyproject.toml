@@ -49,3 +49,9 @@ ignore = [
     # HTTPException on purpose. Not worth churning; revisit if it bites.
     "B904",
 ]
+
+[tool.uv]
+# Cooldown: only releases at least this old are eligible when locking, so a
+# freshly published (possibly broken or compromised) version never lands in
+# uv.lock. Regenerate the lock with `uv lock` after changing dependencies.
+exclude-newer = "14 days"

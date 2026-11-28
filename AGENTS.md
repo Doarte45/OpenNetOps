@@ -11,6 +11,6 @@ The checks are ratchets over existing debt: old violations are baselined, new on
 - **ESLint** (`app/eslint-suppressions.json`): fix the new `any` / `alert()` / hook issue. After removing old violations, run `npm run lint:prune` in `app/`.
 - **File size** (`.size-budget.json`): budgeted files only shrink and other files stay ≤ 500 lines, so split the file. After shrinking one, run `node scripts/size-budget.mjs --tighten`.
 - **Import boundaries** (`app/dependency-cruiser-known-violations.json`): no import cycles, and `agent/`, `editor/`, `gns3/`, `stateCheck/` don't import each other; put shared code in `src/lib` or `src/types`. After removing a known one, run `npm run deps:baseline` in `app/`.
-- **Python lock** (`backend/requirements.lock`): after editing dependencies in `backend/pyproject.toml`, run `scripts/lock-python.sh` and commit both.
+- **Python lock** (`backend/uv.lock`): after editing dependencies in `backend/pyproject.toml`, run `uv lock` in `backend/` and commit both.
 
 Commit tightened baselines with the change that earned them. Raising a baseline is a human decision; ask first.

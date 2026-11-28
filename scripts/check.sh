@@ -9,10 +9,10 @@
 # earlier one fails; the summary at the end names the failed steps and the
 # script exits non-zero if any failed.
 #
-# Python: uses $OPENNETOPS_PYTHON if set, else backend/.venv in this checkout,
-# else backend/.venv in the main checkout (so fresh worktrees work). The
-# backend package is put on PYTHONPATH so the code under test is always this
-# checkout's, whichever venv is used.
+# Python runs through uv against backend/uv.lock (`uv run --locked`), which
+# keeps the checkout's venv in sync with the lock. If backend/.venv is a
+# symlink (a venv shared with another checkout), the check uses its own
+# backend/.venv-check instead, so it never rewrites the shared one.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -54,28 +54,16 @@ step() {
 
 # --- tool discovery ---------------------------------------------------------
 
-find_python() {
-  if [[ -n "${OPENNETOPS_PYTHON:-}" ]]; then echo "$OPENNETOPS_PYTHON"; return; fi
-  local main
-  main="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"
-  main="${main%/.git}"
-  local dir
-  for dir in "$BACKEND" "$main/backend"; do
-    for py in "$dir/.venv/bin/python" "$dir/.venv/Scripts/python.exe"; do
-      [[ -x "$py" ]] && { echo "$py"; return; }
-    done
-  done
-}
-PY="$(find_python)"
+if [[ -L "$BACKEND/.venv" ]]; then export UV_PROJECT_ENVIRONMENT="$BACKEND/.venv-check"; fi
 
-need_python() {
-  if [[ -z "$PY" ]]; then
-    echo "No backend venv found. Create one:"
-    echo "  cd backend && python -m venv .venv && .venv/bin/python -m pip install -r requirements.lock && .venv/bin/python -m pip install --no-deps -e ."
-    echo "or set OPENNETOPS_PYTHON to a Python with the backend's dev dependencies."
-    return 1
-  fi
+need_uv() {
+  command -v uv >/dev/null && return 0
+  echo "uv is not installed. Install it (e.g. 'pipx install uv' or see https://docs.astral.sh/uv/) and re-run."
+  return 1
 }
+
+# uvpy <args...>: run a command in the backend's locked environment.
+uvpy() { need_uv && uv run --directory "$BACKEND" --locked --all-extras --quiet "$@"; }
 
 need_app_modules() {
   [[ -d "$APP/node_modules" ]] || { echo "app/node_modules missing: run 'npm ci' in app/"; return 1; }
@@ -106,9 +94,9 @@ app_lint_changed() {
 
 app_deps()      { need_app_modules && cd "$APP" && node "$ROOT/tools/quality/deps.mjs"; }
 size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
-py_lock()       { "${PY:-python3}" "$ROOT/scripts/py_lock_check.py"; }
-py_ruff()       { need_python && cd "$BACKEND" && "$PY" -m ruff check --no-cache --quiet .; }
-py_test()       { need_python && cd "$ROOT" && PYTHONPATH="$BACKEND${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m pytest -q -p no:cacheprovider; }
+py_lock()       { need_uv && uv lock --check --directory "$BACKEND" --quiet || { echo "backend/uv.lock is out of date with backend/pyproject.toml: run 'uv lock' in backend/ and commit it."; return 1; }; }
+py_ruff()       { uvpy ruff check --no-cache --quiet .; }
+py_test()       { uvpy python -m pytest -q -p no:cacheprovider; }
 
 echo "${BOLD}check.sh ($MODE)${RESET} in $ROOT"
 TOTAL_START=$SECONDS

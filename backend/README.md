@@ -6,17 +6,17 @@ testing against a real lab device (e.g. a VyOS VM in GNS3).
 
 ## Setup
 
+Needs [uv](https://docs.astral.sh/uv/) (`pipx install uv`, or `winget install astral-sh.uv`).
+
 ```powershell
 cd backend
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.lock
-.venv\Scripts\python -m pip install --no-deps -e .
+uv sync --all-extras   # creates .venv from uv.lock (dev + packaging extras)
 ```
 
-`requirements.lock` pins every dependency (dev and packaging extras
-included) and is what release builds install. After changing dependencies in
-`pyproject.toml`, regenerate it with `scripts/lock-python.sh` (from the repo
-root) and commit both files; `scripts/check.sh` fails while they disagree.
+`uv.lock` pins every dependency and is what release builds install. After
+changing dependencies in `pyproject.toml`, run `uv lock` and commit both
+files; `scripts/check.sh` fails while they disagree. Locking only considers
+releases at least 14 days old (`[tool.uv] exclude-newer`).
 
 ## Run tests
 

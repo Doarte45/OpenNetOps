@@ -10,6 +10,8 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
+    "lint": "node ../tools/quality/run.mjs eslint .",
+    "lint:prune": "node ../tools/quality/run.mjs eslint . --prune-suppressions",
     "icon": "electron scripts/render-icon.cjs",
     "build:sidecar": "node scripts/build-sidecar.mjs",
     "dist": "npm run build:sidecar && npm run dist:app",

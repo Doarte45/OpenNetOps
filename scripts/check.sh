@@ -85,6 +85,25 @@ need_app_modules() {
 
 app_typecheck() { need_app_modules && cd "$APP" && npm run --silent typecheck; }
 app_test()      { need_app_modules && cd "$APP" && npm test --silent; }
+app_lint_all()  { need_app_modules && cd "$APP" && node "$ROOT/tools/quality/run.mjs" eslint .; }
+
+# Fast mode lints only TS files changed vs HEAD (staged, unstaged or
+# untracked), as they are in the working tree. Changing the lint config or
+# baseline lints everything.
+app_lint_changed() {
+  need_app_modules || return 1
+  cd "$ROOT" || return 1
+  local changed
+  changed="$( { git diff --name-only HEAD -- app; git ls-files --others --exclude-standard -- app; } | sort -u)"
+  if grep -qE '^(app/eslint|tools/quality/)' <<<"$changed"; then app_lint_all; return; fi
+  local files=()
+  while IFS= read -r f; do
+    [[ -f "$ROOT/$f" && "$f" =~ ^app/(src|electron)/.*\.tsx?$ ]] && files+=("${f#app/}")
+  done <<<"$changed"
+  if ((${#files[@]} == 0)); then echo "NOTE: no changed TypeScript files to lint"; return 0; fi
+  cd "$APP" && node "$ROOT/tools/quality/run.mjs" eslint --no-warn-ignored -- "${files[@]}"
+}
+
 py_lock()       { "${PY:-python3}" "$ROOT/scripts/py_lock_check.py"; }
 py_ruff()       { need_python && cd "$BACKEND" && "$PY" -m ruff check --no-cache --quiet .; }
 py_test()       { need_python && cd "$ROOT" && PYTHONPATH="$BACKEND${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m pytest -q -p no:cacheprovider; }
@@ -93,6 +112,8 @@ echo "${BOLD}check.sh ($MODE)${RESET} in $ROOT"
 TOTAL_START=$SECONDS
 
 step "app: typecheck" app_typecheck
+if [[ $MODE == fast ]]; then step "app: eslint (changed files)" app_lint_changed
+else step "app: eslint" app_lint_all; fi
 step "backend: lockfile in sync" py_lock
 step "backend: ruff" py_ruff
 if [[ $MODE == full ]]; then

@@ -104,6 +104,7 @@ app_lint_changed() {
   cd "$APP" && node "$ROOT/tools/quality/run.mjs" eslint --no-warn-ignored -- "${files[@]}"
 }
 
+size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
 py_lock()       { "${PY:-python3}" "$ROOT/scripts/py_lock_check.py"; }
 py_ruff()       { need_python && cd "$BACKEND" && "$PY" -m ruff check --no-cache --quiet .; }
 py_test()       { need_python && cd "$ROOT" && PYTHONPATH="$BACKEND${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m pytest -q -p no:cacheprovider; }
@@ -114,6 +115,7 @@ TOTAL_START=$SECONDS
 step "app: typecheck" app_typecheck
 if [[ $MODE == fast ]]; then step "app: eslint (changed files)" app_lint_changed
 else step "app: eslint" app_lint_all; fi
+step "file size budget" size_budget
 step "backend: lockfile in sync" py_lock
 step "backend: ruff" py_ruff
 if [[ $MODE == full ]]; then

@@ -38,6 +38,8 @@ import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
 import { gns3PasswordAfterConnect } from "./gns3Profile";
 import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
 import { JsonStore } from "./jsonStore";
+import { parseSidecarAnnounce, type SidecarInfo } from "./sidecarAnnounce";
+import { ApprovedVaultPaths, registerVaultIpc, vaultPathStore } from "./vaultPaths";
 
 // Not named __dirname: electron-vite injects its own __dirname shim into the
 // ESM main bundle, and a second declaration is a SyntaxError at startup.
@@ -61,10 +63,8 @@ function backendDir(): string {
     : join(PROJECT_ROOT, "backend");
 }
 
-interface SidecarInfo {
-  port: number;
-  token: string;
-}
+// From the announce line; only main holds it (see sidecarAnnounce.ts).
+let sidecarControlToken = "";
 
 let mainWindow: BrowserWindow | null = null;
 let currentTopologyPath: string | null = null;
@@ -208,16 +208,6 @@ function startSidecar(): Promise<SidecarInfo> {
       process.stdout.write(`[sidecar] ${text}`);
       appendLog(`[sidecar] ${text}`);
     };
-    const parseAnnounce = (line: string): SidecarInfo | null => {
-      try {
-        const v = JSON.parse(line) as Partial<SidecarInfo>;
-        return v && typeof v.port === "number" && typeof v.token === "string"
-          ? (v as SidecarInfo)
-          : null;
-      } catch {
-        return null;
-      }
-    };
     child.stdout?.on("data", (chunk: Buffer) => {
       const text = chunk.toString();
       if (resolved) {
@@ -231,11 +221,13 @@ function startSidecar(): Promise<SidecarInfo> {
       while (!resolved && (nl = stdoutBuf.indexOf("\n")) !== -1) {
         const line = stdoutBuf.slice(0, nl + 1);
         stdoutBuf = stdoutBuf.slice(nl + 1);
-        const info = parseAnnounce(line.trim());
-        if (!info) {
+        const announce = parseSidecarAnnounce(line.trim());
+        if (!announce) {
           echoStdout(line);
           continue;
         }
+        const info = announce.info;
+        sidecarControlToken = announce.controlToken;
         // The announce line carries the session's bearer token: it is never
         // echoed to the console or main.log.
         resolved = true;
@@ -1084,18 +1076,14 @@ ipcMain.handle("models:catalog", async (_e, force: unknown): Promise<CatalogSnap
   return getCatalog(force === true);
 });
 
-ipcMain.handle("dialog:credPath", async (): Promise<string | null> => {
-  if (!mainWindow) return null;
-  // Default to Documents rather than the working directory, which for an
-  // installed build is under Program Files / the install dir.
-  const defaultDir = join(app.getPath("documents"), "OpenNetOps");
-  mkdirSync(defaultDir, { recursive: true });
-  const result = await dialog.showSaveDialog(mainWindow, {
-    title: "Select / create credential file",
-    defaultPath: join(defaultDir, "creds.enc"),
-    filters: [{ name: "Encrypted credentials", extensions: ["enc"] }],
-  });
-  return result.canceled ? null : result.filePath ?? null;
+registerVaultIpc({
+  ipcMain,
+  dialog,
+  getWindow: () => mainWindow,
+  defaultDir: join(app.getPath("documents"), "OpenNetOps"),
+  ensureDir: (dir) => mkdirSync(dir, { recursive: true }),
+  approved: new ApprovedVaultPaths(vaultPathStore(join(app.getPath("userData"), "vault.json"))),
+  getControl: async () => ({ port: (await startSidecar()).port, controlToken: sidecarControlToken }),
 });
 
 // ---------------- lifecycle ----------------

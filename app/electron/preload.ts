@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { VaultUnlockResult } from "./vaultPaths";
 
 export interface SidecarInfo {
   port: number;
@@ -100,7 +101,11 @@ const api = {
     ipcRenderer.invoke("topology:openPath", path),
   appInfo: (): Promise<{ version: string; logsDir: string }> => ipcRenderer.invoke("app:info"),
   openLogsFolder: (): Promise<void> => ipcRenderer.invoke("app:openLogs"),
-  pickCredPath: (): Promise<string | null> => ipcRenderer.invoke("dialog:credPath"),
+  pickCredPath: (suggested?: string): Promise<string | null> =>
+    ipcRenderer.invoke("dialog:credPath", suggested),
+  rememberedCredPath: (): Promise<string | null> => ipcRenderer.invoke("vault:remembered"),
+  unlockCreds: (path: string, password: string, createIfMissing: boolean): Promise<VaultUnlockResult> =>
+    ipcRenderer.invoke("vault:unlock", path, password, createIfMissing),
   chats: {
     list: (): Promise<ChatSessionRecord[]> => ipcRenderer.invoke("chats:list"),
     save: (session: ChatSessionRecord): Promise<void> =>

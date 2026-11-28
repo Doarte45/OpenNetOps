@@ -40,17 +40,23 @@ app's `npm run dist` runs this step for you.
 
 ```powershell
 $env:OPENNETOPS_TOKEN = "dev-token"
+$env:OPENNETOPS_CONTROL_TOKEN = "dev-control-token"
 .venv\Scripts\python -m opennetops_backend.main --port 8765
 ```
 
 On start the process prints a single JSON line to stdout — the Electron parent
-parses this to discover the port and bearer token:
+parses this to discover the port and both bearer tokens:
 
 ```json
-{"port": 8765, "token": "dev-token"}
+{"port": 8765, "token": "dev-token", "control_token": "dev-control-token"}
 ```
 
-Every request after that must carry `Authorization: Bearer dev-token`.
+Every request after that must carry `Authorization: Bearer dev-token`, except
+`POST /creds/unlock`, which takes `Bearer dev-control-token`. In the app only
+Electron main holds the control token (the renderer gets `token` alone), so
+only main decides which file the Vault is read from or created at. The path
+must be absolute and local (no `\\host\share` network paths), and creating a
+Vault never creates folders.
 
 ## End-to-end against a real device
 
@@ -58,9 +64,9 @@ Every request after that must carry `Authorization: Bearer dev-token`.
 2. Unlock (or create) a credential file:
    ```powershell
    curl -X POST http://127.0.0.1:8765/creds/unlock `
-     -H "Authorization: Bearer dev-token" `
+     -H "Authorization: Bearer dev-control-token" `
      -H "Content-Type: application/json" `
-     -d '{"path":"./dev-creds.enc","password":"hunter2","create_if_missing":true}'
+     -d '{"path":"C:\\Users\\you\\dev-creds.enc","password":"hunter2","create_if_missing":true}'
    ```
 3. Add a credential. In normal use, do this in the app via
    `File → Manage credentials…`. When driving the sidecar standalone, either
@@ -90,7 +96,7 @@ Every request after that must carry `Authorization: Bearer dev-token`.
 | ------ | ------------------------ | ---------------------------------------------------- |
 | GET    | `/healthz`               | Liveness probe. No auth.                              |
 | GET    | `/vendors`               | List supported vendor identifiers.                    |
-| POST   | `/creds/unlock`          | Decrypt (or create) the credential file with a master password. |
+| POST   | `/creds/unlock`          | Decrypt (or create) the credential file with a master password. Control token only. |
 | GET    | `/creds`                 | List credential refs (usernames only, never passwords). |
 | POST   | `/creds`                 | Create a credential.                                  |
 | PUT    | `/creds/{ref}`           | Update a credential.                                  |

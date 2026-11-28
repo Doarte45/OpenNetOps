@@ -98,6 +98,9 @@ import work.
 4. **Credentials (real devices only):** `File → Manage credentials…` after
    unlocking/creating a credential file. Fake-vendor devices need none.
 
+`npm install` in `app/` also enables the repo's git hooks, which run
+`scripts/check.sh` (the definition of passing; see `AGENTS.md`).
+
 ### Packaged layout
 
 In a packaged build the sidecar is a PyInstaller one-folder executable, so

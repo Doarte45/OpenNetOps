@@ -40,3 +40,6 @@ style-lab
 favicon-mockups
 *.log
 ui-shots/
+
+# Claude Code per-user settings
+.claude/settings.local.json

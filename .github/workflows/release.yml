@@ -7,6 +7,9 @@
 # read-only token that isn't persisted into .git/config. Only the small
 # publish job, which runs no project code, can write to the repo.
 # Actions are pinned to commit SHAs (tag in the trailing comment).
+# The backend installs from backend/requirements.lock (every package pinned,
+# platform markers included) and then the project itself with --no-deps, so
+# release builds get exactly the locked dependency set.
 name: release
 
 on:
@@ -39,7 +42,9 @@ jobs:
         working-directory: backend
         run: |
           python -m venv .venv
-          .venv\Scripts\python -m pip install -e ".[dev,package]"
+          .venv\Scripts\python -m pip install -r requirements.lock
+          .venv\Scripts\python -m pip install --no-deps -e .
+          .venv\Scripts\python -m pip check
 
       - name: Backend tests
         working-directory: backend
@@ -87,7 +92,9 @@ jobs:
         working-directory: backend
         run: |
           python -m venv .venv
-          .venv/bin/python -m pip install -e ".[dev,package]"
+          .venv/bin/python -m pip install -r requirements.lock
+          .venv/bin/python -m pip install --no-deps -e .
+          .venv/bin/python -m pip check
 
       - name: Backend tests
         working-directory: backend

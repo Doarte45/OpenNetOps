@@ -36,3 +36,16 @@ include = ["opennetops_backend*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+[tool.ruff]
+target-version = "py311"
+extend-exclude = ["build", "dist"]
+
+[tool.ruff.lint]
+# Errors, likely bugs and import order; style-only rules stay off.
+select = ["E4", "E7", "E9", "F", "I", "B"]
+ignore = [
+    # `raise ... from err` inside except: 15 existing sites re-raise as
+    # HTTPException on purpose. Not worth churning; revisit if it bites.
+    "B904",
+]

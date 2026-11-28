@@ -26,10 +26,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import executor as executor_module
-from .creds import Credential, CredentialStore, CredentialStoreError
 from . import console as console_module
+from . import executor as executor_module
 from . import gns3 as gns3_module
+from .creds import Credential, CredentialStore, CredentialStoreError
 from .executor import DEFAULT_CONN_TIMEOUT, Executor
 from .topology import TopologyStore, TopologyWarning
 from .vendors import supported_vendors

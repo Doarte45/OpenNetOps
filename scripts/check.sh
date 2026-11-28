@@ -85,12 +85,16 @@ need_app_modules() {
 
 app_typecheck() { need_app_modules && cd "$APP" && npm run --silent typecheck; }
 app_test()      { need_app_modules && cd "$APP" && npm test --silent; }
+py_lock()       { "${PY:-python3}" "$ROOT/scripts/py_lock_check.py"; }
+py_ruff()       { need_python && cd "$BACKEND" && "$PY" -m ruff check --no-cache --quiet .; }
 py_test()       { need_python && cd "$ROOT" && PYTHONPATH="$BACKEND${PYTHONPATH:+:$PYTHONPATH}" "$PY" -m pytest -q -p no:cacheprovider; }
 
 echo "${BOLD}check.sh ($MODE)${RESET} in $ROOT"
 TOTAL_START=$SECONDS
 
 step "app: typecheck" app_typecheck
+step "backend: lockfile in sync" py_lock
+step "backend: ruff" py_ruff
 if [[ $MODE == full ]]; then
   step "app: vitest" app_test
   step "backend: pytest" py_test

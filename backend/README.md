@@ -9,8 +9,14 @@ testing against a real lab device (e.g. a VyOS VM in GNS3).
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m pip install -r requirements.lock
+.venv\Scripts\python -m pip install --no-deps -e .
 ```
+
+`requirements.lock` pins every dependency (dev and packaging extras
+included) and is what release builds install. After changing dependencies in
+`pyproject.toml`, regenerate it with `scripts/lock-python.sh` (from the repo
+root) and commit both files; `scripts/check.sh` fails while they disagree.
 
 ## Run tests
 
@@ -23,7 +29,6 @@ python -m venv .venv
 ## Freeze for packaging
 
 ```powershell
-.venv\Scripts\python -m pip install -e ".[package]"
 .venv\Scripts\python packaging\build_sidecar.py
 ```
 

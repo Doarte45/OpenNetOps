@@ -90,7 +90,7 @@ import work.
 
 ## Getting started
 
-1. **Backend:** `cd backend && python -m venv .venv && .venv\Scripts\python -m pip install -e ".[dev]"` (see `backend/README.md`)
+1. **Backend:** `cd backend && python -m venv .venv && .venv\Scripts\python -m pip install -r requirements.lock && .venv\Scripts\python -m pip install --no-deps -e .` (see `backend/README.md`)
 2. **App:** `cd app && npm install && npm run dev`
 3. **API key:** in the running app, open the model settings (toolbar) and
    paste your OpenRouter key (`sk-or-v1-...`). It is stored encrypted under
@@ -113,9 +113,7 @@ Packaged builds also log main-process and sidecar output to
 ## Building a release
 
 ```powershell
-cd backend
-.venv\Scripts\python -m pip install -e ".[package]"   # PyInstaller, once
-cd ..\app
+cd app   # PyInstaller comes with the backend's requirements.lock
 npm run dist        # freeze sidecar + build app + installers
 npm run dist:app    # same, reusing the last sidecar build
 ```

@@ -18,7 +18,7 @@ import textwrap
 
 def _fake_routing_table(device_name: str) -> str:
     return textwrap.dedent(
-        f"""
+        """
         Codes: C - connected, S - static, O - OSPF, B - BGP
         Gateway of last resort is 10.0.0.1 to network 0.0.0.0
 

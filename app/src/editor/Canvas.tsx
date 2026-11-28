@@ -28,6 +28,7 @@ import {
   reportGns3Issue,
 } from "../gns3/gns3Sync";
 import { Gns3TemplatePicker } from "../gns3/Gns3TemplatePicker";
+import { removeSelectionAfter } from "./removeSelection";
 import { Gns3SyncBar } from "../gns3/Gns3SyncBar";
 
 /** Breathing room around the topology when fitting it to the viewport, as a
@@ -165,13 +166,6 @@ function pickLinkInterfaces(
 
 function uniqueNodeName(base: string, start: number): string {
   return uniqueNodeNameIn(base, start, useTopology.getState().nodes);
-}
-
-function selectedNodeIdsNow(): string[] {
-  return useTopology
-    .getState()
-    .selection.filter((s) => s.kind === "node")
-    .map((s) => s.id);
 }
 
 /** How long an entity-chip pan takes. */
@@ -804,8 +798,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           copySelection();
           return;
         case "cut":
-          if (!confirmGns3Removal(selectedIds)) return;
-          cutSelection();
+          void removeSelectionAfter(confirmGns3Removal, cutSelection);
           return;
         case "paste":
           pasteClipboard(at);
@@ -814,8 +807,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           duplicateSelection();
           return;
         case "delete":
-          if (!confirmGns3Removal(selectedIds)) return;
-          removeSelected();
+          void removeSelectionAfter(confirmGns3Removal, removeSelected);
           return;
         case "front":
         case "forward":
@@ -890,7 +882,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           e.preventDefault();
           if (key === "c") copySelection();
           else if (key === "x") {
-            if (confirmGns3Removal(selectedNodeIdsNow())) cutSelection();
+            void removeSelectionAfter(confirmGns3Removal, cutSelection);
           }
           else duplicateSelection();
           return;
@@ -930,8 +922,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       if (e.key !== "Delete" && e.key !== "Backspace") return;
       if (useTopology.getState().selection.length === 0) return;
       e.preventDefault();
-      if (!confirmGns3Removal(selectedNodeIdsNow())) return;
-      removeSelected();
+      void removeSelectionAfter(confirmGns3Removal, removeSelected);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

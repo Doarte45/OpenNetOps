@@ -36,7 +36,11 @@ import {
 import type { Gns3Project } from "./types/api";
 import { Inspector } from "./editor/Inspector";
 import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
-import { ActivityBar, PanelHeader, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
+import { ActivityBar, PanelHeader, SIDE_VIEW_LABELS, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { BrandMark } from "./ui/BrandMark";
+import { notify, notifyError } from "./ui/notify";
+import { AGENT_BUSY_MESSAGE, confirmDiscard, confirmStopRun as askStopRun } from "./appPrompts";
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { StatePanel } from "./stateCheck/StatePanel";
 import { resetStateCheck, useStateCheck } from "./stateCheck/stateCheckStore";
@@ -49,30 +53,12 @@ import { HelpOverlay } from "./editor/HelpOverlay";
 import { MOD } from "./editor/shortcuts";
 import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
+import { removeSelectionAfter } from "./editor/removeSelection";
 import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
 import { conversationOf, withSystemOf } from "./agent/transcript";
 import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
-
-/** The app mark: a hub with four spokes, same as build/icon.svg. */
-function BrandMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 64 64" aria-hidden="true">
-      <g stroke="var(--accent)" strokeWidth="5" strokeLinecap="round">
-        <line x1="32" y1="32" x2="12" y2="12" />
-        <line x1="32" y1="32" x2="52" y2="12" />
-        <line x1="32" y1="32" x2="12" y2="52" />
-        <line x1="32" y1="32" x2="52" y2="52" />
-      </g>
-      <circle cx="12" cy="12" r="7" fill="var(--accent)" />
-      <circle cx="52" cy="12" r="7" fill="var(--accent)" />
-      <circle cx="12" cy="52" r="7" fill="var(--accent)" />
-      <circle cx="52" cy="52" r="7" fill="var(--accent)" />
-      <circle cx="32" cy="32" r="10" fill="var(--warn)" />
-    </svg>
-  );
-}
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -742,9 +728,8 @@ export function App() {
   compactingRef.current = compacting;
   const agentBusy = agentRunning || pendingApproval !== null || compacting;
   /** Ask before abandoning a live run; true means go ahead. */
-  function confirmStopRun(): boolean {
-    if (!agentBusy) return true;
-    return confirm("The agent is still running in this thread. Stop it and continue?");
+  function confirmStopRun(): Promise<boolean> {
+    return askStopRun(agentBusy);
   }
   /** End the live run now (the agent effect's cleanup would also do this on a
    *  chat switch, but some callers change the topology first). */
@@ -757,8 +742,8 @@ export function App() {
     pendingUnlockRef.current?.settle(false);
   }, [cancelApprovals]);
 
-  function onNewThread() {
-    if (!confirmStopRun()) return;
+  async function onNewThread() {
+    if (!(await confirmStopRun())) return;
     stopRun();
     newSessionForPath(tFilePath);
   }
@@ -767,26 +752,26 @@ export function App() {
   async function onOpenThread(session: ChatSession) {
     if (session.id === activeSessionId) return;
     if (session.topologyPath === tFilePath) {
-      if (!confirmStopRun()) return;
+      if (!(await confirmStopRun())) return;
       stopRun();
       switchTo(session.id);
       return;
     }
     if (session.topologyPath === null) {
-      alert("This thread belongs to an unsaved project that is no longer open.");
+      notify("This thread belongs to an unsaved project that is no longer open.");
       return;
     }
     // A running agent reads whatever topology is on the canvas, so it must
     // not outlive a switch to another file.
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes to this topology?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty, "Discard unsaved changes to this topology?"))) return;
     stopRun();
     try {
       const file = await window.api.openTopologyPath(session.topologyPath);
       loadFromJSON(JSON.parse(file.contents), file.path);
       switchTo(session.id);
     } catch (e) {
-      alert(`Couldn't open ${session.topologyPath}: ${e}`);
+      notifyError(`Couldn't open ${session.topologyPath}: ${e}`);
     }
   }
 
@@ -868,8 +853,8 @@ export function App() {
 
   // ---- file menu actions ----
   async function onOpen() {
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     const file = await window.api.openTopologyFile();
     if (!file) return;
     stopRun();
@@ -883,7 +868,7 @@ export function App() {
       // The onTopologyOpened broadcast from main also fires here; that handler
       // is what spawns the fresh chat for this file.
     } catch (e) {
-      alert(`Failed to parse topology JSON: ${e}`);
+      notifyError(`Failed to parse topology JSON: ${e}`);
     }
   }
   function onOpenGns3() {
@@ -894,8 +879,8 @@ export function App() {
    *  stays linked to the GNS3 project. */
   async function openGns3Project(project: Gns3Project): Promise<void> {
     if (!sidecar) throw new Error("The sidecar is not running yet.");
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     const defaults = loadTemplateDefaults();
     const doc = await sidecar.gns3Import(project.project_id, vendorOverrides(defaults));
     applyCredentialDefaults(doc, defaults);
@@ -909,8 +894,8 @@ export function App() {
     setGns3ModalOpen(false);
   }
   async function onOpenExample() {
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     stopRun();
     try {
       const file = await window.api.openExampleTopology();
@@ -918,7 +903,7 @@ export function App() {
       loadFromJSON(JSON.parse(file.contents), null);
       newSessionForPath(null);
     } catch (e) {
-      alert(`Failed to open the example topology: ${e}`);
+      notifyError(`Failed to open the example topology: ${e}`);
     }
   }
   async function onSave(): Promise<boolean> {
@@ -937,7 +922,7 @@ export function App() {
       }
       return true;
     } catch (e) {
-      alert(`Failed to save: ${e}`);
+      notifyError(`Failed to save: ${e}`);
       return false;
     }
   }
@@ -953,12 +938,12 @@ export function App() {
         await rebindOperationsToPath(saved);
       }
     } catch (e) {
-      alert(`Failed to save: ${e}`);
+      notifyError(`Failed to save: ${e}`);
     }
   }
-  function onNew() {
-    if (!confirmStopRun()) return;
-    if (tDirty && !confirm("Discard unsaved changes?")) return;
+  async function onNew() {
+    if (!(await confirmStopRun())) return;
+    if (!(await confirmDiscard(tDirty))) return;
     stopRun();
     window.api.resetTopologyPath();
     newProject();
@@ -1025,7 +1010,7 @@ export function App() {
         void onOpen();
       } else if (key === "n") {
         e.preventDefault();
-        onNew();
+        void onNew();
       }
     }
     window.addEventListener("keydown", onKey);
@@ -1076,7 +1061,7 @@ export function App() {
       group: "File",
       title: "Refresh from GNS3",
       run: () =>
-        void refreshFromGns3().catch((e) => alert(e instanceof Error ? e.message : String(e))),
+        void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))),
     },
     { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
@@ -1088,11 +1073,7 @@ export function App() {
       group: "Edit",
       title: "Delete selection",
       shortcut: "Del",
-      run: () => {
-        const s = useTopology.getState();
-        const ids = s.selection.filter((x) => x.kind === "node").map((x) => x.id);
-        if (confirmGns3Removal(ids)) s.removeSelected();
-      },
+      run: () => void removeSelectionAfter(confirmGns3Removal, () => useTopology.getState().removeSelected()),
     },
     { id: "tool.select", group: "Tools", title: "Select tool", shortcut: "1", run: () => useTopology.getState().setToolMode("select") },
     { id: "tool.pan", group: "Tools", title: "Pan tool", shortcut: "2", run: () => useTopology.getState().setToolMode("pan") },
@@ -1270,6 +1251,7 @@ export function App() {
         />
         {panelOpen && (
           <>
+            <ErrorBoundary key={sideView} name={`${SIDE_VIEW_LABELS[sideView]} panel`} fallbackClassName="side-panel">
             {sideView === "threads" && (
               <ThreadInbox
                 topologyPath={tFilePath}
@@ -1318,11 +1300,13 @@ export function App() {
                 header={<PanelHeader view="operations" onCollapse={togglePanel} />}
               />
             )}
+            </ErrorBoundary>
             <div className="col-resizer" onMouseDown={startColResize("panel")} />
           </>
         )}
         <div className="canvas-area">
         <div className="canvas-main">
+        <ErrorBoundary name="Canvas" fallbackClassName="canvas-host">
         <CanvasToolbar />
         <Canvas
           onToggleInterfaceLabels={() => {
@@ -1350,7 +1334,7 @@ export function App() {
             const busy = () =>
               agent.state.isStreaming || !!pendingApprovalRef.current || compactingRef.current;
             if (busy()) {
-              alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+              notify(AGENT_BUSY_MESSAGE);
               return;
             }
             const sessionId = agentSessionRef.current.get(agent) ?? null;
@@ -1359,7 +1343,7 @@ export function App() {
               // while a run or approval started.
               canStart: () => {
                 if (!busy()) return true;
-                alert("The agent is busy in this thread. Wait for it to finish (or stop it) first.");
+                notify(AGENT_BUSY_MESSAGE);
                 return false;
               },
               onStarted: () => setTranscriptTick((t) => t + 1),
@@ -1377,9 +1361,12 @@ export function App() {
             });
           }}
         />
+        </ErrorBoundary>
         {tSelection.length > 0 && (
           <aside className="inspector-float" aria-label="Inspector">
-            <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+            <ErrorBoundary name="Inspector">
+              <Inspector vendors={vendors} credentialRefs={credentialRefs} />
+            </ErrorBoundary>
           </aside>
         )}
         </div>
@@ -1391,6 +1378,7 @@ export function App() {
           className="right-col"
           style={{ display: agentPanelOpen ? undefined : "none" }}
         >
+          <ErrorBoundary name="Chat panel">
           {agent && sidecar ? (
             <ChatPanel
               key={agentKeyRef.current}
@@ -1417,6 +1405,7 @@ export function App() {
               )}
             </div>
           )}
+          </ErrorBoundary>
         </div>
       </div>
     </div>

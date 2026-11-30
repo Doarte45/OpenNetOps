@@ -8,6 +8,7 @@
 
 import { join } from "node:path";
 import type { BrowserWindow, Dialog, IpcMain } from "electron";
+import type { VaultUnlockResult } from "../src/types/api";
 import { JsonStore } from "./jsonStore";
 import { isNetworkPath, normalizeTopologyPath } from "./topologyPaths";
 
@@ -82,9 +83,6 @@ export interface SidecarControl {
   controlToken: string;
 }
 
-export type VaultUnlockResult =
-  | { ok: true; refs: string[] }
-  | { ok: false; error: string };
 
 /** Unlock (or create) the Vault at an approved path through the sidecar,
  *  and remember the path on success. */

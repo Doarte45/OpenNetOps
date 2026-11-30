@@ -23,22 +23,22 @@ import {
   refForImage,
 } from "./chatImages";
 import { appendLog, initLogFile } from "./logFile";
-import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
+import { isCatalogModel, parseCatalog } from "./modelCatalog";
 import {
   isThinkingLevel,
   normalizeSettings,
   THINKING_LEVELS,
   parseModelOption,
   parseModelOptions,
-  type SettingsFile,
 } from "./modelSettings";
-import { isOperationRecord, type OperationRecord } from "./operationRecord";
+import type { CatalogModel, ModelSettings, OperationRecord, SidecarInfo } from "../src/types/api";
+import { isOperationRecord } from "./operationRecord";
 import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPaths";
 import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
 import { gns3PasswordAfterConnect } from "./gns3Profile";
 import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
 import { JsonStore } from "./jsonStore";
-import { parseSidecarAnnounce, type SidecarInfo } from "./sidecarAnnounce";
+import { parseSidecarAnnounce } from "./sidecarAnnounce";
 import { ApprovedVaultPaths, registerVaultIpc, vaultPathStore } from "./vaultPaths";
 
 // Not named __dirname: electron-vite injects its own __dirname shim into the
@@ -774,14 +774,14 @@ ipcMain.handle(
 // atomic-write + tolerant-read approach as chats.json. Validation and the
 // migration from the old premade/custom shape live in modelSettings.ts.
 
-const settingsStore = new JsonStore<SettingsFile>(join(app.getPath("userData"), "settings.json"), {
+const settingsStore = new JsonStore<ModelSettings>(join(app.getPath("userData"), "settings.json"), {
   fallback: () => normalizeSettings(null),
   parse: normalizeSettings,
   onCorrupt: (e) => console.warn("[main] failed to parse settings.json; using defaults:", e),
   indent: 2,
 });
 
-ipcMain.handle("settings:get", async (): Promise<SettingsFile> => {
+ipcMain.handle("settings:get", async (): Promise<ModelSettings> => {
   return settingsStore.read();
 });
 

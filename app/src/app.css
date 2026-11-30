@@ -970,15 +970,10 @@ body, html, #root {
 .entity-ref:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .entity-ref.device::before,
 .entity-ref.link::before,
-.entity-ref.interface::before,
-.entity-ref.ip::before {
+.entity-ref.interface::before {
   color: var(--accent);
   font-size: 0.85em;
 }
-.entity-ref.device::before    { content: "◆"; }
-.entity-ref.link::before      { content: "↔"; }
-.entity-ref.interface::before { content: "◦"; }
-.entity-ref.ip::before        { content: "@"; }
 .entity-ref.missing {
   color: var(--text-faint);
   background: transparent;
@@ -3098,12 +3093,6 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 
 .edge-iface.collides { visibility: hidden; }
 
-/* entity chips sit quietly in prose; the accent arrives on hover */
-
-.entity-ref::before { content: none !important; }
-
-/* hover actions on assistant messages */
-
 .msg-copy {
   position: absolute;
   top: -6px;
@@ -3161,7 +3150,7 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 .entity-ref.device::before,
 .entity-ref.link::before,
 .entity-ref.interface::before {
-  content: "" !important;
+  content: "";
   width: 8px;
   height: 8px;
   flex-shrink: 0;

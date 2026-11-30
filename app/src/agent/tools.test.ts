@@ -4,7 +4,7 @@ import { buildTools, isRejected, type ApprovalDecision } from "./tools";
 import { createOperationRunner } from "./operationRunner";
 import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
 import { useTopology } from "../editor/topologyStore";
-import { batchesFromResult, toolCardStatus } from "./ChatPanel";
+import { batchesFromResult, toolCardStatus } from "./ToolCard";
 
 // ---- approval gate ----
 

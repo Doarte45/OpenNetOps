@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { batchesFromResult, statusLabel, toolCardStatus } from "./ChatPanel";
+import { statusLabel } from "./chatMessages";
+import { batchesFromResult, toolCardStatus } from "./ToolCard";
 
 const tools = [
   { name: "run_commands", label: "Run commands on devices" },
   { name: "list_devices", label: "List devices in the topology" },
-] as any;
+];
 
 describe("statusLabel", () => {
   it("labels the non-tool phases", () => {

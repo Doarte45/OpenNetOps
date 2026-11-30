@@ -3,18 +3,18 @@
   "limit": 500,
   "files": {
     "app/electron/main.ts": 1142,
-    "app/src/App.tsx": 1413,
-    "app/src/agent/ChatPanel.tsx": 1567,
+    "app/src/App.tsx": 1403,
+    "app/src/agent/ChatPanel.tsx": 1002,
     "app/src/agent/agent.e2e.test.ts": 573,
     "app/src/agent/tools.ts": 1094,
     "app/src/app.css": 3492,
     "app/src/editor/Canvas.tsx": 1369,
     "app/src/editor/Inspector.tsx": 880,
-    "app/src/editor/topologyStore.ts": 1092,
+    "app/src/editor/topologyStore.ts": 1086,
     "app/src/gns3/gns3Sync.test.ts": 502,
     "app/src/gns3/gns3Sync.ts": 1095,
     "app/src/stateCheck/checks.ts": 631,
-    "backend/opennetops_backend/gns3.py": 638,
+    "backend/opennetops_backend/gns3.py": 628,
     "backend/opennetops_backend/main.py": 855
   }
 }

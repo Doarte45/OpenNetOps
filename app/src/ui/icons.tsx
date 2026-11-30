@@ -47,23 +47,11 @@ export const IconLink = (p: IconProps) => (
     <path d="m5.1 10.9 5.8-5.8" />
   </Icon>
 );
-export const IconTrash = (p: IconProps) => (
-  <Icon {...p}><path d="M2.5 4.5h11M6.5 4.5V3h3v1.5M4 4.5l.7 8.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8l.7-8.2" /></Icon>
-);
-export const IconTag = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M2.5 8.2V3.5a1 1 0 0 1 1-1h4.7l5.3 5.3a1 1 0 0 1 0 1.4l-4.3 4.3a1 1 0 0 1-1.4 0z" />
-    <circle cx="5.5" cy="5.5" r=".8" fill="currentColor" stroke="none" />
-  </Icon>
-);
 export const IconLock = (p: IconProps) => (
   <Icon {...p}><rect x="3" y="7" width="10" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" /></Icon>
 );
 export const IconUnlock = (p: IconProps) => (
   <Icon {...p}><rect x="3" y="7" width="10" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 0 1 4.9-.7" /></Icon>
-);
-export const IconHelp = (p: IconProps) => (
-  <Icon {...p}><circle cx="8" cy="8" r="6" /><path d="M6.3 6.2a1.8 1.8 0 0 1 3.5.5c0 1.2-1.8 1.5-1.8 2.6M8 11.3v.1" /></Icon>
 );
 export const IconSearch = (p: IconProps) => (
   <Icon {...p}><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" /></Icon>
@@ -118,9 +106,6 @@ export const IconSparkle = (p: IconProps) => (
 export const IconBrain = (p: IconProps) => (
   <Icon {...p}><path d="M6 13.5V3a2 2 0 0 0-3.4 1.4A2 2 0 0 0 2 8a2.2 2.2 0 0 0 1.5 3.6A2 2 0 0 0 6 13.5zM10 13.5V3a2 2 0 0 1 3.4 1.4A2 2 0 0 1 14 8a2.2 2.2 0 0 1-1.5 3.6A2 2 0 0 1 10 13.5z" /></Icon>
 );
-export const IconFile = (p: IconProps) => (
-  <Icon {...p}><path d="M4 1.5h5l3.5 3.5v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-11.5a1 1 0 0 1 1-1z" /><path d="M9 1.5V5h3.5" /></Icon>
-);
 export const IconMore = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="3.5" cy="8" r="1.1" fill="currentColor" stroke="none" />
@@ -128,17 +113,11 @@ export const IconMore = (p: IconProps) => (
     <circle cx="12.5" cy="8" r="1.1" fill="currentColor" stroke="none" />
   </Icon>
 );
-export const IconChat = (p: IconProps) => (
-  <Icon {...p}><path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z" /></Icon>
-);
 export const IconCopy = (p: IconProps) => (
   <Icon {...p}><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5" /></Icon>
 );
 export const IconDocument = (p: IconProps) => (
   <Icon {...p}><path d="M4.5 1.5h4.5l3.5 3.5v8.5a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z" /><path d="M9 1.5V5h3.5" /></Icon>
-);
-export const IconPencil = (p: IconProps) => (
-  <Icon {...p}><path d="M3 13l.8-3.2L10.6 3l2.4 2.4-6.8 6.8z" /><path d="M9.2 4.4l2.4 2.4" /></Icon>
 );
 /** A link with a port tag on it: toggles interface names on the canvas. */
 export const IconPortLabels = (p: IconProps) => (

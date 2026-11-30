@@ -147,6 +147,13 @@ npm run typecheck
 npm run test   # vitest unit tests (history-store pruning)
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the checks every change
+must pass, and how to send a pull request. Report security problems privately
+as described in [SECURITY.md](SECURITY.md). Everyone taking part agrees to the
+[code of conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 [MIT](LICENSE)

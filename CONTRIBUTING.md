@@ -1,0 +1,76 @@
+# Contributing to OpenNetOps
+
+Thanks for helping. Bug reports, fixes, new vendor support and docs are all
+welcome. For anything bigger than a small fix, open an issue first so we can
+agree on the approach before you put time into it.
+
+By contributing you agree that your work is released under the
+[MIT license](LICENSE). Please follow the [code of conduct](CODE_OF_CONDUCT.md).
+Report security problems privately as described in [SECURITY.md](SECURITY.md),
+not in public issues.
+
+## Set up
+
+You need [Node.js](https://nodejs.org/) 22, Python 3.11+ and
+[uv](https://docs.astral.sh/uv/).
+
+```sh
+cd backend && uv sync --all-extras   # sidecar venv from uv.lock
+cd ../app && npm install             # also turns on the repo's git hooks
+npm run dev                          # starts the app and the sidecar
+```
+
+To try the agent without real devices, use **File → Open example topology**
+and choose **Skip — fake devices only** when asked to unlock credentials. See
+`samples/README.md`.
+
+**Test against lab devices only.** The agent runs real commands over SSH or
+telnet. Use GNS3, simulated devices or a lab you can break, never production
+gear.
+
+The domain words (Topology, Device, Vault, ...) are defined in
+[GLOSSARY.md](GLOSSARY.md). Please use them as written there in code, docs
+and issues.
+
+## Checks
+
+`scripts/check.sh` is the single definition of passing. It runs typecheck,
+ESLint, import-boundary checks, a file-size budget, the lockfile check, ruff,
+vitest and pytest. The git hooks run it for you (`--fast` on commit, full on
+push), and CI runs it on every pull request.
+
+```sh
+scripts/check.sh          # full
+scripts/check.sh --fast   # quick subset
+```
+
+Don't bypass the hooks with `--no-verify`; fix what they report.
+
+Several checks are **ratchets**: existing violations are recorded in a
+baseline and new ones fail. When one fails on your change, change the code,
+not the baseline:
+
+| Check | Baseline | If it fails | After removing old violations |
+| --- | --- | --- | --- |
+| ESLint | `app/eslint-suppressions.json` | fix the new `any`, `alert()` or hook issue | `npm run lint:prune` in `app/` |
+| File size | `.size-budget.json` | split the file (new files stay ≤ 500 lines) | `node scripts/size-budget.mjs --tighten` |
+| Import boundaries | `app/dependency-cruiser-known-violations.json` | no cycles; `agent/`, `editor/`, `gns3/`, `stateCheck/` don't import each other, so shared code goes in `src/lib` or `src/types` | `npm run deps:baseline` in `app/` |
+| Python lock | `backend/uv.lock` | run `uv lock` in `backend/` after editing `pyproject.toml`, and commit both | |
+
+Commit a tightened baseline together with the change that earned it. Raising
+a baseline needs a maintainer's agreement, so explain why in the PR.
+
+## Pull requests
+
+- Keep each PR to one change, and add or update tests for it.
+- Write commit messages that say what changed and why, in the imperative
+  ("Add Junos interface parsing", not "added stuff").
+- Describe how you tested it. For device-facing changes, name the vendor and
+  OS version you tried it on.
+- If the change alters what the user sees, a screenshot helps.
+
+## AI coding agents
+
+`AGENTS.md` (and `CLAUDE.md`, which points to it) and `.claude/` hold the
+instructions and hooks for AI coding agents working in this repo. You don't
+need them to contribute, but AI-assisted PRs are held to the same checks.

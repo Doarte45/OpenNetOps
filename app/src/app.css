@@ -77,7 +77,6 @@ body, html, #root {
 
 .workspace {
   display: grid;
-  grid-template-columns: 160px 6px 1fr 6px 420px;
   height: 100%;
   overflow: hidden;
 }
@@ -413,14 +412,9 @@ body, html, #root {
 .file-menu { position: relative; display: inline-block; }
 .file-menu-button {
   background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border-2);
-  border-radius: var(--radius);
-  cursor: pointer;
-  font-size: 12px;
 }
 .file-menu-button:hover { background: var(--surface-3); }
-.file-menu-button.active { background: var(--surface-3); border-color: var(--accent); }
+.file-menu-button.active { border-color: var(--accent); }
 .file-menu-popover {
   position: absolute;
   top: calc(100% + 4px);
@@ -979,8 +973,6 @@ body, html, #root {
 .entity-ref.interface::before,
 .entity-ref.ip::before {
   color: var(--accent);
-  opacity: 0.75;
-  margin-right: 4px;
   font-size: 0.85em;
 }
 .entity-ref.device::before    { content: "◆"; }
@@ -1669,15 +1661,6 @@ body, html, #root {
 .thread-row:hover .thread-age { display: none; }
 .thread-action:hover { background: var(--surface-3); color: var(--ok); }
 
-.thread-settled-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-}
 .thread-settled-toggle:hover { color: var(--text); }
 
 /* settle control in the chat header */
@@ -1685,16 +1668,6 @@ body, html, #root {
 .chat-settle-button:hover { border-color: var(--ok); }
 .chat-settle-button.settled { border-color: transparent; }
 
-/* soft halo behind touched devices; drawn as background so it stacks with the
-   outline/box-shadow states above instead of replacing them */
-.device-node.thread-show .device-symbol {
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(143, 155, 255, 0.28) 0 55%, transparent 72%);
-}
-.device-node.thread-config .device-symbol {
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(224, 177, 90, 0.3) 0 55%, transparent 72%);
-}
 
 /* inline rename + delete in inbox rows */
 .thread-rename {
@@ -1846,7 +1819,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
 }
 .btn:hover { background: var(--surface-3); }
-.btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-contrast); }
+.btn.primary { border-color: transparent; }
 .btn.primary:hover { background: var(--accent-2); }
 .icon-btn {
   display: inline-grid;
@@ -1915,7 +1888,6 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 10px;
   background: transparent;
   color: var(--text-dim);
   border: 0;
@@ -1928,16 +1900,8 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
 .file-menu-button:hover,
 .file-menu-button.active { background: var(--surface-3); color: var(--text); border-color: transparent; }
 .toolbar-btn.cred-lock {
-  height: 26px;
-  padding: 0 10px 0 8px;
-  border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 550;
-}
-.toolbar-btn.cred-lock.locked {
-  color: var(--warn);
-  background: rgba(227, 178, 92, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(227, 178, 92, 0.22);
 }
 .toolbar-btn.cred-lock.locked:hover { background: rgba(227, 178, 92, 0.14); }
 .toolbar-btn.cred-lock.unlocked {
@@ -2093,7 +2057,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   padding: 1px 8px;
 }
 .device-node.selected .device-label { background: var(--accent); color: var(--accent-contrast); }
-.device-node.selected .device-symbol { outline: 2px solid var(--accent); border-radius: 50%; }
+.device-node.selected .device-symbol { outline: 2px solid var(--accent); }
 
 .react-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; }
 .react-flow__edge:hover .react-flow__edge-path { stroke: #5c5c68; }
@@ -2182,7 +2146,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.inspector-kind { margin-top: 1px; color: var(--text-faint); margin: 0; }
+.inspector-kind { color: var(--text-faint); margin: 0; }
 .inspector label,
 .inspector .field-label {
   font-size: 12px;
@@ -2240,7 +2204,6 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   display: flex;
   align-items: center;
   gap: 2px;
-  height: 44px;
   padding: 0 8px 0 16px;
   font-size: 13px;
   font-weight: 700;
@@ -2265,12 +2228,10 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   gap: 7px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-faint);
   text-align: left;
 }
 
-.thread-group-icon { display: grid; place-items: center; color: var(--text-faint); }
-.thread-group.current .thread-group-icon { color: var(--accent); }
+.thread-group-icon { display: grid; place-items: center; }
 .thread-row {
   display: flex;
   align-items: center;
@@ -2290,7 +2251,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
 .thread-age { font-family: var(--font); font-size: 12px; font-variant-numeric: tabular-nums; }
 .thread-empty { padding: 2px 10px 4px 30px; font-size: 12px; }
 
-.thread-settled-toggle { font-size: 12px; font-weight: 600; color: var(--text-faint); padding: 4px 8px; }
+.thread-settled-toggle { font-weight: 600; }
 
 /* devices palette: two-column tile grid */
 .palette { align-content: start; grid-template-columns: repeat(3, minmax(0, 1fr)); display: flex; gap: 0; }
@@ -2327,13 +2288,9 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   display: flex;
   align-items: center;
   padding: 0 12px 0 16px;
-  border-bottom: 1px solid var(--border);
-  height: 52px;
 }
 .chat-header { flex: 1; }
 .chat-header-title {
-  flex: 1;
-  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2572,8 +2529,6 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
   padding: 0;
   border: 0;
   border-radius: 9px;
-  background: var(--accent);
-  color: var(--accent-contrast);
   cursor: pointer;
   transition: background var(--dur-fast), color var(--dur-fast), transform var(--dur-fast);
 }
@@ -2591,8 +2546,6 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
   background: transparent;
   color: var(--text);
   border: 0;
-  border-bottom: 1px solid var(--border);
-  padding: 14px 16px;
   font-family: inherit;
   font-size: 15px;
   outline: none;
@@ -2869,7 +2822,6 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  font-size: 12px;
 }
 
 /* devices palette: grouped list */
@@ -3045,12 +2997,11 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
   background: none;
   outline: 1.5px dashed rgba(139, 149, 255, 0.75);
   outline-offset: 5px;
-  border-radius: 50%;
 }
 .device-node.thread-config .device-symbol { outline-color: rgba(227, 178, 92, 0.85); }
 
 /* chat header */
-.chat-stats { display: inline-flex; align-items: center; font-size: 12px; color: var(--text-dim); }
+.chat-stats { display: inline-flex; align-items: center; color: var(--text-dim); }
 .chat-stats.warn { color: var(--warn); }
 
 .chat-settle-button:hover { color: var(--ok); }
@@ -3100,7 +3051,7 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 }
 .chat-settle-button:hover { background: rgba(111, 207, 151, 0.1); border: 1px solid rgba(111, 207, 151, 0.4); }
 .chat-cost { color: var(--text-faint); font-size: 12px; }
-.chat-stats { cursor: default; gap: 8px; }
+.chat-stats { cursor: default; }
 
 /* inbox: counts only when a group is collapsed */
 .thread-group-label[aria-expanded="true"] .thread-group-count { display: none; }

@@ -5,7 +5,7 @@
     "app/electron/main.ts": 865,
     "app/src/App.tsx": 1300,
     "app/src/agent/ChatPanel.tsx": 1000,
-    "app/src/agent/agent.e2e.test.ts": 573,
+    "app/src/agent/agent.e2e.test.ts": 535,
     "app/src/agent/tools.ts": 1040,
     "app/src/app.css": 3425,
     "app/src/editor/Canvas.tsx": 1312,

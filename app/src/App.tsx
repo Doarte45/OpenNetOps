@@ -58,6 +58,7 @@ import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
 import { conversationOf, withSystemOf } from "./agent/transcript";
 import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
+import { useStoredState } from "./ui/useStoredState";
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -122,23 +123,12 @@ export function App() {
   // the freshly-mutated agent.state.messages (pi-agent-core's setter does
   // not emit subscriber events on assignment).
   const [transcriptTick, setTranscriptTick] = useState(0);
-  const [showInterfaceLabels, setShowInterfaceLabels] = useState<boolean>(() => {
-    const stored = localStorage.getItem("opennetops.showInterfaceLabels");
-    return stored === null ? true : stored === "true";
-  });
+  const [showInterfaceLabels, setShowInterfaceLabels] = useStoredState("showInterfaceLabels", true);
 
   // ---- side panel: one view at a time, chosen from the activity bar ----
-  const [sideView, setSideView] = useState<SideView>(() => {
-    const v = localStorage.getItem("opennetops.sideView");
-    return SIDE_VIEWS.includes(v as SideView) ? (v as SideView) : "threads";
-  });
-  const [panelOpen, setPanelOpen] = useState<boolean>(
-    () => localStorage.getItem("opennetops.panelOpen") !== "false",
-  );
-  const [panelWidth, setPanelWidth] = useState<number>(() => {
-    const v = Number(localStorage.getItem("opennetops.panelWidth"));
-    return Number.isFinite(v) && v > 0 ? v : 260;
-  });
+  const [sideView, setSideView] = useStoredState<SideView>("sideView", "threads", SIDE_VIEWS);
+  const [panelOpen, setPanelOpen] = useStoredState("panelOpen", true);
+  const [panelWidth, setPanelWidth] = useStoredState("panelWidth", 260);
   // VS Code behaviour: clicking the open view's icon hides the panel; any
   // other icon switches to it (opening the panel if hidden).
   const sideViewRef = useRef(sideView);
@@ -152,12 +142,12 @@ export function App() {
       setSideView(view);
       setPanelOpen(true);
     }
-  }, []);
+  }, [setPanelOpen, setSideView]);
   const showSideView = useCallback((view: SideView) => {
     setSideView(view);
     setPanelOpen(true);
-  }, []);
-  const togglePanel = useCallback(() => setPanelOpen((v) => !v), []);
+  }, [setPanelOpen, setSideView]);
+  const togglePanel = useCallback(() => setPanelOpen((v) => !v), [setPanelOpen]);
   // The lens dock's timestamp and the agent's check_state card ask for the
   // State panel.
   const loadSeq = useTopology((s) => s.loadSeq);
@@ -176,32 +166,11 @@ export function App() {
   // The right column (inspector + agent chat) can be hidden too, like VS
   // Code's secondary sidebar. It stays mounted while hidden so a running
   // turn, queued messages and the composer draft survive.
-  const [agentPanelOpen, setAgentPanelOpen] = useState<boolean>(
-    () => localStorage.getItem("opennetops.agentPanelOpen") !== "false",
-  );
-  const toggleAgentPanel = useCallback(() => setAgentPanelOpen((v) => !v), []);
+  const [agentPanelOpen, setAgentPanelOpen] = useStoredState("agentPanelOpen", true);
+  const toggleAgentPanel = useCallback(() => setAgentPanelOpen((v) => !v), [setAgentPanelOpen]);
 
-  const [rightWidth, setRightWidth] = useState<number>(() => {
-    const v = Number(localStorage.getItem("opennetops.rightWidth"));
-    return Number.isFinite(v) && v > 0 ? v : 420;
-  });
+  const [rightWidth, setRightWidth] = useStoredState("rightWidth", 420);
   const workspaceRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    localStorage.setItem("opennetops.sideView", sideView);
-  }, [sideView]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.panelOpen", String(panelOpen));
-  }, [panelOpen]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.panelWidth", String(panelWidth));
-  }, [panelWidth]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.agentPanelOpen", String(agentPanelOpen));
-  }, [agentPanelOpen]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.rightWidth", String(rightWidth));
-  }, [rightWidth]);
 
   const startColResize = useCallback(
     (side: "panel" | "right") => (e: React.MouseEvent) => {
@@ -231,7 +200,7 @@ export function App() {
       window.addEventListener("mousemove", onMove);
       window.addEventListener("mouseup", onUp);
     },
-    [],
+    [setPanelWidth, setRightWidth],
   );
 
   // ---- topology (from Zustand) ----
@@ -697,7 +666,7 @@ export function App() {
   const needsApproval = pendingApproval !== null;
   useEffect(() => {
     if (needsApproval) setAgentPanelOpen(true);
-  }, [needsApproval]);
+  }, [needsApproval, setAgentPanelOpen]);
   const issues = useIssueCount();
   useEffect(() => {
     if (!agent) return;
@@ -1299,11 +1268,7 @@ export function App() {
         <ErrorBoundary name="Canvas" fallbackClassName="canvas-host">
         <CanvasToolbar />
         <Canvas
-          onToggleInterfaceLabels={() => {
-            const next = !showInterfaceLabels;
-            setShowInterfaceLabels(next);
-            localStorage.setItem("opennetops.showInterfaceLabels", String(next));
-          }}
+          onToggleInterfaceLabels={() => setShowInterfaceLabels((v) => !v)}
           rightInset={tSelection.length > 0 ? INSPECTOR_WIDTH + 24 : 0}
           onOpenExample={() => void onOpenExample()}
           onOpen={() => void onOpen()}

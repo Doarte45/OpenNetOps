@@ -171,6 +171,21 @@ function uniqueNodeName(base: string, start: number): string {
 /** How long an entity-chip pan takes. */
 const FOCUS_PAN_MS = 300;
 
+/** Ctrl/Cmd+key shortcuts that mirror context-menu actions. */
+const CLIPBOARD_KEYS: Record<string, "copy" | "cut" | "paste" | "duplicate"> = {
+  c: "copy",
+  x: "cut",
+  v: "paste",
+  d: "duplicate",
+};
+
+const ARROW_STEPS: Record<string, [number, number]> = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+};
+
 const nodeTypes = {
   device: DeviceNode,
   "shape-rect": ShapeNode,
@@ -530,28 +545,35 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     [removeLink, setSelection],
   );
 
-  const onConnect = useCallback(
-    (conn: Connection) => {
-      if (!conn.source || !conn.target || conn.source === conn.target) return;
+  /** Link two devices (never annotation shapes), naming both interfaces. */
+  const connectNodes = useCallback(
+    (sourceId: string, targetId: string, sourceHandle?: string, targetHandle?: string) => {
       const state = useTopology.getState();
-      const srcNode = state.nodes.find((n) => n.id === conn.source);
-      const tgtNode = state.nodes.find((n) => n.id === conn.target);
-      // Don't draw links from/to annotation shapes.
-      if (srcNode?.shape || tgtNode?.shape) return;
-      if (!srcNode || !tgtNode) return;
-      const ifaces = pickLinkInterfaces(srcNode, tgtNode, state.links);
+      const src = state.nodes.find((n) => n.id === sourceId);
+      const tgt = state.nodes.find((n) => n.id === targetId);
+      if (!src || !tgt || src.shape || tgt.shape || src === tgt) return;
+      const ifaces = pickLinkInterfaces(src, tgt, state.links);
       if (!ifaces) return;
       addLink({
         id: genId(),
-        source: conn.source,
-        target: conn.target,
-        source_handle: conn.sourceHandle ?? undefined,
-        target_handle: conn.targetHandle ?? undefined,
+        source: sourceId,
+        target: targetId,
+        source_handle: sourceHandle,
+        target_handle: targetHandle,
         source_interface: ifaces.source,
         target_interface: ifaces.target,
       });
     },
     [addLink],
+  );
+
+  const onConnect = useCallback(
+    (conn: Connection) => {
+      if (conn.source && conn.target) {
+        connectNodes(conn.source, conn.target, conn.sourceHandle ?? undefined, conn.targetHandle ?? undefined);
+      }
+    },
+    [connectNodes],
   );
 
   const onPaneClick = useCallback(
@@ -594,29 +616,11 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         clearLinkSource();
         return;
       }
-      const src = state.nodes.find((n) => n.id === linkSourceId);
-      if (!src || src.shape) {
-        clearLinkSource();
-        return;
-      }
-      const ifaces = pickLinkInterfaces(src, clicked, state.links);
-      if (!ifaces) {
-        clearLinkSource();
-        return;
-      }
-      addLink({
-        id: genId(),
-        source: linkSourceId,
-        target: node.id,
-        source_handle: "c",
-        target_handle: "c",
-        source_interface: ifaces.source,
-        target_interface: ifaces.target,
-      });
+      connectNodes(linkSourceId, node.id, "c", "c");
       // Stay in link mode for chaining; just clear the pending source.
       clearLinkSource();
     },
-    [toolMode, linkSourceId, addLink, setLinkSource, clearLinkSource],
+    [toolMode, linkSourceId, connectNodes, setLinkSource, clearLinkSource],
   );
 
   // Drag-to-draw: when rect/circle is active, mousedown on the empty canvas
@@ -688,27 +692,18 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       const sym = symbolByKind(kind);
       if (!sym) return;
       const position = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      const id = genId();
-      const existingCount = useTopology
-        .getState()
-        .nodes.filter((n) => n.kind === kind).length;
-      const baseName = sym.label.replace(/\s+/g, "");
+      const existingCount = useTopology.getState().nodes.filter((n) => n.kind === kind).length;
+      const node = {
+        id: genId(),
+        name: uniqueNodeName(sym.label.replace(/\s+/g, ""), existingCount + 1),
+        kind,
+        x: position.x - DEVICE_BOX / 2,
+        y: position.y - DEVICE_BOX / 2,
+      };
       if (useTopology.getState().gns3Link) {
         if (useGns3.getState().live) {
           // Ask which GNS3 template to create it from, right where it landed.
-          setTemplateDrop({
-            kind,
-            label: sym.label,
-            screenX: e.clientX,
-            screenY: e.clientY,
-            node: {
-              id,
-              name: uniqueNodeName(baseName, existingCount + 1),
-              kind,
-              x: position.x - DEVICE_BOX / 2,
-              y: position.y - DEVICE_BOX / 2,
-            },
-          });
+          setTemplateDrop({ kind, label: sym.label, screenX: e.clientX, screenY: e.clientY, node });
           return;
         }
         reportGns3Issue(
@@ -716,15 +711,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             "Connect, then use “Create in GNS3” in its inspector.",
         );
       }
-      addNode({
-        id,
-        name: uniqueNodeName(baseName, existingCount + 1),
-        kind,
-        node_type: sym.nodeType,
-        x: position.x - DEVICE_BOX / 2,
-        y: position.y - DEVICE_BOX / 2,
-        netops: { vendor: sym.defaultVendor, mgmt_ip: "" },
-      });
+      addNode({ ...node, node_type: sym.nodeType, netops: { vendor: sym.defaultVendor, mgmt_ip: "" } });
       // After dropping a device, switch to select so the user can immediately
       // move/configure it without first reaching for the toolbar.
       setToolMode("select");
@@ -739,6 +726,14 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     node: { id: string; name: string; kind: string; x: number; y: number };
   } | null>(null);
 
+  const openContextMenu = useCallback(
+    (e: { clientX: number; clientY: number }, target: "item" | "pane", nodeId?: string) => {
+      const flow = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
+      setContextMenu({ x: e.clientX, y: e.clientY, flowX: flow.x, flowY: flow.y, target, ...(nodeId ? { nodeId } : {}) });
+    },
+    [rf],
+  );
+
   // Right-click on a node opens the context menu. If the node isn't already
   // in the selection, replace selection with just it (standard editor UX).
   const onNodeContextMenu = useCallback(
@@ -749,32 +744,17 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         (s) => s.kind === "node" && s.id === node.id,
       );
       if (!inSel) state.setSelection([{ kind: "node", id: node.id }]);
-      const flow = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      setContextMenu({
-        x: e.clientX,
-        y: e.clientY,
-        flowX: flow.x,
-        flowY: flow.y,
-        target: "item",
-        nodeId: node.id,
-      });
+      openContextMenu(e, "item", node.id);
     },
-    [rf],
+    [openContextMenu],
   );
 
   const onPaneContextMenu = useCallback(
     (e: React.MouseEvent | MouseEvent) => {
       e.preventDefault();
-      const flow = rf.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      setContextMenu({
-        x: e.clientX,
-        y: e.clientY,
-        flowX: flow.x,
-        flowY: flow.y,
-        target: "pane",
-      });
+      openContextMenu(e, "pane");
     },
-    [rf],
+    [openContextMenu],
   );
 
   const runContextAction = useCallback(
@@ -795,20 +775,15 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       }
       switch (action) {
         case "copy":
-          copySelection();
-          return;
+          return copySelection();
         case "cut":
-          void removeSelectionAfter(confirmGns3Removal, cutSelection);
-          return;
+          return void removeSelectionAfter(confirmGns3Removal, cutSelection);
         case "paste":
-          pasteClipboard(at);
-          return;
+          return pasteClipboard(at);
         case "duplicate":
-          duplicateSelection();
-          return;
+          return duplicateSelection();
         case "delete":
-          void removeSelectionAfter(confirmGns3Removal, removeSelected);
-          return;
+          return void removeSelectionAfter(confirmGns3Removal, removeSelected);
         case "front":
         case "forward":
         case "backward":
@@ -858,66 +833,34 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         return;
       }
       const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const s = useTopology.getState();
       if (mod && !e.altKey) {
-        const key = e.key.toLowerCase();
         // Undo: Ctrl/Cmd+Z. Redo: Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y.
-        if (key === "z") {
+        if (key === "z" || (key === "y" && !e.shiftKey)) {
           e.preventDefault();
-          if (e.shiftKey) redo();
+          if (key === "y" || e.shiftKey) redo();
           else undo();
           return;
         }
-        if (key === "y" && !e.shiftKey) {
-          e.preventDefault();
-          redo();
-          return;
-        }
+        const action = e.shiftKey ? undefined : CLIPBOARD_KEYS[key];
         if (key === "a" && !e.shiftKey) {
           e.preventDefault();
-          selectAll();
-          return;
+          return selectAll();
         }
-        if (!e.shiftKey && (key === "c" || key === "x" || key === "d")) {
-          if (useTopology.getState().selection.length === 0) return;
+        if (action) {
+          if (action === "paste" ? !s.clipboard : s.selection.length === 0) return;
           e.preventDefault();
-          if (key === "c") copySelection();
-          else if (key === "x") {
-            void removeSelectionAfter(confirmGns3Removal, cutSelection);
-          }
-          else duplicateSelection();
-          return;
-        }
-        if (key === "v" && !e.shiftKey) {
-          if (!useTopology.getState().clipboard) return;
-          e.preventDefault();
-          pasteClipboard(lastCursorFlow.current);
-          return;
+          return runContextAction(action, lastCursorFlow.current);
         }
       }
       // Arrow-key nudge for the current node selection. Shift = 10px step.
-      if (
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        (e.key === "ArrowUp" ||
-          e.key === "ArrowDown" ||
-          e.key === "ArrowLeft" ||
-          e.key === "ArrowRight")
-      ) {
-        const hasNodeSel = useTopology
-          .getState()
-          .selection.some((s) => s.kind === "node");
-        if (!hasNodeSel) return;
+      const arrow = !mod && !e.altKey ? ARROW_STEPS[e.key] : undefined;
+      if (arrow) {
+        if (!s.selection.some((x) => x.kind === "node")) return;
         const step = e.shiftKey ? 10 : 1;
-        let dx = 0;
-        let dy = 0;
-        if (e.key === "ArrowUp") dy = -step;
-        else if (e.key === "ArrowDown") dy = step;
-        else if (e.key === "ArrowLeft") dx = -step;
-        else dx = step;
         e.preventDefault();
-        nudgeSelection(dx, dy);
-        return;
+        return nudgeSelection(arrow[0] * step, arrow[1] * step);
       }
       if (e.key !== "Delete" && e.key !== "Backspace") return;
       if (useTopology.getState().selection.length === 0) return;
@@ -926,7 +869,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [removeSelected, copySelection, cutSelection, pasteClipboard, duplicateSelection, undo, redo, selectAll, nudgeSelection]);
+  }, [removeSelected, runContextAction, undo, redo, selectAll, nudgeSelection]);
 
   // Track the cursor in flow space whenever the mouse moves over the canvas,
   // so Ctrl+V can paste near where the user is looking.

@@ -8,7 +8,7 @@
     "app/src/agent/agent.e2e.test.ts": 573,
     "app/src/agent/tools.ts": 1040,
     "app/src/app.css": 3492,
-    "app/src/editor/Canvas.tsx": 1369,
+    "app/src/editor/Canvas.tsx": 1312,
     "app/src/editor/Inspector.tsx": 880,
     "app/src/editor/topologyStore.ts": 1021,
     "app/src/gns3/gns3Sync.test.ts": 502,

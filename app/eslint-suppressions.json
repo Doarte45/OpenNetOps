@@ -1,7 +1,7 @@
 {
   "electron/chatImages.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "electron/modelCatalog.ts": {

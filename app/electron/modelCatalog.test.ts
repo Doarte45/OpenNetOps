@@ -26,7 +26,7 @@ function raw(overrides: Record<string, unknown> = {}) {
 }
 
 describe("parseCatalog", () => {
-  it("maps an entry, converting per-token prices to per-million", () => {
+  it("maps an entry, converting per-token prices to per-million without float noise", () => {
     expect(parseCatalog({ data: [raw()] })).toEqual([
       {
         id: "anthropic/claude-sonnet-5.5",
@@ -46,12 +46,6 @@ describe("parseCatalog", () => {
         cacheWritePrice: 2.5,
       },
     ]);
-  });
-
-  it("trims float noise from prices", () => {
-    const [m] = parseCatalog({ data: [raw({ pricing: { prompt: "0.0000002", completion: "0.0000006" } })] });
-    expect(m.inputPrice).toBe(0.2);
-    expect(m.outputPrice).toBe(0.6);
   });
 
   it("drops models without tool calling and :batch variants", () => {
@@ -77,16 +71,14 @@ describe("parseCatalog", () => {
     });
   });
 
-  it("marks models without the reasoning parameter as non-reasoning", () => {
-    const [m] = parseCatalog({ data: [raw({ supported_parameters: ["tools"] })] });
-    expect(m.reasoning).toBe(false);
-  });
-
-  it("marks models without image input as non-vision", () => {
-    const [textOnly] = parseCatalog({ data: [raw({ architecture: { input_modalities: ["text"] } })] });
-    expect(textOnly.vision).toBe(false);
-    const [missing] = parseCatalog({ data: [raw({ architecture: undefined })] });
-    expect(missing.vision).toBe(false);
+  it("reads reasoning from the parameters and vision from the input modalities", () => {
+    const flags = (over: Record<string, unknown>) => {
+      const [m] = parseCatalog({ data: [raw(over)] });
+      return [m.reasoning, m.vision];
+    };
+    expect(flags({ supported_parameters: ["tools"] })).toEqual([false, true]);
+    expect(flags({ architecture: { input_modalities: ["text"] } })).toEqual([true, false]);
+    expect(flags({ architecture: undefined })).toEqual([true, false]);
   });
 
   it("nulls out negative ('varies') prices and missing limits", () => {

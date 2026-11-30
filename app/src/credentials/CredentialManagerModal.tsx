@@ -5,6 +5,7 @@ import type {
   SidecarClient,
 } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
+import { ModalHeader, ModalOverlay } from "../ui/Modal";
 
 interface Props {
   sidecar: SidecarClient;
@@ -89,12 +90,9 @@ export function CredentialManagerModal({
   }
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalOverlay onClose={onClose}>
       <div className="modal" style={{ width: 560 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0 }}>Credentials</h2>
-          <button className="reject" onClick={onClose}>Close</button>
-        </div>
+        <ModalHeader title="Credentials" onClose={onClose} />
         <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>
           Credentials are stored encrypted in your unlocked credential file. The
           sidecar uses them to SSH into real devices; passwords never leave the
@@ -276,7 +274,7 @@ export function CredentialManagerModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
 

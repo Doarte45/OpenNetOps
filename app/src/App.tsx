@@ -17,7 +17,6 @@ import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/to
 import { NodePalette } from "./editor/NodePalette";
 import { Canvas } from "./editor/Canvas";
 import { CanvasToolbar } from "./editor/CanvasToolbar";
-import { FileMenu } from "./editor/FileMenu";
 import { Gns3Modal } from "./gns3/Gns3Modal";
 import { useGns3, useGns3Sync } from "./gns3/gns3Store";
 import {
@@ -1063,7 +1062,7 @@ export function App() {
       run: () =>
         void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))),
     },
-    { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, run: () => void onSave() },
+    { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, disabled: !(tDirty || !tFilePath), run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
     { id: "edit.undo", group: "Edit", title: "Undo", shortcut: `${MOD}+Z`, run: () => useTopology.getState().undo() },
     { id: "edit.redo", group: "Edit", title: "Redo", shortcut: `${MOD}+Shift+Z`, run: () => useTopology.getState().redo() },
@@ -1113,16 +1112,7 @@ export function App() {
           <div className="brand" title="OpenNetOps">
             <BrandMark />
           </div>
-          <FileMenu
-            canSave={tDirty || !tFilePath}
-            onNew={onNew}
-            onOpen={() => void onOpen()}
-            onOpenExample={() => void onOpenExample()}
-            onOpenGns3={onOpenGns3}
-            onSave={() => void onSave()}
-            onSaveAs={() => void onSaveAs()}
-            onOpenCredentialManager={() => void openCredentialManager()}
-          />
+          <MenuButton label="File" items={menuItems(["File", "Credentials"])} />
           <MenuButton label="Edit" items={menuItems(["Edit"])} />
           <MenuButton label="View" items={menuItems(["View", "Canvas"])} />
           <MenuButton

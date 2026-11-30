@@ -3352,8 +3352,8 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 
 /* ---- GNS3 ------------------------------------------------------------- */
 .gns3-modal { width: 520px; max-width: calc(100vw - 32px); }
-.gns3-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.gns3-modal-head h2 { margin: 0; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.modal-head h2 { margin: 0; }
 .gns3-modal-blurb { font-size: 12px; color: var(--text-faint); line-height: 1.45; margin: 10px 0 0; }
 .gns3-modal .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .gns3-remember { display: flex !important; align-items: center; gap: 6px; }

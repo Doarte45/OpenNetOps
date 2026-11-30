@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTopology, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
+import { useTopology, type NetopsConfig, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
 import { parseInterfaceName } from "./interfaces";
 import { consoleLoginRequired, deriveReadiness, statusClass, statusLabel } from "./readiness";
 import { symbolByKind } from "./symbols";
@@ -167,8 +167,12 @@ function NodeInspector({
   /** Set vendor or credential. On a GNS3 node the choice is remembered for
    *  its template and copied to the other nodes of that template that don't
    *  have one yet, so a 20-node lab needs one pick, not twenty. */
+  /** Edits of one field in a row coalesce into one undo step. */
+  const setNetops = (patch: Partial<NetopsConfig>) =>
+    updateNetops(node.id, patch, { coalesceKey: `${node.id}:${Object.keys(patch)[0]}` });
+
   function setTemplateField(field: "vendor" | "credential_ref", value: string) {
-    updateNetops(node.id, { [field]: value }, { coalesceKey: `${node.id}:${field}` });
+    setNetops({ [field]: value });
     const templateId = node.gns3?.template_id;
     if (!templateId || !value) return;
     rememberTemplateDefault(templateId, { [field]: value });
@@ -365,13 +369,7 @@ function NodeInspector({
           <label className="first">Connect via</label>
           <select
             value={transport}
-            onChange={(e) =>
-              updateNetops(
-                node.id,
-                { transport: e.target.value as "ssh" | "console" },
-                { coalesceKey: `${node.id}:transport` },
-              )
-            }
+            onChange={(e) => setNetops({ transport: e.target.value as "ssh" | "console" })}
           >
             <option value="console">Console (telnet)</option>
             <option value="ssh" disabled={netops.vendor === "vpcs"}>
@@ -384,7 +382,7 @@ function NodeInspector({
                 <label>Console host</label>
                 <input
                   value={netops.console_host ?? ""}
-                  onChange={(e) => updateNetops(node.id, { console_host: e.target.value }, { coalesceKey: `${node.id}:console_host` })}
+                  onChange={(e) => setNetops({ console_host: e.target.value })}
                   placeholder="GNS3 server address"
                 />
               </div>
@@ -393,7 +391,7 @@ function NodeInspector({
                 <input
                   type="number"
                   value={netops.console_port ?? ""}
-                  onChange={(e) => updateNetops(node.id, { console_port: Number(e.target.value) || undefined }, { coalesceKey: `${node.id}:console_port` })}
+                  onChange={(e) => setNetops({ console_port: Number(e.target.value) || undefined })}
                   placeholder="5000"
                 />
               </div>
@@ -404,7 +402,7 @@ function NodeInspector({
                 <label>Management IP</label>
                 <input
                   value={netops.mgmt_ip ?? ""}
-                  onChange={(e) => updateNetops(node.id, { mgmt_ip: e.target.value }, { coalesceKey: `${node.id}:mgmt_ip` })}
+                  onChange={(e) => setNetops({ mgmt_ip: e.target.value })}
                   placeholder="10.0.0.1"
                 />
               </div>
@@ -413,7 +411,7 @@ function NodeInspector({
                 <input
                   type="number"
                   value={netops.mgmt_port ?? 22}
-                  onChange={(e) => updateNetops(node.id, { mgmt_port: Number(e.target.value) || 22 }, { coalesceKey: `${node.id}:mgmt_port` })}
+                  onChange={(e) => setNetops({ mgmt_port: Number(e.target.value) || 22 })}
                 />
               </div>
             </div>
@@ -490,10 +488,7 @@ function NodeInspector({
       )}
 
       <div className="inspector-section">Tags</div>
-      <TagInput
-        tags={netops.tags ?? []}
-        onChange={(tags) => updateNetops(node.id, { tags }, { coalesceKey: `${node.id}:tags` })}
-      />
+      <TagInput tags={netops.tags ?? []} onChange={(tags) => setNetops({ tags })} />
     </div>
   );
 }
@@ -504,6 +499,9 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
   const reorderNode = useTopology((s) => s.reorderNode);
   const shape = node.shape as OnopsShape;
   const isText = shape.kind === "text";
+  /** Edits of one field in a row coalesce into one undo step. */
+  const setShape = (patch: Partial<OnopsShape>) =>
+    updateShape(node.id, patch, { coalesceKey: `${node.id}:${Object.keys(patch)[0]}` });
 
   return (
     <div className="inspector">
@@ -519,7 +517,7 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
           <label>Text</label>
           <input
             value={shape.text ?? ""}
-            onChange={(e) => updateShape(node.id, { text: e.target.value }, { coalesceKey: `${node.id}:text` })}
+            onChange={(e) => setShape({ text: e.target.value })}
           />
           <label>Font size</label>
           <input
@@ -527,13 +525,13 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             min={8}
             max={96}
             value={shape.fontSize ?? 16}
-            onChange={(e) => updateShape(node.id, { fontSize: Number(e.target.value) || 16 }, { coalesceKey: `${node.id}:fontSize` })}
+            onChange={(e) => setShape({ fontSize: Number(e.target.value) || 16 })}
           />
           <label>Color</label>
           <input
             type="color"
             value={normalizeColor(shape.color ?? "#e6e6e6")}
-            onChange={(e) => updateShape(node.id, { color: e.target.value }, { coalesceKey: `${node.id}:color` })}
+            onChange={(e) => setShape({ color: e.target.value })}
           />
         </>
       ) : (
@@ -541,7 +539,7 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
           <label>Label (optional)</label>
           <input
             value={shape.text ?? ""}
-            onChange={(e) => updateShape(node.id, { text: e.target.value }, { coalesceKey: `${node.id}:text` })}
+            onChange={(e) => setShape({ text: e.target.value })}
             placeholder="e.g. DMZ"
           />
           <div className="dim-grid">
@@ -552,14 +550,14 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
               type="number"
               min={20}
               value={Math.round(shape.width)}
-              onChange={(e) => updateShape(node.id, { width: Number(e.target.value) || shape.width }, { coalesceKey: `${node.id}:width` })}
+              onChange={(e) => setShape({ width: Number(e.target.value) || shape.width })}
             />
             <input
               id={`h-${node.id}`}
               type="number"
               min={20}
               value={Math.round(shape.height)}
-              onChange={(e) => updateShape(node.id, { height: Number(e.target.value) || shape.height }, { coalesceKey: `${node.id}:height` })}
+              onChange={(e) => setShape({ height: Number(e.target.value) || shape.height })}
             />
           </div>
           <label>Fill</label>
@@ -567,11 +565,11 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             <input
               type="color"
               value={normalizeColor(shape.fill ?? "#1f6feb")}
-              onChange={(e) => updateShape(node.id, { fill: e.target.value }, { coalesceKey: `${node.id}:fill` })}
+              onChange={(e) => setShape({ fill: e.target.value })}
             />
             <OpacitySlider
               value={shape.fillOpacity ?? 0.12}
-              onChange={(v) => updateShape(node.id, { fillOpacity: v }, { coalesceKey: `${node.id}:fillOpacity` })}
+              onChange={(v) => setShape({ fillOpacity: v })}
             />
           </div>
           <label>Stroke</label>
@@ -579,11 +577,11 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             <input
               type="color"
               value={normalizeColor(shape.stroke ?? "#1f6feb")}
-              onChange={(e) => updateShape(node.id, { stroke: e.target.value }, { coalesceKey: `${node.id}:stroke` })}
+              onChange={(e) => setShape({ stroke: e.target.value })}
             />
             <OpacitySlider
               value={shape.strokeOpacity ?? 1}
-              onChange={(v) => updateShape(node.id, { strokeOpacity: v }, { coalesceKey: `${node.id}:strokeOpacity` })}
+              onChange={(v) => setShape({ strokeOpacity: v })}
             />
           </div>
           <label>Stroke width</label>
@@ -593,31 +591,29 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             max={20}
             step={0.5}
             value={shape.strokeWidth ?? 1.5}
-            onChange={(e) =>
-              updateShape(node.id, { strokeWidth: Number(e.target.value) || 0 }, { coalesceKey: `${node.id}:strokeWidth` })
-            }
+            onChange={(e) => setShape({ strokeWidth: Number(e.target.value) || 0 })}
           />
         </>
       )}
 
       <label>Arrange</label>
       <div className="arrange-row">
-        <button onClick={() => reorderNode(node.id, "back")} title="Send to back">
-          ⤓ Back
-        </button>
-        <button onClick={() => reorderNode(node.id, "backward")} title="Send backward">
-          ↓
-        </button>
-        <button onClick={() => reorderNode(node.id, "forward")} title="Bring forward">
-          ↑
-        </button>
-        <button onClick={() => reorderNode(node.id, "front")} title="Bring to front">
-          ⤒ Front
-        </button>
+        {ARRANGE.map(([dir, label, title]) => (
+          <button key={dir} onClick={() => reorderNode(node.id, dir)} title={title}>
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
+
+const ARRANGE = [
+  ["back", "⤓ Back", "Send to back"],
+  ["backward", "↓", "Send backward"],
+  ["forward", "↑", "Bring forward"],
+  ["front", "⤒ Front", "Bring to front"],
+] as const;
 
 function OpacitySlider({
   value,
@@ -652,12 +648,6 @@ function normalizeColor(c: string): string {
 }
 
 function EdgeInspector({ edge }: { edge: OnopsLink }) {
-  const sourceName = useTopology(
-    (s) => s.nodes.find((n) => n.id === edge.source)?.name ?? "(unknown)",
-  );
-  const targetName = useTopology(
-    (s) => s.nodes.find((n) => n.id === edge.target)?.name ?? "(unknown)",
-  );
   const updateLink = useTopology((s) => s.updateLink);
   const removeLink = useTopology((s) => s.removeLink);
   const sourceNode = useTopology((s) => s.nodes.find((n) => n.id === edge.source));
@@ -710,8 +700,8 @@ function EdgeInspector({ edge }: { edge: OnopsLink }) {
         </button>
       </div>
 
-      {field("source", srcPorts, `${sourceName} interface`)}
-      {field("target", tgtPorts, `${targetName} interface`)}
+      {field("source", srcPorts, `${sourceNode?.name ?? "(unknown)"} interface`)}
+      {field("target", tgtPorts, `${targetNode?.name ?? "(unknown)"} interface`)}
 
       {srcPorts || tgtPorts ? (
         <div className="hint">

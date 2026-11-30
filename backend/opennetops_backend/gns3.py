@@ -421,19 +421,9 @@ def _drawing_to_node(d: dict[str, Any]) -> Optional[dict[str, Any]]:
             return default
 
     shape: dict[str, Any]
-    if tag == "rect":
+    if tag in ("rect", "ellipse"):
         shape = {
-            "kind": "rect",
-            "width": width,
-            "height": height,
-            "fill": child.get("fill") or "#ffffff",
-            "fillOpacity": num(child.get("fill-opacity"), 1.0),
-            "stroke": child.get("stroke") or "#000000",
-            "strokeWidth": num(child.get("stroke-width"), 2),
-        }
-    elif tag == "ellipse":
-        shape = {
-            "kind": "circle",
+            "kind": "rect" if tag == "rect" else "circle",
             "width": width,
             "height": height,
             "fill": child.get("fill") or "#ffffff",

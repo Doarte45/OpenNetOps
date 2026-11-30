@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Literal, Optional, TypeVar
+from typing import Any, Callable, Literal, Optional, TypeVar
 
 from . import console as console_module
 from . import fake_device
@@ -151,35 +151,14 @@ def _run_batch_sync(
         ) as conn:
             if enable_password:
                 conn.enable()
-            if mode == "config":
-                started = time.monotonic()
-                raw = conn.send_config_set(commands, read_timeout=read_timeout)
-                duration = int((time.monotonic() - started) * 1000)
-                output, truncated = _truncate(raw, line_limit)
-                # In config mode netmiko returns one combined transcript; we
-                # surface it under a synthetic command key for clarity.
-                results.append(
-                    CommandResult(
-                        command="; ".join(commands),
-                        output=output,
-                        truncated=truncated,
-                        duration_ms=duration,
-                    )
-                )
-            else:
-                for cmd in commands:
-                    started = time.monotonic()
-                    raw = conn.send_command(cmd, read_timeout=read_timeout)
-                    duration = int((time.monotonic() - started) * 1000)
-                    output, truncated = _truncate(raw, line_limit)
-                    results.append(
-                        CommandResult(
-                            command=cmd,
-                            output=output,
-                            truncated=truncated,
-                            duration_ms=duration,
-                        )
-                    )
+            _run_commands(
+                mode,
+                commands,
+                line_limit,
+                lambda cmds: conn.send_config_set(cmds, read_timeout=read_timeout),
+                lambda cmd: conn.send_command(cmd, read_timeout=read_timeout),
+                results,
+            )
     except Exception as e:  # netmiko surfaces many exception types; collapse here
         return BatchResult(
             device=device.name, mode=mode, ok=False, error=str(e), results=results
@@ -192,34 +171,43 @@ def _run_fake_batch(
     device: Device, mode: Mode, commands: list[str], line_limit: int
 ) -> BatchResult:
     results: list[CommandResult] = []
+    _run_commands(
+        mode,
+        commands,
+        line_limit,
+        lambda cmds: fake_device.apply_config(device.name, cmds),
+        lambda cmd: fake_device.run_show(device.name, cmd),
+        results,
+    )
+    return BatchResult(device=device.name, mode=mode, ok=True, results=results)
+
+
+def _run_commands(
+    mode: Mode,
+    commands: list[str],
+    line_limit: int,
+    send_config: Callable[[list[str]], str],
+    send_show: Callable[[str], str],
+    results: list[CommandResult],
+) -> None:
+    """Run one batch, appending each result as it finishes so a failure part
+    way through keeps what already ran. Config mode yields one combined
+    transcript, reported under a synthetic command key."""
     if mode == "config":
-        started = time.monotonic()
-        raw = fake_device.apply_config(device.name, commands)
-        duration = int((time.monotonic() - started) * 1000)
-        output, truncated = _truncate(raw, line_limit)
-        results.append(
-            CommandResult(
-                command="; ".join(commands),
-                output=output,
-                truncated=truncated,
-                duration_ms=duration,
-            )
-        )
+        results.append(_timed("; ".join(commands), line_limit, send_config, commands))
     else:
         for cmd in commands:
-            started = time.monotonic()
-            raw = fake_device.run_show(device.name, cmd)
-            duration = int((time.monotonic() - started) * 1000)
-            output, truncated = _truncate(raw, line_limit)
-            results.append(
-                CommandResult(
-                    command=cmd,
-                    output=output,
-                    truncated=truncated,
-                    duration_ms=duration,
-                )
-            )
-    return BatchResult(device=device.name, mode=mode, ok=True, results=results)
+            results.append(_timed(cmd, line_limit, send_show, cmd))
+
+
+def _timed(command: str, line_limit: int, run: Callable[[Any], str], arg: Any) -> CommandResult:
+    started = time.monotonic()
+    raw = run(arg)
+    duration = int((time.monotonic() - started) * 1000)
+    output, truncated = _truncate(raw, line_limit)
+    return CommandResult(
+        command=command, output=output, truncated=truncated, duration_ms=duration
+    )
 
 
 class Executor:

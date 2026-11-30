@@ -82,24 +82,18 @@ def test_rejects_request_without_token(client):
     assert resp.status_code == 401
 
 
-def test_503_when_provider_key_unset(client):
-    resp = client.post(
-        "/v1/chat/completions",
-        json={"model": "x", "messages": []},
-        headers={"Authorization": f"Bearer {TOKEN}"},
-    )
-    assert resp.status_code == 503
+def test_503_until_a_key_is_set_even_with_the_env_var(client, monkeypatch):
+    def chat():
+        return client.post(
+            "/v1/chat/completions",
+            json={"model": "x", "messages": []},
+            headers={"Authorization": f"Bearer {TOKEN}"},
+        )
 
-
-def test_env_var_is_ignored(client, monkeypatch):
+    assert chat().status_code == 503
     # The key must come from /config/openrouter-key, never the environment.
     monkeypatch.setenv("OPENROUTER_API_KEY", "env-key-should-be-ignored")
-    resp = client.post(
-        "/v1/chat/completions",
-        json={"model": "x", "messages": []},
-        headers={"Authorization": f"Bearer {TOKEN}"},
-    )
-    assert resp.status_code == 503
+    assert chat().status_code == 503
 
 
 def test_set_and_clear_key(client):

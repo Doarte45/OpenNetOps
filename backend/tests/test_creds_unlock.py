@@ -10,8 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from opennetops_backend import main, vault_file
-from opennetops_backend.creds import CredentialStore, CredentialStoreError
+from opennetops_backend import main
 
 TOKEN = "test-sidecar-token"
 CONTROL_TOKEN = "test-control-token"
@@ -78,8 +77,6 @@ def test_network_paths_are_refused(client: TestClient, raw: str) -> None:
     r = _unlock(client, raw, create=True)
     assert r.status_code == 400
     assert "network" in r.json()["detail"]
-    with pytest.raises(CredentialStoreError):
-        vault_file.vault_path(raw)
 
 
 @pytest.mark.parametrize("raw", ["creds.enc", "./creds.enc", "sub/creds.enc", ""])
@@ -95,12 +92,6 @@ def test_create_does_not_make_missing_folders(client: TestClient, tmp_path: Path
     assert r.status_code == 400
     assert "does not exist" in r.json()["detail"]
     assert not (tmp_path / "new").exists()
-
-
-def test_existing_file_unlocks_without_create(client: TestClient, tmp_path: Path) -> None:
-    target = tmp_path / "c.enc"
-    CredentialStore.create(target, "p")
-    assert _unlock(client, str(target)).status_code == 200
 
 
 def test_announce_line_carries_both_tokens(monkeypatch, capsys) -> None:

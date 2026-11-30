@@ -34,16 +34,12 @@ def _preflight(client: TestClient, origin: str):
     )
 
 
-def test_preflight_null_origin_allowed(client):
-    resp = _preflight(client, "null")
+# The packaged app loads from file:// (Origin "null" or "file://"); dev uses Vite.
+@pytest.mark.parametrize("origin", ["null", "file://", "http://localhost:5173"])
+def test_preflight_app_origins_allowed(client, origin):
+    resp = _preflight(client, origin)
     assert resp.status_code == 200
-    assert resp.headers["access-control-allow-origin"] == "null"
-
-
-def test_preflight_file_origin_allowed(client):
-    resp = _preflight(client, "file://")
-    assert resp.status_code == 200
-    assert resp.headers["access-control-allow-origin"] == "file://"
+    assert resp.headers["access-control-allow-origin"] == origin
 
 
 def test_actual_request_null_origin(client):
@@ -53,12 +49,6 @@ def test_actual_request_null_origin(client):
     )
     assert resp.status_code == 200
     assert resp.headers["access-control-allow-origin"] == "null"
-
-
-def test_preflight_dev_origin_still_allowed(client):
-    resp = _preflight(client, "http://localhost:5173")
-    assert resp.status_code == 200
-    assert resp.headers["access-control-allow-origin"] == "http://localhost:5173"
 
 
 def test_preflight_foreign_origin_rejected(client):

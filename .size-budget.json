@@ -15,6 +15,6 @@
     "app/src/gns3/gns3Sync.ts": 1095,
     "app/src/stateCheck/checks.ts": 631,
     "backend/opennetops_backend/gns3.py": 628,
-    "backend/opennetops_backend/main.py": 855
+    "backend/opennetops_backend/main.py": 821
   }
 }

@@ -413,8 +413,6 @@ body, html, #root {
 .file-menu-button {
   background: var(--surface-2);
 }
-.file-menu-button:hover { background: var(--surface-3); }
-.file-menu-button.active { border-color: var(--accent); }
 .file-menu-popover {
   position: absolute;
   top: calc(100% + 4px);
@@ -967,7 +965,6 @@ body, html, #root {
   display: inline;
 }
 
-.entity-ref:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .entity-ref.device::before,
 .entity-ref.link::before,
 .entity-ref.interface::before {
@@ -1656,8 +1653,6 @@ body, html, #root {
 .thread-row:hover .thread-age { display: none; }
 .thread-action:hover { background: var(--surface-3); color: var(--ok); }
 
-.thread-settled-toggle:hover { color: var(--text); }
-
 /* settle control in the chat header */
 .chat-settle-button { flex-shrink: 0; cursor: pointer; }
 .chat-settle-button:hover { border-color: var(--ok); }
@@ -1815,7 +1810,6 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
 }
 .btn:hover { background: var(--surface-3); }
 .btn.primary { border-color: transparent; }
-.btn.primary:hover { background: var(--accent-2); }
 .icon-btn {
   display: inline-grid;
   place-items: center;
@@ -3212,7 +3206,6 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 }
 
 .entity-ref:hover {
-  border-color: rgba(139, 149, 255, 0.55);
   color: var(--accent-2);
   border: 0;
   background: var(--accent-weak);

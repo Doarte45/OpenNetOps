@@ -35,19 +35,7 @@ describe("ErrorBoundary", () => {
     expect(view.container.textContent).toBe("chat ok");
   });
 
-  it("names the failed panel and shows the error message", () => {
-    view = render(
-      <ErrorBoundary name="Chat panel">
-        <Flaky label="chat" />
-      </ErrorBoundary>,
-    );
-    const alert = view.container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("Chat panel stopped working");
-    expect(alert?.textContent).toContain("chat exploded");
-    expect(alert?.textContent).not.toContain("Reload window");
-  });
-
-  it("keeps sibling panels working when one crashes", () => {
+  it("names the failed panel, shows the error and keeps sibling panels working", () => {
     view = render(
       <>
         <ErrorBoundary name="Canvas">
@@ -58,7 +46,10 @@ describe("ErrorBoundary", () => {
         </ErrorBoundary>
       </>,
     );
-    expect(view.container.textContent).toContain("Canvas stopped working");
+    const alert = view.container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("Canvas stopped working");
+    expect(alert?.textContent).toContain("canvas exploded");
+    expect(alert?.textContent).not.toContain("Reload window");
     expect(view.container.textContent).toContain("inspector ok");
   });
 

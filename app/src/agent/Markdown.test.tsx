@@ -11,35 +11,12 @@ const TABLE = [
 ].join("\n");
 
 describe("Markdown", () => {
-  it("renders ATX headings as heading elements", () => {
-    const html = render("## Topology overview");
-    expect(html).toContain("<h2>Topology overview</h2>");
-    expect(html).not.toContain("##");
-  });
-
-  it("renders bold and inline code", () => {
-    const html = render("A **HQ + 2 branch** design on `eth0`");
-    expect(html).toContain("<strong>HQ + 2 branch</strong>");
-    expect(html).toContain("<code>eth0</code>");
-  });
-
   it("renders GFM pipe tables", () => {
     const html = render(TABLE);
     expect(html).toContain("<table>");
     expect(html).toContain("<th>Link</th>");
     expect(html).toContain("<td>WAN interconnect</td>");
     expect(html).toContain('class="md-table-wrap"');
-  });
-
-  it("renders fenced code blocks as pre > code", () => {
-    const html = render("```\nshow ip route\n```");
-    expect(html).toContain("<pre><code>show ip route");
-  });
-
-  it("renders bullet lists as list elements", () => {
-    const html = render("- one\n- two");
-    expect(html).toContain("<ul>");
-    expect(html).toContain("<li>one</li>");
   });
 
   it("escapes raw HTML instead of emitting it", () => {

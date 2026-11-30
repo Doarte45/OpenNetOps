@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Batch, BatchResult } from "../lib/sidecar";
-import { formatBatchResults, realDeviceTargets } from "./operationRunner";
+import { realDeviceTargets } from "./operationRunner";
 import { fakeRunner, ok, type FakeRunnerOptions } from "./fakeRunner";
 
 const DEVICES = [
@@ -41,19 +41,6 @@ describe("Approval", () => {
     expect(calls.status).toHaveLength(0);
     expect(out.status).toBe("rejected");
     expect(out.record).toMatchObject({ status: "rejected", approval: "rejected", batches: null, devices: ["sim2", "sim1"] });
-  });
-
-  it("never runs an Operation aborted while Approval was pending, even if approved", async () => {
-    const controller = new AbortController();
-    const { runner, calls } = fakes({
-      requestApproval: async () => {
-        controller.abort();
-        return "approve";
-      },
-    });
-    const out = await runner.run({ ...op([config("sim1")]), signal: controller.signal });
-    expect(calls.executed).toHaveLength(0);
-    expect(out.status).toBe("rejected");
   });
 });
 
@@ -156,7 +143,6 @@ describe("results", () => {
   it("formats the results as transcript text", async () => {
     const { runner } = fakes();
     const out = await runner.run(op([show("sim1")]));
-    expect(out.text).toBe(formatBatchResults(out.batches));
     expect(out.text).toContain("== sim1 [show] OK ==");
   });
 

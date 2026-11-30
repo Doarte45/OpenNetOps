@@ -16,7 +16,7 @@
   },
   "src/agent/agent.e2e.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 27
+      "count": 25
     }
   },
   "src/agent/agent.ts": {
@@ -42,11 +42,6 @@
   "src/agent/quickActions.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 6
-    }
-  },
-  "src/agent/tools.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
     }
   },
   "src/credentials/CredentialManagerModal.tsx": {

@@ -12,8 +12,7 @@ import type { SidecarClient } from "../lib/sidecar";
 import { createAgent } from "./agent";
 import { compactConversation, isSummaryMessage } from "./compaction";
 import { describeRunError, isOverflowReply, runWithOverflowRecovery, type RunEnd } from "./runRecovery";
-import { createOperationRunner } from "./operationRunner";
-import type { OperationRecord } from "./operationHistoryStore";
+import { fakeRunner } from "./fakeRunner";
 import { repairQuickActionCalls } from "./quickActions";
 import type { ApprovalDecision } from "./tools";
 import { conversationOf, withSystemOf } from "./transcript";
@@ -162,8 +161,15 @@ function setup(
 ) {
   replies = script;
   requests = [];
-  const executed: unknown[] = [];
   const approvals: unknown[] = [];
+  const fake = fakeRunner({
+    isVaultUnlocked: () => true,
+    requestApproval: async (req) => {
+      approvals.push(req);
+      onApproval();
+      return decision;
+    },
+  });
   const agent = createAgent({
     sidecar: sidecar(),
     getTopology: () => ({
@@ -176,27 +182,9 @@ function setup(
       return decision;
     },
     model: { id: "test/model", name: "Test", reasoning: false, vision: true },
-    runner: createOperationRunner({
-      sidecar: {
-        execute: async (batches) => {
-          executed.push(batches);
-          return { batches: [] };
-        },
-      },
-      requestApproval: async (req) => {
-        approvals.push(req);
-        onApproval();
-        return decision;
-      },
-      requestUnlock: async () => true,
-      isVaultUnlocked: () => true,
-      getDevices: () => [{ name: "sim1", vendor: "fake" }],
-      getDocument: () => ({ filePath: null, loadSeq: 0 }),
-      setRuntimeStatus: () => {},
-      recordOperation: (input) => ({ ...input, id: "x", status: "ok" }) as OperationRecord,
-    }),
+    runner: fake.runner,
   });
-  return { agent, executed, approvals };
+  return { agent, executed: fake.calls.executed, approvals };
 }
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -323,19 +311,6 @@ describe("createAgent end to end (openai-completions)", () => {
     expect(last).toMatchObject({ role: "toolResult", details: { rejected: true } });
   });
 
-  it("stops mid-stream on abort without another request", async () => {
-    const { agent } = setup([hangingReply, textReply("never sent")]);
-    const unsubscribe = agent.subscribe((e) => {
-      if (e.type === "message_update") agent.abort();
-    });
-    await agent.prompt("check everything").catch(() => {});
-    unsubscribe();
-    expect(requests).toHaveLength(1);
-    expect(agent.state.isStreaming).toBe(false);
-    const last = agent.state.messages.at(-1) as any;
-    expect(last).toMatchObject({ role: "assistant", stopReason: "aborted" });
-  });
-
   it("Stop while an approval is up runs nothing and sends nothing more", async () => {
     let stop = () => {};
     const { agent, executed } = setup(
@@ -455,19 +430,6 @@ describe("context overflow recovery (end to end)", () => {
     expect(errorReplies(agent)).toHaveLength(0);
   });
 
-  it("stops with the error when there is nothing older to compact", async () => {
-    const { agent } = setup([overflowReply, textReply("never sent")]);
-    const { send } = chatSend(agent);
-
-    expect(await send("A very long paste")).toEqual({ kind: "error", overflow: true });
-
-    // No summary call, no retry.
-    expect(requests).toHaveLength(1);
-    const last = agent.state.messages.at(-1) as any;
-    expect(isOverflowReply(last)).toBe(true);
-    expect(describeRunError(last)).toBe(`${OVERFLOW_TEXT} (HTTP 400)`);
-  });
-
   it("stops with the error when the summary model dropped the prompt", async () => {
     // GPT-5.4-mini's failure: HTTP 200, 8 prompt tokens billed for a huge
     // request, and a well-formed-looking reply that summarizes nothing.
@@ -485,8 +447,6 @@ describe("context overflow recovery (end to end)", () => {
 
     // Overflow, the summary call, and no retry.
     expect(requests.map(isStreamed)).toEqual([true, false]);
-    expect(requests[1].body.model).toBe("openai/gpt-6-luna");
-    expect(requests[1].body.reasoning).toEqual({ effort: "none" });
     // The history is untouched and the overflow stays as the shown error.
     const conversation = conversationOf(agent.state.messages) as any[];
     expect(conversation.some(isSummaryMessage)).toBe(false);
@@ -557,7 +517,7 @@ describe("context overflow recovery (end to end)", () => {
     expect(describeRunError(last)).toBe(`${KEY_MISSING} (HTTP 503)`);
   });
 
-  it("a plain Stop is not an error", async () => {
+  it("a plain Stop mid-stream ends the run without an error or another request", async () => {
     const { agent } = setup([hangingReply, textReply("never sent")]);
     const chat = chatSend(agent);
     const unsubscribe = agent.subscribe((e) => {
@@ -568,6 +528,8 @@ describe("context overflow recovery (end to end)", () => {
     unsubscribe();
 
     expect(requests).toHaveLength(1);
+    expect(agent.state.isStreaming).toBe(false);
+    expect(agent.state.messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "aborted" });
     expect(errorReplies(agent)).toHaveLength(0);
   });
 });

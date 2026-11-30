@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { buildTools, isRejected, type ApprovalDecision } from "./tools";
-import { createOperationRunner } from "./operationRunner";
-import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
+import { fakeRunner, ok, type FakeRunnerOptions } from "./fakeRunner";
 import { useTopology } from "../editor/topologyStore";
 import { batchesFromResult, toolCardStatus } from "./ToolCard";
 
@@ -10,41 +9,18 @@ import { batchesFromResult, toolCardStatus } from "./ToolCard";
 
 function toolsWith(
   requestApproval: () => Promise<ApprovalDecision>,
-  execute: (batches: any[]) => Promise<{ batches: any[] }> = async (batches) => ({
-    batches: batches.map((b) => ({ device: b.device, mode: b.mode, ok: true, error: null, results: [] })),
-  }),
+  answer?: FakeRunnerOptions["answer"],
 ) {
-  const executed: unknown[] = [];
-  const records: OperationRecord[] = [];
-  const sidecar = {
-    execute: async (batches: any[]) => {
-      executed.push(batches);
-      return execute(batches);
-    },
-  };
   const devices = [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }];
-  const runner = createOperationRunner({
-    sidecar,
-    requestApproval,
-    requestUnlock: async () => true,
-    isVaultUnlocked: () => true,
-    getDevices: () => devices,
-    getDocument: () => ({ filePath: null, loadSeq: 0 }),
-    setRuntimeStatus: () => {},
-    recordOperation: (input) => {
-      const r = { ...input, id: "x", status: deriveStatus(input) } as OperationRecord;
-      records.push(r);
-      return r;
-    },
-  });
+  const { runner, calls } = fakeRunner({ devices, isVaultUnlocked: () => true, requestApproval, answer });
   const tools = buildTools({
-    sidecar: sidecar as never,
+    sidecar: {} as never,
     runner,
     getTopology: () => ({ devices, links: [], selected_devices: [] }),
     getStore: () => useTopology.getState(),
     requestApproval,
   });
-  return { tools, executed, records };
+  return { tools, executed: calls.executed, records: calls.records };
 }
 
 const configBatch = { batches: [{ device: "sim1", mode: "config", commands: ["hostname x"] }] };
@@ -77,14 +53,14 @@ describe("run_commands approval gate", () => {
     expect(executed).toHaveLength(1);
     // The chat card reads the per-device results from `details`.
     expect(batchesFromResult(result.details, "")).toEqual([
-      { device: "sim1", mode: "config", ok: true, error: null, results: [] },
+      { device: "sim1", mode: "config", ok: true, error: null, results: [expect.objectContaining({ command: "hostname x" })] },
     ]);
   });
 });
 
 describe("run_commands results", () => {
   it("fails the tool call when the sidecar itself fails", async () => {
-    const { tools, records } = toolsWith(async () => "approve", async () => {
+    const { tools, records } = toolsWith(async () => "approve", () => {
       throw new Error("sidecar unreachable");
     });
     const run = tools.find((t) => t.name === "run_commands")!;
@@ -96,9 +72,7 @@ describe("run_commands results", () => {
   });
 
   it("returns a failed device as a result, not a tool error", async () => {
-    const { tools } = toolsWith(async () => "approve", async (batches) => ({
-      batches: batches.map((b) => ({ device: b.device, mode: b.mode, ok: false, error: "auth failed", results: [] })),
-    }));
+    const { tools } = toolsWith(async () => "approve", (b) => ({ ...ok(b), ok: false, error: "auth failed", results: [] }));
     const run = tools.find((t) => t.name === "run_commands")!;
     const batches = { batches: [{ device: "sim1", mode: "show", commands: ["show version"] }] };
     const result = await run.execute("t4", batches as never, new AbortController().signal);

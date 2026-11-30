@@ -32,18 +32,16 @@ import {
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
 import { sessionUsage } from "./sessionUsage";
-import { type ApprovalDecision, type ApprovalRequest } from "./tools";
+import type { ApprovalDecision, ApprovalRequest } from "./tools";
 import { runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
-import {
-  IconArrowUp,
-  IconBrain,
-  IconChevronDown,
-  IconPaperclip,
-  IconSparkle,
-  IconStop,
-} from "../ui/icons";
+import { IconArrowUp, IconBrain, IconChevronDown, IconPaperclip, IconSparkle, IconStop } from "../ui/icons";
 import { StatusBubble, renderMessage, type AgentStatus } from "./chatMessages";
-import type { ToolResults } from "./ToolCard";
+import type { ToolBodyRenderer, ToolResults } from "./ToolCard";
+import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCard";
+
+/** check_state cards show the findings instead of raw output. */
+const renderToolBody: ToolBodyRenderer = (name, result) =>
+  name === "check_state" && isStateCheckDetails(result.details) ? <StateCheckCard details={result.details} /> : null;
 
 /** Prompts offered on an empty thread. */
 const SUGGESTIONS = [
@@ -753,12 +751,12 @@ export function ChatPanel({
         {messages.flatMap((m: any, i: number) =>
           // A finished assistant message replaces its streamed partial, which
           // already animated in — don't play it twice.
-          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i), toolResults),
+          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i), toolResults, renderToolBody),
         )}
         {/* Partial assistant message for the in-flight turn. The agent clears
             streamingMessage and pushes the final message in the same step, so
             this never double-renders the completed message. */}
-        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true, toolResults)}
+        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true, toolResults, renderToolBody)}
         {status && !pendingApproval && (
           <StatusBubble
             status={status}

@@ -14,6 +14,7 @@ import {
   ToolCard,
   ToolResultBubble,
   type StoredMessage,
+  type ToolBodyRenderer,
   type ToolResults,
 } from "./ToolCard";
 
@@ -66,6 +67,7 @@ export function renderMessage(
   onOpenImage: (image: ImageContent) => void,
   enter = false,
   results: ToolResults = new Map(),
+  renderToolBody?: ToolBodyRenderer,
 ): React.ReactNode[] {
   const role = m.role as string | undefined;
   if (!role) return [];
@@ -151,6 +153,7 @@ export function renderMessage(
             enter={enter}
             expanded={typeof c.id === "string" && c.id.startsWith(QUICK_ACTION_ID_PREFIX)}
             stopped={m.stopReason === "aborted" || m.stopReason === "error"}
+            renderBody={renderToolBody}
           />,
         );
       }

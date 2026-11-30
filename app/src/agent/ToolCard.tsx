@@ -2,7 +2,6 @@
 // of run_commands results it needs.
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import { EntityLink } from "./EntityLink";
-import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCard";
 import { isRejected } from "./tools";
 import { IconCheck, IconChevronDown, IconClose } from "../ui/icons";
 
@@ -271,6 +270,10 @@ export function RejectedBubble({ name, content, enter }: { name: string; content
  *  render as one card. */
 export type ToolResults = Map<string, StoredMessage>;
 
+/** A feature's own body for a tool's card (e.g. check_state findings), or
+ *  null for the default. Passed in so this module needn't import features. */
+export type ToolBodyRenderer = (name: string, result: StoredMessage) => React.ReactNode | null;
+
 /** A tool call and (once it arrives) its result, as one collapsible card:
  *  status · what ran · where, with the output below. */
 export function ToolCard({
@@ -280,6 +283,7 @@ export function ToolCard({
   enter,
   stopped,
   expanded,
+  renderBody,
 }: {
   name: string;
   args: unknown;
@@ -290,6 +294,7 @@ export function ToolCard({
   expanded?: boolean;
   /** The turn was stopped or errored, so a call with no result never ran. */
   stopped?: boolean;
+  renderBody?: ToolBodyRenderer;
 }) {
   const summary = summarizeToolArgs(name, args);
   const callBatches =
@@ -327,8 +332,9 @@ export function ToolCard({
   );
 
   let body: React.ReactNode = null;
-  if (name === "check_state" && result && isStateCheckDetails(result.details)) {
-    body = <StateCheckCard details={result.details} />;
+  const custom = result && renderBody ? renderBody(name, result) : null;
+  if (custom) {
+    body = custom;
   } else if (rejected) {
     body = <div className="rejected-note">{text}</div>;
   } else if (batches && batches.length > 0) {

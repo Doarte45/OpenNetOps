@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { ChatSessionRecord } from "../types/api";
 import { isSummaryMessage } from "./compaction";
 import { addUsage, NO_USAGE, type SessionUsage } from "./sessionUsage";
-import { conversationOf } from "./transcript";
+import { conversationOf, messageText } from "./transcript";
 import { newId } from "../lib/id";
 
 /** Local in-renderer copy of a persisted chat session. Mirrors the main-process
@@ -53,16 +53,8 @@ function deriveTitle(messages: unknown[]): string {
   for (const m of messages) {
     if (!m || typeof m !== "object" || isSummaryMessage(m)) continue;
     const msg = m as { role?: string; content?: unknown };
-    if (msg.role !== "user") continue;
-    if (!Array.isArray(msg.content)) continue;
-    const text = msg.content
-      .filter(
-        (c): c is { type: string; text?: string } =>
-          !!c && typeof c === "object" && (c as { type?: unknown }).type === "text",
-      )
-      .map((c) => c.text ?? "")
-      .join("")
-      .trim();
+    if (msg.role !== "user" || !Array.isArray(msg.content)) continue;
+    const text = messageText(m, "user");
     if (text) return text.length > 40 ? `${text.slice(0, 40)}…` : text;
     // An image sent without any text.
     if (msg.content.some((c) => !!c && typeof c === "object" && (c as { type?: unknown }).type === "image")) {

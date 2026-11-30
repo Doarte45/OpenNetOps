@@ -598,20 +598,6 @@
   {
     "type": "dependency",
     "from": "src/gns3/gns3.test.ts",
-    "to": "src/editor/readiness.ts",
-    "unresolvedTo": "../editor/readiness",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-cross-feature"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/gns3/gns3.test.ts",
     "to": "src/editor/topologyStore.ts",
     "unresolvedTo": "../editor/topologyStore",
     "dependencyTypes": [

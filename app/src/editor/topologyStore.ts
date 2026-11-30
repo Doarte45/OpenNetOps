@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
 import { layoutNodes, type LayoutDirection } from "./autoLayout";
 import type { TopologyWarning } from "../lib/sidecar";
+import { newId } from "../lib/id";
 
 /** How the executor reaches a device: SSH to mgmt_ip, or telnet to a
  *  console (a GNS3 node's console, or a terminal server). */
@@ -253,13 +254,6 @@ export interface TopologyState {
   clearLinkSource(): void;
 }
 
-function genId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
-
 function readShape(raw: any): OnopsShape | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const kind = raw.kind;
@@ -282,7 +276,7 @@ function readShape(raw: any): OnopsShape | undefined {
 
 function readNode(raw: any): OnopsNode | null {
   if (!raw || typeof raw !== "object") return null;
-  const id = raw.id ?? raw.node_id ?? genId();
+  const id = raw.id ?? raw.node_id ?? newId();
   const name = raw.name ?? "(unnamed)";
   const shape = readShape(raw.shape);
   const gns3 =
@@ -346,7 +340,7 @@ function readLink(raw: any): OnopsLink | null {
   // Native .onops format
   if (raw.source && raw.target) {
     return {
-      id: raw.id ?? raw.link_id ?? genId(),
+      id: raw.id ?? raw.link_id ?? newId(),
       source: raw.source,
       target: raw.target,
       source_handle: raw.source_handle,
@@ -362,7 +356,7 @@ function readLink(raw: any): OnopsLink | null {
   if (Array.isArray(raw.nodes) && raw.nodes.length === 2) {
     const [a, b] = raw.nodes;
     return {
-      id: raw.link_id ?? genId(),
+      id: raw.link_id ?? newId(),
       source: a.node_id,
       target: b.node_id,
       source_port: a.port_number,
@@ -734,7 +728,7 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
   addShape(kind, x, y, opts) {
     recordHistory();
-    const id = genId();
+    const id = newId();
     const def = SHAPE_DEFAULTS[kind];
     const shape: OnopsShape = {
       ...def,
@@ -1040,8 +1034,8 @@ function instantiateClipboard(
   const usedNames = new Set(existing.map((n) => n.name));
   const idMap = new Map<string, string>();
   const nodes: OnopsNode[] = clip.nodes.map((src) => {
-    const newId = genId();
-    idMap.set(src.id, newId);
+    const id = newId();
+    idMap.set(src.id, id);
     const name = uniqueName(src.name, usedNames);
     usedNames.add(name);
     // A pasted copy is a new node, not the GNS3 node it was copied from: it
@@ -1061,7 +1055,7 @@ function instantiateClipboard(
             },
           }
         : {}),
-      id: newId,
+      id,
       name,
       x: src.x + offset.dx,
       y: src.y + offset.dy,
@@ -1073,7 +1067,7 @@ function instantiateClipboard(
       const tgt = idMap.get(l.target);
       if (!src || !tgt) return null;
       const { gns3_link_id: _g, ...rest } = l;
-      return { ...rest, id: genId(), source: src, target: tgt };
+      return { ...rest, id: newId(), source: src, target: tgt };
     })
     .filter((l): l is OnopsLink => l !== null);
   return { nodes, links };
@@ -1089,4 +1083,4 @@ function uniqueName(base: string, used: Set<string>): string {
   return `${stem}${n}`;
 }
 
-export { genId };
+export { newId as genId };

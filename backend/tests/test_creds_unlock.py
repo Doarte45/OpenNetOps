@@ -94,6 +94,30 @@ def test_create_does_not_make_missing_folders(client: TestClient, tmp_path: Path
     assert not (tmp_path / "new").exists()
 
 
+def test_unusable_vault_files_are_400(client: TestClient, tmp_path: Path) -> None:
+    r = _unlock(client, str(tmp_path / "nope.enc"))
+    assert r.status_code == 400
+    assert "not found" in r.json()["detail"]
+    corrupt = tmp_path / "bad.enc"
+    corrupt.write_bytes(b"garbage")
+    blocker = tmp_path / "file"
+    blocker.write_text("x")  # a file where the folder should be
+    for path, create in [(corrupt, False), (tmp_path, False), (blocker / "sub" / "c.enc", True), ("bad\x00path.enc", False)]:
+        assert _unlock(client, str(path), create=create).status_code == 400, path
+
+
+def test_unlock_keeps_the_executor(client: TestClient, tmp_path: Path) -> None:
+    """Unlocking swaps creds into the existing executor instead of replacing
+    it (which would drop per-device locks held by running sessions)."""
+    before = main._EXECUTOR
+    assert _unlock(client, str(tmp_path / "c.enc"), create=True).status_code == 200
+    assert main._EXECUTOR is before
+    assert main._EXECUTOR._creds is main._CREDS
+    r = client.post("/creds", headers=AUTH, json={"ref": "lab", "username": "u", "password": "p"})
+    assert r.status_code == 200
+    assert main._EXECUTOR is before
+
+
 def test_announce_line_carries_both_tokens(monkeypatch, capsys) -> None:
     monkeypatch.setattr(sys, "argv", ["sidecar", "--port", "1"])
     monkeypatch.delenv("OPENNETOPS_TOKEN", raising=False)

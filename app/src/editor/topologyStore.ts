@@ -7,19 +7,8 @@ import { inferKindFromNodeType, migrateSavedKind } from "./savedKinds";
 
 /** How the executor reaches a device: SSH to mgmt_ip, or telnet to a
  *  console (a GNS3 node's console, or a terminal server). */
-export type Transport = "ssh" | "console";
-
-export interface NetopsConfig {
-  vendor: string;
-  mgmt_ip: string;
-  mgmt_port?: number;
-  credential_ref?: string;
-  tags?: string[];
-  /** Defaults to "ssh" when absent (files from before consoles existed). */
-  transport?: Transport;
-  console_host?: string;
-  console_port?: number;
-}
+export type { NetopsConfig, Transport } from "../types/netops";
+import type { NetopsConfig } from "../types/netops";
 
 /** One of a GNS3 node's ports: its name and where GNS3 addresses it. */
 export interface Gns3Port {

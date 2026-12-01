@@ -27,6 +27,7 @@ import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
 import { runStateCheck, useStateCheck } from "../stateCheck/stateCheckStore";
 import { snapshotDigest } from "../stateCheck/digest";
+import type { TopologyView } from "./topologyView";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -56,31 +57,7 @@ export type ApprovalRequest =
 
 export type ApprovalHandler = (req: ApprovalRequest) => Promise<ApprovalDecision>;
 
-export interface DeviceSummary {
-  name: string;
-  vendor: string;
-  mgmt_ip: string;
-  tags: string[];
-  /** "console" when reached through a (GNS3) console rather than SSH. */
-  transport?: "ssh" | "console";
-  /** Live GNS3 run state ("started", "stopped", …) when known. */
-  gns3_status?: string | null;
-}
-
-export interface LinkSummary {
-  source: string; // device name
-  source_interface?: string;
-  target: string;
-  target_interface?: string;
-}
-
-export interface TopologyView {
-  devices: DeviceSummary[];
-  links: LinkSummary[];
-  /** Device names the user currently has selected on the canvas. The agent
-   *  should treat this as a default scope for ambiguous requests. */
-  selected_devices: string[];
-}
+export type { DeviceSummary, LinkSummary, TopologyView } from "./topologyView";
 
 interface BuildToolsOptions {
   sidecar: SidecarClient;

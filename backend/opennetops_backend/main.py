@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import os
 import secrets
@@ -123,6 +124,7 @@ class BatchResultPayload(BaseModel):
     ok: bool
     error: Optional[str] = None
     results: list[CommandResultPayload] = []
+    sim_config: Optional[list[str]] = None
 
 
 class ExecuteResponse(BaseModel):
@@ -478,7 +480,7 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
         device = _TOPOLOGY.get(req.device)
     except KeyError as e:
         return TestConnectionResponse(ok=False, error=str(e))
-    if device.vendor == "fake":
+    if device.vendor == "fake" or device.simulated:
         return TestConnectionResponse(ok=True)
     # Same fail-fast as the executor: these consoles always ask for a login.
     login_error = executor_module.console_login_error(device)
@@ -762,24 +764,7 @@ async def execute(req: ExecuteRequest) -> ExecuteResponse:
     executor = _require_executor()
     results = await executor.execute([b.model_dump() for b in req.batches])
     return ExecuteResponse(
-        batches=[
-            BatchResultPayload(
-                device=r.device,
-                mode=r.mode,
-                ok=r.ok,
-                error=r.error,
-                results=[
-                    CommandResultPayload(
-                        command=c.command,
-                        output=c.output,
-                        truncated=c.truncated,
-                        duration_ms=c.duration_ms,
-                    )
-                    for c in r.results
-                ],
-            )
-            for r in results
-        ]
+        batches=[BatchResultPayload.model_validate(dataclasses.asdict(r)) for r in results]
     )
 
 

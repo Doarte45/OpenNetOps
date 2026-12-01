@@ -14,11 +14,12 @@ priority #3 finding "Topology Ingestion Is Too Permissive".
 from __future__ import annotations
 
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from .sim import SIMULATED_VENDORS
 from .vendors import (
     CONSOLE_LOGIN_OPTIONAL_VENDORS,
     CONSOLE_ONLY_VENDORS,
@@ -42,6 +43,10 @@ class Device:
     transport: Transport = "ssh"
     console_host: str = ""
     console_port: int = 0
+    # A Simulated device: the Simulator answers its commands from sim_config
+    # (its stored configuration, in its Vendor's own commands).
+    simulated: bool = False
+    sim_config: tuple[str, ...] = ()
 
 
 Severity = Literal["error", "warning", "info"]
@@ -80,6 +85,8 @@ class _NetopsBlock(BaseModel):
     transport: Optional[str] = None
     console_host: Optional[str] = None
     console_port: Optional[Any] = None
+    simulated: Optional[bool] = None
+    sim_config: Optional[list[str]] = None
 
 
 class _TopologyNode(BaseModel):
@@ -202,7 +209,24 @@ class TopologyStore:
                 )
                 continue
 
-            is_fake = vendor == "fake"
+            simulated = bool(netops.simulated)
+            if simulated and vendor not in SIMULATED_VENDORS:
+                warnings.append(
+                    TopologyWarning(
+                        severity="error",
+                        code="simulation_unsupported",
+                        message=(
+                            f"{name}: {vendor} can't be simulated yet "
+                            f"(only {', '.join(sorted(SIMULATED_VENDORS))})."
+                        ),
+                        node_id=node_id,
+                        node_name=name,
+                        field="simulated",
+                    )
+                )
+                continue
+            # Neither a fake nor a Simulated device needs a connection.
+            is_fake = vendor == "fake" or simulated
             transport_raw = (netops.transport or "ssh").strip().lower()
             if transport_raw not in ("ssh", "console"):
                 warnings.append(
@@ -365,9 +389,11 @@ class TopologyStore:
                 transport=transport,
                 console_host=console_host,
                 console_port=console_port,
+                simulated=simulated,
+                sim_config=tuple(str(c) for c in netops.sim_config or ()),
             )
 
-            if is_fake:
+            if is_fake and not simulated:
                 warnings.append(
                     TopologyWarning(
                         severity="info",
@@ -383,6 +409,18 @@ class TopologyStore:
             self._devices = devices
             self._warnings = warnings
         return len(devices), warnings
+
+    def set_sim_config(self, name: str, config: list[str]) -> None:
+        """Store a Simulated device's new configuration after a commit, in
+        the cached document too, until the app pushes the saved Topology."""
+        with self._lock:
+            device = self._devices[name]
+            self._devices[name] = replace(device, sim_config=tuple(config))
+            topo = self._raw.get("topology") if isinstance(self._raw, dict) else None
+            for node in (topo or {}).get("nodes") or []:
+                if isinstance(node, dict) and (node.get("name") or "").strip() == name:
+                    if isinstance(node.get("netops"), dict):
+                        node["netops"]["sim_config"] = list(config)
 
     def get(self, name: str) -> Device:
         with self._lock:

@@ -1,0 +1,129 @@
+"""The Simulator: answers Simulated devices' commands from their stored
+configuration and the Topology's Links, without sending any traffic.
+
+See docs/adr/0001-network-simulator.md. The network model (`network.py`) is
+vendor-neutral; each Vendor with a simulator has a front end that parses its
+configuration into that model and speaks its command line (`vyos.py`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from types import ModuleType
+from typing import Any, Literal, Optional
+
+from . import vpcs, vyos
+from .network import Network, Port
+
+# Vendor → front end. Only these Vendors may be marked simulated.
+FRONT_ENDS: dict[str, ModuleType] = {"vyos": vyos, "vpcs": vpcs}
+
+# Nodes with no Device config that the Simulator treats as an unmanaged
+# switch: GNS3's built-in Ethernet switch and hub import this way.
+BRIDGE_KINDS = {"switch"}
+BRIDGE_NODE_TYPES = {"ethernet_switch", "ethernet_hub"}
+SIMULATED_VENDORS = frozenset(FRONT_ENDS)
+
+
+@dataclass(frozen=True)
+class SimNode:
+    name: str
+    vendor: str
+    config: tuple[str, ...]
+
+
+class World:
+    """One consistent view of the simulated network: every Simulated
+    device's configuration plus the Links. Immutable; `with_tree` returns a
+    new World with one Device's configuration replaced."""
+
+    def __init__(
+        self,
+        nodes: dict[str, SimNode],
+        links: list[tuple[Port, Port]],
+        bridges: frozenset[str] = frozenset(),
+    ) -> None:
+        self._nodes = nodes
+        self._links = links
+        self._bridges = bridges
+        self._trees = {n.name: FRONT_ENDS[n.vendor].load(list(n.config)) for n in nodes.values()}
+        self._net: Optional[Network] = None
+
+    def front_end(self, device: str) -> ModuleType:
+        return FRONT_ENDS[self._nodes[device].vendor]
+
+    def tree(self, device: str) -> Any:
+        return self._trees[device]
+
+    def devices(self, vendor: str) -> list[str]:
+        """The Simulated devices of one Vendor, in Topology order."""
+        return [n.name for n in self._nodes.values() if n.vendor == vendor]
+
+    def linked(self, device: str) -> list[str]:
+        return [p[1] for link in self._links for p in link if p[0] == device]
+
+    def with_tree(self, device: str, tree: Any) -> "World":
+        w = World.__new__(World)
+        w._nodes, w._links, w._bridges, w._net = self._nodes, self._links, self._bridges, None
+        w._trees = {**self._trees, device: tree}
+        return w
+
+    def network(self) -> Network:
+        if self._net is None:
+            states = {
+                name: self.front_end(name).state(name, tree, self.linked(name))
+                for name, tree in self._trees.items()
+            }
+            self._net = Network(states, self._links, self._bridges)
+        return self._net
+
+
+def world_from_topology(devices: list[Any], raw: dict[str, Any]) -> World:
+    """Build the World from the indexed Devices and the raw `.onops`
+    document (for its Links, and the names of Nodes that aren't simulated)."""
+    nodes = {
+        d.name: SimNode(d.name, d.vendor, tuple(d.sim_config))
+        for d in devices
+        if d.simulated and d.vendor in FRONT_ENDS
+    }
+    topo = raw.get("topology") if isinstance(raw, dict) else None
+    topo = topo if isinstance(topo, dict) else {}
+    names: dict[str, str] = {}
+    bridges: set[str] = set()
+    for n in topo.get("nodes") or []:
+        if isinstance(n, dict):
+            nid = n.get("node_id") or n.get("id")
+            if isinstance(nid, str) and isinstance(n.get("name"), str):
+                names[nid] = n["name"].strip()
+                unmanaged = not n.get("netops")
+                if unmanaged and (n.get("kind") in BRIDGE_KINDS or n.get("node_type") in BRIDGE_NODE_TYPES):
+                    bridges.add(names[nid])
+    links: list[tuple[Port, Port]] = []
+    for link in topo.get("links") or []:
+        if not isinstance(link, dict):
+            continue
+        a, b = names.get(link.get("source")), names.get(link.get("target"))
+        ia, ib = link.get("source_interface"), link.get("target_interface")
+        if a and b and isinstance(ia, str) and isinstance(ib, str) and ia and ib:
+            links.append(((a, ia), (b, ib)))
+    return World(nodes, links, frozenset(bridges))
+
+
+@dataclass
+class SimResult:
+    ok: bool
+    outputs: list[tuple[str, str]]  # (command, output)
+    error: Optional[str] = None
+    # The Device's new stored configuration, when a commit changed it.
+    config: Optional[list[str]] = None
+
+
+def run_batch(
+    world: World, device: str, mode: Literal["show", "config"], commands: list[str]
+) -> SimResult:
+    fe = world.front_end(device)
+    if mode == "show":
+        return SimResult(True, [(c, fe.run_show(world, device, c)) for c in commands])
+    transcript, error, committed = fe.run_config(world, device, commands)
+    config = fe.dump(committed) if committed is not None else None
+    return SimResult(error is None, [("; ".join(commands), transcript)], error, config)

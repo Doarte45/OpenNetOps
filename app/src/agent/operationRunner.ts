@@ -27,12 +27,20 @@ export interface OperationRunnerPorts {
   requestUnlock: (context: string) => Promise<boolean>;
   isVaultUnlocked: () => boolean;
   /** The Devices of the open Topology (name + Vendor), read fresh per run. */
-  getDevices: () => { name: string; vendor: string }[];
+  getDevices: () => RunnerDevice[];
   /** The open document: its file path (null while unsaved) and its load
    *  sequence, which changes whenever another document is opened. */
   getDocument: () => { filePath: string | null; loadSeq: number };
   setRuntimeStatus: (device: string, status: RuntimeStatus) => void;
   recordOperation: (input: RecordOperationInput) => OperationRecord;
+  /** Store a Simulated device's configuration on its Node after a commit. */
+  saveSimConfig?: (device: string, config: string[]) => void;
+}
+
+export interface RunnerDevice {
+  name: string;
+  vendor: string;
+  simulated?: boolean;
 }
 
 export interface OperationRequest {
@@ -86,14 +94,12 @@ export const REJECTED_COMMANDS_TEXT = "User rejected the config batch. No comman
 /** Names of Batch targets that are not Simulated devices and therefore need
  *  the Vault. Matching is case-insensitive; unknown device names count as
  *  real (conservative — the backend rejects them anyway). */
-export function realDeviceTargets(
-  batches: Pick<Batch, "device">[],
-  devices: { name: string; vendor: string }[],
-): string[] {
-  const vendorByName = new Map(devices.map((d) => [d.name.toLowerCase(), d.vendor]));
+export function realDeviceTargets(batches: Pick<Batch, "device">[], devices: RunnerDevice[]): string[] {
+  const byName = new Map(devices.map((d) => [d.name.toLowerCase(), d]));
   const targets: string[] = [];
   for (const b of batches) {
-    if (vendorByName.get(b.device.toLowerCase()) === "fake") continue;
+    const d = byName.get(b.device.toLowerCase());
+    if (d && (d.vendor === "fake" || d.simulated)) continue;
     if (!targets.includes(b.device)) targets.push(b.device);
   }
   return targets;
@@ -211,6 +217,8 @@ export function createOperationRunner(ports: OperationRunnerPorts): OperationRun
             errors[i] = errorMessage(e);
             result = { device: batch.device, mode: batch.mode, ok: false, error: errors[i], results: [] };
           }
+          // Before redaction: the stored configuration must stay whole.
+          if (result.sim_config && !stale()) ports.saveSimConfig?.(result.device, result.sim_config);
           result = redact(result);
           setStatus(batch.device, result.ok ? "success" : "failed");
           op.onBatch?.(result, i);

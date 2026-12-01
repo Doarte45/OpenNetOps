@@ -1,0 +1,16 @@
+{
+  "set interfaces ethernet eth9 address 10.9.9.1/24": "[edit]\n",
+  "commit": "\n",
+  "discard": "\n  Changes have been discarded\n\n[edit]\n",
+  "delete protocols static route 9.9.9.0/24": "\n  Nothing to delete (the specified node does not exist)\n\n[edit]\n",
+  "set interfaces ethernet eth0 address 10.0.0.300/24": "\n  Error: 10.0.0.300/24 is not a valid network interface address\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]\n",
+  "set protocols static route 10.0.0.1/24 next-hop 1.1.1.1": "\n  Error: 10.0.0.1/24 is not a valid IPv4 prefix\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]\n",
+  "set system host-name 'bad name'": "\n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]\n",
+  "set protocols ospf area 0 network 10.0.0.0/8": "[edit]\n",
+  "set system host-name R2x": "[edit]\nvyos@vyos# set system host-name R2x\n[edit]\n",
+  "exit": "Cannot exit: configuration modified.\nUse 'exit discard' to discard the changes and exit.\n[edit]\n",
+  "exit discard": "Warning: configuration changes have not been saved.\nexit\n",
+  "show bogus": "\n\n  Invalid command: show [bogus]\n\n",
+  "set interfaces ethernet eth0": "\n  Invalid command: set [interfaces]\n\n",
+  "show interfaces ethernet": "Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\nInterface        IP Address                        S/L  Description\n---------        ----------                        ---  -----------\neth0             10.0.12.2/30                      u/u  \neth1             10.0.23.1/30                      u/u  \neth2             -                                 u/D  \neth3             -                                 u/D  \n"
+}

@@ -1,0 +1,7 @@
+Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down
+Interface        IP Address                        S/L  Description
+---------        ----------                        ---  -----------
+eth0             10.0.12.2/30                      u/u  
+eth1             10.0.23.1/30                      u/u  
+eth2             -                                 u/D  
+eth3             -                                 u/D  

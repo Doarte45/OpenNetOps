@@ -8,6 +8,7 @@ const DEVICES = [
   { name: "sim2", vendor: "fake" },
   { name: "r1", vendor: "vyos" },
   { name: "win1", vendor: "windows" },
+  { name: "vsim", vendor: "vyos", simulated: true },
 ];
 
 const fakes = (over: FakeRunnerOptions = {}) =>
@@ -265,5 +266,31 @@ describe("realDeviceTargets", () => {
     const batches = [{ device: "SIM1" }, { device: "r1" }, { device: "r1" }, { device: "ghost" }];
     expect(realDeviceTargets(batches, DEVICES)).toEqual(["r1", "ghost"]);
     expect(realDeviceTargets([{ device: "sim1" }, { device: "sim2" }], DEVICES)).toEqual([]);
+    expect(realDeviceTargets([{ device: "VSIM" }], DEVICES)).toEqual([]);
+  });
+});
+
+describe("Simulated devices", () => {
+  it("store a committed configuration on the Node, under its canonical name", async () => {
+    const saved: [string, string[]][] = [];
+    const { runner } = fakes({
+      answer: (b) => ({ ...ok(b), device: "vsim", sim_config: ["set system host-name 'x'"] }),
+      saveSimConfig: (d, c) => saved.push([d, c]),
+    });
+    await runner.run(op([config("VSIM")]));
+    expect(saved).toEqual([["vsim", ["set system host-name 'x'"]]]);
+  });
+
+  it("don't store a configuration into a document opened since the run started", async () => {
+    const saved: string[] = [];
+    const { runner, doc } = fakes({
+      answer: (b) => {
+        doc.loadSeq += 1;
+        return { ...ok(b), sim_config: ["set system host-name 'x'"] };
+      },
+      saveSimConfig: (d) => saved.push(d),
+    });
+    await runner.run(op([config("vsim")]));
+    expect(saved).toEqual([]);
   });
 });

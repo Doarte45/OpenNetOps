@@ -23,6 +23,8 @@ export interface BatchResult {
   ok: boolean;
   error: string | null;
   results: CommandResult[];
+  /** A Simulated device's new stored configuration, after a commit changed it. */
+  sim_config?: string[] | null;
 }
 
 export type WarningSeverity = "error" | "warning" | "info";

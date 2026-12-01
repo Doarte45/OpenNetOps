@@ -33,9 +33,17 @@ _Avoid_: client, endpoint
 **Diagram-only**:
 Said of a **Vendor** that can be drawn but not automated yet (`windows`): no **Operation** may target it.
 
+**Unmanaged switch**:
+A **Node** of the switch **Kind** that is not a **Device**: it has no OS to operate and joins everything linked to it into one network.
+_Avoid_: dumb switch, bridge
+
 **Simulated device**:
-A **Device** whose **Vendor** is `fake`; it answers commands without a real connection and never needs the **Vault**.
+A **Device** whose commands the **Simulator** answers instead of a real connection; it never needs the **Vault**. Its **Vendor** still decides how commands are spoken to it.
 _Avoid_: fake device, mock device
+
+**Simulator**:
+The model of the network that answers **Simulated devices** from their stored configuration and the **Topology**'s **Links**, without sending any traffic.
+_Avoid_: emulator (that is GNS3), fake
 
 **Link**:
 A connection between two **Nodes**, each end named by an interface.

@@ -49,6 +49,7 @@ import { createOperationRunner } from "./agent/operationRunner";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
 import { MenuButton, type MenuItem } from "./editor/MenuButton";
 import { HelpOverlay } from "./editor/HelpOverlay";
+import { saveSimConfig } from "./editor/simConfig";
 import { MOD } from "./editor/shortcuts";
 import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
@@ -216,9 +217,7 @@ export function App() {
   // Build the TopologyView the agent sees from the same store, derived.
   const topologyView: TopologyView = useMemo(() => {
     const nameById = new Map(tNodes.map((n) => [n.id, n.name]));
-    const isDeviceById = new Map(
-      tNodes.map((n) => [n.id, !!n.netops?.vendor] as const),
-    );
+    const isDeviceById = new Map(tNodes.map((n) => [n.id, !!n.netops?.vendor] as const));
     const selectedDevices = tSelection
       .filter((s) => s.kind === "node" && isDeviceById.get(s.id) === true)
       .map((s) => nameById.get(s.id))
@@ -232,6 +231,7 @@ export function App() {
           mgmt_ip: n.netops!.mgmt_ip,
           tags: n.netops!.tags ?? [],
           transport: n.netops!.transport ?? "ssh",
+          ...(n.netops!.simulated ? { simulated: true as const } : {}),
           gns3_status: n.gns3 && gns3Live ? gns3StatusMap[n.gns3.node_id] ?? null : undefined,
         })),
       links: tLinks
@@ -356,6 +356,7 @@ export function App() {
             },
             setRuntimeStatus: (device, status) => useRuntimeStatus.getState().setStatus(device, status),
             recordOperation,
+            saveSimConfig,
           })
         : null,
     [sidecar, requestApproval, requestUnlock],
@@ -1061,9 +1062,7 @@ export function App() {
         />
       </div>
 
-      {paletteOpen && (
-        <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
-      )}
+      {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
       {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
 
       {gns3ModalOpen && (

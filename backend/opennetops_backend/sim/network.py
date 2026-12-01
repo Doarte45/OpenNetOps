@@ -234,7 +234,7 @@ class Network:
                     return Trace(hops, "left_simulation", cur, outside=outside)
                 return Trace(hops, "host_unreachable", cur)
             peer, peer_iface = owner
-            hops.append(Hop(peer, self._reply_address(peer, peer_iface, target)))
+            hops.append(Hop(peer, self._reply_address(peer, peer_iface, target), peer_iface, cur, iface))
             cur = peer
         return Trace(hops, "ttl_exceeded", cur)
 
@@ -273,6 +273,9 @@ Outcome = Literal[
 class Hop:
     device: str
     address: IPv4Address  # the address the Device would answer from
+    iface: str = ""  # where it arrived
+    prev: str = ""  # the Device it came from
+    prev_iface: str = ""  # and the interface it left by
 
 
 @dataclass(frozen=True)

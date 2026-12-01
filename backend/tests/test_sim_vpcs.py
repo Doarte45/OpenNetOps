@@ -118,6 +118,7 @@ def test_changes_need_a_config_batch() -> None:
 def test_commands_vpcs_has_but_the_simulator_lacks() -> None:
     t = _store(REAL["scenarios"]["all-configured"]["configs"])
     assert _show(t, "PC1", "show arp") == "% [simulated] command not supported: show arp"
+    assert _show(t, "PC1", "ping PC4 -c 2").endswith("(only IPv4 addresses, no host names)")
     r = _config(t, "PC1", ["ip 10.0.1.20/24", "ip dhcp"])
     assert not r.ok and r.sim_config is None and "batch rejected" in r.results[0].output
 
@@ -138,3 +139,49 @@ def test_hosts_do_not_forward() -> None:
     cfg["R1"] = cfg["R1"] + ["set protocols static route 10.9.0.0/16 next-hop 10.0.2.10"]
     t = _store(cfg)
     assert "timeout" in _show(t, "PC1", "ping 10.9.0.1 -c 1")
+
+
+# ---- paths for the canvas ---------------------------------------------------
+
+
+def _path(t: TopologyStore, device: str, cmd: str):
+    ex = Executor(t, None)  # type: ignore[arg-type]
+    return asyncio.run(ex.execute([{"device": device, "mode": "show", "commands": [cmd]}]))[0].results[0].sim_path
+
+
+def test_a_ping_reports_its_path_both_ways() -> None:
+    t = _store(REAL["scenarios"]["all-configured"]["configs"])
+    p = _path(t, "PC1", "ping 10.0.2.10 -c 1")
+    assert p["source"] == "PC1" and p["destination"] == "10.0.2.10" and p["command"] == "ping"
+    assert p["forward"] == {
+        "hops": [
+            {"from": "PC1", "from_iface": "eth0", "to": "R1", "to_iface": "eth0"},
+            {"from": "R1", "from_iface": "eth1", "to": "PC3", "to_iface": "eth0"},
+        ],
+        "outcome": "reached", "at": "PC3", "outside": None,
+    }
+    assert [(h["from"], h["to"]) for h in p["reverse"]["hops"]] == [("PC3", "R1"), ("R1", "PC1")]
+
+
+def test_a_lost_reply_shows_where_it_was_lost() -> None:
+    t = _store(REAL["scenarios"]["pc3-no-gateway"]["configs"])
+    p = _path(t, "PC1", "trace 10.0.2.10 -m 3")
+    assert p["forward"]["outcome"] == "reached"
+    assert (p["reverse"]["outcome"], p["reverse"]["at"]) == ("no_route", "PC3")
+
+
+def test_a_router_that_gives_up_answers_from_there() -> None:
+    t = _store(REAL["scenarios"]["all-configured"]["configs"])
+    p = _path(t, "PC1", "ping 8.8.8.8 -c 1")
+    assert (p["forward"]["outcome"], p["forward"]["at"]) == ("no_route", "R1")
+    assert p["reverse"]["outcome"] == "reached" and p["reverse"]["at"] == "PC1"
+
+
+def test_only_probes_have_paths() -> None:
+    t = _store(REAL["scenarios"]["all-configured"]["configs"])
+    assert _path(t, "PC1", "show ip") is None
+    assert _path(t, "R1", "show interfaces") is None
+    assert _path(t, "R1", "ping 10.0.1.10 count 1")["forward"]["at"] == "PC1"
+    assert _path(t, "PC3", "ping 10.0.1.10 -c 1") is not None
+    t2 = _store(REAL["scenarios"]["pc3-no-address"]["configs"])
+    assert _path(t2, "PC3", "ping 10.0.2.1 -c 1") is None  # nothing to send from

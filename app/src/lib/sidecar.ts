@@ -1,4 +1,5 @@
 import type { SidecarInfo } from "../types/api";
+import type { SimPath } from "./simPath";
 
 export type Mode = "show" | "config";
 
@@ -15,6 +16,8 @@ export interface CommandResult {
   output: string;
   truncated: boolean;
   duration_ms: number;
+  /** A simulated ping/traceroute's path, for the canvas. */
+  sim_path?: SimPath | null;
 }
 
 export interface BatchResult {

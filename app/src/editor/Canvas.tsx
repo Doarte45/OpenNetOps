@@ -119,6 +119,7 @@ import { applyDimensionChanges, pruneMeasured, type MeasuredSize } from "./measu
 import { reuseStable } from "./stableFlowItems";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
 import { defaultNetops, symbolByKind } from "./symbols";
+import { SimPathOverlay } from "./simPathLens";
 import { nextInterfaceName } from "./interfaces";
 import {
   genId,
@@ -1168,11 +1169,9 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             style={{ width: 150, height: 96 }}
           />
         )}
-        {toolMode === "link" && linkSourceId && linkCursor && (
-          <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />
-        )}
+        {toolMode === "link" && linkSourceId && linkCursor && <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />}
       </ReactFlow>
-      {nodes.length > 0 && <LensControl />}
+      {nodes.length > 0 && <><LensControl /><SimPathOverlay /></>}
       {nodes.length === 0 && (
         <div className="canvas-empty-state">
           <div className="empty-card">

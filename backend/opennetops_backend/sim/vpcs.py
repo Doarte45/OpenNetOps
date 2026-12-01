@@ -302,6 +302,16 @@ def _probe_args(words: list[str], flag: str, default: int) -> Optional[tuple[IPv
     return dst, max(1, min(int(rest[1]) if rest else default, 64))
 
 
+def probe(world: "World", device: str, line: str) -> Optional[tuple[IPv4Address, Optional[IPv4Address]]]:
+    """What a `ping`/`trace` command probes: (destination, source)."""
+    words = line.split()
+    cfg: VpcsConfig = world.tree(device)
+    if words[:1] not in (["ping"], ["trace"]) or cfg.address is None:
+        return None
+    args = _probe_args(words, "-c" if words[0] == "ping" else "-m", 1)
+    return (args[0], cfg.address.ip) if args else None
+
+
 def _run(world: "World", device: str, cfg: VpcsConfig, line: str, may_change: bool) -> tuple[VpcsConfig, str, bool]:
     """Run one command: ``(config, output, supported)``."""
     try:
@@ -335,6 +345,8 @@ def _run(world: "World", device: str, cfg: VpcsConfig, line: str, may_change: bo
         if args is not None:
             run = _ping if verb == "ping" else _trace
             return cfg, run(world, device, cfg, *args), True
+    if verb in ("ping", "trace") and len(words) > 1 and not re.fullmatch(r"[\d.]+", words[1]):
+        return cfg, UNSUPPORTED.format(line) + " (only IPv4 addresses, no host names)", False
     if verb in KNOWN:
         return cfg, UNSUPPORTED.format(line), False
     return cfg, f'Bad command: "{line}". Use ? for help.', True

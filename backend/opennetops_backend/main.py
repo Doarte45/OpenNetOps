@@ -72,10 +72,7 @@ _GNS3: Optional[gns3_module.Gns3Client] = None
 
 def _require_creds() -> CredentialStore:
     if _CREDS is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="credential store not unlocked",
-        )
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="credential store not unlocked")
     return _CREDS
 
 
@@ -116,6 +113,7 @@ class CommandResultPayload(BaseModel):
     output: str
     truncated: bool
     duration_ms: int
+    sim_path: Optional[dict[str, Any]] = None
 
 
 class BatchResultPayload(BaseModel):

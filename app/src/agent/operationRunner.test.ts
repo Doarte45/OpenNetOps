@@ -281,6 +281,27 @@ describe("Simulated devices", () => {
     expect(saved).toEqual([["vsim", ["set system host-name 'x'"]]]);
   });
 
+  it("show the path of the last probe in a Batch", async () => {
+    const shown: string[] = [];
+    const path = (destination: string) => ({
+      source: "vsim", destination, command: "ping", reverse: null,
+      forward: { hops: [], outcome: "reached" as const, at: "x", outside: null },
+    });
+    const { runner } = fakes({
+      answer: (b) => ({
+        ...ok(b),
+        results: [
+          { command: "ping 1", output: "", truncated: false, duration_ms: 1, sim_path: path("10.0.0.1") },
+          { command: "show ip route", output: "", truncated: false, duration_ms: 1 },
+          { command: "ping 2", output: "", truncated: false, duration_ms: 1, sim_path: path("10.0.0.2") },
+        ],
+      }),
+      showSimPath: (p) => shown.push(p.destination),
+    });
+    await runner.run(op([show("vsim")]));
+    expect(shown).toEqual(["10.0.0.2"]);
+  });
+
   it("don't store a configuration into a document opened since the run started", async () => {
     const saved: string[] = [];
     const { runner, doc } = fakes({

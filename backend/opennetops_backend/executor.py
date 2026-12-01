@@ -72,6 +72,8 @@ class CommandResult:
     output: str
     truncated: bool
     duration_ms: int
+    # A simulated ping/traceroute's path, for the canvas (see sim/paths.py).
+    sim_path: Optional[dict[str, Any]] = None
 
 
 @dataclass
@@ -180,9 +182,10 @@ def _run_simulated_batch(
         topology.set_sim_config(device.name, out.config)
     each_ms = int((time.monotonic() - started) * 1000) // max(len(out.outputs), 1)
     results = []
-    for command, raw in out.outputs:
+    paths = out.paths or [None] * len(out.outputs)
+    for (command, raw), sim_path in zip(out.outputs, paths, strict=True):
         text, truncated = _truncate(raw, line_limit)
-        results.append(CommandResult(command, text, truncated, each_ms))
+        results.append(CommandResult(command, text, truncated, each_ms, sim_path))
     return BatchResult(
         device=device.name, mode=mode, ok=out.ok, error=out.error,
         results=results, sim_config=out.config,

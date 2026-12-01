@@ -8,12 +8,12 @@
     "app/src/agent/agent.e2e.test.ts": 535,
     "app/src/agent/tools.ts": 967,
     "app/src/app.css": 3391,
-    "app/src/editor/Canvas.tsx": 1312,
+    "app/src/editor/Canvas.tsx": 1311,
     "app/src/editor/Inspector.tsx": 733,
     "app/src/editor/topologyStore.ts": 989,
     "app/src/gns3/gns3Sync.ts": 1095,
     "app/src/stateCheck/checks.ts": 631,
     "backend/opennetops_backend/gns3.py": 502,
-    "backend/opennetops_backend/main.py": 806
+    "backend/opennetops_backend/main.py": 804
   }
 }

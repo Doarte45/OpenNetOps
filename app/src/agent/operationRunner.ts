@@ -13,6 +13,7 @@ import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 import type { RuntimeStatus } from "./runtimeStatusStore";
 import { isAutomatable } from "../lib/hosts";
+import { useSimPath, type SimPath } from "../lib/simPath";
 import {
   deriveStatus,
   type OperationRecord,
@@ -35,6 +36,9 @@ export interface OperationRunnerPorts {
   recordOperation: (input: RecordOperationInput) => OperationRecord;
   /** Store a Simulated device's configuration on its Node after a commit. */
   saveSimConfig?: (device: string, config: string[]) => void;
+  /** Draw a simulated ping/traceroute's path on the canvas (default: the
+   *  shared path the canvas shows). */
+  showSimPath?: (path: SimPath) => void;
 }
 
 export interface RunnerDevice {
@@ -219,6 +223,9 @@ export function createOperationRunner(ports: OperationRunnerPorts): OperationRun
           }
           // Before redaction: the stored configuration must stay whole.
           if (result.sim_config && !stale()) ports.saveSimConfig?.(result.device, result.sim_config);
+          // The latest probe's path is the one shown.
+          const path = [...result.results].reverse().find((r) => r.sim_path)?.sim_path;
+          if (path && !stale()) (ports.showSimPath ?? useSimPath.getState().show)(path);
           result = redact(result);
           setStatus(batch.device, result.ok ? "success" : "failed");
           op.onBatch?.(result, i);

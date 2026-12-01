@@ -1,6 +1,7 @@
 // A tool call and its result as one card in the transcript, plus the parsing
 // of run_commands results it needs.
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import { describePath, useSimPath, type SimPath } from "../lib/simPath";
 import { EntityLink } from "./EntityLink";
 import { isRejected } from "./tools";
 import { IconCheck, IconChevronDown, IconClose } from "../ui/icons";
@@ -112,7 +113,46 @@ export interface ParsedBatch {
   device: string;
   ok: boolean;
   error: string | null;
-  results: { command: string; output: string; duration_ms?: number }[];
+  results: ParsedCommand[];
+}
+
+interface ParsedCommand {
+  command: string;
+  output: string;
+  duration_ms?: number;
+  /** A simulated ping/traceroute's path. */
+  sim_path?: SimPath | null;
+}
+
+const PATH_BUTTON = {
+  marginLeft: 8, padding: "1px 7px", fontSize: 11, borderRadius: 6, cursor: "pointer",
+  border: "1px solid var(--terminal-faint)", background: "transparent", color: "inherit",
+} as const;
+
+/** One command and its output; a simulated probe can be drawn on the canvas. */
+function TerminalCommand({ device, result: r }: { device: string; result: ParsedCommand }) {
+  const showPath = useSimPath((st) => st.show);
+  return (
+    <div className="terminal-cmd">
+      <div className="terminal-line">
+        <span className="prompt">{device}#</span>
+        <span className="terminal-command">{r.command}</span>
+        {typeof r.duration_ms === "number" && (
+          <span className="terminal-dur">{(r.duration_ms / 1000).toFixed(1)}s</span>
+        )}
+        {r.sim_path && (
+          <button
+            onClick={() => showPath(r.sim_path!)}
+            title={describePath(r.sim_path)}
+            style={PATH_BUTTON}
+          >
+            Show on canvas
+          </button>
+        )}
+      </div>
+      <pre>{r.output}</pre>
+    </div>
+  );
 }
 
 function isParsedBatch(b: unknown): b is ParsedBatch {
@@ -213,18 +253,7 @@ export function ToolResultBubble({
             {batches.map((b, i) => (
               <div key={i} className="terminal-batch">
                 {b.error && <div className="terminal-error">{b.device}: {b.error}</div>}
-                {b.results.map((r, j) => (
-                  <div key={j} className="terminal-cmd">
-                    <div className="terminal-line">
-                      <span className="prompt">{b.device}#</span>
-                      <span className="terminal-command">{r.command}</span>
-                      {typeof r.duration_ms === "number" && (
-                        <span className="terminal-dur">{(r.duration_ms / 1000).toFixed(1)}s</span>
-                      )}
-                    </div>
-                    <pre>{r.output}</pre>
-                  </div>
-                ))}
+                {b.results.map((r, j) => <TerminalCommand key={j} device={b.device} result={r} />)}
               </div>
             ))}
           </div>
@@ -343,18 +372,7 @@ export function ToolCard({
         {batches.map((b, i) => (
           <div key={i} className="terminal-batch">
             {b.error && <div className="terminal-error">{b.device}: {b.error}</div>}
-            {b.results.map((r, j) => (
-              <div key={j} className="terminal-cmd">
-                <div className="terminal-line">
-                  <span className="prompt">{b.device}#</span>
-                  <span className="terminal-command">{r.command}</span>
-                  {typeof r.duration_ms === "number" && (
-                    <span className="terminal-dur">{(r.duration_ms / 1000).toFixed(1)}s</span>
-                  )}
-                </div>
-                <pre>{r.output}</pre>
-              </div>
-            ))}
+            {b.results.map((r, j) => <TerminalCommand key={j} device={b.device} result={r} />)}
           </div>
         ))}
       </div>

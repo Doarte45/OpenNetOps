@@ -121,15 +121,39 @@ def _op(world: "World", device: str, cmd: str) -> str:
     return UNSUPPORTED.format(cmd)
 
 
-def _probe(world: "World", device: str, w: tuple[str, ...]) -> str:
+def _parse_probe(w: tuple[str, ...]) -> Optional[tuple[ipaddress.IPv4Address, dict[str, str]]]:
+    """`ping`/`traceroute` destination and options, or None if the Simulator
+    doesn't take the command."""
     try:
         dst = ipaddress.IPv4Address(w[1])
-    except ValueError:
-        return UNSUPPORTED.format(" ".join(w)) + " (only IPv4 addresses, no host names)"
+    except (ValueError, IndexError):
+        return None
     opts = dict(zip(w[2::2], w[3::2], strict=False))
     allowed = PING_OPTIONS if w[0] == "ping" else set()
     if len(w[2:]) % 2 or set(opts) - allowed:
-        return UNSUPPORTED.format(" ".join(w))
+        return None
+    return dst, opts
+
+
+def probe(world: "World", device: str, line: str) -> Optional[tuple[ipaddress.IPv4Address, Optional[ipaddress.IPv4Address]]]:
+    """What a `ping`/`traceroute` command probes: (destination, source)."""
+    w = tuple(line.partition("|")[0].split())
+    parsed = _parse_probe(w) if w[:1] in (("ping",), ("traceroute",)) else None
+    if parsed is None:
+        return None
+    try:
+        source = ipaddress.IPv4Address(parsed[1]["source-address"]) if "source-address" in parsed[1] else None
+    except ValueError:
+        return None
+    return parsed[0], source
+
+
+def _probe(world: "World", device: str, w: tuple[str, ...]) -> str:
+    parsed = _parse_probe(w)
+    if parsed is None:
+        hint = "" if re.fullmatch(r"[\d.]+", w[1]) else " (only IPv4 addresses, no host names)"
+        return UNSUPPORTED.format(" ".join(w)) + hint
+    dst, opts = parsed
     net = world.network()
     if w[0] == "traceroute":
         return probes.traceroute(net, device, dst)

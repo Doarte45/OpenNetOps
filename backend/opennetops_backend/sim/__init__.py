@@ -8,12 +8,13 @@ configuration into that model and speaks its command line (`vyos.py`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any, Literal, Optional
 
 from . import vpcs, vyos
 from .network import Network, Port
+from .paths import path as probe_path
 
 # Vendor → front end. Only these Vendors may be marked simulated.
 FRONT_ENDS: dict[str, ModuleType] = {"vyos": vyos, "vpcs": vpcs}
@@ -116,6 +117,8 @@ class SimResult:
     error: Optional[str] = None
     # The Device's new stored configuration, when a commit changed it.
     config: Optional[list[str]] = None
+    # Per output: the path a ping/traceroute took (see paths.py), else None.
+    paths: list[Optional[dict[str, Any]]] = field(default_factory=list)
 
 
 def run_batch(
@@ -123,7 +126,11 @@ def run_batch(
 ) -> SimResult:
     fe = world.front_end(device)
     if mode == "show":
-        return SimResult(True, [(c, fe.run_show(world, device, c)) for c in commands])
+        paths = []
+        for c in commands:
+            target = fe.probe(world, device, c)
+            paths.append(probe_path(world.network(), device, c, *target) if target else None)
+        return SimResult(True, [(c, fe.run_show(world, device, c)) for c in commands], paths=paths)
     transcript, error, committed = fe.run_config(world, device, commands)
     config = fe.dump(committed) if committed is not None else None
     return SimResult(error is None, [("; ".join(commands), transcript)], error, config)

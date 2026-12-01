@@ -31,7 +31,7 @@ export type WarningSeverity = "error" | "warning" | "info";
 
 /** One issue produced by the backend while ingesting a topology document.
  *  `error` = device not indexed; `warning` = indexed but unusable;
- *  `info` = informational (e.g. fake device). */
+ *  `info` = informational (e.g. a diagram-only OS). */
 export interface TopologyWarning {
   severity: WarningSeverity;
   code: string;

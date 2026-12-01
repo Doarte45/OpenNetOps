@@ -142,7 +142,7 @@ body, html, #root {
   pointer-events: none;
 }
 .readiness-dot.ready { background: var(--ok); }
-.readiness-dot.fake, .readiness-dot.diagram_only { background: var(--text-faint); }
+.readiness-dot.simulated, .readiness-dot.diagram_only { background: var(--text-faint); }
 .readiness-dot.unconfigured { background: var(--text-dim); }
 .readiness-dot.missing_ip,
 .readiness-dot.missing_console,

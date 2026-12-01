@@ -4,8 +4,8 @@ import { realDeviceTargets } from "./operationRunner";
 import { fakeRunner, ok, type FakeRunnerOptions } from "./fakeRunner";
 
 const DEVICES = [
-  { name: "sim1", vendor: "fake" },
-  { name: "sim2", vendor: "fake" },
+  { name: "sim1", vendor: "vyos", simulated: true },
+  { name: "sim2", vendor: "vpcs", simulated: true },
   { name: "r1", vendor: "vyos" },
   { name: "win1", vendor: "windows" },
   { name: "vsim", vendor: "vyos", simulated: true },

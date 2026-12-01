@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, Optional, TypeVar
 
 from . import console as console_module
-from . import fake_device, sim
+from . import sim
 from .creds import Credential, CredentialStore
 from .topology import Device, TopologyStore
 from .vendors import CONSOLE_LOGIN_OPTIONAL_VENDORS, device_type_for
@@ -167,21 +167,6 @@ def _run_batch_sync(
             device=device.name, mode=mode, ok=False, error=str(e), results=results
         )
 
-    return BatchResult(device=device.name, mode=mode, ok=True, results=results)
-
-
-def _run_fake_batch(
-    device: Device, mode: Mode, commands: list[str], line_limit: int
-) -> BatchResult:
-    results: list[CommandResult] = []
-    _run_commands(
-        mode,
-        commands,
-        line_limit,
-        lambda cmds: fake_device.apply_config(device.name, cmds),
-        lambda cmd: fake_device.run_show(device.name, cmd),
-        results,
-    )
     return BatchResult(device=device.name, mode=mode, ok=True, results=results)
 
 
@@ -340,8 +325,6 @@ class Executor:
         # devices never interleave.
         if device.simulated:
             return _run_simulated_batch(self._topology, device, mode, commands, line_limit)
-        if device.vendor == "fake":
-            return _run_fake_batch(device, mode, commands, line_limit)
 
         cred: Optional[Credential] = None
         login_error = console_login_error(device)

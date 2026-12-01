@@ -1,7 +1,6 @@
 /** Human names for Vendors, shared by every list that shows an OS. */
 
 const VENDOR_LABELS: Record<string, string> = {
-  fake: "Simulated",
   linux: "Linux",
   windows: "Windows",
   cisco_ios: "Cisco IOS",

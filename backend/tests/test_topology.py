@@ -139,7 +139,7 @@ def test_get_case_insensitive_ambiguity_raises() -> None:
 
 def test_get_unknown_name_still_raises() -> None:
     store = TopologyStore()
-    store.load(_doc({"name": "R1", "netops": {"vendor": "fake"}}))
+    store.load(_doc({"name": "R1", "netops": {"vendor": "vyos", "simulated": True}}))
     with pytest.raises(KeyError, match="unknown device"):
         store.get("R2")
 
@@ -148,7 +148,7 @@ def test_get_unknown_name_still_raises() -> None:
     ("netops", "indexed", "code"),
     [
         ({"vendor": "cisco_ios", "mgmt_ip": "10.0.0.2"}, False, "missing_credential"),
-        ({"vendor": "fake"}, True, "fake_device"),
+        ({"vendor": "cisco_ios", "simulated": True}, False, "simulation_unsupported"),
         (
             {"vendor": "cisco_ios", "mgmt_ip": "10.0.0.3", "credential_ref": "c", "mgmt_port": "x"},
             True,
@@ -182,7 +182,7 @@ def test_lenient_fields_fall_back() -> None:
     store.load(
         _doc(
             # Simulated: no credential or address needed, only an info note.
-            {"name": "Sim1", "netops": {"vendor": "fake"}},
+            {"name": "Sim1", "netops": {"vendor": "vyos", "simulated": True}},
             {
                 "name": "R3",
                 "netops": {"vendor": "cisco_ios", "mgmt_ip": "10.0.0.3", "credential_ref": "c", "mgmt_port": "x"},

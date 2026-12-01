@@ -99,7 +99,7 @@ export function realDeviceTargets(batches: Pick<Batch, "device">[], devices: Run
   const targets: string[] = [];
   for (const b of batches) {
     const d = byName.get(b.device.toLowerCase());
-    if (d && (d.vendor === "fake" || d.simulated)) continue;
+    if (d?.simulated) continue;
     if (!targets.includes(b.device)) targets.push(b.device);
   }
   return targets;

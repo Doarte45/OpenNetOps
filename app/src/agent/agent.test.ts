@@ -75,7 +75,7 @@ function agentWith(decision: ApprovalDecision, replies: AssistantMessage[]) {
   const agent = createAgent({
     sidecar: { chatBaseUrl: "http://localhost/v1", authToken: "t" } as SidecarClient,
     getTopology: () => ({
-      devices: [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }],
+      devices: [{ name: "sim1", vendor: "vyos", mgmt_ip: "", tags: [], simulated: true }],
       links: [],
       selected_devices: [],
     }),

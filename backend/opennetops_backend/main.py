@@ -41,15 +41,15 @@ from .vendors import supported_vendors
 class _NoCreds:
     """Stand-in CredentialStore that raises for every lookup.
 
-    Used at startup so the executor is wired up immediately. Fake-vendor
-    batches skip credential resolution entirely; real-device batches will
+    Used at startup so the executor is wired up immediately. Batches on
+    Simulated devices skip credential resolution entirely; real-device batches will
     fail informatively until the user unlocks a real store.
     """
 
     def get(self, ref: str) -> Credential:
         raise KeyError(
             "credential store not unlocked — call POST /creds/unlock first "
-            "(not required for vendor:'fake' devices)"
+            "(not required for simulated devices)"
         )
 
     def list_refs(self) -> list[str]:
@@ -480,7 +480,7 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
         device = _TOPOLOGY.get(req.device)
     except KeyError as e:
         return TestConnectionResponse(ok=False, error=str(e))
-    if device.vendor == "fake" or device.simulated:
+    if device.simulated:
         return TestConnectionResponse(ok=True)
     # Same fail-fast as the executor: these consoles always ask for a login.
     login_error = executor_module.console_login_error(device)

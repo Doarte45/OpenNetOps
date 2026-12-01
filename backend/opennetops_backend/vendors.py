@@ -8,8 +8,6 @@ dropdown is populated from.
 from __future__ import annotations
 
 VENDOR_TO_DEVICE_TYPE: dict[str, str] = {
-    # Simulated device for offline development / demos — never reaches netmiko.
-    "fake": "fake",
     # Cisco
     "cisco_ios": "cisco_ios",
     "cisco_xe": "cisco_xe",

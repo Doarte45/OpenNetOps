@@ -52,7 +52,7 @@ export function fakeRunner({ answer = ok, devices, doc: initialDoc, ...over }: F
       return true;
     },
     isVaultUnlocked: () => false,
-    getDevices: () => devices ?? [{ name: "sim1", vendor: "fake" }],
+    getDevices: () => devices ?? [{ name: "sim1", vendor: "vyos", simulated: true }],
     getDocument: () => ({ ...doc }),
     setRuntimeStatus: (d, s) => calls.status.push([d, s]),
     recordOperation: (input: RecordOperationInput) => {

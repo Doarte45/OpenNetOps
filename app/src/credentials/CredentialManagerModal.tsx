@@ -43,12 +43,12 @@ export function CredentialManagerModal({
   const nodes = useTopology((s) => s.nodes);
 
   const usageByRef = useMemo(() => {
-    const map = new Map<string, { name: string; vendor: string }[]>();
+    const map = new Map<string, { name: string; vendor: string; simulated: boolean }[]>();
     for (const n of nodes) {
       const ref = n.netops?.credential_ref;
       if (!ref) continue;
       const arr = map.get(ref) ?? [];
-      arr.push({ name: n.name, vendor: n.netops?.vendor ?? "" });
+      arr.push({ name: n.name, vendor: n.netops?.vendor ?? "", simulated: !!n.netops?.simulated });
       map.set(ref, arr);
     }
     return map;
@@ -112,7 +112,7 @@ export function CredentialManagerModal({
             )}
             {refs.map((meta) => {
               const usage = usageByRef.get(meta.ref) ?? [];
-              const realUsage = usage.filter((d) => d.vendor && d.vendor !== "fake");
+              const realUsage = usage.filter((d) => d.vendor && !d.simulated);
               const isEditing = form.kind === "edit" && form.ref === meta.ref;
               return (
                 <div

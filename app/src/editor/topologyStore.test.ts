@@ -6,7 +6,7 @@ function addDevice(name: string) {
     id: name,
     name,
     position: { x: 0, y: 0 },
-    netops: { vendor: "fake", mgmt_ip: "", tags: [] },
+    netops: { vendor: "vyos", mgmt_ip: "", tags: [], simulated: true },
   } as never);
 }
 

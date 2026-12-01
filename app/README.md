@@ -55,5 +55,5 @@ npm run typecheck
 ## End-to-end check
 
 See `../samples/README.md`: load `Setup.onops`, point it at a reachable VyOS
-VM, and ask the agent to inspect or configure it. Fake-vendor devices work
+VM, and ask the agent to inspect or configure it. Simulated devices work
 with no credentials or reachable lab at all.

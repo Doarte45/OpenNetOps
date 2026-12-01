@@ -13,7 +13,7 @@ export interface QuickAction {
 
 const show = (id: string, label: string, command: string): QuickAction => ({ id, label, mode: "show", commands: [command] });
 
-/** IOS-style CLIs (IOS-XE, EOS, the simulated device). */
+/** IOS-style CLIs (IOS-XE, EOS). */
 const IOS_LIKE: QuickAction[] = [
   show("show_version", "Show version", "show version"),
   show("show_interfaces", "Show interfaces", "show ip interface brief"),
@@ -75,7 +75,7 @@ const TEMPLATES: Record<string, QuickAction[]> = {
     show("uptime", "uptime", "uptime"),
     show("ss_tlnp", "ss -tlnp", "ss -tlnp"),
   ],
-  fake: IOS_LIKE,
+  vpcs: [show("show_ip", "Show IP", "show ip"), show("show", "Show", "show")],
 };
 
 export function quickActionsFor(vendor: string): QuickAction[] {

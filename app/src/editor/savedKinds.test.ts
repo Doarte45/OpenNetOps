@@ -22,7 +22,23 @@ describe("migrateSavedKind", () => {
   });
 
   it("keeps a Vendor the user chose", () => {
-    expect(migrateSavedKind("vpcs", { vendor: "fake" }, null).netops).toEqual({ vendor: "fake" });
+    expect(migrateSavedKind("vpcs", { vendor: "vyos" }, null).netops).toEqual({ vendor: "vyos" });
+  });
+
+  it("turns a retired `fake` Device into a Simulated device that suits its Kind", () => {
+    const fake = { vendor: "fake", mgmt_ip: "10.0.0.1", tags: ["core"] };
+    expect(migrateSavedKind("router", fake, null).netops).toEqual({ ...fake, vendor: "vyos", simulated: true });
+    expect(migrateSavedKind("computer", fake, null).netops).toEqual({ ...fake, vendor: "vpcs", simulated: true });
+    expect(migrateSavedKind("vpcs", fake, null)).toEqual({
+      kind: "computer",
+      netops: { ...fake, vendor: "vpcs", simulated: true },
+    });
+  });
+
+  it("turns a retired `fake` switch, hub, cloud or NAT into an unmanaged node", () => {
+    for (const kind of ["switch", "hub", "cloud", "nat"]) {
+      expect(migrateSavedKind(kind, { vendor: "fake" }, null).netops).toBeUndefined();
+    }
   });
 
   it("leaves current Kinds alone", () => {

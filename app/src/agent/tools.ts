@@ -28,6 +28,17 @@ import type { Gns3Template } from "../lib/sidecar";
 import { runStateCheck, useStateCheck } from "../stateCheck/stateCheckStore";
 import { snapshotDigest } from "../stateCheck/digest";
 import type { TopologyView } from "./topologyView";
+import { canSimulate, simulationRefusal } from "../lib/simulation";
+import {
+  positionSchema,
+  linkSpecSchema,
+  layoutDirSchema,
+  addLinksParams,
+  removeItemsParams,
+  updateNodeParams,
+  relayoutParams,
+  arrangeNodesParams,
+} from "./toolSchemas";
 
 export type ApprovalDecision = "approve" | "reject";
 
@@ -119,7 +130,10 @@ const kindSchema = Type.Unsafe<string>(
 const nodeSpecSchema = Type.Object({
   name: Type.String({ description: "Unique node name (e.g. 'spine-1', 'core-r1')" }),
   kind: kindSchema,
-  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'cisco_ios', 'arista_eos', 'fake'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind." })),
+  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch, hub, cloud and nat default to unmanaged (no vendor)." })),
+  simulated: Type.Optional(
+    Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS and VPCS only). Defaults to true for those, outside GNS3." }),
+  ),
   mgmt_ip: Type.Optional(Type.String()),
   tags: Type.Optional(Type.Array(Type.String())),
   gns3_template: Type.Optional(
@@ -131,36 +145,10 @@ const nodeSpecSchema = Type.Object({
   ),
 });
 
-const positionSchema = Type.Object(
-  {
-    x: Type.Number(),
-    y: Type.Number(),
-  },
-  {
-    description:
-      "Approximate centre of the node in a reference picture, x to the right and y downward. " +
-      "Use one unit for both axes (e.g. estimated image pixels) so the aspect ratio holds; " +
-      "only relative placement matters — the canvas is scaled and de-overlapped automatically.",
-  },
-);
-
 const generateNodeSpecSchema = Type.Object({
   ...nodeSpecSchema.properties,
   position: Type.Optional(positionSchema),
 });
-
-const linkSpecSchema = Type.Object({
-  source: Type.String({ description: "Source node name" }),
-  target: Type.String({ description: "Target node name" }),
-  source_interface: Type.Optional(Type.String()),
-  target_interface: Type.Optional(Type.String()),
-});
-
-const layoutDirSchema = Type.Optional(
-  Type.Union([Type.Literal("LR"), Type.Literal("TB")], {
-    description: "Layout direction: LR (left-to-right) or TB (top-to-bottom). Default LR.",
-  }),
-);
 
 const generateTopologyParams = Type.Object({
   name: Type.Optional(Type.String({ description: "Project name. If omitted, keeps the current name." })),
@@ -175,55 +163,14 @@ const addNodesParams = Type.Object({
   layout: layoutDirSchema,
 });
 
-const addLinksParams = Type.Object({
-  links: Type.Array(linkSpecSchema, { minItems: 1 }),
-});
-
-const removeItemsParams = Type.Object({
-  nodes: Type.Optional(Type.Array(Type.String(), { description: "Node names to remove. Incident links are removed too." })),
-  links: Type.Optional(
-    Type.Array(
-      Type.Object({ source: Type.String(), target: Type.String() }),
-      { description: "Links to remove, identified by endpoint names (order-insensitive)." },
-    ),
-  ),
-});
-
-const updateNodeParams = Type.Object({
-  name: Type.String({ description: "Current node name" }),
-  patch: Type.Object({
-    new_name: Type.Optional(Type.String()),
-    vendor: Type.Optional(Type.String()),
-    mgmt_ip: Type.Optional(Type.String()),
-    tags: Type.Optional(Type.Array(Type.String())),
-  }),
-});
-
-const relayoutParams = Type.Object({ direction: layoutDirSchema });
-
-const arrangeNodesParams = Type.Object({
-  positions: Type.Array(
-    Type.Object({
-      name: Type.String({ description: "Node name" }),
-      x: Type.Number(),
-      y: Type.Number(),
-    }),
-    {
-      minItems: 2,
-      description:
-        "Where each node should sit relative to the others, x to the right and y downward, " +
-        "in any one unit (e.g. a 0-100 grid). Only relative placement matters. Nodes not listed stay put.",
-    },
-  ),
-});
-
 type NodeSpec = Static<typeof nodeSpecSchema>;
 type LinkSpec = Static<typeof linkSpecSchema>;
 
 function buildNode(spec: NodeSpec): OnopsNode {
   const sym = symbolByKind(spec.kind);
   const nodeType = sym?.nodeType ?? "router";
-  const vendor = spec.vendor ?? sym?.defaultVendor ?? "fake";
+  const vendor = spec.vendor ?? sym?.defaultVendor;
+  const simulated = (spec.simulated ?? true) && canSimulate(vendor ?? undefined);
   return {
     id: genId(),
     name: spec.name,
@@ -231,11 +178,15 @@ function buildNode(spec: NodeSpec): OnopsNode {
     node_type: nodeType,
     x: 0,
     y: 0,
-    netops: {
-      vendor,
-      mgmt_ip: spec.mgmt_ip ?? "",
-      ...(spec.tags ? { tags: spec.tags } : {}),
-    },
+    // No vendor: an unmanaged node (a plain switch, hub, cloud or NAT).
+    netops: vendor
+      ? {
+          vendor,
+          mgmt_ip: spec.mgmt_ip ?? "",
+          ...(simulated ? { simulated: true } : {}),
+          ...(spec.tags ? { tags: spec.tags } : {}),
+        }
+      : undefined,
   };
 }
 
@@ -262,8 +213,8 @@ function buildLink(
 
   const sNode = nodes.find((n) => n.id === sId)!;
   const tNode = nodes.find((n) => n.id === tId)!;
-  const sVendor = sNode.netops?.vendor ?? "fake";
-  const tVendor = tNode.netops?.vendor ?? "fake";
+  const sVendor = sNode.netops?.vendor ?? "";
+  const tVendor = tNode.netops?.vendor ?? "";
 
   const sTaken = takenIfacesByNode.get(sId) ?? [];
   const tTaken = takenIfacesByNode.get(tId) ?? [];
@@ -544,7 +495,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           const via =
             d.transport === "console" ? ", via console" : d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
           const run = d.gns3_status ? `, GNS3 node ${d.gns3_status.replace("_", " ")}` : "";
-          lines.push(`- ${d.name} (${d.vendor}${via}${run})${tag}`);
+          const how = d.simulated ? ", simulated" : via;
+          lines.push(`- ${d.name} (${d.vendor}${how}${run})${tag}`);
         }
       }
       if (topo.links.length > 0) {
@@ -849,6 +801,12 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const changed: string[] = [];
       const netopsPatch: Record<string, unknown> = {};
       if (p.vendor !== undefined) netopsPatch.vendor = p.vendor;
+      if (p.simulated !== undefined) {
+        const node = store.nodes.find((n) => n.id === id)!;
+        const why = p.simulated ? simulationRefusal(p.vendor ?? node.netops?.vendor, !!node.gns3) : null;
+        if (why) throw new Error(`${params.name}: ${why}`);
+        netopsPatch.simulated = p.simulated || undefined;
+      }
       if (p.mgmt_ip !== undefined) netopsPatch.mgmt_ip = p.mgmt_ip;
       if (p.tags !== undefined) netopsPatch.tags = p.tags;
       const willRename = p.new_name !== undefined;

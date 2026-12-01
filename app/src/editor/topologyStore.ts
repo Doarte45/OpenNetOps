@@ -3,6 +3,7 @@ import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
 import { layoutNodes, type LayoutDirection } from "./autoLayout";
 import type { TopologyWarning } from "../lib/sidecar";
 import { newId } from "../lib/id";
+import { canSimulate } from "../lib/simulation";
 import { inferKindFromNodeType, migrateSavedKind } from "./savedKinds";
 
 /** How the executor reaches a device: SSH to mgmt_ip, or telnet to a
@@ -385,7 +386,7 @@ function dedupeLinkInterfaces(nodes: OnopsNode[], links: OnopsLink[]): OnopsLink
     if (out.source_interface) {
       const taken = bucket(out.source);
       if (taken.includes(out.source_interface)) {
-        const vendor = nodeById.get(out.source)?.netops?.vendor ?? "fake";
+        const vendor = nodeById.get(out.source)?.netops?.vendor ?? "";
         out.source_interface = nextInterfaceName(vendor, taken);
       }
       taken.push(out.source_interface);
@@ -393,7 +394,7 @@ function dedupeLinkInterfaces(nodes: OnopsNode[], links: OnopsLink[]): OnopsLink
     if (out.target_interface) {
       const taken = bucket(out.target);
       if (taken.includes(out.target_interface)) {
-        const vendor = nodeById.get(out.target)?.netops?.vendor ?? "fake";
+        const vendor = nodeById.get(out.target)?.netops?.vendor ?? "";
         out.target_interface = nextInterfaceName(vendor, taken);
       }
       taken.push(out.target_interface);
@@ -649,19 +650,16 @@ export const useTopology = create<TopologyState>((set, get) => {
     if (opts?.recordHistory !== false) recordHistory(opts?.coalesceKey);
     set((s) => {
       const target = s.nodes.find((n) => n.id === id);
-      const oldVendor = target?.netops?.vendor ?? "fake";
+      const oldVendor = target?.netops?.vendor ?? "";
       const newVendor = patch.vendor ?? oldVendor;
       // GNS3 nodes carry the real interface names from the server, so a
       // vendor change must not rewrite them to another naming convention.
       const vendorChanged = newVendor !== oldVendor && !target?.gns3;
-      const newNodes = s.nodes.map((n) =>
-        n.id === id
-          ? {
-              ...n,
-              netops: { vendor: "fake", mgmt_ip: "", ...(n.netops ?? {}), ...patch },
-            }
-          : n,
-      );
+      const merged: NetopsConfig = { vendor: "", mgmt_ip: "", ...(target?.netops ?? {}), ...patch };
+      // A stored configuration is in the old OS's language, and only some OSes can be simulated.
+      if (newVendor !== oldVendor) delete merged.sim_config;
+      if (merged.simulated && !canSimulate(merged.vendor)) delete merged.simulated;
+      const newNodes = s.nodes.map((n) => (n.id === id ? { ...n, netops: merged } : n));
       // When a node's vendor changes, re-derive interface names on every
       // link that touches it — but only if the name parses cleanly with the
       // old vendor's convention (meaning it looks auto-generated). User-

@@ -1,8 +1,8 @@
 import { vendorGroupsForKind } from "../lib/hosts";
 import { vendorLabel } from "../lib/vendors";
 
-/** The OS dropdown: Simulated first, then the OSes that suit the node's Kind,
- *  then every other OS under its own heading. */
+/** The OS dropdown: the OSes that suit the node's Kind, then every other OS
+ *  under its own heading. Whether the Device is simulated is set beside it. */
 export function VendorSelect({
   vendors,
   kind,
@@ -17,7 +17,6 @@ export function VendorSelect({
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
       {!value && <option value="">Choose the OS…</option>}
-      {vendors.includes("fake") && <option value="fake">{vendorLabel("fake")}</option>}
       {vendorGroupsForKind(vendors, kind).map((g) => (
         <optgroup key={g.label} label={g.label}>
           {g.vendors.map((v) => (

@@ -2,9 +2,11 @@ import type { NetopsConfig } from "./topologyStore";
 import { consoleLoginRequired } from "./readiness";
 import { useCredentialRefs } from "./credentialRefsStore";
 import { isAutomatable } from "../lib/hosts";
+import { simulationRefusal } from "../lib/simulation";
 
-/** The inspector's Connection section: how commands reach a Device, or why
- *  none are needed (Simulated) or possible yet (a diagram-only OS). */
+/** The inspector's Connection section: whether the Device is simulated, how
+ *  commands reach it, or why none are needed (simulated) or possible yet (a
+ *  diagram-only OS). */
 export function ConnectionFields({
   netops,
   gns3Linked,
@@ -21,13 +23,34 @@ export function ConnectionFields({
   const knownCredentialRefs = useCredentialRefs((s) => s.known);
   const transport = netops.transport ?? "ssh";
 
-  if (netops.vendor === "fake") {
+  // A node that lives in GNS3 is the real thing: simulating it would leave
+  // the GNS3 node behind with nothing driving it.
+  const refusal = simulationRefusal(netops.vendor, gns3Linked);
+  const toggle = (
+    <label style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 400 }}>
+      <input
+        type="checkbox"
+        checked={!!netops.simulated}
+        disabled={!netops.simulated && !!refusal}
+        onChange={(e) => setNetops({ simulated: e.target.checked || undefined })}
+      />
+      Simulated
+    </label>
+  );
+
+  if (netops.simulated) {
     return (
-      <div className="hint">
-        Simulated — commands are answered locally, so no address or credential is needed.
-      </div>
+      <>
+        <div className="inspector-section">Connection</div>
+        {toggle}
+        <div className="hint">
+          The Simulator answers its commands from its stored configuration and the links, so no
+          address or credential is needed.
+        </div>
+      </>
     );
   }
+
 
   const mgmtIp = (
     <div>
@@ -56,6 +79,8 @@ export function ConnectionFields({
   return (
     <>
       <div className="inspector-section">Connection</div>
+      {toggle}
+      {refusal && <div className="hint">Can't be simulated: {refusal}.</div>}
       <label className="first">Connect via</label>
       <select
         value={transport}

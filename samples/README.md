@@ -1,28 +1,29 @@
 # samples
 
-## Setup.onops — four fake devices
+## Setup.onops — a simulated three-site network
 
-The default sample is a small simulated network: `HQ`, `Branch1`, `Branch2`,
-and `Switch1`, all using `vendor: "fake"`. The sidecar handles fake devices in
-memory (see `backend/opennetops_backend/fake_device.py`) — no SSH, no
-credentials, no hardware needed.
+The default sample is a small network of Simulated devices: three VyOS
+routers (`HQ`, `Branch1`, `Branch2`), an unmanaged switch at HQ, and four
+VPCS hosts. The sidecar's Simulator answers their commands from the
+configuration stored in the file (see `docs/adr/0001-network-simulator.md`) —
+no GNS3, SSH, credentials or hardware needed.
 
-Use this to exercise the full agent loop offline: chat → tool call → batch
+It has one deliberate fault: `Branch2` has no route back to the HQ LAN, so
+`PC1` can reach `PC3` but not `PC4`.
+
+Use it to exercise the full agent loop offline: chat → tool call → batch
 execution → output → summary, including the config-mode approval gate.
 
 ### Try it
 
 1. Launch the app (`cd app && npm run dev`).
-2. In the Unlock dialog, click **Skip — fake devices only**.
-3. Click **Open topology…**, select `samples/Setup.onops`.
+2. Skip the Unlock dialog — simulated devices never need the vault.
+3. Click **Open example topology**.
 4. Ask the agent things like:
    - *"What devices do I have?"*
-   - *"Show me the version on HQ"*
-   - *"Compare the routing tables on HQ, Branch1, and Branch2"* (should produce one tool call with three parallel batches)
-   - *"Shut down eth2 on Branch1"* (should trigger the approval modal)
-
-The output is canned but realistic enough to verify the agent is correctly
-emitting structured batches, executing in parallel, and rendering responses.
+   - *"Show the routing table on every router"*
+   - *"Can PC1 reach PC4? If not, find out why and fix it"* (finds the
+     missing route on Branch2 and asks for approval before the `commit`)
 
 ## Adding a real device
 

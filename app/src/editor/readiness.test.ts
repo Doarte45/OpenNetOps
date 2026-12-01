@@ -24,6 +24,26 @@ describe("diagram-only OS", () => {
   });
 });
 
+describe("Simulated device", () => {
+  it("is operable with no address or credential", () => {
+    const r = deriveReadiness(node({ vendor: "vyos", mgmt_ip: "", simulated: true }), []);
+    expect(r).toMatchObject({ status: "simulated", operable: true });
+  });
+
+  it("is refused for an OS the Simulator can't stand in for", () => {
+    const warning = { severity: "error", code: "simulation_unsupported", message: "X: no.", node_name: "X" } as never;
+    const r = deriveReadiness(node({ vendor: "cisco_ios", mgmt_ip: "", simulated: true }), [warning]);
+    expect(r).toMatchObject({ status: "unsupported_vendor", operable: false });
+  });
+});
+
+describe("unmanaged switch", () => {
+  it("explains itself instead of asking for an OS", () => {
+    const r = deriveReadiness({ ...node(undefined), kind: "switch" }, []);
+    expect(r.reasons[0]).toMatch(/^Unmanaged/);
+  });
+});
+
 describe("console readiness", () => {
   it("needs no management IP, and a missing credential is soft where the console may have no login", () => {
     const r = deriveReadiness(consoleNode("cisco_ios"), []);

@@ -57,7 +57,7 @@ class TopologyWarning(BaseModel):
 
     `error`   = the device was not indexed (agent will not be able to act on it).
     `warning` = the device was indexed but is unusable as-is.
-    `info`    = informational (e.g. fake device, no credential needed).
+    `info`    = informational (e.g. a diagram-only OS).
     """
 
     severity: Severity
@@ -225,8 +225,6 @@ class TopologyStore:
                     )
                 )
                 continue
-            # Neither a fake nor a Simulated device needs a connection.
-            is_fake = vendor == "fake" or simulated
             transport_raw = (netops.transport or "ssh").strip().lower()
             if transport_raw not in ("ssh", "console"):
                 warnings.append(
@@ -241,7 +239,7 @@ class TopologyStore:
                 )
                 transport_raw = "ssh"
             transport: Transport = transport_raw  # type: ignore[assignment]
-            if vendor in CONSOLE_ONLY_VENDORS and transport != "console" and not is_fake:
+            if vendor in CONSOLE_ONLY_VENDORS and transport != "console" and not simulated:
                 warnings.append(
                     TopologyWarning(
                         severity="warning",
@@ -255,7 +253,7 @@ class TopologyStore:
 
             console_host = (netops.console_host or "").strip()
             console_port = 0
-            if transport == "console" and not is_fake:
+            if transport == "console" and not simulated:
                 try:
                     console_port = int(netops.console_port or 0)
                     if not (0 < console_port <= 65535):
@@ -278,7 +276,7 @@ class TopologyStore:
             # Consoles may need no login at all (VPCS, an already logged-in
             # shell), so a credential is optional there; console.py reports
             # clearly if the device does ask for one.
-            if not credential_ref and not is_fake and transport == "console":
+            if not credential_ref and not simulated and transport == "console":
                 if vendor not in CONSOLE_LOGIN_OPTIONAL_VENDORS:
                     # Still indexed so the agent sees it; the executor refuses
                     # to run with a clear message.
@@ -309,7 +307,7 @@ class TopologyStore:
                             field="credential_ref",
                         )
                     )
-            elif not credential_ref and not is_fake:
+            elif not credential_ref and not simulated:
                 warnings.append(
                     TopologyWarning(
                         severity="error",
@@ -323,7 +321,7 @@ class TopologyStore:
                 continue
 
             mgmt_ip = (netops.mgmt_ip or "").strip()
-            if not mgmt_ip and not is_fake and transport == "ssh":
+            if not mgmt_ip and not simulated and transport == "ssh":
                 # Indexed but unusable — the executor will fail when called, but
                 # the user can still see the device in agent context.
                 warnings.append(
@@ -392,17 +390,6 @@ class TopologyStore:
                 simulated=simulated,
                 sim_config=tuple(str(c) for c in netops.sim_config or ()),
             )
-
-            if is_fake and not simulated:
-                warnings.append(
-                    TopologyWarning(
-                        severity="info",
-                        code="fake_device",
-                        message=f"{name}: fake device — no credentials or management IP required.",
-                        node_id=node_id,
-                        node_name=name,
-                    )
-                )
 
         with self._lock:
             self._raw = document

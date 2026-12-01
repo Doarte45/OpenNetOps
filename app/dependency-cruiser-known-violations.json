@@ -102,36 +102,6 @@
     ]
   },
   {
-    "type": "cycle",
-    "from": "src/editor/Inspector.tsx",
-    "to": "src/gns3/Gns3TemplatePicker.tsx",
-    "unresolvedTo": "../gns3/Gns3TemplatePicker",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-circular"
-    },
-    "cycle": [
-      {
-        "name": "src/gns3/Gns3TemplatePicker.tsx",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/editor/Inspector.tsx",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
     "type": "dependency",
     "from": "src/agent/agent.ts",
     "to": "src/editor/topologyStore.ts",
@@ -671,20 +641,6 @@
     "from": "src/gns3/Gns3SyncBar.tsx",
     "to": "src/editor/topologyStore.ts",
     "unresolvedTo": "../editor/topologyStore",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-cross-feature"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/gns3/Gns3TemplatePicker.tsx",
-    "to": "src/editor/Inspector.tsx",
-    "unresolvedTo": "../editor/Inspector",
     "dependencyTypes": [
       "local",
       "import"

@@ -15,34 +15,12 @@ import { useCredentialRefs } from "./credentialRefsStore";
 import { confirmGns3Removal, freeGns3Ports, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
-import { vendorsForKind } from "../lib/hosts";
+import { VendorSelect } from "./VendorSelect";
 import { ConnectionFields } from "./ConnectionFields";
 
 interface Props {
   vendors: string[];
   credentialRefs: string[];
-}
-
-const VENDOR_LABELS: Record<string, string> = {
-  fake: "Simulated",
-  linux: "Linux",
-  windows: "Windows",
-  cisco_ios: "Cisco IOS",
-  cisco_xe: "Cisco IOS-XE",
-  cisco_xr: "Cisco IOS-XR",
-  cisco_nxos: "Cisco NX-OS",
-  cisco_asa: "Cisco ASA",
-  arista_eos: "Arista EOS",
-  juniper_junos: "Juniper Junos",
-  mikrotik_routeros: "MikroTik RouterOS",
-  vyos: "VyOS",
-  vpcs: "GNS3 VPCS",
-  huawei_vrp: "Huawei VRP",
-};
-
-/** Human name for a netmiko device type; unknown ones fall back to the id. */
-export function vendorLabel(v: string): string {
-  return VENDOR_LABELS[v] ?? v;
 }
 
 /** Tags as removable chips with an inline field; Enter or comma adds. */
@@ -344,17 +322,12 @@ function NodeInspector({
       {docLinked && !gns3 && <CreateInGns3 node={node} live={gns3Live} />}
 
       <label>Vendor / OS</label>
-      <select
+      <VendorSelect
+        vendors={vendors}
+        kind={node.kind}
         value={netops.vendor}
-        onChange={(e) => setTemplateField("vendor", e.target.value)}
-      >
-        {!netops.vendor && <option value="">Choose the OS…</option>}
-        {vendorsForKind(vendors, node.kind).map((v) => (
-          <option key={v} value={v}>
-            {vendorLabel(v)}
-          </option>
-        ))}
-      </select>
+        onChange={(v) => setTemplateField("vendor", v)}
+      />
 
       <ConnectionFields
         netops={netops}

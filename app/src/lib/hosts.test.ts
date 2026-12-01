@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAutomatable, isEndHost, vendorsForKind } from "./hosts";
+import { isAutomatable, isEndHost, vendorGroupsForKind } from "./hosts";
 
 describe("isEndHost", () => {
   it("counts host Kinds and host OSes", () => {
@@ -18,12 +18,24 @@ describe("isAutomatable", () => {
   });
 });
 
-describe("vendorsForKind", () => {
-  const vendors = ["fake", "cisco_ios", "vyos", "linux", "vpcs"];
-  it("lists host OSes first for an End host, hiding nothing", () => {
-    expect(vendorsForKind(vendors, "server")).toEqual(["fake", "linux", "vpcs", "cisco_ios", "vyos"]);
+describe("vendorGroupsForKind", () => {
+  const vendors = ["fake", "cisco_ios", "vyos", "linux", "vpcs", "windows"];
+  it("groups host OSes first for a Computer, hiding nothing", () => {
+    expect(vendorGroupsForKind(vendors, "computer")).toEqual([
+      { label: "Host OS", vendors: ["linux", "vpcs", "windows"] },
+      { label: "Other OSes", vendors: ["cisco_ios", "vyos"] },
+    ]);
   });
-  it("lists network OSes first for a network device", () => {
-    expect(vendorsForKind(vendors, "router")).toEqual(["fake", "cisco_ios", "vyos", "linux", "vpcs"]);
+  it("leaves VPCS out of a Server's host OSes", () => {
+    expect(vendorGroupsForKind(vendors, "server")).toEqual([
+      { label: "Host OS", vendors: ["linux", "windows"] },
+      { label: "Other OSes", vendors: ["cisco_ios", "vyos", "vpcs"] },
+    ]);
+  });
+  it("groups network OSes first for a network device", () => {
+    expect(vendorGroupsForKind(vendors, "router")).toEqual([
+      { label: "Network OS", vendors: ["cisco_ios", "vyos"] },
+      { label: "Other OSes", vendors: ["linux", "vpcs", "windows"] },
+    ]);
   });
 });

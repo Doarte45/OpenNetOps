@@ -24,11 +24,27 @@ export function isEndHost(kind: string, vendor: string | undefined): boolean {
   return HOST_KINDS.includes(kind) || HOST_VENDORS.includes(vendor ?? "");
 }
 
-/** Vendors in dropdown order for a Kind: the OSes that fit it first (host
- *  OSes for an End host, network OSes otherwise), then the rest. Nothing is
- *  hidden, so an unusual image can still be described. */
-export function vendorsForKind(vendors: string[], kind: string): string[] {
-  const host = HOST_KINDS.includes(kind);
-  const fits = (v: string) => v === "fake" || HOST_VENDORS.includes(v) === host;
-  return [...vendors.filter(fits), ...vendors.filter((v) => !fits(v))];
+/** Host OSes that suit each host Kind. VPCS is a test PC, not a server. */
+const KIND_HOST_VENDORS: Record<string, string[]> = {
+  computer: ["linux", "windows", "vpcs"],
+  server: ["linux", "windows"],
+};
+
+export interface VendorGroup {
+  label: string;
+  vendors: string[];
+}
+
+/** The OS dropdown for a Kind, in groups: the OSes that suit it first (host
+ *  OSes for an End host, network OSes otherwise), then every other one. Nothing
+ *  is hidden, so an unusual image can still be described. `fake` (Simulated)
+ *  belongs to no group; the dropdown lists it on its own, first. */
+export function vendorGroupsForKind(vendors: string[], kind: string): VendorGroup[] {
+  const hostFits = KIND_HOST_VENDORS[kind];
+  const fits = hostFits ? (v: string) => hostFits.includes(v) : (v: string) => !HOST_VENDORS.includes(v);
+  const real = vendors.filter((v) => v !== "fake");
+  return [
+    { label: hostFits ? "Host OS" : "Network OS", vendors: real.filter(fits) },
+    { label: "Other OSes", vendors: real.filter((v) => !fits(v)) },
+  ].filter((g) => g.vendors.length > 0);
 }

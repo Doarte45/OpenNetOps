@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { ThemePreference } from "./window";
 import type { VaultUnlockResult } from "./vaultPaths";
 
 export interface SidecarInfo {
@@ -101,6 +102,11 @@ const api = {
     ipcRenderer.invoke("topology:openPath", path),
   appInfo: (): Promise<{ version: string; logsDir: string }> => ipcRenderer.invoke("app:info"),
   openLogsFolder: (): Promise<void> => ipcRenderer.invoke("app:openLogs"),
+  theme: {
+    /** The saved theme choice; the main process applies it to the whole app. */
+    getPreference: (): Promise<ThemePreference> => ipcRenderer.invoke("theme:getPreference"),
+    setPreference: (theme: ThemePreference): Promise<void> => ipcRenderer.invoke("theme:setPreference", theme),
+  },
   pickCredPath: (suggested?: string): Promise<string | null> =>
     ipcRenderer.invoke("dialog:credPath", suggested),
   rememberedCredPath: (): Promise<string | null> => ipcRenderer.invoke("vault:remembered"),

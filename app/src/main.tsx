@@ -6,8 +6,13 @@ import { NotificationHost } from "./ui/NotificationHost";
 import "@fontsource-variable/inter";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
+import "./theme/dark.css";
+import "./theme/light.css";
 import "./app.css";
 import "./stateCheck/stateCheck.css";
+import { initTheme } from "./theme/theme";
+
+initTheme();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -3,6 +3,8 @@ import { useTopology, type OnopsLink, type OnopsNode, type OnopsShape } from "./
 import { parseInterfaceName } from "./interfaces";
 import { consoleLoginRequired, deriveReadiness, statusClass, statusLabel } from "./readiness";
 import { symbolByKind } from "./symbols";
+import { normalizeColor } from "./colors";
+import { TextColorField } from "./TextColorField";
 import { IconClose, IconMore } from "../ui/icons";
 import { MenuButton } from "./MenuButton";
 import { removeSelectionAfter } from "./removeSelection";
@@ -530,11 +532,7 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             onChange={(e) => updateShape(node.id, { fontSize: Number(e.target.value) || 16 }, { coalesceKey: `${node.id}:fontSize` })}
           />
           <label>Color</label>
-          <input
-            type="color"
-            value={normalizeColor(shape.color ?? "#e6e6e6")}
-            onChange={(e) => updateShape(node.id, { color: e.target.value }, { coalesceKey: `${node.id}:color` })}
-          />
+          <TextColorField color={shape.color} onChange={(color) => updateShape(node.id, { color }, { coalesceKey: `${node.id}:color` })} />
         </>
       ) : (
         <>
@@ -639,16 +637,6 @@ function OpacitySlider({
       <span className="opacity-readout">{Math.round(value * 100)}%</span>
     </div>
   );
-}
-
-// <input type="color"> requires #rrggbb. Strip any rgba()/named values down to a hex
-// it can render; the underlying field still stores whatever the user picks.
-function normalizeColor(c: string): string {
-  if (/^#[0-9a-fA-F]{6}$/.test(c)) return c;
-  if (/^#[0-9a-fA-F]{3}$/.test(c)) {
-    return "#" + c.slice(1).split("").map((ch) => ch + ch).join("");
-  }
-  return "#1f6feb";
 }
 
 function EdgeInspector({ edge }: { edge: OnopsLink }) {

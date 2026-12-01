@@ -1,3 +1,5 @@
+import type { ThemePreference } from "./theme";
+
 export interface SidecarInfo {
   port: number;
   token: string;
@@ -142,6 +144,11 @@ export interface Api {
   openTopologyPath(path: string): Promise<OpenedFile>;
   appInfo(): Promise<{ version: string; logsDir: string }>;
   openLogsFolder(): Promise<void>;
+  theme: {
+    /** The saved theme choice; the main process applies it to the whole app. */
+    getPreference(): Promise<ThemePreference>;
+    setPreference(theme: ThemePreference): Promise<void>;
+  };
   /** Pick the Vault file in a native dialog; main approves what is picked.
    *  `suggested` only sets where the dialog starts. */
   pickCredPath(suggested?: string): Promise<string | null>;

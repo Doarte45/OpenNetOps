@@ -14,8 +14,8 @@ from opennetops_backend.gns3 import (
     Gns3Error,
     Gns3Server,
     build_document,
-    detect_vendor,
 )
+from opennetops_backend.gns3_nodes import detect_vendor
 
 SERVER = Gns3Server(url="http://10.0.0.5:3080", username="gns3", password="pw")
 
@@ -104,6 +104,7 @@ def _doc():
         "console": 5010,
         "console_type": "none",
         "symbol": ":/symbols/ethernet_switch.svg",
+        "status": "started",
         "x": 0,
         "y": 0,
         "ports": [{"adapter_number": 0, "port_number": 3, "name": "Ethernet3"}],
@@ -160,6 +161,8 @@ def test_build_document_nodes_and_console():
     # Built-in switch: drawn, not managed.
     assert "netops" not in sw
     assert sw["kind"] == "switch"
+    # GNS3 reports built-ins as started, but they can't be stopped.
+    assert sw["gns3"]["status"] == "always_on"
     # 60px GNS3 symbol at (100,50) is centred under the 64px canvas box.
     assert (r1["x"], r1["y"]) == (98, 48)
     assert r1["gns3"]["node_id"] == "id-R1"
@@ -411,6 +414,30 @@ def test_api_reload_all_nodes(monkeypatch):
     assert r.status_code == 200
     assert "POST /v2/projects/P/nodes/reload" in calls
     assert r.json() == [{"node_id": "n1", "name": "R1", "status": "started"}]
+
+
+@pytest.mark.parametrize(
+    "node_type", ["cloud", "nat", "ethernet_switch", "ethernet_hub", "frame_relay_switch", "atm_switch"]
+)
+def test_api_status_reports_builtins_as_always_on(monkeypatch, node_type):
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/v2/version":
+            return httpx.Response(200, json={"version": "2.2.61"})
+        if req.url.path == "/v2/projects":
+            return httpx.Response(200, json=[])
+        return httpx.Response(
+            200,
+            json=[
+                {"node_id": "c", "name": "Internet", "node_type": node_type, "status": "started"},
+                {"node_id": "r", "name": "R1", "node_type": "qemu", "status": "started"},
+                {"node_id": "s", "name": "R2", "node_type": "qemu", "status": "stopped"},
+            ],
+        )
+
+    c = _api_client(monkeypatch, handler)
+    assert c.post("/gns3/connect", headers=AUTH, json={"url": "10.0.0.5"}).status_code == 200
+    r = c.get("/gns3/projects/P/status", headers=AUTH)
+    assert [n["status"] for n in r.json()] == ["always_on", "started", "stopped"]
 
 
 def test_lifespan_closes_gns3_client(monkeypatch):

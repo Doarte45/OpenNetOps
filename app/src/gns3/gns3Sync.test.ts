@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useTopology, type OnopsNode } from "../editor/topologyStore";
 import { SidecarError, type Gns3Template } from "../lib/sidecar";
 import { useGns3 } from "./gns3Store";
+import { confirmDialog } from "../ui/notify";
 import {
   adoptCanvasAsGns3State,
+  closeGns3Project,
   flushGns3,
   gns3InterfaceFor,
   installGns3Sync,
@@ -13,6 +15,8 @@ import {
   refreshFromGns3,
   useGns3SyncUi,
 } from "./gns3Sync";
+
+vi.mock("../ui/notify", async (actual) => ({ ...(await actual<object>()), confirmDialog: vi.fn(async () => true) }));
 
 const PORTS = ["eth0", "eth1"].map((name, i) => ({ name, adapter_number: i, port_number: 0 }));
 
@@ -322,13 +326,19 @@ describe("refresh from GNS3", () => {
 });
 
 describe("closing projects", () => {
-  async function leaveProject(statusBefore: string, statuses: { name: string; status: string }[]) {
-    installGns3Sync();
+  type Statuses = { name: string; status: string }[];
+  function serverWith(statuses: Statuses) {
     const closed: string[] = [];
     Object.assign(gns3.client, {
       gns3Status: async () => statuses.map((s, i) => ({ node_id: `n${i}`, ...s })),
       gns3CloseProject: async (id: string) => void closed.push(id),
     });
+    return closed;
+  }
+
+  async function leaveProject(statusBefore: string, statuses: Statuses) {
+    installGns3Sync();
+    const closed = serverWith(statuses);
     noteGns3ProjectOpened("P", statusBefore);
     vi.useFakeTimers();
     try {
@@ -346,6 +356,34 @@ describe("closing projects", () => {
     ["leaves alone a project that was already open before", "opened", "stopped", []],
   ])("%s", async (_case, statusBefore, nodeStatus, closed) => {
     expect(await leaveProject(statusBefore, [{ name: "R1", status: nodeStatus }])).toEqual(closed);
+  });
+
+  // Clouds, NATs and built-in switches are always on in GNS3; closing doesn't stop anything.
+  const lab = (r1: string) => [
+    { name: "Internet", status: "always_on" },
+    { name: "SW1", status: "always_on" },
+    { name: "R1", status: r1 },
+  ];
+
+  it("closes a project it opened when only always-on nodes are up", async () => {
+    expect(await leaveProject("closed", lab("stopped"))).toEqual(["P"]);
+  });
+
+  it("closes without asking when only always-on nodes are up", async () => {
+    const closed = serverWith(lab("stopped"));
+    vi.mocked(confirmDialog).mockClear();
+    await expect(closeGns3Project("P", "Lab")).resolves.toBe(true);
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(closed).toEqual(["P"]);
+  });
+
+  it("warns only about the nodes closing really stops", async () => {
+    const closed = serverWith(lab("started"));
+    const ask = vi.mocked(confirmDialog);
+    ask.mockClear();
+    await expect(closeGns3Project("P", "Lab")).resolves.toBe(true);
+    expect(ask.mock.calls.map(([o]) => o.message)).toEqual(["GNS3 stops its running nodes: R1."]);
+    expect(closed).toEqual(["P"]);
   });
 });
 

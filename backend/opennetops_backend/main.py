@@ -555,7 +555,7 @@ def _project_list(raw: list[dict[str, Any]]) -> list[Gns3Project]:
 def _status_list(nodes: list[dict[str, Any]]) -> list[Gns3NodeStatus]:
     return [
         Gns3NodeStatus(
-            node_id=n.get("node_id", ""), name=n.get("name", ""), status=n.get("status")
+            node_id=n.get("node_id", ""), name=n.get("name", ""), status=gns3_module.node_status(n)
         )
         for n in nodes
     ]

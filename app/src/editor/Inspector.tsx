@@ -305,9 +305,9 @@ function NodeInspector({
                 ? gns3Live
                   ? "creating…"
                   : "not created yet — waiting for the server"
-                : gns3Status ?? (gns3Live ? "unknown" : "not connected")}
+                : gns3Status?.replace("_", " ") ?? (gns3Live ? "unknown" : "not connected")}
             </span>
-            {gns3Live && !gns3Pending && (
+            {gns3Live && !gns3Pending && gns3Status !== "always_on" && (
               <span className="gns3-node-actions">
                 {gns3Status === "started" ? (
                   <>

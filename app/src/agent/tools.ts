@@ -574,7 +574,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
           const via =
             d.transport === "console" ? ", via console" : d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
-          const run = d.gns3_status ? `, GNS3 node ${d.gns3_status}` : "";
+          const run = d.gns3_status ? `, GNS3 node ${d.gns3_status.replace("_", " ")}` : "";
           lines.push(`- ${d.name} (${d.vendor}${via}${run})${tag}`);
         }
       }

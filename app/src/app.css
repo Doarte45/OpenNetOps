@@ -3332,7 +3332,7 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 .gns3-node-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .gns3-status-label { flex: 1; min-width: 0; }
 .gns3-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); flex: none; }
-.gns3-status-dot.started { background: var(--ok); }
+.gns3-status-dot.started, .gns3-status-dot.always_on { background: var(--ok); }
 .gns3-status-dot.suspended { background: var(--warn); }
 .gns3-status-dot.stopped { background: var(--err); }
 .gns3-node-actions { display: flex; gap: 4px; }

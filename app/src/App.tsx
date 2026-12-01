@@ -57,7 +57,9 @@ import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
 import { conversationOf, messageText, withSystemOf } from "./agent/transcript";
-import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
+import { IconDocument, IconPlus, IconSearch } from "./ui/icons";
+import { ToolbarActions } from "./ToolbarActions";
+import { cycleThemePreference } from "./theme/theme";
 import { useStoredState } from "./ui/useStoredState";
 
 interface PendingApproval {
@@ -987,6 +989,7 @@ export function App() {
     { id: "view.devices", group: "View", title: "Show devices", run: () => showSideView("devices") },
     { id: "view.issues", group: "View", title: "Show issues", run: () => showSideView("issues") },
     { id: "view.operations", group: "View", title: "Show operation history", run: () => showSideView("operations") },
+    { id: "view.theme", group: "View", title: "Switch theme (system / light / dark)", run: cycleThemePreference },
     { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
     { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
     { id: "creds.manage", group: "Credentials", title: "Manage credentials…", run: () => void openCredentialManager() },
@@ -1046,40 +1049,16 @@ export function App() {
           <span className="command-search-label">Search commands</span>
           <span className="kbd">{MOD}+K</span>
         </button>
-        <div className="toolbar-right">
-          <button
-            className={`toolbar-btn cred-lock${credsUnlocked ? " unlocked" : " locked"}`}
-            title={
-              credsUnlocked
-                ? `Credential vault unlocked — ${credentialRefs.length} credential${credentialRefs.length === 1 ? "" : "s"} available to the agent`
-                : "Credential vault locked — unlock it so the agent can reach real (SSH) devices"
-            }
-            onClick={() => void (credsUnlocked ? openCredentialManager() : requestUnlock())}
-          >
-            {credsUnlocked ? <IconUnlock size={14} /> : <IconLock size={14} />}
-            <span>{credsUnlocked ? "Credentials unlocked" : "Credentials locked"}</span>
-          </button>
-          <span className="toolbar-divider" />
-          <button
-            className={`toolbar-icon-btn${panelOpen ? " active" : ""}`}
-            title={`${panelOpen ? "Hide" : "Show"} side panel (${MOD}+B)`}
-            aria-label="Toggle side panel"
-            aria-pressed={panelOpen}
-            onClick={togglePanel}
-          >
-            <IconPanelLeft filled={panelOpen} />
-          </button>
-          <button
-            className={`toolbar-icon-btn${agentPanelOpen ? " active" : ""}`}
-            title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
-            aria-label="Toggle agent panel"
-            aria-pressed={agentPanelOpen}
-            onClick={toggleAgentPanel}
-          >
-            <IconPanelRight filled={agentPanelOpen} />
-            {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
-          </button>
-        </div>
+        <ToolbarActions
+          vaultUnlocked={credsUnlocked}
+          credentialCount={credentialRefs.length}
+          onVaultClick={() => void (credsUnlocked ? openCredentialManager() : requestUnlock())}
+          panelOpen={panelOpen}
+          onTogglePanel={togglePanel}
+          agentPanelOpen={agentPanelOpen}
+          onToggleAgentPanel={toggleAgentPanel}
+          agentRunning={agentRunning}
+        />
       </div>
 
       {paletteOpen && (

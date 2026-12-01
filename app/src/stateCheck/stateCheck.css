@@ -39,7 +39,7 @@
 .lens-dock > * { pointer-events: auto; }
 .lens-switch {
   display: flex; align-items: center; gap: 2px; padding: 3px;
-  background: rgba(22, 22, 24, 0.92); backdrop-filter: blur(10px);
+  background: var(--float-bg); backdrop-filter: blur(10px);
   border: 1px solid var(--border-2); border-radius: 10px; box-shadow: var(--shadow-float);
 }
 .lens-switch button {
@@ -55,7 +55,7 @@
 }
 .lens-legend {
   display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; max-width: 300px;
-  background: rgba(22, 22, 24, 0.92); backdrop-filter: blur(10px);
+  background: var(--float-bg); backdrop-filter: blur(10px);
   border: 1px solid var(--border-2); border-radius: 10px; font-size: 11.5px;
 }
 .lens-legend-title {

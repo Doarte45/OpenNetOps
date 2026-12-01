@@ -1,0 +1,68 @@
+/* ---- Dark theme (the default) ----
+   Calm, low-contrast dark palette: warm charcoal surfaces, soft borders and a
+   single periwinkle accent. Restyle the app by editing these tokens; every rule
+   in app.css reads its colors from them.
+   theme/light.css redefines every token here for <html data-theme="light">.
+   Keep the two files in step, token for token: add a token to both, never a
+   light-only selector (it would outrank app.css's hover/selected/disabled
+   variants of that element and silently break them). */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #0f0f11;
+  --surface: #161618;
+  --surface-2: #1d1d21;
+  --surface-3: #27272c;
+  --canvas-bg: #0b0b0d;
+  --canvas-dot: #2f2f38;
+  --minimap-node: #5a5d78;
+  --minimap-mask: rgba(10, 10, 12, 0.45);
+
+  --border: #232328;
+  --border-2: #313137;
+
+  --text: #ececef;
+  --text-dim: #a1a1aa;
+  --text-faint: #8e8e98;
+
+  --accent: #8b95ff;
+  --accent-2: #b4baff;
+  --accent-weak: rgba(139, 149, 255, 0.14);
+  --accent-contrast: #0d0e1a;
+  /* Primary actions: saturated fill under white text. */
+  --accent-strong: #626bf0;
+  --accent-strong-hover: #7078f6;
+
+  --edge: #6b6b7a;
+  --edge-hover: #5c5c68;
+  --ok: #6fcf97;
+  --warn: #e3b25c;
+  --err: #ec8a8f;
+  /* Text on a solid --ok / --err fill. */
+  --ok-contrast: #11201a;
+  --err-contrast: #1f1012;
+  --err-hover: #f29fa3;
+
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
+
+  /* Translucent chrome floating over the canvas and panels. */
+  --float-bg: rgba(22, 22, 24, 0.92);
+  --float-bg-solid: rgba(22, 22, 24, 0.96);
+  --drop-overlay-bg: rgba(22, 22, 24, 0.8);
+  --scrim: rgba(5, 5, 7, 0.6);
+
+  /* Canvas labels. */
+  --shape-label-bg: rgba(32, 32, 35, 0.85);
+  --device-label-bg: rgba(18, 18, 20, 0.82);
+  --device-shadow: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+
+  /* Status rings on devices; pulses fade these with color-mix(). */
+  --ring-referenced: #f0b429;
+  --ring-running: #8f9bff;
+  --ring-success: #2ea043;
+  --ring-failed: #f85149;
+  --ring-thread: rgba(139, 149, 255, 0.75);
+  --ring-thread-config: rgba(227, 178, 92, 0.85);
+}

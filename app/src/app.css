@@ -1,42 +1,9 @@
 :root {
-  color-scheme: dark;
-
-  /* ---- Soft Dark theme tokens ----
-     Calm, low-contrast dark palette: warm charcoal surfaces, soft borders,
-     generous rounding, a single periwinkle accent. Restyle the app by editing
-     these tokens; every rule below reads from them. */
-  --bg: #0f0f11;
-  --surface: #161618;
-  --surface-2: #1d1d21;
-  --surface-3: #27272c;
-  --canvas-bg: #0b0b0d;
-  --canvas-dot: #2f2f38;
-  --minimap-node: #5a5d78;
-  --minimap-mask: rgba(10, 10, 12, 0.45);
-
-  --border: #232328;
-  --border-2: #313137;
-
-  --text: #ececef;
-  --text-dim: #a1a1aa;
-  --text-faint: #8e8e98;
-
-  --accent: #8b95ff;
-  --accent-2: #b4baff;
-  --accent-weak: rgba(139, 149, 255, 0.14);
-  --accent-contrast: #0d0e1a;
-
-  --edge: #6b6b7a;
-  --ok: #6fcf97;
-  --warn: #e3b25c;
-  --err: #ec8a8f;
-
+  /* Color tokens live in theme/dark.css and theme/light.css. */
   --radius-sm: 6px;
   --radius: 8px;
   --radius-lg: 12px;
   --radius-pill: 999px;
-  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
-  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.3);
 
   /* Motion — short, ease-out entrances. See the "Motion" section at the end. */
   --dur-fast: 120ms;
@@ -53,8 +20,6 @@
   font-feature-settings: "cv05", "cv08", "calt";
   background: var(--bg);
   color: var(--text);
-  --accent-strong: #626bf0;
-  --accent-strong-hover: #7078f6;
 }
 
 * {
@@ -111,48 +76,48 @@ body, html, #root {
   animation: linking-pulse 1.2s ease-in-out infinite;
 }
 @keyframes linking-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(143, 155, 255, 0.55); }
-  50%      { box-shadow: 0 0 16px 4px rgba(143, 155, 255, 0.45); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-running) 55%, transparent); }
+  50%      { box-shadow: 0 0 16px 4px color-mix(in srgb, var(--ring-running) 45%, transparent); }
 }
 /* Agent runtime status — applied to device-node while the agent is referencing
    or executing against the device. Cleared from runtimeStatusStore on timeout
    or chat session switch. */
 .device-node.agent-referenced .device-symbol {
-  outline: 2px solid #f0b429;
+  outline: 2px solid var(--ring-referenced);
   outline-offset: 3px;
   border-radius: 50%;
 }
 .device-node.agent-running .device-symbol {
-  outline: 2px solid #8f9bff;
+  outline: 2px solid var(--ring-running);
   outline-offset: 3px;
   border-radius: 50%;
   animation: agent-running-pulse 1s ease-in-out infinite;
 }
 @keyframes agent-running-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(143, 155, 255, 0.6); }
-  50%      { box-shadow: 0 0 18px 5px rgba(143, 155, 255, 0.55); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-running) 60%, transparent); }
+  50%      { box-shadow: 0 0 18px 5px color-mix(in srgb, var(--ring-running) 55%, transparent); }
 }
 .device-node.agent-success .device-symbol {
-  outline: 2px solid #2ea043;
+  outline: 2px solid var(--ring-success);
   outline-offset: 3px;
   border-radius: 50%;
   animation: agent-success-flash 1.2s ease-out;
 }
 @keyframes agent-success-flash {
-  0%   { box-shadow: 0 0 0 0 rgba(46, 160, 67, 0.7); }
-  60%  { box-shadow: 0 0 22px 6px rgba(46, 160, 67, 0.55); }
-  100% { box-shadow: 0 0 0 0 rgba(46, 160, 67, 0); }
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-success) 70%, transparent); }
+  60%  { box-shadow: 0 0 22px 6px color-mix(in srgb, var(--ring-success) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 .device-node.agent-failed .device-symbol {
-  outline: 2px solid #f85149;
+  outline: 2px solid var(--ring-failed);
   outline-offset: 3px;
   border-radius: 50%;
   animation: agent-failed-flash 1.2s ease-out;
 }
 @keyframes agent-failed-flash {
-  0%   { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0.7); }
-  60%  { box-shadow: 0 0 22px 6px rgba(248, 81, 73, 0.55); }
-  100% { box-shadow: 0 0 0 0 rgba(248, 81, 73, 0); }
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-failed) 70%, transparent); }
+  60%  { box-shadow: 0 0 22px 6px color-mix(in srgb, var(--ring-failed) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
 }
 .canvas-host.tool-link { cursor: crosshair; }
 .canvas-host.tool-link .react-flow__node-device { cursor: crosshair; }
@@ -162,7 +127,7 @@ body, html, #root {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+  filter: var(--device-shadow);
 }
 /* Small status dot in the top-right of the device symbol. Driven by the
    readiness derivation in editor/readiness.ts. */
@@ -564,7 +529,7 @@ body, html, #root {
   font-family: var(--font-mono);
   font-size: 12px;
   padding: 1px 6px;
-  background: rgba(32, 32, 35, 0.85);
+  background: var(--shape-label-bg);
   border-radius: 3px;
   pointer-events: none;
 }
@@ -779,7 +744,7 @@ body, html, #root {
   justify-content: center;
   border: 2px dashed var(--accent);
   border-radius: var(--radius-lg);
-  background: rgba(22, 22, 24, 0.8);
+  background: var(--drop-overlay-bg);
   color: var(--accent-2);
   font-size: 13px;
   font-weight: 600;
@@ -870,7 +835,7 @@ body, html, #root {
 }
 .msg.approval .approve {
   background: var(--ok);
-  color: #11201a;
+  color: var(--ok-contrast);
   border: 0;
   padding: 6px 14px;
   border-radius: var(--radius);
@@ -1389,7 +1354,7 @@ body, html, #root {
   overflow: auto;
 }
 .modal .err { color: var(--err); font-size: 12px; margin-top: 8px; }
-.modal .approve { background: var(--ok); color: #11201a; border: 0; padding: 6px 14px; border-radius: var(--radius); cursor: pointer; }
+.modal .approve { background: var(--ok); color: var(--ok-contrast); border: 0; padding: 6px 14px; border-radius: var(--radius); cursor: pointer; }
 .modal .reject  { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2); padding: 6px 14px; border-radius: var(--radius); cursor: pointer; }
 
 /* keyboard-key chip — scoped to the new discoverability surfaces so the
@@ -1610,8 +1575,8 @@ body, html, #root {
 }
 .thread-dot.approval { background: var(--warn); }
 @keyframes thread-working-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(143, 155, 255, 0.6); }
-  50%      { box-shadow: 0 0 0 4px rgba(143, 155, 255, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-running) 60%, transparent); }
+  50%      { box-shadow: 0 0 0 4px transparent; }
 }
 .thread-title {
   flex: 1;
@@ -1703,7 +1668,7 @@ body, html, #root {
   animation: fade-in var(--dur-fast) ease-out;
   position: fixed;
   inset: 0;
-  background: rgba(5, 5, 7, 0.6);
+  background: var(--scrim);
   backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
@@ -1725,8 +1690,8 @@ body, html, #root {
 /* The agent is blocked on you: arrive, then one soft pulse to catch the eye. */
 
 @keyframes approval-attention {
-  0%   { box-shadow: 0 0 0 0 rgba(224, 177, 90, 0.5); }
-  100% { box-shadow: 0 0 0 10px rgba(224, 177, 90, 0); }
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 50%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
 }
 
 /* Panels */
@@ -1739,7 +1704,7 @@ body, html, #root {
 /* Canvas: emphasis from a chat entity chip (editor/canvasHighlight.ts). */
 .focus-ring { position: absolute; inset: -7px; pointer-events: none; }
 .focus-ring.hovered {
-  box-shadow: 0 0 0 2px var(--accent), 0 0 16px 3px rgba(143, 155, 255, 0.4);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 16px 3px color-mix(in srgb, var(--ring-running) 40%, transparent);
   animation: fade-in var(--dur-fast) ease-out;
 }
 /* Two ripples outward. Total length matches PULSE_MS in canvasHighlight.ts. */
@@ -1965,7 +1930,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   z-index: 6;
   display: flex;
   align-items: center;
-  background: rgba(22, 22, 24, 0.92);
+  background: var(--float-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-2);
   box-shadow: var(--shadow-float);
@@ -1997,7 +1962,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   transform: translateX(-50%);
   z-index: 6;
   padding: 6px 14px;
-  background: rgba(22, 22, 24, 0.92);
+  background: var(--float-bg);
   border: 1px solid var(--border-2);
   border-radius: var(--radius-pill);
   box-shadow: var(--shadow-float);
@@ -2014,7 +1979,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   border: 1px solid var(--border-2);
   border-radius: 10px;
   overflow: hidden;
-  background: rgba(22, 22, 24, 0.92);
+  background: var(--float-bg);
 }
 .canvas-host .react-flow__controls-button {
   width: 30px;
@@ -2028,7 +1993,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
 .canvas-host .react-flow__controls-button svg { fill: currentColor; max-width: 11px; max-height: 11px; }
 .canvas-host .react-flow__minimap {
   margin: 12px;
-  background: rgba(22, 22, 24, 0.92);
+  background: var(--float-bg);
   border: 1px solid var(--border-2);
   border-radius: 10px;
   overflow: hidden;
@@ -2040,7 +2005,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   font-weight: 650;
   letter-spacing: 0.01em;
   color: var(--text);
-  background: rgba(18, 18, 20, 0.82);
+  background: var(--device-label-bg);
   border-radius: 5px;
   white-space: nowrap;
   padding: 1px 8px;
@@ -2049,7 +2014,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
 .device-node.selected .device-symbol { outline: 2px solid var(--accent); }
 
 .react-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; }
-.react-flow__edge:hover .react-flow__edge-path { stroke: #5c5c68; }
+.react-flow__edge:hover .react-flow__edge-path { stroke: var(--edge-hover); }
 .react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); stroke-width: 2.2; }
 .edge-iface {
   position: absolute;
@@ -2392,8 +2357,15 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
   overflow-x: auto;
 }
 .terminal {
+  /* The terminal stays dark in both themes, so it has its own fixed palette
+     instead of the theme tokens. */
+  --terminal-text: #ececef;
+  --terminal-faint: #8e8e98;
+  --terminal-ok: #6fcf97;
+  --terminal-err: #ec8a8f;
   border-top: 1px solid var(--border);
   background: #0b0b0d;
+  color: var(--terminal-text);
   padding: 10px 12px 4px;
   max-height: 340px;
   overflow: auto;
@@ -2403,12 +2375,12 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 .terminal > pre { color: #cfcfd6; padding-bottom: 8px; font-size: 12px; }
 .terminal-cmd + .terminal-cmd,
 .terminal-batch + .terminal-batch { margin-top: 10px; }
-.terminal-line { display: flex; align-items: baseline; gap: 8px; color: var(--text); }
-.terminal-line .prompt { color: var(--ok); flex-shrink: 0; }
+.terminal-line { display: flex; align-items: baseline; gap: 8px; color: var(--terminal-text); }
+.terminal-line .prompt { color: var(--terminal-ok); flex-shrink: 0; }
 .terminal-command { font-weight: 600; }
-.terminal-dur { margin-left: auto; color: var(--text-faint); font-size: 11px; }
+.terminal-dur { margin-left: auto; color: var(--terminal-faint); font-size: 11px; }
 .terminal-cmd pre { margin: 4px 0 6px; color: #b9b9c2; font-size: 12px; line-height: 1.55; }
-.terminal-error { color: var(--err); margin-bottom: 6px; }
+.terminal-error { color: var(--terminal-err); margin-bottom: 6px; }
 .msg.toolresult .rejected-note { color: var(--text-dim); }
 
 /* markdown in assistant messages */
@@ -2965,7 +2937,7 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
   width: 296px;
   max-height: calc(100% - 24px);
   overflow-y: auto;
-  background: rgba(22, 22, 24, 0.96);
+  background: var(--float-bg-solid);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-2);
   border-radius: var(--radius-lg);
@@ -2984,10 +2956,10 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 .device-node.thread-show .device-symbol,
 .device-node.thread-config .device-symbol {
   background: none;
-  outline: 1.5px dashed rgba(139, 149, 255, 0.75);
+  outline: 1.5px dashed var(--ring-thread);
   outline-offset: 5px;
 }
-.device-node.thread-config .device-symbol { outline-color: rgba(227, 178, 92, 0.85); }
+.device-node.thread-config .device-symbol { outline-color: var(--ring-thread-config); }
 
 /* chat header */
 .chat-stats { display: inline-flex; align-items: center; color: var(--text-dim); }

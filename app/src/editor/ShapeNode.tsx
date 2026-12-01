@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { NodeResizer, type Node, type NodeProps } from "@xyflow/react";
 import { useTopology, type OnopsShape } from "./topologyStore";
+import { themedTextColor } from "./colors";
 
 export type ShapeNodeData = {
   shape: OnopsShape;
@@ -73,7 +74,7 @@ function ShapeNodeImpl({ id, data, selected }: NodeProps<ShapeFlowNode>) {
         <div
           className="shape-label"
           style={{
-            color: shape.color ?? "#e6e6e6",
+            color: themedTextColor(shape.color),
             fontSize: shape.fontSize ?? 12,
           }}
         >

@@ -1,0 +1,59 @@
+/* ---- Light theme ----
+   Every token in theme/dark.css, redefined for <html data-theme="light"> (set by
+   theme/theme.ts). Same tokens, same order; see dark.css for the rules. */
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f1f1f4;
+  --surface-3: #e7e7ec;
+  --canvas-bg: #fafafb;
+  --canvas-dot: #d2d2da;
+  --minimap-node: #a4a8c8;
+  --minimap-mask: rgba(235, 235, 240, 0.6);
+
+  --border: #e3e3e8;
+  --border-2: #d3d3db;
+
+  --text: #1c1c21;
+  --text-dim: #55555f;
+  --text-faint: #6b6b75;
+
+  --accent: #5a63e6;
+  --accent-2: #4049c4;
+  --accent-weak: rgba(90, 99, 230, 0.12);
+  --accent-contrast: #ffffff;
+  --accent-strong: #5a63e6;
+  --accent-strong-hover: #4c55d8;
+
+  --edge: #9a9aa8;
+  --edge-hover: #6e6e7c;
+  --ok: #1e8a4c;
+  --warn: #a86a00;
+  --err: #c8333c;
+  --ok-contrast: #ffffff;
+  --err-contrast: #ffffff;
+  --err-hover: #b02a33;
+
+  --shadow: 0 12px 32px rgba(20, 20, 40, 0.12), 0 2px 6px rgba(20, 20, 40, 0.08);
+  --shadow-float: 0 8px 24px rgba(20, 20, 40, 0.1), 0 1px 3px rgba(20, 20, 40, 0.08);
+
+  --float-bg: rgba(255, 255, 255, 0.92);
+  --float-bg-solid: rgba(255, 255, 255, 0.96);
+  --drop-overlay-bg: rgba(255, 255, 255, 0.85);
+  --scrim: rgba(20, 20, 30, 0.32);
+
+  --shape-label-bg: rgba(255, 255, 255, 0.85);
+  --device-label-bg: rgba(255, 255, 255, 0.88);
+  --device-shadow: drop-shadow(0 2px 4px rgba(20, 20, 40, 0.18));
+
+  /* Deeper than the dark theme's: bright yellow and periwinkle wash out on white. */
+  --ring-referenced: #c98a00;
+  --ring-running: #5a63e6;
+  --ring-success: #1e8a4c;
+  --ring-failed: #c8333c;
+  --ring-thread: rgba(90, 99, 230, 0.75);
+  --ring-thread-config: rgba(168, 106, 0, 0.85);
+}

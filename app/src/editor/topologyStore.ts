@@ -122,7 +122,7 @@ export type ToolMode =
 const SHAPE_DEFAULTS: Record<ShapeKind, OnopsShape> = {
   rect: { kind: "rect", width: 220, height: 140, fill: "#1f6feb", fillOpacity: 0.12, stroke: "#1f6feb", strokeOpacity: 1, strokeWidth: 1.5 },
   circle: { kind: "circle", width: 180, height: 180, fill: "#d29922", fillOpacity: 0.10, stroke: "#d29922", strokeOpacity: 1, strokeWidth: 1.5 },
-  text: { kind: "text", width: 160, height: 32, text: "Text", fontSize: 16, color: "#e6e6e6" },
+  text: { kind: "text", width: 160, height: 32, text: "Text", fontSize: 16 }, // no color: follows the theme
 };
 
 export interface Clipboard {

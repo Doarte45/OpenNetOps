@@ -23,6 +23,10 @@ const api: Api = {
   openTopologyPath: (path) => invoke("topology:openPath", path),
   appInfo: () => invoke("app:info"),
   openLogsFolder: () => invoke("app:openLogs"),
+  theme: {
+    getPreference: () => invoke("theme:getPreference"),
+    setPreference: (theme) => invoke("theme:setPreference", theme),
+  },
   pickCredPath: (suggested) => invoke("dialog:credPath", suggested),
   rememberedCredPath: () => invoke("vault:remembered"),
   unlockCreds: (path, password, createIfMissing) => invoke("vault:unlock", path, password, createIfMissing),

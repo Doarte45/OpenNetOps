@@ -3,6 +3,7 @@ import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
 import { layoutNodes, type LayoutDirection } from "./autoLayout";
 import type { TopologyWarning } from "../lib/sidecar";
 import { newId } from "../lib/id";
+import { inferKindFromNodeType, migrateSavedKind } from "./savedKinds";
 
 /** How the executor reaches a device: SSH to mgmt_ip, or telnet to a
  *  console (a GNS3 node's console, or a terminal server). */
@@ -283,9 +284,11 @@ function readNode(raw: any): OnopsNode | null {
     !shape && raw.gns3 && typeof raw.gns3 === "object" && typeof raw.gns3.node_id === "string"
       ? (raw.gns3 as Gns3NodeMeta)
       : undefined;
-  const kind =
-    raw.kind ??
-    (shape ? shapeKindToNodeKind(shape.kind) : inferKindFromNodeType(raw.node_type));
+  const { kind, netops } = migrateSavedKind(
+    raw.kind ?? (shape ? shapeKindToNodeKind(shape.kind) : inferKindFromNodeType(raw.node_type)),
+    shape ? undefined : (raw.netops as NetopsConfig | undefined),
+    gns3?.template_name,
+  );
   return {
     id,
     name,
@@ -293,7 +296,7 @@ function readNode(raw: any): OnopsNode | null {
     node_type: raw.node_type ?? (shape ? "annotation" : "router"),
     x: typeof raw.x === "number" ? raw.x : 0,
     y: typeof raw.y === "number" ? raw.y : 0,
-    netops: shape ? undefined : raw.netops,
+    netops,
     shape,
     ...(gns3 ? { gns3 } : {}),
   };
@@ -311,28 +314,6 @@ function readGns3Link(raw: any): Gns3Link | null {
 
 function shapeKindToNodeKind(k: ShapeKind): string {
   return k === "text" ? "text" : `shape-${k}`;
-}
-
-function inferKindFromNodeType(nodeType: string | undefined): string {
-  switch (nodeType) {
-    case "ethernet_switch":
-      return "switch";
-    case "multilayer_switch":
-      return "multilayer_switch";
-    case "vpcs":
-      return "vpcs";
-    case "cloud":
-      return "cloud";
-    case "nat":
-      return "nat";
-    case "firewall":
-      return "firewall";
-    case "hub":
-    case "ethernet_hub":
-      return "hub";
-    default:
-      return "router";
-  }
 }
 
 function readLink(raw: any): OnopsLink | null {

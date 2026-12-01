@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .vendors import (
     CONSOLE_LOGIN_OPTIONAL_VENDORS,
     CONSOLE_ONLY_VENDORS,
+    DIAGRAM_ONLY_VENDORS,
     VENDOR_TO_DEVICE_TYPE,
 )
 
@@ -164,6 +165,20 @@ class TopologyStore:
                         severity="error",
                         code="missing_vendor",
                         message=f"{name}: missing vendor; cannot be indexed.",
+                        node_id=node_id,
+                        node_name=name,
+                        field="vendor",
+                    )
+                )
+                continue
+
+            if vendor in DIAGRAM_ONLY_VENDORS:
+                # Fine on the diagram; there is just nothing to connect to.
+                warnings.append(
+                    TopologyWarning(
+                        severity="info",
+                        code="diagram_only",
+                        message=f"{name}: commands can't be run on {vendor} yet; it is shown on the diagram only.",
                         node_id=node_id,
                         node_name=name,
                         field="vendor",

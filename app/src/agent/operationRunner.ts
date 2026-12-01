@@ -12,6 +12,7 @@
 import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 import type { RuntimeStatus } from "./runtimeStatusStore";
+import { isAutomatable } from "../lib/hosts";
 import {
   deriveStatus,
   type OperationRecord,
@@ -98,6 +99,17 @@ export function realDeviceTargets(
   return targets;
 }
 
+/** Names of Batch targets whose OS can't be automated yet (case-insensitive
+ *  like realDeviceTargets). An Operation targeting any of them is refused. */
+export function diagramOnlyTargets(
+  batches: Pick<Batch, "device">[],
+  devices: { name: string; vendor: string }[],
+): string[] {
+  const vendorByName = new Map(devices.map((d) => [d.name.toLowerCase(), d.vendor]));
+  const names = batches.map((b) => b.device).filter((d) => !isAutomatable(vendorByName.get(d.toLowerCase())));
+  return [...new Set(names)];
+}
+
 /** Plain-text rendering of Batch results, as the transcript shows them. */
 export function formatBatchResults(results: BatchResult[]): string {
   const lines: string[] = [];
@@ -137,6 +149,15 @@ export function createOperationRunner(ports: OperationRunnerPorts): OperationRun
       const devices = [...new Set(batches.map((b) => b.device))];
       const needsApproval = batches.some((b) => b.mode === "config");
       const declined = (): OperationOutcome => ({ status: "declined", batches: [], text: DECLINED_UNLOCK_TEXT });
+
+      // ---- Diagram-only OS: nothing to connect to, refuse before any prompt ----
+      const unreachable = diagramOnlyTargets(batches, ports.getDevices());
+      if (unreachable.length > 0) {
+        const text =
+          `No commands were sent: ${unreachable.join(", ")} run an OS that can't be automated yet ` +
+          "(Windows is diagram-only for now).";
+        return { status: "declined", batches: [], text };
+      }
 
       // ---- Vault ----
       const realTargets = realDeviceTargets(batches, ports.getDevices());

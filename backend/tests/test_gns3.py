@@ -15,7 +15,7 @@ from opennetops_backend.gns3 import (
     Gns3Server,
     build_document,
 )
-from opennetops_backend.gns3_nodes import detect_vendor
+from opennetops_backend.gns3_nodes import detect_vendor, kind_for
 
 SERVER = Gns3Server(url="http://10.0.0.5:3080", username="gns3", password="pw")
 
@@ -70,6 +70,18 @@ def test_detect_vendor_node_types():
     assert detect_vendor({"node_type": "iou"})[0] == "cisco_ios"
     assert detect_vendor({"node_type": "ethernet_switch"})[0] is None
     assert detect_vendor({"node_type": "cloud"})[0] is None
+
+
+def test_vpcs_is_a_computer_running_vpcs():
+    node = {"node_type": "vpcs", "symbol": ":/symbols/vpcs_guest.svg"}
+    assert kind_for(node, None) == "computer"
+    assert detect_vendor(node)[0] == "vpcs"
+
+
+def test_server_symbols_import_as_servers():
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/server.svg"}, None) == "server"
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/computer.svg"}, None) == "computer"
+    assert kind_for({"node_type": "qemu", "symbol": ""}, {"category": "guest"}) == "computer"
 
 
 def test_detect_vendor_uses_template_name_and_overrides():

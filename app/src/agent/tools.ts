@@ -131,26 +131,18 @@ export interface StateCheckDetails {
   findings: { id: string; severity: "err" | "warn" | "info"; title: string; nodeIds: string[] }[];
 }
 
-const kindSchema = Type.Union(
-  [
-    Type.Literal("router"),
-    Type.Literal("switch"),
-    Type.Literal("multilayer_switch"),
-    Type.Literal("firewall"),
-    Type.Literal("asa"),
-    Type.Literal("cloud"),
-    Type.Literal("nat"),
-    Type.Literal("computer"),
-    Type.Literal("vpcs"),
-    Type.Literal("hub"),
-  ],
-  { description: "Device kind. One of: " + SYMBOLS.map((s) => s.kind).join(", ") },
+// One literal per palette kind; typed as a plain string since the list is built at runtime.
+const kindSchema = Type.Unsafe<string>(
+  Type.Union(
+    SYMBOLS.map((s) => Type.Literal(s.kind)),
+    { description: "Device kind. One of: " + SYMBOLS.map((s) => s.kind).join(", ") },
+  ),
 );
 
 const nodeSpecSchema = Type.Object({
   name: Type.String({ description: "Unique node name (e.g. 'spine-1', 'core-r1')" }),
   kind: kindSchema,
-  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'cisco_ios', 'arista_eos', 'fake'). Defaults from kind." })),
+  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'cisco_ios', 'arista_eos', 'fake'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind." })),
   mgmt_ip: Type.Optional(Type.String()),
   tags: Type.Optional(Type.Array(Type.String())),
   gns3_template: Type.Optional(

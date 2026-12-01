@@ -117,7 +117,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceFlowNode>) {
           <span className={`gns3-run-badge ${gns3Status}`} aria-label={`GNS3 ${gns3Status}`} />
         )}
         <NodeLensDecor id={id} />
-        {data.status !== "ready" && data.status !== "fake" && (
+        {data.status !== "ready" && data.status !== "fake" && data.status !== "diagram_only" && (
           <span
             className={`readiness-dot ${statusClass(data.status)}`}
             aria-label={statusLabel(data.status)}

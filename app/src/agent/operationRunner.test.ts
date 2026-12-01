@@ -7,6 +7,7 @@ const DEVICES = [
   { name: "sim1", vendor: "fake" },
   { name: "sim2", vendor: "fake" },
   { name: "r1", vendor: "vyos" },
+  { name: "win1", vendor: "windows" },
 ];
 
 const fakes = (over: FakeRunnerOptions = {}) =>
@@ -41,6 +42,19 @@ describe("Approval", () => {
     expect(calls.status).toHaveLength(0);
     expect(out.status).toBe("rejected");
     expect(out.record).toMatchObject({ status: "rejected", approval: "rejected", batches: null, devices: ["sim2", "sim1"] });
+  });
+});
+
+describe("diagram-only OS", () => {
+  it("refuses the whole Operation before any prompt, and records nothing", async () => {
+    const { runner, calls } = fakes();
+    const out = await runner.run(op([config("r1"), show("WIN1")]));
+    expect(out.status).toBe("declined");
+    expect(out.text).toContain("WIN1");
+    expect(calls.unlocks).toHaveLength(0);
+    expect(calls.approvals).toBe(0);
+    expect(calls.executed).toHaveLength(0);
+    expect(out.record).toBeUndefined();
   });
 });
 

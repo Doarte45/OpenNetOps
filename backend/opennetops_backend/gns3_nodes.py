@@ -124,7 +124,7 @@ def kind_for(node: dict[str, Any], template: Optional[dict[str, Any]]) -> str:
         "ethernet_hub": "hub",
         "cloud": "cloud",
         "nat": "nat",
-        "vpcs": "vpcs",
+        "vpcs": "computer",
         "frame_relay_switch": "switch",
         "atm_switch": "switch",
     }
@@ -141,7 +141,9 @@ def kind_for(node: dict[str, Any], template: Optional[dict[str, Any]]) -> str:
         return "switch"
     if "router" in symbol:
         return "router"
-    if any(k in symbol for k in ("client", "computer", "pc", "server", "host", "guest", "laptop")):
+    if "server" in symbol:
+        return "server"
+    if any(k in symbol for k in ("client", "computer", "pc", "host", "guest", "laptop")):
         return "computer"
     category = (template or {}).get("category")
     return {

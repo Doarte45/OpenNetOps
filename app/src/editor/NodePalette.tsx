@@ -9,7 +9,7 @@ export const PALETTE_DRAG_MIME = "application/x-onops-kind";
 const GROUPS: { label: string; kinds: string[] }[] = [
   { label: "Routing & switching", kinds: ["router", "switch", "multilayer_switch", "hub"] },
   { label: "Security", kinds: ["firewall", "asa", "nat"] },
-  { label: "Endpoints & external", kinds: ["computer", "vpcs", "cloud"] },
+  { label: "Endpoints & external", kinds: ["computer", "cloud"] },
 ];
 
 const DESCRIPTION: Record<string, string> = {
@@ -20,8 +20,7 @@ const DESCRIPTION: Record<string, string> = {
   firewall: "Stateful filtering",
   asa: "Cisco ASA appliance",
   nat: "Address translation",
-  computer: "Linux host",
-  vpcs: "Lightweight test host",
+  computer: "End host: Linux or VPCS",
   cloud: "External network",
 };
 

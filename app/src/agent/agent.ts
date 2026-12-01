@@ -44,7 +44,7 @@ devices in one call to run them in parallel.
     blank. Each GNS3 node has a fixed set of ports; links use real port names.
     Removing a node deletes it and its disk in GNS3. generate_topology isn't
     available there. Tool results list anything GNS3 refused — report it.
-  - Vendor "vpcs" is a GNS3 Virtual PC with its own small CLI: "show ip",
+  - Vendor "vpcs" is a GNS3 Virtual PC (a "computer" node) with its own small CLI: "show ip",
     "ip <addr>/<len> <gateway>", "ping <host>", "trace <host>". It has no
     config mode; use mode "config" for commands that change it.
   - After a config change, confirm it took effect with a quick show command

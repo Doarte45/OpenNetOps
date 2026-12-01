@@ -10,10 +10,9 @@ describe("template picking", () => {
     const list = [
       t("Alpine", "guest", "qemu", "computer"),
       t("Cloud", "guest", "cloud", "cloud"),
-      t("VPCS", "guest", "vpcs", "vpcs"),
+      t("VPCS", "guest", "vpcs", "computer"),
       t("VyOS", "router", "qemu", "router"),
     ];
-    expect(templatesForKind(list, "vpcs").map((x) => x.name)).toEqual(["VPCS", "Alpine"]);
     expect(templatesForKind(list, "computer").map((x) => x.name)).toEqual(["Alpine", "VPCS"]);
     expect(templatesForKind(list, "cloud").map((x) => x.name)).toEqual(["Cloud"]);
   });

@@ -285,7 +285,7 @@ describe("refresh from GNS3", () => {
     const newNode = {
       node_id: "g2",
       name: "PC9",
-      kind: "vpcs",
+      kind: "computer",
       node_type: "vpcs",
       x: 0,
       y: 0,

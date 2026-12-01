@@ -16,7 +16,6 @@ import asaSvg from "../assets/symbols/asa.svg";
 import cloudSvg from "../assets/symbols/cloud.svg";
 import natSvg from "../assets/symbols/nat.svg";
 import computerSvg from "../assets/symbols/computer.svg";
-import vpcsSvg from "../assets/symbols/vpcs_guest.svg";
 import hubSvg from "../assets/symbols/hub.svg";
 
 export interface SymbolKind {
@@ -95,14 +94,6 @@ export const SYMBOLS: SymbolKind[] = [
     label: "Computer",
     nodeType: "vpcs",
     symbol: computerSvg,
-    defaultVendor: "linux",
-    size: 46,
-  },
-  {
-    kind: "vpcs",
-    label: "VPCS",
-    nodeType: "vpcs",
-    symbol: vpcsSvg,
     defaultVendor: "linux",
     size: 46,
   },

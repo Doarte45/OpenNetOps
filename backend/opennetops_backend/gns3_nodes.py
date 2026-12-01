@@ -124,7 +124,7 @@ def kind_for(node: dict[str, Any], template: Optional[dict[str, Any]]) -> str:
         "ethernet_hub": "hub",
         "cloud": "cloud",
         "nat": "nat",
-        "vpcs": "vpcs",
+        "vpcs": "computer",
         "frame_relay_switch": "switch",
         "atm_switch": "switch",
     }

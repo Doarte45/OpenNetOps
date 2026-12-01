@@ -42,7 +42,6 @@ export function templateFitsKind(t: Gns3Template, kind: string): boolean {
     case "asa":
       return t.category === "firewall" || t.kind === "firewall" || t.kind === "asa";
     case "computer":
-    case "vpcs":
       // GNS3 files Cloud and NAT under "guest" too.
       return t.category === "guest" && type !== "cloud" && type !== "nat";
     case "cloud":

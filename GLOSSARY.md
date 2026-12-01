@@ -12,8 +12,16 @@ _Avoid_: diagram, network map, project (except a **GNS3 project**)
 Anything placed on the **Topology** canvas.
 
 **Device**:
-A **Node** that runs a network OS identified by its **Vendor**, so commands can be sent to it.
+A **Node** that runs an OS identified by its **Vendor**: a network OS, or a host OS on a **Computer**.
 _Avoid_: host, box, router (unless it is one)
+
+**Kind**:
+What a **Device** is on the **Topology**: its icon and role (router, switch, **Computer**, …). Independent of its **Vendor**.
+_Avoid_: type, symbol
+
+**Computer**:
+The **Kind** for an end user's machine. Its **Vendor** is a host OS: `linux`, or `vpcs` for a GNS3 Virtual PC.
+_Avoid_: PC, VPCS (as a **Kind**)
 
 **Simulated device**:
 A **Device** whose **Vendor** is `fake`; it answers commands without a real connection and never needs the **Vault**.
@@ -24,7 +32,8 @@ A connection between two **Nodes**, each end named by an interface.
 _Avoid_: edge, cable
 
 **Vendor**:
-The OS family of a **Device**, which decides how commands are spoken to it.
+The OS of a **Device**, which decides how commands are spoken to it. Chosen separately from its **Kind**.
+_Avoid_: OS (in code and the file format; the UI may say "OS")
 
 ## Operating devices
 

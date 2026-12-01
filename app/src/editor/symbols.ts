@@ -4,9 +4,12 @@
  * The SVG assets are original in-repo duotone icons (see
  * `src/assets/symbols/`), so there are no third-party licensing strings.
  * Each entry maps a short identifier to its symbol, the default `node_type`,
- * and the default vendor for the netops block — picked so a freshly dropped
- * node is usable with the fake simulator immediately.
+ * and the Device a freshly dropped node becomes: a Simulated device where the
+ * Simulator can stand in, so a new lab works offline at once; nothing (an
+ * unmanaged node) for switches, hubs, clouds and NAT, like GNS3's built-ins.
  */
+
+import type { NetopsConfig } from "../types/netops";
 
 import routerSvg from "../assets/symbols/router.svg";
 import switchSvg from "../assets/symbols/ethernet_switch.svg";
@@ -24,7 +27,10 @@ export interface SymbolKind {
   label: string; // human label in the palette
   nodeType: string; // mapped to the legacy GNS3 node_type field
   symbol: string; // resolved URL of the SVG
-  defaultVendor: string;
+  /** null: not a Device (an unmanaged switch, hub, cloud or NAT). */
+  defaultVendor: string | null;
+  /** Whether the default Device is a Simulated device. */
+  simulated?: boolean;
   /** Width/height in canvas pixels. */
   size: number;
 }
@@ -39,7 +45,8 @@ export const SYMBOLS: SymbolKind[] = [
     label: "Router",
     nodeType: "router",
     symbol: routerSvg,
-    defaultVendor: "fake",
+    defaultVendor: "vyos",
+    simulated: true,
     size: 60,
   },
   {
@@ -47,7 +54,7 @@ export const SYMBOLS: SymbolKind[] = [
     label: "Switch",
     nodeType: "ethernet_switch",
     symbol: switchSvg,
-    defaultVendor: "fake",
+    defaultVendor: null,
     size: 54,
   },
   {
@@ -55,7 +62,8 @@ export const SYMBOLS: SymbolKind[] = [
     label: "L3 Switch",
     nodeType: "multilayer_switch",
     symbol: multilayerSvg,
-    defaultVendor: "fake",
+    defaultVendor: "vyos",
+    simulated: true,
     size: 56,
   },
   {
@@ -63,7 +71,8 @@ export const SYMBOLS: SymbolKind[] = [
     label: "Firewall",
     nodeType: "firewall",
     symbol: firewallSvg,
-    defaultVendor: "fake",
+    defaultVendor: "vyos",
+    simulated: true,
     size: 54,
   },
   {
@@ -79,7 +88,7 @@ export const SYMBOLS: SymbolKind[] = [
     label: "Cloud",
     nodeType: "cloud",
     symbol: cloudSvg,
-    defaultVendor: "fake",
+    defaultVendor: null,
     size: 56,
   },
   {
@@ -87,7 +96,7 @@ export const SYMBOLS: SymbolKind[] = [
     label: "NAT",
     nodeType: "nat",
     symbol: natSvg,
-    defaultVendor: "fake",
+    defaultVendor: null,
     size: 52,
   },
   {
@@ -95,7 +104,8 @@ export const SYMBOLS: SymbolKind[] = [
     label: "Computer",
     nodeType: "vpcs",
     symbol: computerSvg,
-    defaultVendor: "linux",
+    defaultVendor: "vpcs",
+    simulated: true,
     size: 46,
   },
   {
@@ -111,11 +121,17 @@ export const SYMBOLS: SymbolKind[] = [
     label: "Hub",
     nodeType: "hub",
     symbol: hubSvg,
-    defaultVendor: "fake",
+    defaultVendor: null,
     size: 48,
   },
 ];
 
 export function symbolByKind(kind: string): SymbolKind | undefined {
   return SYMBOLS.find((s) => s.kind === kind);
+}
+
+/** The netops block a freshly dropped node of this kind gets. */
+export function defaultNetops(sym: SymbolKind | undefined): NetopsConfig | undefined {
+  if (!sym?.defaultVendor) return undefined;
+  return { vendor: sym.defaultVendor, mgmt_ip: "", ...(sym.simulated ? { simulated: true } : {}) };
 }

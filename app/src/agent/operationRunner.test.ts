@@ -4,10 +4,11 @@ import { realDeviceTargets } from "./operationRunner";
 import { fakeRunner, ok, type FakeRunnerOptions } from "./fakeRunner";
 
 const DEVICES = [
-  { name: "sim1", vendor: "fake" },
-  { name: "sim2", vendor: "fake" },
+  { name: "sim1", vendor: "vyos", simulated: true },
+  { name: "sim2", vendor: "vpcs", simulated: true },
   { name: "r1", vendor: "vyos" },
   { name: "win1", vendor: "windows" },
+  { name: "vsim", vendor: "vyos", simulated: true },
 ];
 
 const fakes = (over: FakeRunnerOptions = {}) =>
@@ -265,5 +266,52 @@ describe("realDeviceTargets", () => {
     const batches = [{ device: "SIM1" }, { device: "r1" }, { device: "r1" }, { device: "ghost" }];
     expect(realDeviceTargets(batches, DEVICES)).toEqual(["r1", "ghost"]);
     expect(realDeviceTargets([{ device: "sim1" }, { device: "sim2" }], DEVICES)).toEqual([]);
+    expect(realDeviceTargets([{ device: "VSIM" }], DEVICES)).toEqual([]);
+  });
+});
+
+describe("Simulated devices", () => {
+  it("store a committed configuration on the Node, under its canonical name", async () => {
+    const saved: [string, string[]][] = [];
+    const { runner } = fakes({
+      answer: (b) => ({ ...ok(b), device: "vsim", sim_config: ["set system host-name 'x'"] }),
+      saveSimConfig: (d, c) => saved.push([d, c]),
+    });
+    await runner.run(op([config("VSIM")]));
+    expect(saved).toEqual([["vsim", ["set system host-name 'x'"]]]);
+  });
+
+  it("show the path of the last probe in a Batch", async () => {
+    const shown: string[] = [];
+    const path = (destination: string) => ({
+      source: "vsim", destination, command: "ping", reverse: null,
+      forward: { hops: [], outcome: "reached" as const, at: "x", outside: null },
+    });
+    const { runner } = fakes({
+      answer: (b) => ({
+        ...ok(b),
+        results: [
+          { command: "ping 1", output: "", truncated: false, duration_ms: 1, sim_path: path("10.0.0.1") },
+          { command: "show ip route", output: "", truncated: false, duration_ms: 1 },
+          { command: "ping 2", output: "", truncated: false, duration_ms: 1, sim_path: path("10.0.0.2") },
+        ],
+      }),
+      showSimPath: (p) => shown.push(p.destination),
+    });
+    await runner.run(op([show("vsim")]));
+    expect(shown).toEqual(["10.0.0.2"]);
+  });
+
+  it("don't store a configuration into a document opened since the run started", async () => {
+    const saved: string[] = [];
+    const { runner, doc } = fakes({
+      answer: (b) => {
+        doc.loadSeq += 1;
+        return { ...ok(b), sim_config: ["set system host-name 'x'"] };
+      },
+      saveSimConfig: (d) => saved.push(d),
+    });
+    await runner.run(op([config("vsim")]));
+    expect(saved).toEqual([]);
   });
 });

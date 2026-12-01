@@ -37,14 +37,12 @@ export interface VendorGroup {
 
 /** The OS dropdown for a Kind, in groups: the OSes that suit it first (host
  *  OSes for an End host, network OSes otherwise), then every other one. Nothing
- *  is hidden, so an unusual image can still be described. `fake` (Simulated)
- *  belongs to no group; the dropdown lists it on its own, first. */
+ *  is hidden, so an unusual image can still be described. */
 export function vendorGroupsForKind(vendors: string[], kind: string): VendorGroup[] {
   const hostFits = KIND_HOST_VENDORS[kind];
   const fits = hostFits ? (v: string) => hostFits.includes(v) : (v: string) => !HOST_VENDORS.includes(v);
-  const real = vendors.filter((v) => v !== "fake");
   return [
-    { label: hostFits ? "Host OS" : "Network OS", vendors: real.filter(fits) },
-    { label: "Other OSes", vendors: real.filter((v) => !fits(v)) },
+    { label: hostFits ? "Host OS" : "Network OS", vendors: vendors.filter(fits) },
+    { label: "Other OSes", vendors: vendors.filter((v) => !fits(v)) },
   ].filter((g) => g.vendors.length > 0);
 }

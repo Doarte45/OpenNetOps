@@ -1,0 +1,272 @@
+{
+ "about": "Real VPCS 0.8.4 and VyOS (2026.02 rolling) on GNS3, 2026-12-01: R1 eth0 -- SW1 (GNS3 Ethernet switch) -- PC1, PC2; R1 eth1 -- PC3. Each scenario lists the stored configurations at capture time and what each command printed. Commands that change the configuration are in `changes`, run from the scenario's state.",
+ "scenarios": {
+  "all-configured": {
+   "configs": {
+    "R1": [
+     "set interfaces ethernet eth0 address '10.0.1.1/24'",
+     "set interfaces ethernet eth1 address '10.0.2.1/24'"
+    ],
+    "PC1": [
+     "ip 10.0.1.10 10.0.1.1 24"
+    ],
+    "PC2": [
+     "ip 10.0.1.11 10.0.1.1 24"
+    ],
+    "PC3": [
+     "ip 10.0.2.10 10.0.2.1 24"
+    ]
+   },
+   "captures": [
+    {
+     "device": "PC1",
+     "command": "show ip",
+     "output": "\nNAME        : PC1[1]\nIP/MASK     : 10.0.1.10/24\nGATEWAY     : 10.0.1.1\nDNS         : \nMAC         : 00:50:79:66:68:00\nLPORT       : 10008\nRHOST:PORT  : 127.0.0.1:10009\nMTU         : 1500\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.1.11 -c 3",
+     "output": "\n84 bytes from 10.0.1.11 icmp_seq=1 ttl=64 time=0.411 ms\n84 bytes from 10.0.1.11 icmp_seq=2 ttl=64 time=0.466 ms\n84 bytes from 10.0.1.11 icmp_seq=3 ttl=64 time=0.617 ms\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.1.1 -c 2",
+     "output": "\n84 bytes from 10.0.1.1 icmp_seq=1 ttl=64 time=0.473 ms\n84 bytes from 10.0.1.1 icmp_seq=2 ttl=64 time=0.758 ms\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.2.10 -c 3",
+     "output": "\n84 bytes from 10.0.2.10 icmp_seq=1 ttl=63 time=1.325 ms\n84 bytes from 10.0.2.10 icmp_seq=2 ttl=63 time=1.107 ms\n84 bytes from 10.0.2.10 icmp_seq=3 ttl=63 time=1.195 ms\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.1.99 -c 2",
+     "output": "\nhost (10.0.1.99) not reachable\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 8.8.8.8 -c 2",
+     "output": "\n*10.0.1.1 icmp_seq=1 ttl=64 time=0.582 ms (ICMP type:3, code:0, Destination network unreachable)\n*10.0.1.1 icmp_seq=2 ttl=64 time=0.850 ms (ICMP type:3, code:0, Destination network unreachable)\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.2.10",
+     "output": "\n84 bytes from 10.0.2.10 icmp_seq=1 ttl=63 time=0.989 ms\n84 bytes from 10.0.2.10 icmp_seq=2 ttl=63 time=1.284 ms\n84 bytes from 10.0.2.10 icmp_seq=3 ttl=63 time=1.018 ms\n84 bytes from 10.0.2.10 icmp_seq=4 ttl=63 time=1.325 ms\n84 bytes from 10.0.2.10 icmp_seq=5 ttl=63 time=1.243 ms\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "trace 10.0.2.10",
+     "output": "trace to 10.0.2.10, 8 hops max, press Ctrl+C to stop\n 1   10.0.1.1   0.633 ms  0.365 ms  0.357 ms\n 2   *10.0.2.10   0.722 ms (ICMP type:3, code:3, Destination port unreachable)\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "trace 8.8.8.8 -m 4",
+     "output": "trace to 8.8.8.8, 4 hops max, press Ctrl+C to stop\n 1   *10.0.1.1   0.819 ms (ICMP type:3, code:0, Destination network unreachable)  *\n 2     *  *  *\n 3     *  *  *\n 4     *  *  *\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "show",
+     "output": "\nNAME   IP/MASK              GATEWAY           MAC                LPORT  RHOST:PORT\nPC1    10.0.1.10/24         10.0.1.1          00:50:79:66:68:00  10008  127.0.0.1:10009\n       fe80::250:79ff:fe66:6800/64\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "frobnicate",
+     "output": "Bad command: \"frobnicate\". Use ? for help.\n\n\n"
+    },
+    {
+     "device": "R1",
+     "command": "ping 10.0.1.10 count 2",
+     "output": "PING 10.0.1.10 (10.0.1.10) 56(84) bytes of data.\n64 bytes from 10.0.1.10: icmp_seq=1 ttl=64 time=1.95 ms\n64 bytes from 10.0.1.10: icmp_seq=2 ttl=64 time=0.771 ms\n\n--- 10.0.1.10 ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss, time 1002ms\nrtt min/avg/max/mdev = 0.771/1.358/1.945/0.587 ms\n"
+    },
+    {
+     "device": "R1",
+     "command": "show interfaces",
+     "output": "Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\nInterface    IP Address    MAC                VRF        MTU  S/L    Description\n-----------  ------------  -----------------  -------  -----  -----  -------------\neth0         10.0.1.1/24   0c:06:ad:80:00:00  default   1500  u/u\neth1         10.0.2.1/24   0c:06:ad:80:00:01  default   1500  u/u\neth2         -             0c:06:ad:80:00:02  default   1500  u/D\neth3         -             0c:06:ad:80:00:03  default   1500  u/D\nlo           127.0.0.1/8   00:00:00:00:00:00  default  65536  u/u\n             ::1/128\n"
+    },
+    {
+     "device": "PC1",
+     "command": "save",
+     "output": "Saving startup configuration to startup.vpc\n.  done\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.1.10 -c 1",
+     "output": "\n10.0.1.10 icmp_seq=1 ttl=64 time=0.001 ms\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "show version",
+     "output": "\nWelcome to Virtual PC Simulator, version 0.8.4\nDedicated to Daling.\nBuild time: Sep  2 2026 13:03:00\nCopyright (c) 2007-2015, Paul Meng (mirnshi@gmail.com)\nAll rights reserved.\n\nVPCS is free software, distributed under the terms of the \"BSD\" licence.\nSource code and license can be found at vpcs.sf.net.\nFor more information, please visit wiki.freecode.com.cn.\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.2.99 -c 2",
+     "output": "\n10.0.2.99 icmp_seq=1 timeout\n10.0.2.99 icmp_seq=2 timeout\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "trace 10.0.2.99 -m 3",
+     "output": "trace to 10.0.2.99, 3 hops max, press Ctrl+C to stop\n 1   10.0.1.1   0.671 ms  0.324 ms  0.323 ms\n 2     *  *  *\n 3   *10.0.1.1   58.755 ms (ICMP type:3, code:1, Destination host unreachable)\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "trace 10.0.1.11",
+     "output": "trace to 10.0.1.11, 8 hops max, press Ctrl+C to stop\n 1   *10.0.1.11   0.374 ms (ICMP type:3, code:3, Destination port unreachable)\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ping 10.0.1.1",
+     "output": "\n84 bytes from 10.0.1.1 icmp_seq=1 ttl=64 time=0.681 ms\n84 bytes from 10.0.1.1 icmp_seq=2 ttl=64 time=0.727 ms\n84 bytes from 10.0.1.1 icmp_seq=3 ttl=64 time=0.783 ms\n84 bytes from 10.0.1.1 icmp_seq=4 ttl=64 time=0.748 ms\n84 bytes from 10.0.1.1 icmp_seq=5 ttl=64 time=0.859 ms\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "show ip all",
+     "output": "\nNAME   IP/MASK              GATEWAY           MAC                DNS\nPC1    10.0.1.10/24         10.0.1.1          00:50:79:66:68:00  \n\n\n"
+    }
+   ],
+   "changes": [
+    {
+     "device": "PC1",
+     "command": "ip 10.0.1.10/24 10.0.1.1",
+     "output": "\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ip 10.0.1.300/24",
+     "output": "Invalid address\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "ip 10.0.1.10/24 10.0.9.1",
+     "output": "not same subnet\n\n\n"
+    },
+    {
+     "device": "PC3",
+     "command": "clear ip",
+     "output": "IPv4 address/mask, gateway, DNS, and DHCP cleared\n\n\n"
+    }
+   ]
+  },
+  "pc2-no-gateway": {
+   "configs": {
+    "R1": [
+     "set interfaces ethernet eth0 address '10.0.1.1/24'",
+     "set interfaces ethernet eth1 address '10.0.2.1/24'"
+    ],
+    "PC1": [
+     "ip 10.0.1.10 10.0.1.1 24"
+    ],
+    "PC2": [
+     "ip 10.0.1.11 24"
+    ],
+    "PC3": [
+     "ip 10.0.2.10 10.0.2.1 24"
+    ]
+   },
+   "captures": [
+    {
+     "device": "PC2",
+     "command": "ping 10.0.2.10 -c 1",
+     "output": "\nNo gateway found\n\n\n"
+    }
+   ],
+   "changes": [
+    {
+     "device": "PC2",
+     "command": "ip 10.0.1.11/24",
+     "output": "Checking for duplicate address...\nPC2 : 10.0.1.11 255.255.255.0\n\n\n"
+    },
+    {
+     "device": "PC2",
+     "command": "ip 10.0.1.11 255.255.255.0 10.0.1.1",
+     "output": "Checking for duplicate address...\nPC2 : 10.0.1.11 255.255.255.0 gateway 10.0.1.1\n\n\n"
+    }
+   ]
+  },
+  "pc3-no-gateway": {
+   "configs": {
+    "R1": [
+     "set interfaces ethernet eth0 address '10.0.1.1/24'",
+     "set interfaces ethernet eth1 address '10.0.2.1/24'"
+    ],
+    "PC1": [
+     "ip 10.0.1.10 10.0.1.1 24"
+    ],
+    "PC2": [
+     "ip 10.0.1.11 10.0.1.1 24"
+    ],
+    "PC3": [
+     "ip 10.0.2.10 24"
+    ]
+   },
+   "captures": [
+    {
+     "device": "PC1",
+     "command": "ping 10.0.2.10 -c 2",
+     "output": "\n10.0.2.10 icmp_seq=1 timeout\n10.0.2.10 icmp_seq=2 timeout\n\n\n"
+    },
+    {
+     "device": "PC1",
+     "command": "trace 10.0.2.10 -m 3",
+     "output": "trace to 10.0.2.10, 3 hops max, press Ctrl+C to stop\n 1   10.0.1.1   0.618 ms  0.433 ms  0.344 ms\n 2     *  *  *\n 3     *  *  *\n\n\n"
+    }
+   ]
+  },
+  "pc3-no-address": {
+   "configs": {
+    "R1": [
+     "set interfaces ethernet eth0 address '10.0.1.1/24'",
+     "set interfaces ethernet eth1 address '10.0.2.1/24'"
+    ],
+    "PC1": [
+     "ip 10.0.1.10 10.0.1.1 24"
+    ],
+    "PC2": [
+     "ip 10.0.1.11 10.0.1.1 24"
+    ],
+    "PC3": []
+   },
+   "captures": [
+    {
+     "device": "PC3",
+     "command": "show ip",
+     "output": "\nNAME        : PC3[1]\nIP/MASK     : 0.0.0.0/0\nGATEWAY     : 0.0.0.0\nDNS         : \nMAC         : 00:50:79:66:68:02\nLPORT       : 10020\nRHOST:PORT  : 127.0.0.1:10021\nMTU         : 1500\n\n\n"
+    },
+    {
+     "device": "PC3",
+     "command": "ping 10.0.2.1 -c 1",
+     "output": "\n10.0.2.1 icmp_seq=1 timeout\n\n\n"
+    },
+    {
+     "device": "PC3",
+     "command": "trace 10.0.2.1",
+     "output": "trace to 10.0.2.1, 8 hops max, press Ctrl+C to stop\n 1     *  *  *\n 2     *  *  *\n 3     *  *  *\n 4     *  *  *\n 5     *  *  *\n 6     *  *  *\n 7     *  *  *\n 8     *  *  *\n\n\n"
+    }
+   ]
+  },
+  "duplicate": {
+   "configs": {
+    "R1": [
+     "set interfaces ethernet eth0 address '10.0.1.1/24'",
+     "set interfaces ethernet eth1 address '10.0.2.1/24'"
+    ],
+    "PC1": [
+     "ip 10.0.1.10 10.0.1.1 24"
+    ],
+    "PC2": [
+     "ip 10.0.1.11 10.0.1.1 24"
+    ],
+    "PC3": [
+     "ip 10.0.2.10 10.0.2.1 24"
+    ]
+   },
+   "changes": [
+    {
+     "device": "PC2",
+     "command": "ip 10.0.1.10/24 10.0.1.1",
+     "output": "Checking for duplicate address...\n10.0.1.10 is being used by MAC 00:50:79:66:68:00\nAddress not changed\n\n\n"
+    }
+   ]
+  }
+ }
+}

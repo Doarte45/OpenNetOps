@@ -7,6 +7,7 @@ import { useRuntimeStatus } from "../agent/runtimeStatusStore";
 import { useThreadActivity } from "../agent/threads";
 import { useCanvasHighlight } from "./canvasHighlight";
 import { useGns3 } from "../gns3/gns3Store";
+import { NodeSimPathBadge } from "./simPathLens";
 import { NodeLensDecor, NodeLensTag } from "../stateCheck/canvasLens";
 
 export type DeviceNodeData = {
@@ -117,7 +118,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceFlowNode>) {
           <span className={`gns3-run-badge ${gns3Status}`} aria-label={`GNS3 ${gns3Status}`} />
         )}
         <NodeLensDecor id={id} />
-        {data.status !== "ready" && data.status !== "fake" && data.status !== "diagram_only" && (
+        {data.status !== "ready" && data.status !== "simulated" && data.status !== "diagram_only" && (
           <span
             className={`readiness-dot ${statusClass(data.status)}`}
             aria-label={statusLabel(data.status)}
@@ -127,6 +128,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceFlowNode>) {
       </div>
       <div className="device-label">{data.name}</div>
       <NodeLensTag id={id} />
+      <NodeSimPathBadge id={id} />
     </div>
   );
 }

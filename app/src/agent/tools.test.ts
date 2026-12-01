@@ -11,7 +11,7 @@ function toolsWith(
   requestApproval: () => Promise<ApprovalDecision>,
   answer?: FakeRunnerOptions["answer"],
 ) {
-  const devices = [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }];
+  const devices = [{ name: "sim1", vendor: "vyos", mgmt_ip: "", tags: [], simulated: true as const }];
   const { runner, calls } = fakeRunner({ devices, isVaultUnlocked: () => true, requestApproval, answer });
   const tools = buildTools({
     sidecar: {} as never,
@@ -153,6 +153,48 @@ describe("generate_topology with image positions", () => {
     const plain = { ...sketch, nodes: sketch.nodes.map(({ position: _p, ...n }) => n) };
     await tools.find((t) => t.name === "generate_topology")!.execute("t", plain as never);
     expect(useTopology.getState().nodes).toHaveLength(12);
+  });
+});
+
+describe("Simulated devices from the agent's diagram tools", () => {
+  const netopsOf = (name: string) => useTopology.getState().nodes.find((n) => n.name === name)?.netops;
+  const addNodes = async (nodes: object[]) => {
+    useTopology.getState().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    await tools.find((t) => t.name === "add_nodes")!.execute("t", { nodes } as never);
+    return tools;
+  };
+
+  it("makes new routers and computers simulated, and switches unmanaged", async () => {
+    await addNodes([
+      { name: "R1", kind: "router" },
+      { name: "PC1", kind: "computer" },
+      { name: "SW1", kind: "switch" },
+      { name: "R2", kind: "router", vendor: "cisco_ios" },
+      { name: "R3", kind: "router", simulated: false },
+    ]);
+    expect(netopsOf("R1")).toMatchObject({ vendor: "vyos", simulated: true });
+    expect(netopsOf("PC1")).toMatchObject({ vendor: "vpcs", simulated: true });
+    expect(netopsOf("SW1")).toBeUndefined();
+    expect(netopsOf("R2")?.simulated).toBeUndefined();
+    expect(netopsOf("R3")).toMatchObject({ vendor: "vyos" });
+    expect(netopsOf("R3")?.simulated).toBeUndefined();
+  });
+
+  it("refuses to simulate an OS the Simulator can't stand in for", async () => {
+    const tools = await addNodes([{ name: "R2", kind: "router", vendor: "cisco_ios" }]);
+    const update = tools.find((t) => t.name === "update_node")!;
+    await expect(update.execute("t", { name: "R2", patch: { simulated: true } } as never)).rejects.toThrow(
+      /only VyOS and GNS3 VPCS can be simulated \(this is Cisco IOS\)/,
+    );
+    await update.execute("t", { name: "R2", patch: { vendor: "vyos", simulated: true } } as never);
+    expect(netopsOf("R2")).toMatchObject({ vendor: "vyos", simulated: true });
+  });
+
+  it("stops simulating a Device whose OS changes to one that can't be", async () => {
+    const tools = await addNodes([{ name: "R1", kind: "router" }]);
+    await tools.find((t) => t.name === "update_node")!.execute("t", { name: "R1", patch: { vendor: "cisco_ios" } } as never);
+    expect(netopsOf("R1")?.simulated).toBeUndefined();
   });
 });
 

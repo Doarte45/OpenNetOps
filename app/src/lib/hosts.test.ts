@@ -19,7 +19,7 @@ describe("isAutomatable", () => {
 });
 
 describe("vendorGroupsForKind", () => {
-  const vendors = ["fake", "cisco_ios", "vyos", "linux", "vpcs", "windows"];
+  const vendors = ["cisco_ios", "vyos", "linux", "vpcs", "windows"];
   it("groups host OSes first for a Computer, hiding nothing", () => {
     expect(vendorGroupsForKind(vendors, "computer")).toEqual([
       { label: "Host OS", vendors: ["linux", "vpcs", "windows"] },

@@ -42,7 +42,7 @@ export function ApprovalBubble({ request, onDecide }: Props) {
       {request.kind === "commands" ? (
         <>
           The agent wants to push the following config-mode commands. Review carefully —
-          these will be applied over SSH if you approve.
+          they change the devices if you approve.
           {request.batches.map((b, i) => (
             <div key={i}>
               <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8 }}>

@@ -30,10 +30,20 @@ devices in one call to run them in parallel.
   - Use the exact interface names from list_devices — naming differs by OS
     (GigabitEthernet0/0 on IOS, ge-0/0/0 on Junos, eth0 on Linux/VyOS,
     Ethernet1/1 on NX-OS).
-  - Devices with vendor "fake" are simulated: safe to experiment on, no
-    credentials needed. Every other device is a real or emulated (GNS3) device
-    reached over SSH or its serial console, and the app may ask the user to
-    unlock their credential vault first.
+  - Devices list_devices marks "simulated" are answered by the Simulator: a
+    model of the network built from each device's stored configuration and
+    the links. They need no credentials and are safe to experiment on. They
+    speak their real OS, so use its real commands; on VyOS a change only
+    takes effect with "commit" in the same batch. A line starting
+    "% [simulated]" means the Simulator doesn't model that command or
+    feature (it may well work on real gear): don't retry variants of it —
+    say so, and stick to what it models: interfaces, addresses, static
+    routes, OSPF (areas, ranges, stub/NSSA, redistribution, the usual
+    mismatches), ping, traceroute and the usual show commands. Simulated
+    OSPF converges at once: there are no timers to wait out. Every other device
+    is a real or emulated (GNS3) device reached over SSH or its serial
+    console, and the app may ask the user to unlock their credential vault
+    first.
   - A GNS3 node listed as stopped can't be reached — tell the user to start it
     (the inspector has a Start button) rather than retrying. A node that was
     just started may still be booting for a minute.

@@ -2,13 +2,16 @@ import type { OnopsNode } from "./topologyStore";
 import type { TopologyWarning } from "../lib/sidecar";
 import { isAutomatable } from "../lib/hosts";
 
+/** Kinds that are usually not Devices at all (GNS3's built-ins). */
+const UNMANAGED_KINDS = ["switch", "hub", "cloud", "nat"];
+
 /** Derived operational-readiness state for a single device node, used to draw
  *  the badge on the canvas and the summary in the inspector. Merges local
  *  field checks (vendor / mgmt_ip / credential_ref) with structured warnings
  *  returned by the sidecar's /topology validation. */
 export type ReadinessStatus =
   | "ready"
-  | "fake"
+  | "simulated"
   | "diagram_only"
   | "unconfigured"
   | "missing_vendor"
@@ -42,6 +45,7 @@ const STATUS_FROM_CODE: Record<string, ReadinessStatus> = {
   console_only_vendor: "missing_console",
   console_no_credential: "console_no_credential",
   diagram_only: "diagram_only",
+  simulation_unsupported: "unsupported_vendor",
 };
 
 const STATUS_PRIORITY: ReadinessStatus[] = [
@@ -55,7 +59,7 @@ const STATUS_PRIORITY: ReadinessStatus[] = [
   "console_no_credential",
   "unconfigured",
   "diagram_only",
-  "fake",
+  "simulated",
   "ready",
 ];
 
@@ -80,7 +84,7 @@ export function danglingCredentialMessage(ref: string): string {
  *  `knownRefs` is null while the vault is locked: then nothing is known. */
 export function hasDanglingCredential(node: OnopsNode, knownRefs: string[] | null): boolean {
   const ref = node.netops?.credential_ref;
-  return !!knownRefs && !!ref && node.netops?.vendor !== "fake" && !knownRefs.includes(ref);
+  return !!knownRefs && !!ref && !node.netops?.simulated && !knownRefs.includes(ref);
 }
 
 export function deriveReadiness(
@@ -102,10 +106,14 @@ export function deriveReadiness(
   const netops = node.netops;
   if (!netops || !netops.vendor) {
     status = "unconfigured";
-    reasons.push("No vendor selected — open the inspector to configure.");
-  } else if (netops.vendor === "fake") {
-    status = "fake";
-    reasons.push("Commands are answered locally — no SSH or credentials needed.");
+    reasons.push(
+      UNMANAGED_KINDS.includes(node.kind)
+        ? "Unmanaged — it joins everything linked to it. Pick an OS only if it is a managed device."
+        : "No vendor selected — open the inspector to configure.",
+    );
+  } else if (netops.simulated) {
+    status = "simulated";
+    reasons.push("Simulated — the Simulator answers its commands, so no address or credential is needed.");
   } else if (!isAutomatable(netops.vendor)) {
     // Not a problem to fix: the OS can't be automated yet, so there is
     // nothing to connect to (the backend's diagram_only info says the same).
@@ -160,7 +168,7 @@ export function deriveReadiness(
 
   const operable =
     status === "ready" ||
-    status === "fake" ||
+    status === "simulated" ||
     status === "invalid_mgmt_port" ||
     status === "console_no_credential";
 
@@ -171,7 +179,7 @@ export function statusLabel(status: ReadinessStatus): string {
   switch (status) {
     case "ready":
       return "Ready";
-    case "fake":
+    case "simulated":
       return "Simulated";
     case "diagram_only":
       return "Diagram only";

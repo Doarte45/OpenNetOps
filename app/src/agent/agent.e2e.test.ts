@@ -173,7 +173,7 @@ function setup(
   const agent = createAgent({
     sidecar: sidecar(),
     getTopology: () => ({
-      devices: [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }],
+      devices: [{ name: "sim1", vendor: "vyos", mgmt_ip: "", tags: [], simulated: true as const }],
       links: [],
       selected_devices: [],
     }),

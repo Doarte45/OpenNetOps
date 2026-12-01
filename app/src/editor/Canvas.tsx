@@ -118,7 +118,8 @@ import { TextNode, type TextFlowNode } from "./TextNode";
 import { applyDimensionChanges, pruneMeasured, type MeasuredSize } from "./measuredNodes";
 import { reuseStable } from "./stableFlowItems";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
-import { symbolByKind } from "./symbols";
+import { defaultNetops, symbolByKind } from "./symbols";
+import { SimPathOverlay } from "./simPathLens";
 import { nextInterfaceName } from "./interfaces";
 import {
   genId,
@@ -153,7 +154,7 @@ function pickLinkInterfaces(
       if (l.target === n.id && l.target_interface) out.push(l.target_interface);
       return out;
     });
-    return { name: nextInterfaceName(n.netops?.vendor ?? "fake", used) };
+    return { name: nextInterfaceName(n.netops?.vendor ?? "", used) };
   };
   const a = one(src);
   const b = one(tgt);
@@ -711,7 +712,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             "Connect, then use “Create in GNS3” in its inspector.",
         );
       }
-      addNode({ ...node, node_type: sym.nodeType, netops: { vendor: sym.defaultVendor, mgmt_ip: "" } });
+      addNode({ ...node, node_type: sym.nodeType, netops: defaultNetops(sym) });
       // After dropping a device, switch to select so the user can immediately
       // move/configure it without first reaching for the toolbar.
       setToolMode("select");
@@ -1168,11 +1169,9 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             style={{ width: 150, height: 96 }}
           />
         )}
-        {toolMode === "link" && linkSourceId && linkCursor && (
-          <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />
-        )}
+        {toolMode === "link" && linkSourceId && linkCursor && <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />}
       </ReactFlow>
-      {nodes.length > 0 && <LensControl />}
+      {nodes.length > 0 && <><LensControl /><SimPathOverlay /></>}
       {nodes.length === 0 && (
         <div className="canvas-empty-state">
           <div className="empty-card">

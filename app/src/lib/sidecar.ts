@@ -1,4 +1,5 @@
 import type { SidecarInfo } from "../types/api";
+import type { SimPath } from "./simPath";
 
 export type Mode = "show" | "config";
 
@@ -15,6 +16,8 @@ export interface CommandResult {
   output: string;
   truncated: boolean;
   duration_ms: number;
+  /** A simulated ping/traceroute's path, for the canvas. */
+  sim_path?: SimPath | null;
 }
 
 export interface BatchResult {
@@ -23,13 +26,15 @@ export interface BatchResult {
   ok: boolean;
   error: string | null;
   results: CommandResult[];
+  /** A Simulated device's new stored configuration, after a commit changed it. */
+  sim_config?: string[] | null;
 }
 
 export type WarningSeverity = "error" | "warning" | "info";
 
 /** One issue produced by the backend while ingesting a topology document.
  *  `error` = device not indexed; `warning` = indexed but unusable;
- *  `info` = informational (e.g. fake device). */
+ *  `info` = informational (e.g. a diagram-only OS). */
 export interface TopologyWarning {
   severity: WarningSeverity;
   code: string;

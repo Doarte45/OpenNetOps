@@ -6,6 +6,7 @@ import {
   type Edge,
   type EdgeProps,
 } from "@xyflow/react";
+import { useEdgeSimPath } from "./simPathLens";
 import { useEdgeLens } from "../stateCheck/canvasLens";
 
 export type DeviceEdgeData = {
@@ -55,6 +56,7 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceFlowEdge>) {
 
   const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
   const lens = useEdgeLens(id);
+  const simPath = useEdgeSimPath(id);
 
   // Edge direction (used by anchor, label projection, and sibling offsets).
   const dx = targetX - sourceX;
@@ -209,6 +211,7 @@ function DeviceEdgeImpl(props: EdgeProps<DeviceFlowEdge>) {
         />
       ))}
       <BaseEdge id={id} path={edgePath} style={baseStyle} markerEnd={markerEnd} />
+      {simPath && <path d={edgePath} className={`sim-path ${simPath.dir} ${simPath.flow}`} />}
       <EdgeLabelRenderer>
         {lens.chip && (
           <div

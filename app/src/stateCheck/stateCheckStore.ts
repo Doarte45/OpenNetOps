@@ -85,7 +85,6 @@ function isDevice(n: OnopsNode): boolean {
 function skipReason(n: OnopsNode): string | null {
   const vendor = n.netops?.vendor;
   if (!vendor) return "No OS set";
-  if (vendor === "fake") return "Simulated device";
   if (!STATE_CHECK_VENDORS.includes(vendor)) return `No state check for ${vendor} yet (VyOS only for now)`;
   const g = useGns3.getState();
   const st = n.gns3?.node_id && g.live ? g.status[n.gns3.node_id] : null;

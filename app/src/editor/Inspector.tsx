@@ -130,7 +130,7 @@ function NodeInspector({
   const [name, setName] = useState(node.name);
   useEffect(() => setName(node.name), [node.id, node.name]);
 
-  const netops = node.netops ?? { vendor: "fake", mgmt_ip: "" };
+  const netops = node.netops ?? { vendor: "", mgmt_ip: "" };
   const gns3 = node.gns3;
   const gns3Pending = !!gns3 && !gns3.node_id;
   const docLinked = useTopology((s) => !!s.gns3Link);
@@ -228,7 +228,7 @@ function NodeInspector({
         </button>
       </div>
 
-      {readiness.status !== "fake" && (
+      {readiness.status !== "simulated" && (
       <div className={`readiness-summary ${statusClass(readiness.status)}`}>
         <span className={`readiness-pill ${statusClass(readiness.status)}`}>
           <span className={`readiness-dot ${statusClass(readiness.status)}`} />
@@ -618,7 +618,7 @@ function CreateInGns3({ node, live }: { node: OnopsNode; live: boolean }) {
       netops: made.netops
         ? {
             ...made.netops,
-            vendor: node.netops?.vendor && node.netops.vendor !== "fake" ? node.netops.vendor : made.netops.vendor,
+            vendor: node.netops?.vendor && !node.netops.simulated ? node.netops.vendor : made.netops.vendor,
             credential_ref: node.netops?.credential_ref || made.netops.credential_ref,
             ...(node.netops?.tags ? { tags: node.netops.tags } : {}),
           }

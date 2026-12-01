@@ -15,6 +15,15 @@ const node = (netops: OnopsNode["netops"]): OnopsNode => ({
 const consoleNode = (vendor: string, credential_ref?: string) =>
   node({ vendor, mgmt_ip: "", transport: "console", console_host: "h", console_port: 5000, credential_ref });
 
+describe("diagram-only OS", () => {
+  it("is informational, not a problem to fix, and not operable", () => {
+    const warning = { severity: "info", code: "diagram_only", message: "X: diagram only.", node_name: "X" } as never;
+    const r = deriveReadiness(node({ vendor: "windows", mgmt_ip: "" }), [warning]);
+    expect(r).toMatchObject({ status: "diagram_only", operable: false });
+    expect(r.reasons).toHaveLength(1);
+  });
+});
+
 describe("console readiness", () => {
   it("needs no management IP, and a missing credential is soft where the console may have no login", () => {
     const r = deriveReadiness(consoleNode("cisco_ios"), []);

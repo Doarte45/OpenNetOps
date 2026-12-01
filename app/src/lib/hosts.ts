@@ -7,7 +7,16 @@
 export const HOST_KINDS = ["computer", "server"];
 
 /** Vendors that are host OSes rather than network OSes. */
-export const HOST_VENDORS = ["linux", "vpcs"];
+export const HOST_VENDORS = ["linux", "windows", "vpcs"];
+
+/** Vendors that can be drawn but not automated yet: no Operation may target
+ *  them. Mirrors DIAGRAM_ONLY_VENDORS in the backend's vendors.py. */
+export const DIAGRAM_ONLY_VENDORS = ["windows"];
+
+/** Whether commands can be sent to a Device with this Vendor. */
+export function isAutomatable(vendor: string | undefined): boolean {
+  return !DIAGRAM_ONLY_VENDORS.includes(vendor ?? "");
+}
 
 /** Whether a Device is an End host: a host Kind, or a host OS on any Kind
  *  (a GNS3 import may draw a Linux host as a router). */

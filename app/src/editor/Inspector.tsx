@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTopology, type NetopsConfig, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
 import { parseInterfaceName } from "./interfaces";
-import { consoleLoginRequired, deriveReadiness, statusClass, statusLabel } from "./readiness";
+import { deriveReadiness, statusClass, statusLabel } from "./readiness";
 import { symbolByKind } from "./symbols";
 import { normalizeColor } from "./colors";
 import { TextColorField } from "./TextColorField";
@@ -16,6 +16,7 @@ import { confirmGns3Removal, freeGns3Ports, getGns3Templates, isGns3Managed, nod
 import { templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
 import { vendorsForKind } from "../lib/hosts";
+import { ConnectionFields } from "./ConnectionFields";
 
 interface Props {
   vendors: string[];
@@ -25,6 +26,7 @@ interface Props {
 const VENDOR_LABELS: Record<string, string> = {
   fake: "Simulated",
   linux: "Linux",
+  windows: "Windows",
   cisco_ios: "Cisco IOS",
   cisco_xe: "Cisco IOS-XE",
   cisco_xr: "Cisco IOS-XR",
@@ -151,8 +153,6 @@ function NodeInspector({
   useEffect(() => setName(node.name), [node.id, node.name]);
 
   const netops = node.netops ?? { vendor: "fake", mgmt_ip: "" };
-  const fakeMode = netops.vendor === "fake";
-  const transport = netops.transport ?? "ssh";
   const gns3 = node.gns3;
   const gns3Pending = !!gns3 && !gns3.node_id;
   const docLinked = useTopology((s) => !!s.gns3Link);
@@ -356,106 +356,13 @@ function NodeInspector({
         ))}
       </select>
 
-      {fakeMode ? (
-        <div className="hint">
-          Simulated — commands are answered locally, so no address or credential is needed.
-        </div>
-      ) : (
-        <>
-          <div className="inspector-section">Connection</div>
-          <label className="first">Connect via</label>
-          <select
-            value={transport}
-            onChange={(e) => setNetops({ transport: e.target.value as "ssh" | "console" })}
-          >
-            <option value="console">Console (telnet)</option>
-            <option value="ssh" disabled={netops.vendor === "vpcs"}>
-              SSH to management IP
-            </option>
-          </select>
-          {transport === "console" ? (
-            <div className="field-grid">
-              <div>
-                <label>Console host</label>
-                <input
-                  value={netops.console_host ?? ""}
-                  onChange={(e) => setNetops({ console_host: e.target.value })}
-                  placeholder="GNS3 server address"
-                />
-              </div>
-              <div>
-                <label>Port</label>
-                <input
-                  type="number"
-                  value={netops.console_port ?? ""}
-                  onChange={(e) => setNetops({ console_port: Number(e.target.value) || undefined })}
-                  placeholder="5000"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="field-grid">
-              <div>
-                <label>Management IP</label>
-                <input
-                  value={netops.mgmt_ip ?? ""}
-                  onChange={(e) => setNetops({ mgmt_ip: e.target.value })}
-                  placeholder="10.0.0.1"
-                />
-              </div>
-              <div>
-                <label>Port</label>
-                <input
-                  type="number"
-                  value={netops.mgmt_port ?? 22}
-                  onChange={(e) => setNetops({ mgmt_port: Number(e.target.value) || 22 })}
-                />
-              </div>
-            </div>
-          )}
-          {gns3 && transport === "ssh" && (
-            <div className="hint">
-              SSH needs the device to have a reachable management address. Switch back to
-              console any time.
-            </div>
-          )}
-          <label>Credential</label>
-          <select
-            value={netops.credential_ref ?? ""}
-            onChange={(e) => setTemplateField("credential_ref", e.target.value)}
-          >
-            <option value="">
-              {transport === "console" && !consoleLoginRequired(netops.vendor)
-                ? "(none — console has no login)"
-                : "(none)"}
-            </option>
-            {netops.credential_ref && !credentialRefs.includes(netops.credential_ref) && (
-              // Assigned, but not in the list: the vault is locked, or the
-              // credential was deleted. Show it rather than "(none)".
-              <option value={netops.credential_ref}>
-                {netops.credential_ref}
-                {knownCredentialRefs ? " (not in vault)" : " (vault locked)"}
-              </option>
-            )}
-            {credentialRefs.map((ref) => (
-              <option key={ref} value={ref}>
-                {ref}
-              </option>
-            ))}
-          </select>
-          {!knownCredentialRefs ? (
-            <div className="hint">
-              The credential vault is locked — unlock it to see or change credentials.
-            </div>
-          ) : (
-            credentialRefs.length === 0 && (
-              <div className="hint">
-                No credentials yet. Open <strong>File → Manage credentials…</strong> to add one.
-              </div>
-            )
-          )}
-        </>
-      )}
+      <ConnectionFields
+        netops={netops}
+        gns3Linked={!!gns3}
+        credentialRefs={credentialRefs}
+        setNetops={setNetops}
+        setTemplateField={setTemplateField}
+      />
 
       <div className="inspector-section">
         Interfaces{" "}

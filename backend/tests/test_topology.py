@@ -1,6 +1,7 @@
 import pytest
 
 from opennetops_backend.topology import TopologyStore
+from opennetops_backend.vendors import supported_vendors
 
 
 def _doc(*nodes: dict) -> dict:
@@ -156,6 +157,7 @@ def test_get_unknown_name_still_raises() -> None:
         ({"vendor": "made_up", "mgmt_ip": "10.0.0.4", "credential_ref": "c"}, False, "unsupported_vendor"),
         ({"mgmt_ip": "10.0.0.5", "credential_ref": "c"}, False, "missing_vendor"),
         ({"vendor": "cisco_ios", "credential_ref": "c"}, True, "missing_mgmt_ip"),
+        ({"vendor": "windows", "mgmt_ip": "10.0.0.6"}, False, "diagram_only"),
     ],
 )
 def test_validation(netops: dict, indexed: bool, code: str) -> None:
@@ -167,6 +169,12 @@ def test_validation(netops: dict, indexed: bool, code: str) -> None:
     if not indexed:
         with pytest.raises(KeyError):
             store.get("R")
+
+
+def test_windows_is_diagram_only_not_unsupported() -> None:
+    _, warnings = TopologyStore().load(_doc({"name": "W", "netops": {"vendor": "windows"}}))
+    assert [(w.code, w.severity) for w in warnings] == [("diagram_only", "info")]
+    assert "windows" in supported_vendors()
 
 
 def test_lenient_fields_fall_back() -> None:

@@ -47,6 +47,9 @@ devices in one call to run them in parallel.
   - Vendor "vpcs" is a GNS3 Virtual PC (a "computer" node) with its own small CLI: "show ip",
     "ip <addr>/<len> <gateway>", "ping <host>", "trace <host>". It has no
     config mode; use mode "config" for commands that change it.
+  - Vendor "windows" is diagram-only for now: commands can't be run on it,
+    so don't try. Say so, and test from a Linux/VPCS host or the network
+    devices instead.
   - After a config change, confirm it took effect with a quick show command
     when that's cheap, and say plainly if a device returned an error — don't
     report success you haven't seen.

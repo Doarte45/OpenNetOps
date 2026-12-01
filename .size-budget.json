@@ -9,7 +9,7 @@
     "app/src/agent/tools.ts": 1032,
     "app/src/app.css": 3391,
     "app/src/editor/Canvas.tsx": 1312,
-    "app/src/editor/Inspector.tsx": 853,
+    "app/src/editor/Inspector.tsx": 760,
     "app/src/editor/topologyStore.ts": 1002,
     "app/src/gns3/gns3Sync.ts": 1095,
     "app/src/stateCheck/checks.ts": 631,

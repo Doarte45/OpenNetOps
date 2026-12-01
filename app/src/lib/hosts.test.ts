@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEndHost, vendorsForKind } from "./hosts";
+import { isAutomatable, isEndHost, vendorsForKind } from "./hosts";
 
 describe("isEndHost", () => {
   it("counts host Kinds and host OSes", () => {
@@ -7,6 +7,14 @@ describe("isEndHost", () => {
     expect(isEndHost("computer", undefined)).toBe(true);
     expect(isEndHost("router", "linux")).toBe(true);
     expect(isEndHost("router", "vyos")).toBe(false);
+  });
+});
+
+describe("isAutomatable", () => {
+  it("is false only for diagram-only OSes", () => {
+    expect(isAutomatable("windows")).toBe(false);
+    expect(isAutomatable("linux")).toBe(true);
+    expect(isAutomatable(undefined)).toBe(true);
   });
 });
 

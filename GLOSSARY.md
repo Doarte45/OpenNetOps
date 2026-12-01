@@ -20,7 +20,7 @@ What a **Device** is on the **Topology**: its icon and role (router, switch, **C
 _Avoid_: type, symbol
 
 **Computer**:
-The **Kind** for an end user's machine. Its **Vendor** is a host OS: `linux`, or `vpcs` for a GNS3 Virtual PC.
+The **Kind** for an end user's machine. Its **Vendor** is a host OS: `linux`, `windows`, or `vpcs` for a GNS3 Virtual PC.
 _Avoid_: PC, VPCS (as a **Kind**)
 
 **Server**:
@@ -29,6 +29,9 @@ The **Kind** for a machine that hosts services for others. Same **Vendors** as a
 **End host**:
 A **Device** whose **Kind** is **Computer** or **Server**, or whose **Vendor** is a host OS. A **State check** never checks one.
 _Avoid_: client, endpoint
+
+**Diagram-only**:
+Said of a **Vendor** that can be drawn but not automated yet (`windows`): no **Operation** may target it.
 
 **Simulated device**:
 A **Device** whose **Vendor** is `fake`; it answers commands without a real connection and never needs the **Vault**.

@@ -20,8 +20,8 @@ const DESCRIPTION: Record<string, string> = {
   firewall: "Stateful filtering",
   asa: "Cisco ASA appliance",
   nat: "Address translation",
-  computer: "End host: Linux or VPCS",
-  server: "Server: Linux",
+  computer: "End host: Linux, Windows or VPCS",
+  server: "Server: Linux or Windows",
   cloud: "External network",
 };
 

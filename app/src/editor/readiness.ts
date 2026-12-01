@@ -1,5 +1,6 @@
 import type { OnopsNode } from "./topologyStore";
 import type { TopologyWarning } from "../lib/sidecar";
+import { isAutomatable } from "../lib/hosts";
 
 /** Derived operational-readiness state for a single device node, used to draw
  *  the badge on the canvas and the summary in the inspector. Merges local
@@ -8,6 +9,7 @@ import type { TopologyWarning } from "../lib/sidecar";
 export type ReadinessStatus =
   | "ready"
   | "fake"
+  | "diagram_only"
   | "unconfigured"
   | "missing_vendor"
   | "missing_ip"
@@ -39,6 +41,7 @@ const STATUS_FROM_CODE: Record<string, ReadinessStatus> = {
   missing_console: "missing_console",
   console_only_vendor: "missing_console",
   console_no_credential: "console_no_credential",
+  diagram_only: "diagram_only",
 };
 
 const STATUS_PRIORITY: ReadinessStatus[] = [
@@ -51,6 +54,7 @@ const STATUS_PRIORITY: ReadinessStatus[] = [
   "invalid_mgmt_port",
   "console_no_credential",
   "unconfigured",
+  "diagram_only",
   "fake",
   "ready",
 ];
@@ -102,6 +106,11 @@ export function deriveReadiness(
   } else if (netops.vendor === "fake") {
     status = "fake";
     reasons.push("Commands are answered locally — no SSH or credentials needed.");
+  } else if (!isAutomatable(netops.vendor)) {
+    // Not a problem to fix: the OS can't be automated yet, so there is
+    // nothing to connect to (the backend's diagram_only info says the same).
+    status = "diagram_only";
+    reasons.push("Diagram only — commands can't be run on this OS yet.");
   } else if ((netops.transport ?? "ssh") === "console") {
     // Console: no management IP needed, and the credential is optional (the
     // console may not ask for a login); the backend flags it as info.
@@ -136,7 +145,7 @@ export function deriveReadiness(
 
   for (const w of nodeWarnings) {
     // Covered by the local check above, with wording for the inspector.
-    if (w.code === "console_no_credential") continue;
+    if (w.code === "console_no_credential" || w.code === "diagram_only") continue;
     if (w.code === "missing_credential" && (netops?.transport ?? "ssh") === "console") continue;
     const mapped = STATUS_FROM_CODE[w.code];
     if (mapped) status = pickWorst(status, mapped);
@@ -164,6 +173,8 @@ export function statusLabel(status: ReadinessStatus): string {
       return "Ready";
     case "fake":
       return "Simulated";
+    case "diagram_only":
+      return "Diagram only";
     case "unconfigured":
       return "Unconfigured";
     case "missing_vendor":

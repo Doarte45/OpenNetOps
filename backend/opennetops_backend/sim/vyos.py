@@ -7,7 +7,7 @@ import ipaddress
 import re
 from typing import TYPE_CHECKING, Optional
 
-from . import probes, vyos_show
+from . import probes, vyos_ospf_show, vyos_show
 from .model import DeviceState
 from .vyos_config import (
     DEFAULTS,
@@ -93,8 +93,10 @@ def _op(world: "World", device: str, cmd: str) -> str:
     words = cmd.split()
     if not words:
         return ""
-    if re.search(r"\bshow ip ospf\b", cmd):
-        return "% OSPF is not enabled in vrf default"
+    ospf = _ospf_command(cmd)
+    if ospf is not None:
+        render = OSPF_COMMANDS.get(ospf)
+        return render(net, device) if render else UNSUPPORTED.format(cmd)
     if words[0] in CONFIG_WORDS:
         return f"\n  Invalid command: {words[0]} [{' '.join(words[1:2])}]\n"
     w = tuple(words)
@@ -103,7 +105,7 @@ def _op(world: "World", device: str, cmd: str) -> str:
     if w == ("show", "interfaces", "ethernet"):
         return vyos_show.show_interfaces_ethernet(net, device)
     if w[:3] == ("show", "ip", "route") and len(w) <= 4:
-        kind = {None: None, "connected": "C", "static": "S"}.get(w[3] if len(w) == 4 else None, "?")
+        kind = {None: None, "connected": "C", "static": "S", "ospf": "O"}.get(w[3] if len(w) == 4 else None, "?")
         if kind != "?":
             return vyos_show.show_ip_route(net, device, kind)
     if w == ("show", "configuration", "commands"):
@@ -146,6 +148,25 @@ def probe(world: "World", device: str, line: str) -> Optional[tuple[ipaddress.IP
     except ValueError:
         return None
     return parsed[0], source
+
+
+OSPF_COMMANDS = {
+    "show ip ospf": vyos_ospf_show.show_ip_ospf,
+    "show ip ospf json": vyos_ospf_show.show_ip_ospf_json,
+    "show ip ospf interface": vyos_ospf_show.show_ip_ospf_interface,
+    "show ip ospf interface json": vyos_ospf_show.show_ip_ospf_interface_json,
+    "show ip ospf neighbor": vyos_ospf_show.show_ip_ospf_neighbor,
+    "show ip ospf neighbor json": vyos_ospf_show.show_ip_ospf_neighbor_json,
+    "show ip ospf route": vyos_ospf_show.show_ip_ospf_route,
+}
+
+
+def _ospf_command(cmd: str) -> Optional[str]:
+    """A `show ip ospf ...` command, typed directly or through
+    `vtysh -c "..."`, as one normalized string; None for anything else."""
+    m = re.fullmatch(r"""vtysh\s+-c\s+(["'])(.*)\1""", cmd.strip())
+    inner = " ".join((m.group(2) if m else cmd).split())
+    return inner if inner.startswith("show ip ospf") else None
 
 
 def _probe(world: "World", device: str, w: tuple[str, ...]) -> str:

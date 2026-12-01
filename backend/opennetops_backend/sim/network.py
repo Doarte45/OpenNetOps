@@ -12,20 +12,29 @@ from dataclasses import dataclass, field, replace
 from ipaddress import IPv4Address, IPv4Network
 from typing import Literal, Optional
 
+from . import ospf_routes
 from .model import DeviceState, Iface, NextHop, Route, StaticRoute
+from .ospf import OspfRouter, build_routers
 
 Port = tuple[str, str]  # (device name, interface name)
 
 MAX_HOPS = 30
 
-# How FRR lists routes for the same prefix: local before connected.
-KIND_ORDER = {"L": 0, "C": 1, "K": 2, "S": 3}
+# How FRR lists routes for the same prefix: OSPF's own copy of a connected
+# network first, then local, connected, kernel, static.
+KIND_ORDER = {"O": -1, "L": 0, "C": 1, "K": 2, "S": 4}
 
 
 def _rank(r: Route) -> tuple[int, int]:
     """Selection preference: lower distance wins; between a connected and a
     local route for the same /32 (a loopback address), connected wins."""
     return (r.distance, 1 if r.kind == "L" else 0)
+
+
+@dataclass
+class OspfView:
+    routers: dict[str, OspfRouter]
+    routes: dict[str, list["ospf_routes.OspfRoute"]]
 
 
 @dataclass
@@ -41,6 +50,7 @@ class Network:
     _segment: dict[Port, int] = field(default_factory=dict, init=False)
     _members: dict[int, list[Port]] = field(default_factory=dict, init=False)
     _rib: dict[str, list[Route]] = field(default_factory=dict, init=False)
+    _ospf: Optional["OspfView"] = field(default=None, init=False)
 
     def __post_init__(self) -> None:
         # Segments (union-find): a Link joins its two ports, and a bridge
@@ -68,6 +78,16 @@ class Network:
             self._members.setdefault(seg, []).append(p)
 
     # ---- interfaces -----------------------------------------------------
+
+    def segment_of(self, device: str, iface: str) -> Optional[int]:
+        return self._segment.get((device, iface))
+
+    def ospf(self) -> "OspfView":
+        """Every OSPF router's neighbours and routes, computed once."""
+        if self._ospf is None:
+            routers = build_routers(self)
+            self._ospf = OspfView(routers, ospf_routes.compute(self, routers))
+        return self._ospf
 
     def linked(self, device: str, iface: str) -> bool:
         return (device, iface) in self._segment
@@ -120,6 +140,13 @@ class Network:
                     routes.append(Route(IPv4Network(f"{a.ip}/32"), "L", 0, nh))
                 else:
                     routes.append(Route(a.network, "K", 0, nh, active=False))
+        for o in self.ospf().routes.get(device, []):
+            # FRR lists equal-cost next hops by address.
+            ordered = sorted(o.hops, key=lambda h: (int(h[1]) if h[1] else -1, h[0]))
+            hops = tuple(NextHop(gw, iface) for iface, gw in ordered)
+            routes.append(
+                Route(o.prefix, "O", 110, hops, blackhole=o.discard, metric=o.cost, ospf_path=o.path)
+            )
         by_prefix: dict[IPv4Network, list[StaticRoute]] = {}
         for sr in state.static_routes:
             by_prefix.setdefault(sr.prefix, []).append(sr)

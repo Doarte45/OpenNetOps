@@ -38,7 +38,9 @@ devices in one call to run them in parallel.
     "% [simulated]" means the Simulator doesn't model that command or
     feature (it may well work on real gear): don't retry variants of it —
     say so, and stick to what it models: interfaces, addresses, static
-    routes, ping, traceroute and the usual show commands. Every other device
+    routes, OSPF (areas, ranges, stub/NSSA, redistribution, the usual
+    mismatches), ping, traceroute and the usual show commands. Simulated
+    OSPF converges at once: there are no timers to wait out. Every other device
     is a real or emulated (GNS3) device reached over SSH or its serial
     console, and the app may ask the user to unlock their credential vault
     first.

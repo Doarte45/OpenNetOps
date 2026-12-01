@@ -88,6 +88,11 @@ def _text(v: str) -> Optional[str]:
     return None if len(v) <= 256 else INVALID
 
 
+def _mtu(v: str) -> Optional[str]:
+    ok = re.fullmatch(r"\d+", v) and 68 <= int(v) <= 16000
+    return None if ok else OUT_OF_RANGE + SEP + "MTU must be between 68 and 16000"
+
+
 def _any(v: str) -> Optional[str]:
     return None
 
@@ -96,13 +101,19 @@ def _any(v: str) -> Optional[str]:
 # IPv6 address, say), as opposed to one VyOS itself refuses; and a refusal
 # VyOS prints without an explanation.
 UNSUPPORTED = "\0unsupported"
-INVALID = "\0invalid"
+# A refusal is "<first part>" + SEP + "<last line>": VyOS prints the first
+# part (an explanation, or nothing), then the last line where it usually
+# says "Invalid value". A plain message means "Error: <message>".
+SEP = "\x1f"
+INVALID = SEP + "Invalid value"
+OUT_OF_RANGE = "Number is not in any of allowed ranges"
 
 SCHEMA: list[tuple[Token, ...]] = [
     ("system", "host-name", Val(_hostname)),
     ("interfaces", "ethernet", Tag(_ethernet), "address", Val(_ipv4_cidr, multi=True)),
     ("interfaces", "ethernet", Tag(_ethernet), "description", Val(_text)),
     ("interfaces", "ethernet", Tag(_ethernet), "disable"),
+    ("interfaces", "ethernet", Tag(_ethernet), "mtu", Val(_mtu)),
     ("interfaces", "loopback", Tag(_loopback), "address", Val(_ipv4_cidr, multi=True)),
     ("interfaces", "loopback", Tag(_loopback), "description", Val(_text)),
     ("protocols", "static", "route", Tag(_ipv4_net), "next-hop", Tag(_ipv4_addr)),
@@ -199,12 +210,10 @@ def _match(path: Path, schema: Optional[list[tuple[Token, ...]]] = None) -> tupl
                     break
         if ok:
             return pattern
-    if bad == INVALID:
-        raise ConfigError("\n  \n  Invalid value\n  Value validation failed\n  Set failed")
     if bad:
-        raise ConfigError(
-            f"Error: {bad}\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed"
-        )
+        first, _, last = bad.partition(SEP) if SEP in bad else (f"Error: {bad}", "", "Invalid value")
+        lead = f"{first}\n  \n  \n  \n  " if first else "\n  \n  "
+        raise ConfigError(f"{lead}{last}\n  Value validation failed\n  Set failed")
     raise Unsupported()
 
 
@@ -406,6 +415,7 @@ def to_state(tree: ConfigTree, linked: list[str]) -> DeviceState:
             addresses=[ipaddress.IPv4Interface(a) for a in tree.values(base + ("address",))],
             admin_up=not tree.has(base + ("disable",)),
             description=tree.value(base + ("description",)) or "",
+            mtu=int(tree.value(base + ("mtu",)) or 1500),
         )
     lo = ("interfaces", "loopback", "lo")
     ifaces["lo"] = Iface(
@@ -429,6 +439,7 @@ def to_state(tree: ConfigTree, linked: list[str]) -> DeviceState:
         hostname=tree.value(("system", "host-name")) or "vyos",
         interfaces=ifaces,
         static_routes=routes,
+        ospf=to_ospf(tree, ifaces),
     )
 
 
@@ -436,3 +447,9 @@ def missing_interfaces(tree: ConfigTree, linked: list[str]) -> list[str]:
     """Ethernet interfaces the configuration names that the Device lacks."""
     have = ethernets(linked)
     return [n for n in tree.values(("interfaces", "ethernet")) if n not in have]
+
+
+# OSPF's schema lives in its own module, which builds on this one.
+from .vyos_ospf import OSPF_SCHEMA, to_ospf  # noqa: E402
+
+SCHEMA.extend(OSPF_SCHEMA)

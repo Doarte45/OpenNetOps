@@ -123,7 +123,8 @@ def _normalize_ip_json(text: str) -> list:
     return data
 
 
-CAPTURES = sorted(p for p in REAL.glob("*/*.txt"))
+# ospf/ belongs to test_sim_ospf.py's lab.
+CAPTURES = sorted(p for d in ("base", "edge") for p in (REAL / d).glob("*.txt"))
 
 
 @pytest.mark.parametrize("path", CAPTURES, ids=lambda p: f"{p.parent.name}/{p.stem}")

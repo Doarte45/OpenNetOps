@@ -15,6 +15,7 @@ class Iface:
     admin_up: bool = True
     description: str = ""
     loopback: bool = False
+    mtu: int = 1500
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,46 @@ class StaticRoute:
     blackhole: bool = False
 
 
+@dataclass(frozen=True)
+class OspfIface:
+    """OSPF on one interface. `area` is dotted (0.0.0.1)."""
+
+    area: str
+    cost: Optional[int] = None  # None: derived from the interface's bandwidth
+    priority: int = 1
+    hello: int = 10
+    dead: int = 40
+    network: Optional[str] = None  # "point-to-point", or None for the default
+    passive: bool = False
+    mtu_ignore: bool = False
+
+
+@dataclass(frozen=True)
+class OspfRange:
+    prefix: IPv4Network
+    cost: Optional[int] = None
+    advertise: bool = True
+
+
+@dataclass
+class OspfArea:
+    kind: str = "normal"  # "normal", "stub" or "nssa"
+    no_summary: bool = False
+    ranges: list[OspfRange] = field(default_factory=list)
+
+
+@dataclass
+class OspfConfig:
+    router_id: Optional[IPv4Address] = None
+    # Interface name → its OSPF settings, for every interface OSPF runs on
+    # (named directly, or matched by an area's network statement).
+    interfaces: dict[str, OspfIface] = field(default_factory=dict)
+    areas: dict[str, OspfArea] = field(default_factory=dict)
+    redistribute: frozenset[str] = frozenset()  # "connected", "static"
+    # default-information originate: (always, metric, metric-type), or None.
+    default_originate: Optional[tuple[bool, int, int]] = None
+
+
 @dataclass
 class DeviceState:
     hostname: str
@@ -32,6 +73,7 @@ class DeviceState:
     static_routes: list[StaticRoute] = field(default_factory=list)
     # Routers forward; hosts (a VPCS) drop traffic that isn't for them.
     forwarding: bool = True
+    ospf: Optional[OspfConfig] = None
 
 
 @dataclass(frozen=True)
@@ -66,3 +108,7 @@ class Route:
     active: bool = True
     # Won selection for its prefix.
     selected: bool = False
+    # OSPF routes: the metric shown, and the path type ("intra", "inter",
+    # "E1", "E2").
+    metric: int = 0
+    ospf_path: str = ""

@@ -275,7 +275,8 @@ export function parseOspfIfacesText(output: string): OspfIfaceFact[] | "not-runn
       name: head[1],
       area,
       ip: b.match(/Internet Address\s+(\d+\.\d+\.\d+\.\d+\/\d+)/)?.[1] ?? null,
-      cost: Number(b.match(/Cost:\s*(\d+)/)?.[1] ?? NaN) || null,
+      // A loopback's cost is 0, which is a cost, not a missing one.
+      cost: num(Number(b.match(/Cost:\s*(\d+)/)?.[1] ?? NaN)),
       state: b.match(/State\s+([\w-]+)/)?.[1] ?? null,
       passive: /Passive interface/i.test(b),
       mtu: Number(b.match(/MTU\s+(\d+)\s+bytes/)?.[1] ?? NaN) || null,

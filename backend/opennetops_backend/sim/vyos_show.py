@@ -48,7 +48,7 @@ def show_interfaces(net: Network, device: str) -> str:
     rows: list[list[str]] = []
     for i in net.states[device].interfaces.values():
         addrs = [str(a) for a in i.addresses] + (["::1/128"] if i.loopback else [])
-        mtu = "65536" if i.loopback else "1500"
+        mtu = "65536" if i.loopback else str(i.mtu)
         rows.append([i.name, addrs[0] if addrs else "-", mac(device, i), "default", mtu,
                      _state(net, device, i), i.description])
         rows.extend(["", a, "", "", "", "", ""] for a in addrs[1:])
@@ -117,7 +117,7 @@ def ip_json(net: Network, device: str) -> str:
                           "noprefixroute": True, **_FOREVER})
         entry = {
             "ifindex": n, "ifname": i.name, "flags": flags,
-            "mtu": 65536 if i.loopback else 1500,
+            "mtu": 65536 if i.loopback else i.mtu,
             "qdisc": "noqueue" if i.loopback else "fq_codel",
             "operstate": oper, "group": "default", "txqlen": 1000,
             "link_type": "loopback" if i.loopback else "ether",
@@ -165,11 +165,13 @@ def _route_lines(r: Route) -> list[str]:
     if r.kind == "K":
         iface = r.nexthops[0].iface
         return [f"K   {r.prefix} [0/0] is directly connected, {iface} inactive linkdown{_TAIL}"]
+    # Static and OSPF routes: "[distance/metric]", then one line per next hop.
+    dm = f"[{r.distance}/{r.metric}]"
     if r.blackhole:
-        return [f"S{sel}* {r.prefix} [1/0] unreachable (blackhole){_TAIL}"]
+        return [f"{r.kind}{sel}* {r.prefix} {dm} unreachable (blackhole){_TAIL}"]
     first = r.nexthops[0]
     fib = "*" if r.selected and not first.recursive else " "
-    lead = f"S{sel}{fib} {r.prefix} [{r.distance}/0] "
+    lead = f"{r.kind}{sel}{fib} {r.prefix} {dm} "
     col = len(lead)
     lines: list[str] = []
     for n, h in enumerate(r.nexthops):
@@ -186,7 +188,7 @@ def _route_lines(r: Route) -> list[str]:
 
 
 def show_ip_route(net: Network, device: str, kind: Optional[str] = None) -> str:
-    """FRR's `show ip route` (optionally only "C" or "S" routes)."""
+    """FRR's `show ip route` (optionally only "C", "S" or "O" routes)."""
     lines = [ROUTE_HEADER]
     for r in net.routes(device):
         if kind is None or r.kind == kind:

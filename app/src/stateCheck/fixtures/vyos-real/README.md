@@ -10,6 +10,8 @@ has four NICs (`eth0`–`eth3`). The password hash in
   static routes, an address on an unlinked NIC) and R3 loses its default
   route.
 - `config-errors.json`: what each refused configuration command prints.
+- `ospf/`: OSPF output from a second lab, four routers in two areas (see
+  `backend/tests/fixtures/ospf-real.json`, which holds all its captures).
 
 Two suites read these files: `vyos.real.test.ts` checks the app's VyOS parsers
 against them, and `backend/tests/test_sim.py` checks that the Simulator prints

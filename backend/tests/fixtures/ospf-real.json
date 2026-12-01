@@ -1,0 +1,712 @@
+{
+ "about": "Real VyOS 2026.02 rolling (FRR 10) on GNS3, 2026-12-01. R1-R4 as in configs; links: R1 eth0-R2 eth0, R2 eth1-R3 eth0 (area 1, p2p), R1 eth1-R4 eth0 (MTU mismatch), R3 eth1-R4 eth1 (area mismatch), R2 eth2-R4 eth2 (R4 passive), R3 eth2/eth3 on SW1, R1/R2/R4 eth3 on SW2. DR/BDR roles depend on which router came up first, so tests ignore them.",
+ "scenarios": {
+  "base": {
+   "configs": {
+    "R1": [
+     "set interfaces loopback lo address 1.1.1.1/32",
+     "set interfaces ethernet eth0 address 10.0.12.1/30",
+     "set interfaces ethernet eth1 address 10.0.14.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.1/24",
+     "set protocols ospf area 0 network 10.0.12.0/30",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 1.1.1.1/32",
+     "set protocols ospf parameters router-id 1.1.1.1",
+     "set protocols ospf default-information originate always",
+     "set system host-name R1"
+    ],
+    "R2": [
+     "set interfaces loopback lo address 2.2.2.2/32",
+     "set interfaces ethernet eth0 address 10.0.12.2/30",
+     "set interfaces ethernet eth1 address 10.0.23.1/30",
+     "set interfaces ethernet eth2 address 10.0.24.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.2/24",
+     "set protocols ospf interface eth0 area 0",
+     "set protocols ospf interface eth2 area 0",
+     "set protocols ospf interface eth3 area 0",
+     "set protocols ospf interface lo area 0",
+     "set protocols ospf interface eth1 area 1",
+     "set protocols ospf interface eth1 network point-to-point",
+     "set protocols ospf parameters router-id 2.2.2.2",
+     "set protocols ospf area 1 range 172.16.0.0/16",
+     "set system host-name R2"
+    ],
+    "R3": [
+     "set interfaces loopback lo address 3.3.3.3/32",
+     "set interfaces ethernet eth0 address 10.0.23.2/30",
+     "set interfaces ethernet eth1 address 10.0.34.1/30",
+     "set interfaces ethernet eth2 address 172.16.1.1/24",
+     "set interfaces ethernet eth3 address 172.16.2.1/24",
+     "set protocols ospf area 1 network 10.0.23.0/30",
+     "set protocols ospf area 1 network 10.0.34.0/30",
+     "set protocols ospf area 1 network 172.16.1.0/24",
+     "set protocols ospf area 1 network 172.16.2.0/24",
+     "set protocols ospf area 1 network 3.3.3.3/32",
+     "set protocols ospf interface eth0 network point-to-point",
+     "set protocols ospf parameters router-id 3.3.3.3",
+     "set protocols static route 192.168.33.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R3"
+    ],
+    "R4": [
+     "set interfaces loopback lo address 4.4.4.4/32",
+     "set interfaces ethernet eth0 address 10.0.14.2/30",
+     "set interfaces ethernet eth0 mtu 1400",
+     "set interfaces ethernet eth1 address 10.0.34.2/30",
+     "set interfaces ethernet eth2 address 10.0.24.2/30",
+     "set interfaces ethernet eth3 address 10.0.0.4/24",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.34.0/30",
+     "set protocols ospf area 0 network 10.0.24.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 4.4.4.4/32",
+     "set protocols ospf interface eth2 passive",
+     "set protocols ospf parameters router-id 4.4.4.4",
+     "set protocols static route 192.168.44.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R4"
+    ]
+   },
+   "captures": [
+    {
+     "device": "R1",
+     "command": "show ip ospf",
+     "output": " OSPF Routing Process, Router ID: 1.1.1.1\n Supports only single TOS (TOS0) routes\n This implementation conforms to RFC2328\n RFC1583Compatibility flag is disabled\n OpaqueCapability flag is disabled\n Initial SPF scheduling delay 200 millisec(s)\n Minimum hold time between consecutive SPFs 1000 millisec(s)\n Maximum hold time between consecutive SPFs 10000 millisec(s)\n Hold time multiplier is currently 1\n SPF algorithm last executed 8.473s ago\n Last SPF duration 124 usecs\n SPF timer is inactive\n LSA minimum interval 5000 msecs\n LSA minimum arrival 1000 msecs\n Write Multiplier set to 20 \n Refresh timer 10 secs\n Maximum multiple paths(ECMP) supported 256\n Administrative distance 110\n This router is an ASBR (injecting external routing information)\n Number of external LSA 3. Checksum Sum 0x00019e6f\n Number of opaque AS LSA 0. Checksum Sum 0x00000000\n Number of areas attached to this router: 1\n Area ID: 0.0.0.0 (Backbone)\n   Number of interfaces in this area: Total: 4, Active: 4\n   Number of fully adjacent neighbors in this area: 3\n   Area has no authentication\n   SPF algorithm executed 10 times\n   Number of LSA 10\n   Number of router LSA 3. Checksum Sum 0x0001b4df\n   Number of network LSA 2. Checksum Sum 0x0000e372\n   Number of summary LSA 4. Checksum Sum 0x000248f3\n   Number of ASBR summary LSA 1. Checksum Sum 0x0000a0a6\n   Number of NSSA LSA 0. Checksum Sum 0x00000000\n   Number of opaque link LSA 0. Checksum Sum 0x00000000\n   Number of opaque area LSA 0. Checksum Sum 0x00000000\n\n"
+    },
+    {
+     "device": "R1",
+     "command": "vtysh -c \"show ip ospf json\"",
+     "output": "{\n  \"routerId\":\"1.1.1.1\",\n  \"tosRoutesOnly\":true,\n  \"rfc2328Conform\":true,\n  \"spfScheduleDelayMsecs\":200,\n  \"holdtimeMinMsecs\":1000,\n  \"holdtimeMaxMsecs\":10000,\n  \"holdtimeMultplier\":1,\n  \"spfLastExecutedMsecs\":9149,\n  \"spfLastDurationMsecs\":0,\n  \"lsaMinIntervalMsecs\":5000,\n  \"lsaMinArrivalMsecs\":1000,\n  \"writeMultiplier\":20,\n  \"refreshTimerMsecs\":10000,\n  \"maximumPaths\":256,\n  \"preference\":110,\n  \"asbrRouter\":\"injectingExternalRoutingInformation\",\n  \"lsaExternalCounter\":3,\n  \"lsaExternalChecksum\":106095,\n  \"lsaAsopaqueCounter\":0,\n  \"lsaAsOpaqueChecksum\":0,\n  \"attachedAreaCounter\":1,\n  \"areas\":{\n    \"0.0.0.0\":{\n      \"backbone\":true,\n      \"areaIfTotalCounter\":4,\n      \"areaIfActiveCounter\":4,\n      \"nbrFullAdjacentCounter\":3,\n      \"authentication\":\"authenticationNone\",\n      \"spfExecutedCounter\":10,\n      \"lsaNumber\":10,\n      \"lsaRouterNumber\":3,\n      \"lsaRouterChecksum\":111839,\n      \"lsaNetworkNumber\":2,\n      \"lsaNetworkChecksum\":58226,\n      \"lsaSummaryNumber\":4,\n      \"lsaSummaryChecksum\":149747,\n      \"lsaAsbrNumber\":1,\n      \"lsaAsbrChecksum\":41126,\n      \"lsaNssaNumber\":0,\n      \"lsaNssaChecksum\":0,\n      \"lsaOpaqueLinkNumber\":0,\n      \"lsaOpaqueLinkChecksum\":0,\n      \"lsaOpaqueAreaNumber\":0,\n      \"lsaOpaqueAreaChecksum\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R1",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.12.1/30, Broadcast 10.0.12.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State Backup, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.12.2/30\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.12.1\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 0.024s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 1\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.14.1/30, Broadcast 10.0.14.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 1.1.1.1 Interface Address 10.0.14.1/30\n  Backup Designated Router (ID) 4.4.4.4, Interface Address 10.0.14.2\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 0.024s\n  Neighbor Count is 1, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 9\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.0.1/24, Broadcast 10.0.0.255, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State Backup, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.0.2/24\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.0.1\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 0.024s\n  Neighbor Count is 2, Adjacent neighbor count is 2\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 4\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 1.1.1.1/32, Broadcast 1.1.1.1, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    },
+    {
+     "device": "R1",
+     "command": "vtysh -c \"show ip ospf interface json\"",
+     "output": "{\n  \"interfaces\":{\n    \"eth0\":{\n      \"ifUp\":true,\n      \"ifIndex\":2,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.12.1\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.12.3\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"1.1.1.1\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Backup\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"2.2.2.2\",\n      \"drAddress\":\"10.0.12.2\",\n      \"bdrId\":\"1.1.1.1\",\n      \"bdrAddress\":\"10.0.12.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":9410,\n      \"nbrCount\":1,\n      \"nbrAdjacentCount\":1,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":1\n    },\n    \"eth1\":{\n      \"ifUp\":true,\n      \"ifIndex\":3,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.14.1\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.14.3\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"1.1.1.1\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"1.1.1.1\",\n      \"drAddress\":\"10.0.14.1\",\n      \"bdrId\":\"4.4.4.4\",\n      \"bdrAddress\":\"10.0.14.2\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":9410,\n      \"nbrCount\":1,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":9\n    },\n    \"eth3\":{\n      \"ifUp\":true,\n      \"ifIndex\":5,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.0.1\",\n      \"ipAddressPrefixlen\":24,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.0.255\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"1.1.1.1\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Backup\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"2.2.2.2\",\n      \"drAddress\":\"10.0.0.2\",\n      \"bdrId\":\"1.1.1.1\",\n      \"bdrAddress\":\"10.0.0.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":9410,\n      \"nbrCount\":2,\n      \"nbrAdjacentCount\":2,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":4\n    },\n    \"lo\":{\n      \"ifUp\":true,\n      \"ifIndex\":1,\n      \"mtuBytes\":65536,\n      \"bandwidthMbit\":0,\n      \"ifFlags\":\"<UP,LOWER_UP,LOOPBACK,RUNNING>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"1.1.1.1\",\n      \"ipAddressPrefixlen\":32,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"1.1.1.1\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"1.1.1.1\",\n      \"networkType\":\"LOOPBACK\",\n      \"cost\":0,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Loopback\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":0,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R1",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n2.2.2.2           1 Full/DR         1m37s             32.774s 10.0.12.2       eth0:10.0.12.1                       0     0     0\n4.4.4.4           1 Exchange/Backup 47.747s           32.252s 10.0.14.2       eth1:10.0.14.1                       1     0     0\n2.2.2.2           1 Full/DR         1m37s             32.774s 10.0.0.2        eth3:10.0.0.1                        0     0     0\n4.4.4.4           1 Full/DROther    1m21s             32.253s 10.0.0.4        eth3:10.0.0.1                        0     0     0\n"
+    },
+    {
+     "device": "R1",
+     "command": "vtysh -c \"show ip ospf neighbor json\"",
+     "output": "{\n  \"neighbors\":{\n    \"2.2.2.2\":[\n      {\n        \"nbrState\":\"Full\\/DR\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"DR\",\n        \"upTimeInMsec\":97793,\n        \"routerDeadIntervalTimerDueMsec\":32203,\n        \"upTime\":\"1m37s\",\n        \"deadTime\":\"32.203s\",\n        \"ifaceAddress\":\"10.0.12.2\",\n        \"ifaceName\":\"eth0:10.0.12.1\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      },\n      {\n        \"nbrState\":\"Full\\/DR\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"DR\",\n        \"upTimeInMsec\":97793,\n        \"routerDeadIntervalTimerDueMsec\":32203,\n        \"upTime\":\"1m37s\",\n        \"deadTime\":\"32.203s\",\n        \"ifaceAddress\":\"10.0.0.2\",\n        \"ifaceName\":\"eth3:10.0.0.1\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ],\n    \"4.4.4.4\":[\n      {\n        \"nbrState\":\"Exchange\\/Backup\",\n        \"nbrPriority\":1,\n        \"converged\":\"Exchange\",\n        \"role\":\"Backup\",\n        \"upTimeInMsec\":48318,\n        \"routerDeadIntervalTimerDueMsec\":31681,\n        \"upTime\":\"48.318s\",\n        \"deadTime\":\"31.681s\",\n        \"ifaceAddress\":\"10.0.14.2\",\n        \"ifaceName\":\"eth1:10.0.14.1\",\n        \"linkStateRetransmissionListCounter\":1,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      },\n      {\n        \"nbrState\":\"Full\\/DROther\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"DROther\",\n        \"upTimeInMsec\":81884,\n        \"routerDeadIntervalTimerDueMsec\":31682,\n        \"upTime\":\"1m21s\",\n        \"deadTime\":\"31.682s\",\n        \"ifaceAddress\":\"10.0.0.4\",\n        \"ifaceName\":\"eth3:10.0.0.1\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ]\n  }\n}"
+    },
+    {
+     "device": "R1",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO   1.1.1.1/32 [110/0] is directly connected, lo, weight 1, 00:02:42\nL * 1.1.1.1/32 is directly connected, lo, weight 1, 00:02:44\nC>* 1.1.1.1/32 is directly connected, lo, weight 1, 00:02:44\nO>* 2.2.2.2/32 [110/1] via 10.0.0.2, eth3, weight 1, 00:01:33\n  *                    via 10.0.12.2, eth0, weight 1, 00:01:33\nO>* 3.3.3.3/32 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:33\n  *                    via 10.0.12.2, eth0, weight 1, 00:01:33\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:01:17\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:02:42\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:02:44\nL>* 10.0.0.1/32 is directly connected, eth3, weight 1, 00:02:44\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:02:42\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:02:44\nL>* 10.0.12.1/32 is directly connected, eth0, weight 1, 00:02:44\nO   10.0.14.0/30 [110/1] is directly connected, eth1, weight 1, 00:02:42\nC>* 10.0.14.0/30 is directly connected, eth1, weight 1, 00:02:44\nL>* 10.0.14.1/32 is directly connected, eth1, weight 1, 00:02:44\nO>* 10.0.23.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:33\n  *                      via 10.0.12.2, eth0, weight 1, 00:01:33\nO>* 10.0.24.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:17\n  *                      via 10.0.0.4, eth3, weight 1, 00:01:17\n  *                      via 10.0.12.2, eth0, weight 1, 00:01:17\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:01:17\nO>* 172.16.0.0/16 [110/3] via 10.0.0.2, eth3, weight 1, 00:01:33\n  *                       via 10.0.12.2, eth0, weight 1, 00:01:33\nO>* 192.168.33.0/24 [110/20] via 10.0.0.2, eth3, weight 1, 00:01:32\n  *                          via 10.0.12.2, eth0, weight 1, 00:01:32\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:01:16"
+    },
+    {
+     "device": "R1",
+     "command": "show configuration commands | match ospf",
+     "output": "set protocols ospf area 0 network '10.0.12.0/30'\nset protocols ospf area 0 network '10.0.14.0/30'\nset protocols ospf area 0 network '10.0.0.0/24'\nset protocols ospf area 0 network '1.1.1.1/32'\nset protocols ospf default-information originate always\nset protocols ospf parameters router-id '1.1.1.1'"
+    },
+    {
+     "device": "R1",
+     "command": "show ip ospf route",
+     "output": "============ OSPF network routing table ============\nN    1.1.1.1/32            [0] area: 0.0.0.0\n                           directly attached to lo\nN    2.2.2.2/32            [1] area: 0.0.0.0\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\nN IA 3.3.3.3/32            [2] area: 0.0.0.0\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\nN    4.4.4.4/32            [1] area: 0.0.0.0\n                           via 10.0.0.4, eth3\nN    10.0.0.0/24           [1] area: 0.0.0.0\n                           directly attached to eth3\nN    10.0.12.0/30          [1] area: 0.0.0.0\n                           directly attached to eth0\nN    10.0.14.0/30          [1] area: 0.0.0.0\n                           directly attached to eth1\nN IA 10.0.23.0/30          [2] area: 0.0.0.0\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\nN    10.0.24.0/30          [2] area: 0.0.0.0\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\n                           via 10.0.0.4, eth3\nN    10.0.34.0/30          [2] area: 0.0.0.0\n                           via 10.0.0.4, eth3\nN IA 172.16.0.0/16         [3] area: 0.0.0.0\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\n\n============ OSPF router routing table =============\nR    2.2.2.2               [1] area: 0.0.0.0, ABR\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\nR    3.3.3.3            IA [2] area: 0.0.0.0, ASBR\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\nR    4.4.4.4               [1] area: 0.0.0.0, ASBR\n                           via 10.0.0.4, eth3\n\n============ OSPF external routing table ===========\nN E2 192.168.33.0/24       [2/20] tag: 0\n                           via 10.0.0.2, eth3\n                           via 10.0.12.2, eth0\nN E2 192.168.44.0/24       [1/20] tag: 0\n                           via 10.0.0.4, eth3\n\n"
+    },
+    {
+     "device": "R1",
+     "command": "show ip route ospf",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO   1.1.1.1/32 [110/0] is directly connected, lo, weight 1, 00:02:45\nO>* 2.2.2.2/32 [110/1] via 10.0.0.2, eth3, weight 1, 00:01:36\n  *                    via 10.0.12.2, eth0, weight 1, 00:01:36\nO>* 3.3.3.3/32 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:36\n  *                    via 10.0.12.2, eth0, weight 1, 00:01:36\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:01:20\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:02:45\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:02:45\nO   10.0.14.0/30 [110/1] is directly connected, eth1, weight 1, 00:02:45\nO>* 10.0.23.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:36\n  *                      via 10.0.12.2, eth0, weight 1, 00:01:36\nO>* 10.0.24.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:20\n  *                      via 10.0.0.4, eth3, weight 1, 00:01:20\n  *                      via 10.0.12.2, eth0, weight 1, 00:01:20\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:01:20\nO>* 172.16.0.0/16 [110/3] via 10.0.0.2, eth3, weight 1, 00:01:36\n  *                       via 10.0.12.2, eth0, weight 1, 00:01:36\nO>* 192.168.33.0/24 [110/20] via 10.0.0.2, eth3, weight 1, 00:01:35\n  *                          via 10.0.12.2, eth0, weight 1, 00:01:35\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:01:19"
+    },
+    {
+     "device": "R2",
+     "command": "show ip ospf",
+     "output": " OSPF Routing Process, Router ID: 2.2.2.2\n Supports only single TOS (TOS0) routes\n This implementation conforms to RFC2328\n RFC1583Compatibility flag is disabled\n OpaqueCapability flag is disabled\n Initial SPF scheduling delay 200 millisec(s)\n Minimum hold time between consecutive SPFs 1000 millisec(s)\n Maximum hold time between consecutive SPFs 10000 millisec(s)\n Hold time multiplier is currently 1\n SPF algorithm last executed 1m20s ago\n Last SPF duration 259 usecs\n SPF timer is inactive\n LSA minimum interval 5000 msecs\n LSA minimum arrival 1000 msecs\n Write Multiplier set to 20 \n Refresh timer 10 secs\n Maximum multiple paths(ECMP) supported 256\n Administrative distance 110\n This router is an ABR, ABR type is: Alternative Cisco\n Number of external LSA 3. Checksum Sum 0x00019e6f\n Number of opaque AS LSA 0. Checksum Sum 0x00000000\n Number of areas attached to this router: 2\n Area ID: 0.0.0.0 (Backbone)\n   Number of interfaces in this area: Total: 4, Active: 4\n   Number of fully adjacent neighbors in this area: 3\n   Area has no authentication\n   SPF algorithm executed 8 times\n   Number of LSA 9\n   Number of router LSA 3. Checksum Sum 0x0001b4df\n   Number of network LSA 2. Checksum Sum 0x0000e372\n   Number of summary LSA 3. Checksum Sum 0x00021101\n   Number of ASBR summary LSA 1. Checksum Sum 0x0000a0a6\n   Number of NSSA LSA 0. Checksum Sum 0x00000000\n   Number of opaque link LSA 0. Checksum Sum 0x00000000\n   Number of opaque area LSA 0. Checksum Sum 0x00000000\n\n Area ID: 0.0.0.1\n   Shortcutting mode: Default, S-bit consensus: no\n   Number of interfaces in this area: Total: 1, Active: 1\n   Number of fully adjacent neighbors in this area: 1\n   Area has no authentication\n   Number of full virtual adjacencies going through this area: 0\n   SPF algorithm executed 8 times\n   Number of LSA 11\n   Number of router LSA 2. Checksum Sum 0x0000e6d9\n   Number of network LSA 0. Checksum Sum 0x00000000\n   Number of summary LSA 7. Checksum Sum 0x0002defc\n   Number of ASBR summary LSA 2. Checksum Sum 0x00016f22\n   Number of NSSA LSA 0. Checksum Sum 0x00000000\n   Number of opaque link LSA 0. Checksum Sum 0x00000000\n   Number of opaque area LSA 0. Checksum Sum 0x00000000\n\n"
+    },
+    {
+     "device": "R2",
+     "command": "vtysh -c \"show ip ospf json\"",
+     "output": "{\n  \"routerId\":\"2.2.2.2\",\n  \"tosRoutesOnly\":true,\n  \"rfc2328Conform\":true,\n  \"spfScheduleDelayMsecs\":200,\n  \"holdtimeMinMsecs\":1000,\n  \"holdtimeMaxMsecs\":10000,\n  \"holdtimeMultplier\":1,\n  \"spfLastExecutedMsecs\":81679,\n  \"spfLastDurationMsecs\":0,\n  \"lsaMinIntervalMsecs\":5000,\n  \"lsaMinArrivalMsecs\":1000,\n  \"writeMultiplier\":20,\n  \"refreshTimerMsecs\":10000,\n  \"maximumPaths\":256,\n  \"preference\":110,\n  \"abrType\":\"Alternative Cisco\",\n  \"lsaExternalCounter\":3,\n  \"lsaExternalChecksum\":106095,\n  \"lsaAsopaqueCounter\":0,\n  \"lsaAsOpaqueChecksum\":0,\n  \"attachedAreaCounter\":2,\n  \"areas\":{\n    \"0.0.0.0\":{\n      \"backbone\":true,\n      \"areaIfTotalCounter\":4,\n      \"areaIfActiveCounter\":4,\n      \"nbrFullAdjacentCounter\":3,\n      \"authentication\":\"authenticationNone\",\n      \"spfExecutedCounter\":8,\n      \"lsaNumber\":9,\n      \"lsaRouterNumber\":3,\n      \"lsaRouterChecksum\":111839,\n      \"lsaNetworkNumber\":2,\n      \"lsaNetworkChecksum\":58226,\n      \"lsaSummaryNumber\":3,\n      \"lsaSummaryChecksum\":135425,\n      \"lsaAsbrNumber\":1,\n      \"lsaAsbrChecksum\":41126,\n      \"lsaNssaNumber\":0,\n      \"lsaNssaChecksum\":0,\n      \"lsaOpaqueLinkNumber\":0,\n      \"lsaOpaqueLinkChecksum\":0,\n      \"lsaOpaqueAreaNumber\":0,\n      \"lsaOpaqueAreaChecksum\":0\n    },\n    \"0.0.0.1\":{\n      \"shortcuttingMode\":\"Default\",\n      \"areaIfTotalCounter\":1,\n      \"areaIfActiveCounter\":1,\n      \"nbrFullAdjacentCounter\":1,\n      \"authentication\":\"authenticationNone\",\n      \"virtualAdjacenciesPassingCounter\":0,\n      \"spfExecutedCounter\":8,\n      \"lsaNumber\":11,\n      \"lsaRouterNumber\":2,\n      \"lsaRouterChecksum\":59097,\n      \"lsaNetworkNumber\":0,\n      \"lsaNetworkChecksum\":0,\n      \"lsaSummaryNumber\":7,\n      \"lsaSummaryChecksum\":188156,\n      \"lsaAsbrNumber\":2,\n      \"lsaAsbrChecksum\":93986,\n      \"lsaNssaNumber\":0,\n      \"lsaNssaChecksum\":0,\n      \"lsaOpaqueLinkNumber\":0,\n      \"lsaOpaqueLinkChecksum\":0,\n      \"lsaOpaqueAreaNumber\":0,\n      \"lsaOpaqueAreaChecksum\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R2",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.12.2/30, Broadcast 10.0.12.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.12.2/30\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.12.1\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 6.557s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 1\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.23.1/30, Broadcast 10.0.23.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type POINTOPOINT, Cost: 1\n  Transmit Delay is 1 sec, State Point-To-Point, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 6.557s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 1\neth2 is up\n  ifindex 4, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.24.1/30, Broadcast 10.0.24.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.24.1/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 6.557s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.0.2/24, Broadcast 10.0.0.255, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.0.2/24\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.0.1\n  Saved Network-LSA sequence number 0x80000002\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 6.557s\n  Neighbor Count is 2, Adjacent neighbor count is 2\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 4\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 2.2.2.2/32, Broadcast 2.2.2.2, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    },
+    {
+     "device": "R2",
+     "command": "vtysh -c \"show ip ospf interface json\"",
+     "output": "{\n  \"interfaces\":{\n    \"eth0\":{\n      \"ifUp\":true,\n      \"ifIndex\":2,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.12.2\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.12.3\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"2.2.2.2\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"2.2.2.2\",\n      \"drAddress\":\"10.0.12.2\",\n      \"bdrId\":\"1.1.1.1\",\n      \"bdrAddress\":\"10.0.12.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":5905,\n      \"nbrCount\":1,\n      \"nbrAdjacentCount\":1,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":1\n    },\n    \"eth1\":{\n      \"ifUp\":true,\n      \"ifIndex\":3,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.23.1\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.23.3\",\n      \"area\":\"0.0.0.1\",\n      \"routerId\":\"2.2.2.2\",\n      \"networkType\":\"POINTOPOINT\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Point-To-Point\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"mcastMemberOspfAllRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":5905,\n      \"nbrCount\":1,\n      \"nbrAdjacentCount\":1,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":1\n    },\n    \"eth2\":{\n      \"ifUp\":true,\n      \"ifIndex\":4,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.24.1\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.24.3\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"2.2.2.2\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"2.2.2.2\",\n      \"drAddress\":\"10.0.24.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":5905,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    },\n    \"eth3\":{\n      \"ifUp\":true,\n      \"ifIndex\":5,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.0.2\",\n      \"ipAddressPrefixlen\":24,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.0.255\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"2.2.2.2\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"2.2.2.2\",\n      \"drAddress\":\"10.0.0.2\",\n      \"bdrId\":\"1.1.1.1\",\n      \"bdrAddress\":\"10.0.0.1\",\n      \"networkLsaSequence\":2147483650,\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":5905,\n      \"nbrCount\":2,\n      \"nbrAdjacentCount\":2,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":4\n    },\n    \"lo\":{\n      \"ifUp\":true,\n      \"ifIndex\":1,\n      \"mtuBytes\":65536,\n      \"bandwidthMbit\":0,\n      \"ifFlags\":\"<UP,LOWER_UP,LOOPBACK,RUNNING>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"2.2.2.2\",\n      \"ipAddressPrefixlen\":32,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"2.2.2.2\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"2.2.2.2\",\n      \"networkType\":\"LOOPBACK\",\n      \"cost\":0,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Loopback\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":0,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R2",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n1.1.1.1           1 Full/Backup     1m44s             31.074s 10.0.12.1       eth0:10.0.12.2                       0     0     0\n3.3.3.3           1 Full/-          1m50s             39.832s 10.0.23.2       eth1:10.0.23.1                       0     0     0\n1.1.1.1           1 Full/Backup     1m44s             31.074s 10.0.0.1        eth3:10.0.0.2                        0     0     0\n4.4.4.4           1 Full/DROther    1m28s             34.614s 10.0.0.4        eth3:10.0.0.2                        0     0     0\n"
+    },
+    {
+     "device": "R2",
+     "command": "vtysh -c \"show ip ospf neighbor json\"",
+     "output": "{\n  \"neighbors\":{\n    \"1.1.1.1\":[\n      {\n        \"nbrState\":\"Full\\/Backup\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"Backup\",\n        \"upTimeInMsec\":105475,\n        \"routerDeadIntervalTimerDueMsec\":30461,\n        \"upTime\":\"1m45s\",\n        \"deadTime\":\"30.461s\",\n        \"ifaceAddress\":\"10.0.12.1\",\n        \"ifaceName\":\"eth0:10.0.12.2\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      },\n      {\n        \"nbrState\":\"Full\\/Backup\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"Backup\",\n        \"upTimeInMsec\":105475,\n        \"routerDeadIntervalTimerDueMsec\":30461,\n        \"upTime\":\"1m45s\",\n        \"deadTime\":\"30.461s\",\n        \"ifaceAddress\":\"10.0.0.1\",\n        \"ifaceName\":\"eth3:10.0.0.2\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ],\n    \"3.3.3.3\":[\n      {\n        \"nbrState\":\"Full\\/-\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"DROther\",\n        \"upTimeInMsec\":110777,\n        \"routerDeadIntervalTimerDueMsec\":39219,\n        \"upTime\":\"1m50s\",\n        \"deadTime\":\"39.219s\",\n        \"ifaceAddress\":\"10.0.23.2\",\n        \"ifaceName\":\"eth1:10.0.23.1\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ],\n    \"4.4.4.4\":[\n      {\n        \"nbrState\":\"Full\\/DROther\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"DROther\",\n        \"upTimeInMsec\":89566,\n        \"routerDeadIntervalTimerDueMsec\":34000,\n        \"upTime\":\"1m29s\",\n        \"deadTime\":\"34.000s\",\n        \"ifaceAddress\":\"10.0.0.4\",\n        \"ifaceName\":\"eth3:10.0.0.2\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ]\n  }\n}"
+    },
+    {
+     "device": "R2",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:40\n  *                   via 10.0.12.1, eth0, weight 1, 00:01:40\nO>* 1.1.1.1/32 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:41\n  *                    via 10.0.12.1, eth0, weight 1, 00:01:41\nO   2.2.2.2/32 [110/0] is directly connected, lo, weight 1, 00:02:27\nL * 2.2.2.2/32 is directly connected, lo, weight 1, 00:02:29\nC>* 2.2.2.2/32 is directly connected, lo, weight 1, 00:02:29\nO>* 3.3.3.3/32 [110/1] via 10.0.23.2, eth1, weight 1, 00:01:47\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:01:25\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:02:26\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:02:28\nL>* 10.0.0.2/32 is directly connected, eth3, weight 1, 00:02:28\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:02:26\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:02:28\nL>* 10.0.12.2/32 is directly connected, eth0, weight 1, 00:02:28\nO>* 10.0.14.0/30 [110/2] via 10.0.0.1, eth3, weight 1, 00:01:25\n  *                      via 10.0.0.4, eth3, weight 1, 00:01:25\n  *                      via 10.0.12.1, eth0, weight 1, 00:01:25\nO   10.0.23.0/30 [110/1] is directly connected, eth1, weight 1, 00:02:26\nC>* 10.0.23.0/30 is directly connected, eth1, weight 1, 00:02:29\nL>* 10.0.23.1/32 is directly connected, eth1, weight 1, 00:02:29\nO   10.0.24.0/30 [110/1] is directly connected, eth2, weight 1, 00:02:26\nC>* 10.0.24.0/30 is directly connected, eth2, weight 1, 00:02:28\nL>* 10.0.24.1/32 is directly connected, eth2, weight 1, 00:02:28\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:01:25\n  *                      via 10.0.23.2, eth1, weight 1, 00:01:25\nO>* 172.16.0.0/16 [110/0] unreachable (blackhole), weight 1, 00:01:25\nO>* 172.16.1.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:01:47\nO>* 172.16.2.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:01:47\nO>* 192.168.33.0/24 [110/20] via 10.0.23.2, eth1, weight 1, 00:01:46\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:01:24"
+    },
+    {
+     "device": "R2",
+     "command": "show configuration commands | match ospf",
+     "output": "set protocols ospf area 1 range 172.16.0.0/16\nset protocols ospf interface eth0 area '0'\nset protocols ospf interface eth1 area '1'\nset protocols ospf interface eth1 network 'point-to-point'\nset protocols ospf interface eth2 area '0'\nset protocols ospf interface eth3 area '0'\nset protocols ospf interface lo area '0'\nset protocols ospf parameters router-id '2.2.2.2'"
+    },
+    {
+     "device": "R2",
+     "command": "show ip ospf route",
+     "output": "============ OSPF network routing table ============\nN    1.1.1.1/32            [1] area: 0.0.0.0\n                           via 10.0.0.1, eth3\n                           via 10.0.12.1, eth0\nN    2.2.2.2/32            [0] area: 0.0.0.0\n                           directly attached to lo\nN    3.3.3.3/32            [1] area: 0.0.0.1\n                           via 10.0.23.2, eth1\nN    4.4.4.4/32            [1] area: 0.0.0.0\n                           via 10.0.0.4, eth3\nN    10.0.0.0/24           [1] area: 0.0.0.0\n                           directly attached to eth3\nN    10.0.12.0/30          [1] area: 0.0.0.0\n                           directly attached to eth0\nN    10.0.14.0/30          [2] area: 0.0.0.0\n                           via 10.0.0.1, eth3\n                           via 10.0.12.1, eth0\n                           via 10.0.0.4, eth3\nN    10.0.23.0/30          [1] area: 0.0.0.1\n                           directly attached to eth1\nN    10.0.24.0/30          [1] area: 0.0.0.0\n                           directly attached to eth2\nN    10.0.34.0/30          [2] area: 0.0.0.1\n                           via 10.0.23.2, eth1\n                           via 10.0.0.4, eth3\nD IA 172.16.0.0/16         Discard entry\nN    172.16.1.0/24         [2] area: 0.0.0.1\n                           via 10.0.23.2, eth1\nN    172.16.2.0/24         [2] area: 0.0.0.1\n                           via 10.0.23.2, eth1\n\n============ OSPF router routing table =============\nR    1.1.1.1               [1] area: 0.0.0.0, ASBR\n                           via 10.0.0.1, eth3\n                           via 10.0.12.1, eth0\nR    3.3.3.3               [1] area: 0.0.0.1, ASBR\n                           via 10.0.23.2, eth1\nR    4.4.4.4               [1] area: 0.0.0.0, ASBR\n                           via 10.0.0.4, eth3\n\n============ OSPF external routing table ===========\nN E2 0.0.0.0/0             [1/1] tag: 0\n                           via 10.0.0.1, eth3\n                           via 10.0.12.1, eth0\nN E2 192.168.33.0/24       [1/20] tag: 0\n                           via 10.0.23.2, eth1\nN E2 192.168.44.0/24       [1/20] tag: 0\n                           via 10.0.0.4, eth3\n\n"
+    },
+    {
+     "device": "R2",
+     "command": "show ip route ospf",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:43\n  *                   via 10.0.12.1, eth0, weight 1, 00:01:43\nO>* 1.1.1.1/32 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:44\n  *                    via 10.0.12.1, eth0, weight 1, 00:01:44\nO   2.2.2.2/32 [110/0] is directly connected, lo, weight 1, 00:02:30\nO>* 3.3.3.3/32 [110/1] via 10.0.23.2, eth1, weight 1, 00:01:50\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:01:28\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:02:29\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:02:29\nO>* 10.0.14.0/30 [110/2] via 10.0.0.1, eth3, weight 1, 00:01:28\n  *                      via 10.0.0.4, eth3, weight 1, 00:01:28\n  *                      via 10.0.12.1, eth0, weight 1, 00:01:28\nO   10.0.23.0/30 [110/1] is directly connected, eth1, weight 1, 00:02:29\nO   10.0.24.0/30 [110/1] is directly connected, eth2, weight 1, 00:02:29\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:01:28\n  *                      via 10.0.23.2, eth1, weight 1, 00:01:28\nO>* 172.16.0.0/16 [110/0] unreachable (blackhole), weight 1, 00:01:28\nO>* 172.16.1.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:01:50\nO>* 172.16.2.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:01:50\nO>* 192.168.33.0/24 [110/20] via 10.0.23.2, eth1, weight 1, 00:01:49\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:01:27"
+    },
+    {
+     "device": "R3",
+     "command": "show ip ospf",
+     "output": " OSPF Routing Process, Router ID: 3.3.3.3\n Supports only single TOS (TOS0) routes\n This implementation conforms to RFC2328\n RFC1583Compatibility flag is disabled\n OpaqueCapability flag is disabled\n Initial SPF scheduling delay 200 millisec(s)\n Minimum hold time between consecutive SPFs 1000 millisec(s)\n Maximum hold time between consecutive SPFs 10000 millisec(s)\n Hold time multiplier is currently 1\n SPF algorithm last executed 1m28s ago\n Last SPF duration 152 usecs\n SPF timer is inactive\n LSA minimum interval 5000 msecs\n LSA minimum arrival 1000 msecs\n Write Multiplier set to 20 \n Refresh timer 10 secs\n Maximum multiple paths(ECMP) supported 256\n Administrative distance 110\n This router is an ASBR (injecting external routing information)\n Number of external LSA 3. Checksum Sum 0x00019e6f\n Number of opaque AS LSA 0. Checksum Sum 0x00000000\n Number of areas attached to this router: 1\n Area ID: 0.0.0.1\n   Shortcutting mode: Default, S-bit consensus: no\n   Number of interfaces in this area: Total: 5, Active: 5\n   Number of fully adjacent neighbors in this area: 1\n   Area has no authentication\n   Number of full virtual adjacencies going through this area: 0\n   SPF algorithm executed 6 times\n   Number of LSA 11\n   Number of router LSA 2. Checksum Sum 0x0000e6d9\n   Number of network LSA 0. Checksum Sum 0x00000000\n   Number of summary LSA 7. Checksum Sum 0x0002defc\n   Number of ASBR summary LSA 2. Checksum Sum 0x00016f22\n   Number of NSSA LSA 0. Checksum Sum 0x00000000\n   Number of opaque link LSA 0. Checksum Sum 0x00000000\n   Number of opaque area LSA 0. Checksum Sum 0x00000000\n\n"
+    },
+    {
+     "device": "R3",
+     "command": "vtysh -c \"show ip ospf json\"",
+     "output": "{\n  \"routerId\":\"3.3.3.3\",\n  \"tosRoutesOnly\":true,\n  \"rfc2328Conform\":true,\n  \"spfScheduleDelayMsecs\":200,\n  \"holdtimeMinMsecs\":1000,\n  \"holdtimeMaxMsecs\":10000,\n  \"holdtimeMultplier\":1,\n  \"spfLastExecutedMsecs\":89277,\n  \"spfLastDurationMsecs\":0,\n  \"lsaMinIntervalMsecs\":5000,\n  \"lsaMinArrivalMsecs\":1000,\n  \"writeMultiplier\":20,\n  \"refreshTimerMsecs\":10000,\n  \"maximumPaths\":256,\n  \"preference\":110,\n  \"asbrRouter\":\"injectingExternalRoutingInformation\",\n  \"lsaExternalCounter\":3,\n  \"lsaExternalChecksum\":106095,\n  \"lsaAsopaqueCounter\":0,\n  \"lsaAsOpaqueChecksum\":0,\n  \"attachedAreaCounter\":1,\n  \"areas\":{\n    \"0.0.0.1\":{\n      \"shortcuttingMode\":\"Default\",\n      \"areaIfTotalCounter\":5,\n      \"areaIfActiveCounter\":5,\n      \"nbrFullAdjacentCounter\":1,\n      \"authentication\":\"authenticationNone\",\n      \"virtualAdjacenciesPassingCounter\":0,\n      \"spfExecutedCounter\":6,\n      \"lsaNumber\":11,\n      \"lsaRouterNumber\":2,\n      \"lsaRouterChecksum\":59097,\n      \"lsaNetworkNumber\":0,\n      \"lsaNetworkChecksum\":0,\n      \"lsaSummaryNumber\":7,\n      \"lsaSummaryChecksum\":188156,\n      \"lsaAsbrNumber\":2,\n      \"lsaAsbrChecksum\":93986,\n      \"lsaNssaNumber\":0,\n      \"lsaNssaChecksum\":0,\n      \"lsaOpaqueLinkNumber\":0,\n      \"lsaOpaqueLinkChecksum\":0,\n      \"lsaOpaqueAreaNumber\":0,\n      \"lsaOpaqueAreaChecksum\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R3",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.23.2/30, Broadcast 10.0.23.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type POINTOPOINT, Cost: 1\n  Transmit Delay is 1 sec, State Point-To-Point, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 3.470s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 2\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.34.1/30, Broadcast 10.0.34.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3 Interface Address 10.0.34.1/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 3.470s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth2 is up\n  ifindex 4, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 172.16.1.1/24, Broadcast 172.16.1.255, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3 Interface Address 172.16.1.1/24\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 3.471s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 172.16.2.1/24, Broadcast 172.16.2.255, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3 Interface Address 172.16.2.1/24\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 3.473s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 3.3.3.3/32, Broadcast 3.3.3.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    },
+    {
+     "device": "R3",
+     "command": "vtysh -c \"show ip ospf interface json\"",
+     "output": "{\n  \"interfaces\":{\n    \"eth0\":{\n      \"ifUp\":true,\n      \"ifIndex\":2,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.23.2\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.23.3\",\n      \"area\":\"0.0.0.1\",\n      \"routerId\":\"3.3.3.3\",\n      \"networkType\":\"POINTOPOINT\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Point-To-Point\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"mcastMemberOspfAllRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":2825,\n      \"nbrCount\":1,\n      \"nbrAdjacentCount\":1,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":2\n    },\n    \"eth1\":{\n      \"ifUp\":true,\n      \"ifIndex\":3,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.34.1\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.34.3\",\n      \"area\":\"0.0.0.1\",\n      \"routerId\":\"3.3.3.3\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"3.3.3.3\",\n      \"drAddress\":\"10.0.34.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":2825,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    },\n    \"eth2\":{\n      \"ifUp\":true,\n      \"ifIndex\":4,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"172.16.1.1\",\n      \"ipAddressPrefixlen\":24,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"172.16.1.255\",\n      \"area\":\"0.0.0.1\",\n      \"routerId\":\"3.3.3.3\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"3.3.3.3\",\n      \"drAddress\":\"172.16.1.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":2826,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    },\n    \"eth3\":{\n      \"ifUp\":true,\n      \"ifIndex\":5,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"172.16.2.1\",\n      \"ipAddressPrefixlen\":24,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"172.16.2.255\",\n      \"area\":\"0.0.0.1\",\n      \"routerId\":\"3.3.3.3\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"3.3.3.3\",\n      \"drAddress\":\"172.16.2.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":2828,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    },\n    \"lo\":{\n      \"ifUp\":true,\n      \"ifIndex\":1,\n      \"mtuBytes\":65536,\n      \"bandwidthMbit\":0,\n      \"ifFlags\":\"<UP,LOWER_UP,LOOPBACK,RUNNING>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"3.3.3.3\",\n      \"ipAddressPrefixlen\":32,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"3.3.3.3\",\n      \"area\":\"0.0.0.1\",\n      \"routerId\":\"3.3.3.3\",\n      \"networkType\":\"LOOPBACK\",\n      \"cost\":0,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Loopback\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":0,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R3",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n2.2.2.2           1 Full/-          1m57s             37.364s 10.0.23.1       eth0:10.0.23.2                       0     0     0\n"
+    },
+    {
+     "device": "R3",
+     "command": "vtysh -c \"show ip ospf neighbor json\"",
+     "output": "{\n  \"neighbors\":{\n    \"2.2.2.2\":[\n      {\n        \"nbrState\":\"Full\\/-\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"DROther\",\n        \"upTimeInMsec\":118817,\n        \"routerDeadIntervalTimerDueMsec\":36482,\n        \"upTime\":\"1m58s\",\n        \"deadTime\":\"36.482s\",\n        \"ifaceAddress\":\"10.0.23.1\",\n        \"ifaceName\":\"eth0:10.0.23.2\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ]\n  }\n}"
+    },
+    {
+     "device": "R3",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.23.1, eth0, weight 1, 00:01:48\nO>* 1.1.1.1/32 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:49\nO>* 2.2.2.2/32 [110/1] via 10.0.23.1, eth0, weight 1, 00:01:55\nO   3.3.3.3/32 [110/0] is directly connected, lo, weight 1, 00:02:10\nL * 3.3.3.3/32 is directly connected, lo, weight 1, 00:02:12\nC>* 3.3.3.3/32 is directly connected, lo, weight 1, 00:02:12\nO>* 4.4.4.4/32 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:33\nO>* 10.0.0.0/24 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:55\nO>* 10.0.12.0/30 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:55\nO>* 10.0.14.0/30 [110/3] via 10.0.23.1, eth0, weight 1, 00:01:49\nO   10.0.23.0/30 [110/1] is directly connected, eth0, weight 1, 00:02:10\nC>* 10.0.23.0/30 is directly connected, eth0, weight 1, 00:02:11\nL>* 10.0.23.2/32 is directly connected, eth0, weight 1, 00:02:11\nO>* 10.0.24.0/30 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:55\nO   10.0.34.0/30 [110/1] is directly connected, eth1, weight 1, 00:02:10\nC>* 10.0.34.0/30 is directly connected, eth1, weight 1, 00:02:12\nL>* 10.0.34.1/32 is directly connected, eth1, weight 1, 00:02:12\nO   172.16.1.0/24 [110/1] is directly connected, eth2, weight 1, 00:02:10\nC>* 172.16.1.0/24 is directly connected, eth2, weight 1, 00:02:11\nL>* 172.16.1.1/32 is directly connected, eth2, weight 1, 00:02:11\nO   172.16.2.0/24 [110/1] is directly connected, eth3, weight 1, 00:02:10\nC>* 172.16.2.0/24 is directly connected, eth3, weight 1, 00:02:12\nL>* 172.16.2.1/32 is directly connected, eth3, weight 1, 00:02:12\nS>* 192.168.33.0/24 [1/0] unreachable (blackhole), weight 1, 00:02:10\nO>* 192.168.44.0/24 [110/20] via 10.0.23.1, eth0, weight 1, 00:01:32"
+    },
+    {
+     "device": "R3",
+     "command": "show configuration commands | match ospf",
+     "output": "set protocols ospf area 1 network '10.0.23.0/30'\nset protocols ospf area 1 network '10.0.34.0/30'\nset protocols ospf area 1 network '172.16.1.0/24'\nset protocols ospf area 1 network '172.16.2.0/24'\nset protocols ospf area 1 network '3.3.3.3/32'\nset protocols ospf interface eth0 network 'point-to-point'\nset protocols ospf parameters router-id '3.3.3.3'\nset protocols ospf redistribute static"
+    },
+    {
+     "device": "R3",
+     "command": "show ip ospf route",
+     "output": "============ OSPF network routing table ============\nN IA 1.1.1.1/32            [2] area: 0.0.0.1\n                           via 10.0.23.1, eth0\nN IA 2.2.2.2/32            [1] area: 0.0.0.1\n                           via 10.0.23.1, eth0\nN    3.3.3.3/32            [0] area: 0.0.0.1\n                           directly attached to lo\nN IA 4.4.4.4/32            [2] area: 0.0.0.1\n                           via 10.0.23.1, eth0\nN IA 10.0.0.0/24           [2] area: 0.0.0.1\n                           via 10.0.23.1, eth0\nN IA 10.0.12.0/30          [2] area: 0.0.0.1\n                           via 10.0.23.1, eth0\nN IA 10.0.14.0/30          [3] area: 0.0.0.1\n                           via 10.0.23.1, eth0\nN    10.0.23.0/30          [1] area: 0.0.0.1\n                           directly attached to eth0\nN IA 10.0.24.0/30          [2] area: 0.0.0.1\n                           via 10.0.23.1, eth0\nN    10.0.34.0/30          [1] area: 0.0.0.1\n                           directly attached to eth1\nN    172.16.1.0/24         [1] area: 0.0.0.1\n                           directly attached to eth2\nN    172.16.2.0/24         [1] area: 0.0.0.1\n                           directly attached to eth3\n\n============ OSPF router routing table =============\nR    1.1.1.1            IA [2] area: 0.0.0.1, ASBR\n                           via 10.0.23.1, eth0\nR    2.2.2.2               [1] area: 0.0.0.1, ABR\n                           via 10.0.23.1, eth0\nR    4.4.4.4            IA [2] area: 0.0.0.1, ASBR\n                           via 10.0.23.1, eth0\n\n============ OSPF external routing table ===========\nN E2 0.0.0.0/0             [2/1] tag: 0\n                           via 10.0.23.1, eth0\nN E2 192.168.44.0/24       [2/20] tag: 0\n                           via 10.0.23.1, eth0\n\n"
+    },
+    {
+     "device": "R3",
+     "command": "show ip route ospf",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.23.1, eth0, weight 1, 00:01:50\nO>* 1.1.1.1/32 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:51\nO>* 2.2.2.2/32 [110/1] via 10.0.23.1, eth0, weight 1, 00:01:57\nO   3.3.3.3/32 [110/0] is directly connected, lo, weight 1, 00:02:12\nO>* 4.4.4.4/32 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:35\nO>* 10.0.0.0/24 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:57\nO>* 10.0.12.0/30 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:57\nO>* 10.0.14.0/30 [110/3] via 10.0.23.1, eth0, weight 1, 00:01:51\nO   10.0.23.0/30 [110/1] is directly connected, eth0, weight 1, 00:02:12\nO>* 10.0.24.0/30 [110/2] via 10.0.23.1, eth0, weight 1, 00:01:57\nO   10.0.34.0/30 [110/1] is directly connected, eth1, weight 1, 00:02:12\nO   172.16.1.0/24 [110/1] is directly connected, eth2, weight 1, 00:02:12\nO   172.16.2.0/24 [110/1] is directly connected, eth3, weight 1, 00:02:12\nO>* 192.168.44.0/24 [110/20] via 10.0.23.1, eth0, weight 1, 00:01:34"
+    },
+    {
+     "device": "R4",
+     "command": "show ip ospf",
+     "output": " OSPF Routing Process, Router ID: 4.4.4.4\n Supports only single TOS (TOS0) routes\n This implementation conforms to RFC2328\n RFC1583Compatibility flag is disabled\n OpaqueCapability flag is disabled\n Initial SPF scheduling delay 200 millisec(s)\n Minimum hold time between consecutive SPFs 1000 millisec(s)\n Maximum hold time between consecutive SPFs 10000 millisec(s)\n Hold time multiplier is currently 1\n SPF algorithm last executed 48.153s ago\n Last SPF duration 123 usecs\n SPF timer is inactive\n LSA minimum interval 5000 msecs\n LSA minimum arrival 1000 msecs\n Write Multiplier set to 20 \n Refresh timer 10 secs\n Maximum multiple paths(ECMP) supported 256\n Administrative distance 110\n This router is an ASBR (injecting external routing information)\n Number of external LSA 3. Checksum Sum 0x00019e6f\n Number of opaque AS LSA 0. Checksum Sum 0x00000000\n Number of areas attached to this router: 1\n Area ID: 0.0.0.0 (Backbone)\n   Number of interfaces in this area: Total: 5, Active: 5\n   Number of fully adjacent neighbors in this area: 2\n   Area has no authentication\n   SPF algorithm executed 7 times\n   Number of LSA 9\n   Number of router LSA 3. Checksum Sum 0x0001b4df\n   Number of network LSA 2. Checksum Sum 0x0000e372\n   Number of summary LSA 3. Checksum Sum 0x00021101\n   Number of ASBR summary LSA 1. Checksum Sum 0x0000a0a6\n   Number of NSSA LSA 0. Checksum Sum 0x00000000\n   Number of opaque link LSA 0. Checksum Sum 0x00000000\n   Number of opaque area LSA 0. Checksum Sum 0x00000000\n\n"
+    },
+    {
+     "device": "R4",
+     "command": "vtysh -c \"show ip ospf json\"",
+     "output": "{\n  \"routerId\":\"4.4.4.4\",\n  \"tosRoutesOnly\":true,\n  \"rfc2328Conform\":true,\n  \"spfScheduleDelayMsecs\":200,\n  \"holdtimeMinMsecs\":1000,\n  \"holdtimeMaxMsecs\":10000,\n  \"holdtimeMultplier\":1,\n  \"spfLastExecutedMsecs\":48833,\n  \"spfLastDurationMsecs\":0,\n  \"lsaMinIntervalMsecs\":5000,\n  \"lsaMinArrivalMsecs\":1000,\n  \"writeMultiplier\":20,\n  \"refreshTimerMsecs\":10000,\n  \"maximumPaths\":256,\n  \"preference\":110,\n  \"asbrRouter\":\"injectingExternalRoutingInformation\",\n  \"lsaExternalCounter\":3,\n  \"lsaExternalChecksum\":106095,\n  \"lsaAsopaqueCounter\":0,\n  \"lsaAsOpaqueChecksum\":0,\n  \"attachedAreaCounter\":1,\n  \"areas\":{\n    \"0.0.0.0\":{\n      \"backbone\":true,\n      \"areaIfTotalCounter\":5,\n      \"areaIfActiveCounter\":5,\n      \"nbrFullAdjacentCounter\":2,\n      \"authentication\":\"authenticationNone\",\n      \"spfExecutedCounter\":7,\n      \"lsaNumber\":9,\n      \"lsaRouterNumber\":3,\n      \"lsaRouterChecksum\":111839,\n      \"lsaNetworkNumber\":2,\n      \"lsaNetworkChecksum\":58226,\n      \"lsaSummaryNumber\":3,\n      \"lsaSummaryChecksum\":135425,\n      \"lsaAsbrNumber\":1,\n      \"lsaAsbrChecksum\":41126,\n      \"lsaNssaNumber\":0,\n      \"lsaNssaChecksum\":0,\n      \"lsaOpaqueLinkNumber\":0,\n      \"lsaOpaqueLinkChecksum\":0,\n      \"lsaOpaqueAreaNumber\":0,\n      \"lsaOpaqueAreaChecksum\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R4",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n  ifindex 2, MTU 1400 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.14.2/30, Broadcast 10.0.14.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 4.4.4.4, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State Backup, Priority 1\n  Designated Router (ID) 1.1.1.1 Interface Address 10.0.14.1/30\n  Backup Designated Router (ID) 4.4.4.4, Interface Address 10.0.14.2\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 0.379s\n  Neighbor Count is 1, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.34.2/30, Broadcast 10.0.34.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 4.4.4.4, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 4.4.4.4 Interface Address 10.0.34.2/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 0.379s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth2 is up\n  ifindex 4, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.24.2/30, Broadcast 10.0.24.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 4.4.4.4, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 4.4.4.4 Interface Address 10.0.24.2/30\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    No Hellos (Passive interface)\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.0.4/24, Broadcast 10.0.0.255, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 4.4.4.4, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DROther, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.0.2/24\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.0.1\n  Multicast group memberships: OSPFAllRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 0.380s\n  Neighbor Count is 2, Adjacent neighbor count is 2\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 6\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 4.4.4.4/32, Broadcast 4.4.4.4, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 4.4.4.4, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    },
+    {
+     "device": "R4",
+     "command": "vtysh -c \"show ip ospf interface json\"",
+     "output": "{\n  \"interfaces\":{\n    \"eth0\":{\n      \"ifUp\":true,\n      \"ifIndex\":2,\n      \"mtuBytes\":1400,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.14.2\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.14.3\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"4.4.4.4\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Backup\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"1.1.1.1\",\n      \"drAddress\":\"10.0.14.1\",\n      \"bdrId\":\"4.4.4.4\",\n      \"bdrAddress\":\"10.0.14.2\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":9714,\n      \"nbrCount\":1,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    },\n    \"eth1\":{\n      \"ifUp\":true,\n      \"ifIndex\":3,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.34.2\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.34.3\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"4.4.4.4\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"4.4.4.4\",\n      \"drAddress\":\"10.0.34.2\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"mcastMemberOspfDesignatedRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":9714,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    },\n    \"eth2\":{\n      \"ifUp\":true,\n      \"ifIndex\":4,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.24.2\",\n      \"ipAddressPrefixlen\":30,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.24.3\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"4.4.4.4\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DR\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"4.4.4.4\",\n      \"drAddress\":\"10.0.24.2\",\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerPassiveIface\":true,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    },\n    \"eth3\":{\n      \"ifUp\":true,\n      \"ifIndex\":5,\n      \"mtuBytes\":1500,\n      \"bandwidthMbit\":10000,\n      \"ifFlags\":\"<UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"10.0.0.4\",\n      \"ipAddressPrefixlen\":24,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"10.0.0.255\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"4.4.4.4\",\n      \"networkType\":\"BROADCAST\",\n      \"cost\":1,\n      \"transmitDelaySecs\":1,\n      \"state\":\"DROther\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"drId\":\"2.2.2.2\",\n      \"drAddress\":\"10.0.0.2\",\n      \"bdrId\":\"1.1.1.1\",\n      \"bdrAddress\":\"10.0.0.1\",\n      \"mcastMemberOspfAllRouters\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":9714,\n      \"nbrCount\":2,\n      \"nbrAdjacentCount\":2,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":6\n    },\n    \"lo\":{\n      \"ifUp\":true,\n      \"ifIndex\":1,\n      \"mtuBytes\":65536,\n      \"bandwidthMbit\":0,\n      \"ifFlags\":\"<UP,LOWER_UP,LOOPBACK,RUNNING>\",\n      \"ospfEnabled\":true,\n      \"ipAddress\":\"4.4.4.4\",\n      \"ipAddressPrefixlen\":32,\n      \"ospfIfType\":\"Broadcast\",\n      \"localIfUsed\":\"4.4.4.4\",\n      \"area\":\"0.0.0.0\",\n      \"routerId\":\"4.4.4.4\",\n      \"networkType\":\"LOOPBACK\",\n      \"cost\":0,\n      \"transmitDelaySecs\":1,\n      \"state\":\"Loopback\",\n      \"priority\":1,\n      \"opaqueCapable\":true,\n      \"timerMsecs\":10000,\n      \"timerDeadSecs\":40,\n      \"timerWaitSecs\":40,\n      \"timerRetransmitSecs\":5,\n      \"timerRetransmitWindowMsecs\":50,\n      \"timerHelloInMsecs\":0,\n      \"nbrCount\":0,\n      \"nbrAdjacentCount\":0,\n      \"grHelloDelaySecs\":10,\n      \"prefixSuppression\":false,\n      \"nbrFilterPrefixList\":\"N/A\",\n      \"lsaRetransmissions\":0\n    }\n  }\n}"
+    },
+    {
+     "device": "R4",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n1.1.1.1           1 ExStart/DR      1m11s             35.419s 10.0.14.1       eth0:10.0.14.2                       0     0     0\n1.1.1.1           1 Full/Backup     1m44s             35.419s 10.0.0.1        eth3:10.0.0.4                        0     0     0\n2.2.2.2           1 Full/DR         1m44s             39.479s 10.0.0.2        eth3:10.0.0.4                        0     0     0\n"
+    },
+    {
+     "device": "R4",
+     "command": "vtysh -c \"show ip ospf neighbor json\"",
+     "output": "{\n  \"neighbors\":{\n    \"1.1.1.1\":[\n      {\n        \"nbrState\":\"ExStart\\/DR\",\n        \"nbrPriority\":1,\n        \"converged\":\"ExStart\",\n        \"role\":\"DR\",\n        \"upTimeInMsec\":71643,\n        \"routerDeadIntervalTimerDueMsec\":34820,\n        \"upTime\":\"1m11s\",\n        \"deadTime\":\"34.820s\",\n        \"ifaceAddress\":\"10.0.14.1\",\n        \"ifaceName\":\"eth0:10.0.14.2\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      },\n      {\n        \"nbrState\":\"Full\\/Backup\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"Backup\",\n        \"upTimeInMsec\":105208,\n        \"routerDeadIntervalTimerDueMsec\":34820,\n        \"upTime\":\"1m45s\",\n        \"deadTime\":\"34.820s\",\n        \"ifaceAddress\":\"10.0.0.1\",\n        \"ifaceName\":\"eth3:10.0.0.4\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ],\n    \"2.2.2.2\":[\n      {\n        \"nbrState\":\"Full\\/DR\",\n        \"nbrPriority\":1,\n        \"converged\":\"Full\",\n        \"role\":\"DR\",\n        \"upTimeInMsec\":105208,\n        \"routerDeadIntervalTimerDueMsec\":38880,\n        \"upTime\":\"1m45s\",\n        \"deadTime\":\"38.880s\",\n        \"ifaceAddress\":\"10.0.0.2\",\n        \"ifaceName\":\"eth3:10.0.0.4\",\n        \"linkStateRetransmissionListCounter\":0,\n        \"linkStateRequestListCounter\":0,\n        \"databaseSummaryListCounter\":0\n      }\n    ]\n  }\n}"
+    },
+    {
+     "device": "R4",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:40\nO>* 1.1.1.1/32 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:41\nO>* 2.2.2.2/32 [110/1] via 10.0.0.2, eth3, weight 1, 00:01:41\nO>* 3.3.3.3/32 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:41\nO   4.4.4.4/32 [110/0] is directly connected, lo, weight 1, 00:01:52\nL * 4.4.4.4/32 is directly connected, lo, weight 1, 00:01:55\nC>* 4.4.4.4/32 is directly connected, lo, weight 1, 00:01:55\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:01:41\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:01:54\nL>* 10.0.0.4/32 is directly connected, eth3, weight 1, 00:01:54\nO>* 10.0.12.0/30 [110/2] via 10.0.0.1, eth3, weight 1, 00:01:41\n  *                      via 10.0.0.2, eth3, weight 1, 00:01:41\nO   10.0.14.0/30 [110/1] is directly connected, eth0, weight 1, 00:01:52\nC>* 10.0.14.0/30 is directly connected, eth0, weight 1, 00:01:53\nL * 10.0.14.2/32 is directly connected, eth0, weight 1, 00:01:53\nL>* 10.0.14.2/32 is directly connected, eth0, weight 1, 00:01:54\nO>* 10.0.23.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:41\nO   10.0.24.0/30 [110/1] is directly connected, eth2, weight 1, 00:01:52\nC>* 10.0.24.0/30 is directly connected, eth2, weight 1, 00:01:54\nL>* 10.0.24.2/32 is directly connected, eth2, weight 1, 00:01:54\nO   10.0.34.0/30 [110/1] is directly connected, eth1, weight 1, 00:01:52\nC>* 10.0.34.0/30 is directly connected, eth1, weight 1, 00:01:54\nL>* 10.0.34.2/32 is directly connected, eth1, weight 1, 00:01:54\nO>* 172.16.0.0/16 [110/3] via 10.0.0.2, eth3, weight 1, 00:01:41\nO>* 192.168.33.0/24 [110/20] via 10.0.0.2, eth3, weight 1, 00:01:40\nS>* 192.168.44.0/24 [1/0] unreachable (blackhole), weight 1, 00:01:52"
+    },
+    {
+     "device": "R4",
+     "command": "show configuration commands | match ospf",
+     "output": "set protocols ospf area 0 network '10.0.14.0/30'\nset protocols ospf area 0 network '10.0.34.0/30'\nset protocols ospf area 0 network '10.0.24.0/30'\nset protocols ospf area 0 network '10.0.0.0/24'\nset protocols ospf area 0 network '4.4.4.4/32'\nset protocols ospf interface eth2 passive\nset protocols ospf parameters router-id '4.4.4.4'\nset protocols ospf redistribute static"
+    },
+    {
+     "device": "R4",
+     "command": "show ip ospf route",
+     "output": "============ OSPF network routing table ============\nN    1.1.1.1/32            [1] area: 0.0.0.0\n                           via 10.0.0.1, eth3\nN    2.2.2.2/32            [1] area: 0.0.0.0\n                           via 10.0.0.2, eth3\nN IA 3.3.3.3/32            [2] area: 0.0.0.0\n                           via 10.0.0.2, eth3\nN    4.4.4.4/32            [0] area: 0.0.0.0\n                           directly attached to lo\nN    10.0.0.0/24           [1] area: 0.0.0.0\n                           directly attached to eth3\nN    10.0.12.0/30          [2] area: 0.0.0.0\n                           via 10.0.0.1, eth3\n                           via 10.0.0.2, eth3\nN    10.0.14.0/30          [1] area: 0.0.0.0\n                           directly attached to eth0\nN IA 10.0.23.0/30          [2] area: 0.0.0.0\n                           via 10.0.0.2, eth3\nN    10.0.24.0/30          [1] area: 0.0.0.0\n                           directly attached to eth2\nN    10.0.34.0/30          [1] area: 0.0.0.0\n                           directly attached to eth1\nN IA 172.16.0.0/16         [3] area: 0.0.0.0\n                           via 10.0.0.2, eth3\n\n============ OSPF router routing table =============\nR    1.1.1.1               [1] area: 0.0.0.0, ASBR\n                           via 10.0.0.1, eth3\nR    2.2.2.2               [1] area: 0.0.0.0, ABR\n                           via 10.0.0.2, eth3\nR    3.3.3.3            IA [2] area: 0.0.0.0, ASBR\n                           via 10.0.0.2, eth3\n\n============ OSPF external routing table ===========\nN E2 0.0.0.0/0             [1/1] tag: 0\n                           via 10.0.0.1, eth3\nN E2 192.168.33.0/24       [2/20] tag: 0\n                           via 10.0.0.2, eth3\n\n"
+    },
+    {
+     "device": "R4",
+     "command": "show ip route ospf",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:43\nO>* 1.1.1.1/32 [110/1] via 10.0.0.1, eth3, weight 1, 00:01:44\nO>* 2.2.2.2/32 [110/1] via 10.0.0.2, eth3, weight 1, 00:01:44\nO>* 3.3.3.3/32 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:44\nO   4.4.4.4/32 [110/0] is directly connected, lo, weight 1, 00:01:55\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:01:44\nO>* 10.0.12.0/30 [110/2] via 10.0.0.1, eth3, weight 1, 00:01:44\n  *                      via 10.0.0.2, eth3, weight 1, 00:01:44\nO   10.0.14.0/30 [110/1] is directly connected, eth0, weight 1, 00:01:55\nO>* 10.0.23.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:01:44\nO   10.0.24.0/30 [110/1] is directly connected, eth2, weight 1, 00:01:55\nO   10.0.34.0/30 [110/1] is directly connected, eth1, weight 1, 00:01:55\nO>* 172.16.0.0/16 [110/3] via 10.0.0.2, eth3, weight 1, 00:01:44\nO>* 192.168.33.0/24 [110/20] via 10.0.0.2, eth3, weight 1, 00:01:43"
+    }
+   ]
+  },
+  "not-advertise": {
+   "configs": {
+    "R1": [
+     "set interfaces loopback lo address 1.1.1.1/32",
+     "set interfaces ethernet eth0 address 10.0.12.1/30",
+     "set interfaces ethernet eth1 address 10.0.14.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.1/24",
+     "set protocols ospf area 0 network 10.0.12.0/30",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 1.1.1.1/32",
+     "set protocols ospf parameters router-id 1.1.1.1",
+     "set protocols ospf default-information originate always",
+     "set system host-name R1"
+    ],
+    "R2": [
+     "set interfaces loopback lo address 2.2.2.2/32",
+     "set interfaces ethernet eth0 address 10.0.12.2/30",
+     "set interfaces ethernet eth1 address 10.0.23.1/30",
+     "set interfaces ethernet eth2 address 10.0.24.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.2/24",
+     "set protocols ospf interface eth0 area 0",
+     "set protocols ospf interface eth2 area 0",
+     "set protocols ospf interface eth3 area 0",
+     "set protocols ospf interface lo area 0",
+     "set protocols ospf interface eth1 area 1",
+     "set protocols ospf interface eth1 network point-to-point",
+     "set protocols ospf parameters router-id 2.2.2.2",
+     "set protocols ospf area 1 range 172.16.0.0/16",
+     "set system host-name R2",
+     "set protocols ospf area 1 range 172.16.0.0/16 not-advertise"
+    ],
+    "R3": [
+     "set interfaces loopback lo address 3.3.3.3/32",
+     "set interfaces ethernet eth0 address 10.0.23.2/30",
+     "set interfaces ethernet eth1 address 10.0.34.1/30",
+     "set interfaces ethernet eth2 address 172.16.1.1/24",
+     "set interfaces ethernet eth3 address 172.16.2.1/24",
+     "set protocols ospf area 1 network 10.0.23.0/30",
+     "set protocols ospf area 1 network 10.0.34.0/30",
+     "set protocols ospf area 1 network 172.16.1.0/24",
+     "set protocols ospf area 1 network 172.16.2.0/24",
+     "set protocols ospf area 1 network 3.3.3.3/32",
+     "set protocols ospf interface eth0 network point-to-point",
+     "set protocols ospf parameters router-id 3.3.3.3",
+     "set protocols static route 192.168.33.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R3"
+    ],
+    "R4": [
+     "set interfaces loopback lo address 4.4.4.4/32",
+     "set interfaces ethernet eth0 address 10.0.14.2/30",
+     "set interfaces ethernet eth0 mtu 1400",
+     "set interfaces ethernet eth1 address 10.0.34.2/30",
+     "set interfaces ethernet eth2 address 10.0.24.2/30",
+     "set interfaces ethernet eth3 address 10.0.0.4/24",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.34.0/30",
+     "set protocols ospf area 0 network 10.0.24.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 4.4.4.4/32",
+     "set protocols ospf interface eth2 passive",
+     "set protocols ospf parameters router-id 4.4.4.4",
+     "set protocols static route 192.168.44.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R4"
+    ]
+   },
+   "captures": [
+    {
+     "device": "R1",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO   1.1.1.1/32 [110/0] is directly connected, lo, weight 1, 00:04:33\nL * 1.1.1.1/32 is directly connected, lo, weight 1, 00:04:35\nC>* 1.1.1.1/32 is directly connected, lo, weight 1, 00:04:35\nO>* 2.2.2.2/32 [110/1] via 10.0.0.2, eth3, weight 1, 00:03:24\n  *                    via 10.0.12.2, eth0, weight 1, 00:03:24\nO>* 3.3.3.3/32 [110/2] via 10.0.0.2, eth3, weight 1, 00:03:24\n  *                    via 10.0.12.2, eth0, weight 1, 00:03:24\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:03:08\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:04:33\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:04:35\nL>* 10.0.0.1/32 is directly connected, eth3, weight 1, 00:04:35\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:04:33\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:04:35\nL>* 10.0.12.1/32 is directly connected, eth0, weight 1, 00:04:35\nO   10.0.14.0/30 [110/1] is directly connected, eth1, weight 1, 00:04:33\nC>* 10.0.14.0/30 is directly connected, eth1, weight 1, 00:04:35\nL>* 10.0.14.1/32 is directly connected, eth1, weight 1, 00:04:35\nO>* 10.0.23.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:03:24\n  *                      via 10.0.12.2, eth0, weight 1, 00:03:24\nO>* 10.0.24.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:03:08\n  *                      via 10.0.0.4, eth3, weight 1, 00:03:08\n  *                      via 10.0.12.2, eth0, weight 1, 00:03:08\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:03:08\nO>* 192.168.33.0/24 [110/20] via 10.0.0.2, eth3, weight 1, 00:03:23\n  *                          via 10.0.12.2, eth0, weight 1, 00:03:23\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:03:07"
+    },
+    {
+     "device": "R2",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.0.1, eth3, weight 1, 00:03:24\n  *                   via 10.0.12.1, eth0, weight 1, 00:03:24\nO>* 1.1.1.1/32 [110/1] via 10.0.0.1, eth3, weight 1, 00:03:25\n  *                    via 10.0.12.1, eth0, weight 1, 00:03:25\nO   2.2.2.2/32 [110/0] is directly connected, lo, weight 1, 00:04:11\nL * 2.2.2.2/32 is directly connected, lo, weight 1, 00:04:13\nC>* 2.2.2.2/32 is directly connected, lo, weight 1, 00:04:13\nO>* 3.3.3.3/32 [110/1] via 10.0.23.2, eth1, weight 1, 00:03:31\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:03:09\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:04:10\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:04:12\nL>* 10.0.0.2/32 is directly connected, eth3, weight 1, 00:04:12\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:04:10\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:04:12\nL>* 10.0.12.2/32 is directly connected, eth0, weight 1, 00:04:12\nO>* 10.0.14.0/30 [110/2] via 10.0.0.1, eth3, weight 1, 00:03:09\n  *                      via 10.0.0.4, eth3, weight 1, 00:03:09\n  *                      via 10.0.12.1, eth0, weight 1, 00:03:09\nO   10.0.23.0/30 [110/1] is directly connected, eth1, weight 1, 00:04:10\nC>* 10.0.23.0/30 is directly connected, eth1, weight 1, 00:04:13\nL>* 10.0.23.1/32 is directly connected, eth1, weight 1, 00:04:13\nO   10.0.24.0/30 [110/1] is directly connected, eth2, weight 1, 00:04:10\nC>* 10.0.24.0/30 is directly connected, eth2, weight 1, 00:04:12\nL>* 10.0.24.1/32 is directly connected, eth2, weight 1, 00:04:12\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:03:09\n  *                      via 10.0.23.2, eth1, weight 1, 00:03:09\nO>* 172.16.1.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:03:31\nO>* 172.16.2.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:03:31\nO>* 192.168.33.0/24 [110/20] via 10.0.23.2, eth1, weight 1, 00:03:30\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:03:08"
+    }
+   ]
+  },
+  "range-cost": {
+   "configs": {
+    "R1": [
+     "set interfaces loopback lo address 1.1.1.1/32",
+     "set interfaces ethernet eth0 address 10.0.12.1/30",
+     "set interfaces ethernet eth1 address 10.0.14.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.1/24",
+     "set protocols ospf area 0 network 10.0.12.0/30",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 1.1.1.1/32",
+     "set protocols ospf parameters router-id 1.1.1.1",
+     "set protocols ospf default-information originate always",
+     "set system host-name R1"
+    ],
+    "R2": [
+     "set interfaces loopback lo address 2.2.2.2/32",
+     "set interfaces ethernet eth0 address 10.0.12.2/30",
+     "set interfaces ethernet eth1 address 10.0.23.1/30",
+     "set interfaces ethernet eth2 address 10.0.24.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.2/24",
+     "set protocols ospf interface eth0 area 0",
+     "set protocols ospf interface eth2 area 0",
+     "set protocols ospf interface eth3 area 0",
+     "set protocols ospf interface lo area 0",
+     "set protocols ospf interface eth1 area 1",
+     "set protocols ospf interface eth1 network point-to-point",
+     "set protocols ospf parameters router-id 2.2.2.2",
+     "set protocols ospf area 1 range 172.16.0.0/16",
+     "set system host-name R2",
+     "set protocols ospf area 1 range 172.16.0.0/16 cost 77"
+    ],
+    "R3": [
+     "set interfaces loopback lo address 3.3.3.3/32",
+     "set interfaces ethernet eth0 address 10.0.23.2/30",
+     "set interfaces ethernet eth1 address 10.0.34.1/30",
+     "set interfaces ethernet eth2 address 172.16.1.1/24",
+     "set interfaces ethernet eth3 address 172.16.2.1/24",
+     "set protocols ospf area 1 network 10.0.23.0/30",
+     "set protocols ospf area 1 network 10.0.34.0/30",
+     "set protocols ospf area 1 network 172.16.1.0/24",
+     "set protocols ospf area 1 network 172.16.2.0/24",
+     "set protocols ospf area 1 network 3.3.3.3/32",
+     "set protocols ospf interface eth0 network point-to-point",
+     "set protocols ospf parameters router-id 3.3.3.3",
+     "set protocols static route 192.168.33.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R3"
+    ],
+    "R4": [
+     "set interfaces loopback lo address 4.4.4.4/32",
+     "set interfaces ethernet eth0 address 10.0.14.2/30",
+     "set interfaces ethernet eth0 mtu 1400",
+     "set interfaces ethernet eth1 address 10.0.34.2/30",
+     "set interfaces ethernet eth2 address 10.0.24.2/30",
+     "set interfaces ethernet eth3 address 10.0.0.4/24",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.34.0/30",
+     "set protocols ospf area 0 network 10.0.24.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 4.4.4.4/32",
+     "set protocols ospf interface eth2 passive",
+     "set protocols ospf parameters router-id 4.4.4.4",
+     "set protocols static route 192.168.44.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R4"
+    ]
+   },
+   "captures": [
+    {
+     "device": "R1",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO   1.1.1.1/32 [110/0] is directly connected, lo, weight 1, 00:05:20\nL * 1.1.1.1/32 is directly connected, lo, weight 1, 00:05:22\nC>* 1.1.1.1/32 is directly connected, lo, weight 1, 00:05:22\nO>* 2.2.2.2/32 [110/1] via 10.0.0.2, eth3, weight 1, 00:04:11\n  *                    via 10.0.12.2, eth0, weight 1, 00:04:11\nO>* 3.3.3.3/32 [110/2] via 10.0.0.2, eth3, weight 1, 00:04:11\n  *                    via 10.0.12.2, eth0, weight 1, 00:04:11\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:03:55\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:05:20\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:05:22\nL>* 10.0.0.1/32 is directly connected, eth3, weight 1, 00:05:22\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:05:20\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:05:22\nL>* 10.0.12.1/32 is directly connected, eth0, weight 1, 00:05:22\nO   10.0.14.0/30 [110/1] is directly connected, eth1, weight 1, 00:05:20\nC>* 10.0.14.0/30 is directly connected, eth1, weight 1, 00:05:22\nL>* 10.0.14.1/32 is directly connected, eth1, weight 1, 00:05:22\nO>* 10.0.23.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:04:11\n  *                      via 10.0.12.2, eth0, weight 1, 00:04:11\nO>* 10.0.24.0/30 [110/2] via 10.0.0.2, eth3, weight 1, 00:00:20\n  *                      via 10.0.0.4, eth3, weight 1, 00:00:20\n  *                      via 10.0.12.2, eth0, weight 1, 00:00:20\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:03:55\nO>* 172.16.0.0/16 [110/78] via 10.0.0.2, eth3, weight 1, 00:00:34\n  *                        via 10.0.12.2, eth0, weight 1, 00:00:34\nO>* 192.168.33.0/24 [110/20] via 10.0.0.2, eth3, weight 1, 00:04:10\n  *                          via 10.0.12.2, eth0, weight 1, 00:04:10\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:03:54"
+    },
+    {
+     "device": "R2",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.0.1, eth3, weight 1, 00:04:11\n  *                   via 10.0.12.1, eth0, weight 1, 00:04:11\nO>* 1.1.1.1/32 [110/1] via 10.0.0.1, eth3, weight 1, 00:04:12\n  *                    via 10.0.12.1, eth0, weight 1, 00:04:12\nO   2.2.2.2/32 [110/0] is directly connected, lo, weight 1, 00:04:58\nL * 2.2.2.2/32 is directly connected, lo, weight 1, 00:05:00\nC>* 2.2.2.2/32 is directly connected, lo, weight 1, 00:05:00\nO>* 3.3.3.3/32 [110/1] via 10.0.23.2, eth1, weight 1, 00:04:18\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:03:56\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:04:57\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:04:59\nL>* 10.0.0.2/32 is directly connected, eth3, weight 1, 00:04:59\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:04:57\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:04:59\nL>* 10.0.12.2/32 is directly connected, eth0, weight 1, 00:04:59\nO>* 10.0.14.0/30 [110/2] via 10.0.0.1, eth3, weight 1, 00:03:56\n  *                      via 10.0.0.4, eth3, weight 1, 00:03:56\n  *                      via 10.0.12.1, eth0, weight 1, 00:03:56\nO   10.0.23.0/30 [110/1] is directly connected, eth1, weight 1, 00:04:57\nC>* 10.0.23.0/30 is directly connected, eth1, weight 1, 00:05:00\nL>* 10.0.23.1/32 is directly connected, eth1, weight 1, 00:05:00\nO   10.0.24.0/30 [110/1] is directly connected, eth2, weight 1, 00:04:57\nC>* 10.0.24.0/30 is directly connected, eth2, weight 1, 00:04:59\nL>* 10.0.24.1/32 is directly connected, eth2, weight 1, 00:04:59\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:03:56\n  *                      via 10.0.23.2, eth1, weight 1, 00:03:56\nO>* 172.16.0.0/16 [110/0] unreachable (blackhole), weight 1, 00:00:36\nO>* 172.16.1.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:04:18\nO>* 172.16.2.0/24 [110/2] via 10.0.23.2, eth1, weight 1, 00:04:18\nO>* 192.168.33.0/24 [110/20] via 10.0.23.2, eth1, weight 1, 00:04:17\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:03:55"
+    }
+   ]
+  },
+  "stub-no-summary": {
+   "configs": {
+    "R1": [
+     "set interfaces loopback lo address 1.1.1.1/32",
+     "set interfaces ethernet eth0 address 10.0.12.1/30",
+     "set interfaces ethernet eth1 address 10.0.14.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.1/24",
+     "set protocols ospf area 0 network 10.0.12.0/30",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 1.1.1.1/32",
+     "set protocols ospf parameters router-id 1.1.1.1",
+     "set protocols ospf default-information originate always",
+     "set system host-name R1"
+    ],
+    "R2": [
+     "set interfaces loopback lo address 2.2.2.2/32",
+     "set interfaces ethernet eth0 address 10.0.12.2/30",
+     "set interfaces ethernet eth1 address 10.0.23.1/30",
+     "set interfaces ethernet eth2 address 10.0.24.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.2/24",
+     "set protocols ospf interface eth0 area 0",
+     "set protocols ospf interface eth2 area 0",
+     "set protocols ospf interface eth3 area 0",
+     "set protocols ospf interface lo area 0",
+     "set protocols ospf interface eth1 area 1",
+     "set protocols ospf interface eth1 network point-to-point",
+     "set protocols ospf parameters router-id 2.2.2.2",
+     "set protocols ospf area 1 range 172.16.0.0/16",
+     "set system host-name R2",
+     "set protocols ospf area 1 area-type stub no-summary"
+    ],
+    "R3": [
+     "set interfaces loopback lo address 3.3.3.3/32",
+     "set interfaces ethernet eth0 address 10.0.23.2/30",
+     "set interfaces ethernet eth1 address 10.0.34.1/30",
+     "set interfaces ethernet eth2 address 172.16.1.1/24",
+     "set interfaces ethernet eth3 address 172.16.2.1/24",
+     "set protocols ospf area 1 network 10.0.23.0/30",
+     "set protocols ospf area 1 network 10.0.34.0/30",
+     "set protocols ospf area 1 network 172.16.1.0/24",
+     "set protocols ospf area 1 network 172.16.2.0/24",
+     "set protocols ospf area 1 network 3.3.3.3/32",
+     "set protocols ospf interface eth0 network point-to-point",
+     "set protocols ospf parameters router-id 3.3.3.3",
+     "set protocols static route 192.168.33.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R3",
+     "set protocols ospf area 1 area-type stub"
+    ],
+    "R4": [
+     "set interfaces loopback lo address 4.4.4.4/32",
+     "set interfaces ethernet eth0 address 10.0.14.2/30",
+     "set interfaces ethernet eth0 mtu 1400",
+     "set interfaces ethernet eth1 address 10.0.34.2/30",
+     "set interfaces ethernet eth2 address 10.0.24.2/30",
+     "set interfaces ethernet eth3 address 10.0.0.4/24",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.34.0/30",
+     "set protocols ospf area 0 network 10.0.24.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 4.4.4.4/32",
+     "set protocols ospf interface eth2 passive",
+     "set protocols ospf parameters router-id 4.4.4.4",
+     "set protocols static route 192.168.44.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R4"
+    ]
+   },
+   "captures": [
+    {
+     "device": "R3",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/2] via 10.0.23.1, eth0, weight 1, 00:00:38\nO   3.3.3.3/32 [110/0] is directly connected, lo, weight 1, 00:07:23\nL * 3.3.3.3/32 is directly connected, lo, weight 1, 00:07:25\nC>* 3.3.3.3/32 is directly connected, lo, weight 1, 00:07:25\nO   10.0.23.0/30 [110/1] is directly connected, eth0, weight 1, 00:07:23\nC>* 10.0.23.0/30 is directly connected, eth0, weight 1, 00:07:24\n\nL>* 10.0.23.2/32 is directly connected, eth0, weight 1, 00:07:24\nO   10.0.34.0/30 [110/1] is directly connected, eth1, weight 1, 00:07:23\nC>* 10.0.34.0/30 is directly connected, eth1, weight 1, 00:07:25\nL>* 10.0.34.1/32 is directly connected, eth1, weight 1, 00:07:25\nO   172.16.1.0/24 [110/1] is directly connected, eth2, weight 1, 00:07:23\nC>* 172.16.1.0/24 is directly connected, eth2, weight 1, 00:07:24\nL>* 172.16.1.1/32 is directly connected, eth2, weight 1, 00:07:24\nO   172.16.2.0/24 [110/1] is directly connected, eth3, weight 1, 00:07:23\nC>* 172.16.2.0/24 is directly connected, eth3, weight 1, 00:07:25\nL>* 172.16.2.1/32 is directly connected, eth3, weight 1, 00:07:25\nS>* 192.168.33.0/24 [1/0] unreachable (blackhole), weight 1, 00:07:23"
+    }
+   ]
+  },
+  "p2p-mismatch": {
+   "configs": {
+    "R1": [
+     "set interfaces loopback lo address 1.1.1.1/32",
+     "set interfaces ethernet eth0 address 10.0.12.1/30",
+     "set interfaces ethernet eth1 address 10.0.14.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.1/24",
+     "set protocols ospf area 0 network 10.0.12.0/30",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 1.1.1.1/32",
+     "set protocols ospf parameters router-id 1.1.1.1",
+     "set protocols ospf default-information originate always",
+     "set system host-name R1"
+    ],
+    "R2": [
+     "set interfaces loopback lo address 2.2.2.2/32",
+     "set interfaces ethernet eth0 address 10.0.12.2/30",
+     "set interfaces ethernet eth1 address 10.0.23.1/30",
+     "set interfaces ethernet eth2 address 10.0.24.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.2/24",
+     "set protocols ospf interface eth0 area 0",
+     "set protocols ospf interface eth2 area 0",
+     "set protocols ospf interface eth3 area 0",
+     "set protocols ospf interface lo area 0",
+     "set protocols ospf interface eth1 area 1",
+     "set protocols ospf interface eth1 network point-to-point",
+     "set protocols ospf parameters router-id 2.2.2.2",
+     "set protocols ospf area 1 range 172.16.0.0/16",
+     "set system host-name R2"
+    ],
+    "R3": [
+     "set interfaces loopback lo address 3.3.3.3/32",
+     "set interfaces ethernet eth0 address 10.0.23.2/30",
+     "set interfaces ethernet eth1 address 10.0.34.1/30",
+     "set interfaces ethernet eth2 address 172.16.1.1/24",
+     "set interfaces ethernet eth3 address 172.16.2.1/24",
+     "set protocols ospf area 1 network 10.0.23.0/30",
+     "set protocols ospf area 1 network 10.0.34.0/30",
+     "set protocols ospf area 1 network 172.16.1.0/24",
+     "set protocols ospf area 1 network 172.16.2.0/24",
+     "set protocols ospf area 1 network 3.3.3.3/32",
+     "set protocols ospf parameters router-id 3.3.3.3",
+     "set protocols static route 192.168.33.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R3"
+    ],
+    "R4": [
+     "set interfaces loopback lo address 4.4.4.4/32",
+     "set interfaces ethernet eth0 address 10.0.14.2/30",
+     "set interfaces ethernet eth0 mtu 1400",
+     "set interfaces ethernet eth1 address 10.0.34.2/30",
+     "set interfaces ethernet eth2 address 10.0.24.2/30",
+     "set interfaces ethernet eth3 address 10.0.0.4/24",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.34.0/30",
+     "set protocols ospf area 0 network 10.0.24.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 4.4.4.4/32",
+     "set protocols ospf interface eth2 passive",
+     "set protocols ospf parameters router-id 4.4.4.4",
+     "set protocols static route 192.168.44.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R4"
+    ]
+   },
+   "captures": [
+    {
+     "device": "R2",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n1.1.1.1           1 Full/Backup     8m55s             30.698s 10.0.12.1       eth0:10.0.12.2                       0     0     0\n3.3.3.3           1 Full/-          31.732s           38.273s 10.0.23.2       eth1:10.0.23.1                       0     0     0\n1.1.1.1           1 Full/Backup     8m55s             30.698s 10.0.0.1        eth3:10.0.0.2                        0     0     0\n4.4.4.4           1 Full/DROther    8m39s             34.275s 10.0.0.4        eth3:10.0.0.2                        0     0     0\n"
+    },
+    {
+     "device": "R2",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.12.2/30, Broadcast 10.0.12.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.12.2/30\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.12.1\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 4.068s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 1\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.23.1/30, Broadcast 10.0.23.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type POINTOPOINT, Cost: 1\n  Transmit Delay is 1 sec, State Point-To-Point, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 4.068s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 3\neth2 is up\n  ifindex 4, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.24.1/30, Broadcast 10.0.24.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.24.1/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 4.068s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.0.2/24, Broadcast 10.0.0.255, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.0.2/24\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.0.1\n  Saved Network-LSA sequence number 0x80000002\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 4.068s\n  Neighbor Count is 2, Adjacent neighbor count is 2\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 9\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 2.2.2.2/32, Broadcast 2.2.2.2, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    },
+    {
+     "device": "R2",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.0.1, eth3, weight 1, 00:08:50\n  *                   via 10.0.12.1, eth0, weight 1, 00:08:50\nO>* 1.1.1.1/32 [110/1] via 10.0.0.1, eth3, weight 1, 00:08:51\n  *                    via 10.0.12.1, eth0, weight 1, 00:08:51\nO   2.2.2.2/32 [110/0] is directly connected, lo, weight 1, 00:09:37\nL * 2.2.2.2/32 is directly connected, lo, weight 1, 00:09:39\nC>* 2.2.2.2/32 is directly connected, lo, weight 1, 00:09:39\nO>* 4.4.4.4/32 [110/1] via 10.0.0.4, eth3, weight 1, 00:08:35\nO   10.0.0.0/24 [110/1] is directly connected, eth3, weight 1, 00:09:36\nC>* 10.0.0.0/24 is directly connected, eth3, weight 1, 00:09:38\nL>* 10.0.0.2/32 is directly connected, eth3, weight 1, 00:09:38\nO   10.0.12.0/30 [110/1] is directly connected, eth0, weight 1, 00:09:36\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:09:38\nL>* 10.0.12.2/32 is directly connected, eth0, weight 1, 00:09:38\nO>* 10.0.14.0/30 [110/2] via 10.0.0.1, eth3, weight 1, 00:00:28\n  *                      via 10.0.0.4, eth3, weight 1, 00:00:28\n  *                      via 10.0.12.1, eth0, weight 1, 00:00:28\nO   10.0.23.0/30 [110/1] is directly connected, eth1, weight 1, 00:09:36\nC>* 10.0.23.0/30 is directly connected, eth1, weight 1, 00:09:39\nL>* 10.0.23.1/32 is directly connected, eth1, weight 1, 00:09:39\nO   10.0.24.0/30 [110/1] is directly connected, eth2, weight 1, 00:09:36\nC>* 10.0.24.0/30 is directly connected, eth2, weight 1, 00:09:38\nL>* 10.0.24.1/32 is directly connected, eth2, weight 1, 00:09:38\nO>* 10.0.34.0/30 [110/2] via 10.0.0.4, eth3, weight 1, 00:01:13\nO>* 192.168.44.0/24 [110/20] via 10.0.0.4, eth3, weight 1, 00:08:34"
+    },
+    {
+     "device": "R3",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n2.2.2.2           1 Full/Backup     34.036s           32.430s 10.0.23.1       eth0:10.0.23.2                       0     0     0\n"
+    },
+    {
+     "device": "R3",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.23.2/30, Broadcast 10.0.23.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3 Interface Address 10.0.23.2/30\n  Backup Designated Router (ID) 2.2.2.2, Interface Address 10.0.23.1\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 5.311s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 6\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.34.1/30, Broadcast 10.0.34.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3 Interface Address 10.0.34.1/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 6.500s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth2 is up\n  ifindex 4, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 172.16.1.1/24, Broadcast 172.16.1.255, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3 Interface Address 172.16.1.1/24\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 6.500s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 172.16.2.1/24, Broadcast 172.16.2.255, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3 Interface Address 172.16.2.1/24\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 6.500s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 3.3.3.3/32, Broadcast 3.3.3.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 3.3.3.3, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    },
+    {
+     "device": "R3",
+     "command": "show ip route",
+     "output": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO   3.3.3.3/32 [110/0] is directly connected, lo, weight 1, 00:09:15\nL * 3.3.3.3/32 is directly connected, lo, weight 1, 00:09:17\nC>* 3.3.3.3/32 is directly connected, lo, weight 1, 00:09:17\nO   10.0.23.0/30 [110/1] is directly connected, eth0, weight 1, 00:09:15\nC>* 10.0.23.0/30 is directly connected, eth0, weight 1, 00:09:16\nL>* 10.0.23.2/32 is directly connected, eth0, weight 1, 00:09:16\nO   10.0.34.0/30 [110/1] is directly connected, eth1, weight 1, 00:09:15\nC>* 10.0.34.0/30 is directly connected, eth1, weight 1, 00:09:17\nL>* 10.0.34.1/32 is directly connected, eth1, weight 1, 00:09:17\nO   172.16.1.0/24 [110/1] is directly connected, eth2, weight 1, 00:09:15\nC>* 172.16.1.0/24 is directly connected, eth2, weight 1, 00:09:16\nL>* 172.16.1.1/32 is directly connected, eth2, weight 1, 00:09:16\nO   172.16.2.0/24 [110/1] is directly connected, eth3, weight 1, 00:09:15\nC>* 172.16.2.0/24 is directly connected, eth3, weight 1, 00:09:17\nL>* 172.16.2.1/32 is directly connected, eth3, weight 1, 00:09:17\nS>* 192.168.33.0/24 [1/0] unreachable (blackhole), weight 1, 00:09:15"
+    }
+   ]
+  },
+  "hello-mismatch": {
+   "configs": {
+    "R1": [
+     "set interfaces loopback lo address 1.1.1.1/32",
+     "set interfaces ethernet eth0 address 10.0.12.1/30",
+     "set interfaces ethernet eth1 address 10.0.14.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.1/24",
+     "set protocols ospf area 0 network 10.0.12.0/30",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 1.1.1.1/32",
+     "set protocols ospf parameters router-id 1.1.1.1",
+     "set protocols ospf default-information originate always",
+     "set system host-name R1"
+    ],
+    "R2": [
+     "set interfaces loopback lo address 2.2.2.2/32",
+     "set interfaces ethernet eth0 address 10.0.12.2/30",
+     "set interfaces ethernet eth1 address 10.0.23.1/30",
+     "set interfaces ethernet eth2 address 10.0.24.1/30",
+     "set interfaces ethernet eth3 address 10.0.0.2/24",
+     "set protocols ospf interface eth0 area 0",
+     "set protocols ospf interface eth2 area 0",
+     "set protocols ospf interface eth3 area 0",
+     "set protocols ospf interface lo area 0",
+     "set protocols ospf interface eth1 area 1",
+     "set protocols ospf interface eth1 network point-to-point",
+     "set protocols ospf parameters router-id 2.2.2.2",
+     "set protocols ospf area 1 range 172.16.0.0/16",
+     "set system host-name R2",
+     "set protocols ospf interface eth0 hello-interval 5"
+    ],
+    "R3": [
+     "set interfaces loopback lo address 3.3.3.3/32",
+     "set interfaces ethernet eth0 address 10.0.23.2/30",
+     "set interfaces ethernet eth1 address 10.0.34.1/30",
+     "set interfaces ethernet eth2 address 172.16.1.1/24",
+     "set interfaces ethernet eth3 address 172.16.2.1/24",
+     "set protocols ospf area 1 network 10.0.23.0/30",
+     "set protocols ospf area 1 network 10.0.34.0/30",
+     "set protocols ospf area 1 network 172.16.1.0/24",
+     "set protocols ospf area 1 network 172.16.2.0/24",
+     "set protocols ospf area 1 network 3.3.3.3/32",
+     "set protocols ospf interface eth0 network point-to-point",
+     "set protocols ospf parameters router-id 3.3.3.3",
+     "set protocols static route 192.168.33.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R3"
+    ],
+    "R4": [
+     "set interfaces loopback lo address 4.4.4.4/32",
+     "set interfaces ethernet eth0 address 10.0.14.2/30",
+     "set interfaces ethernet eth0 mtu 1400",
+     "set interfaces ethernet eth1 address 10.0.34.2/30",
+     "set interfaces ethernet eth2 address 10.0.24.2/30",
+     "set interfaces ethernet eth3 address 10.0.0.4/24",
+     "set protocols ospf area 0 network 10.0.14.0/30",
+     "set protocols ospf area 0 network 10.0.34.0/30",
+     "set protocols ospf area 0 network 10.0.24.0/30",
+     "set protocols ospf area 0 network 10.0.0.0/24",
+     "set protocols ospf area 0 network 4.4.4.4/32",
+     "set protocols ospf interface eth2 passive",
+     "set protocols ospf parameters router-id 4.4.4.4",
+     "set protocols static route 192.168.44.0/24 blackhole",
+     "set protocols ospf redistribute static",
+     "set system host-name R4"
+    ]
+   },
+   "captures": [
+    {
+     "device": "R1",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n4.4.4.4           1 Exchange/Backup 9m43s             36.796s 10.0.14.2       eth1:10.0.14.1                       8     0     0\n2.2.2.2           1 Full/DR         10m32s            37.269s 10.0.0.2        eth3:10.0.0.1                        0     0     0\n4.4.4.4           1 Full/DROther    10m16s            36.796s 10.0.0.4        eth3:10.0.0.1                        0     0     0\n"
+    },
+    {
+     "device": "R1",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.12.1/30, Broadcast 10.0.12.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 1.1.1.1 Interface Address 10.0.12.1/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 2.559s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 1\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.14.1/30, Broadcast 10.0.14.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 1.1.1.1 Interface Address 10.0.14.1/30\n  Backup Designated Router (ID) 4.4.4.4, Interface Address 10.0.14.2\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 2.560s\n  Neighbor Count is 1, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 253\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.0.1/24, Broadcast 10.0.0.255, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State Backup, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.0.2/24\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.0.1\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 2.560s\n  Neighbor Count is 2, Adjacent neighbor count is 2\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 12\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 1.1.1.1/32, Broadcast 1.1.1.1, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 1.1.1.1, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    },
+    {
+     "device": "R2",
+     "command": "show ip ospf neighbor",
+     "output": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n3.3.3.3           1 Full/-          1m19s             32.639s 10.0.23.2       eth1:10.0.23.1                       0     0     0\n1.1.1.1           1 Full/Backup     10m34s            31.532s 10.0.0.1        eth3:10.0.0.2                        0     0     0\n4.4.4.4           1 Full/DROther    10m18s            35.113s 10.0.0.4        eth3:10.0.0.2                        0     0     0\n"
+    },
+    {
+     "device": "R2",
+     "command": "show ip ospf interface",
+     "output": "eth0 is up\n\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.12.2/30, Broadcast 10.0.12.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.12.2/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 5s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 3.623s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 1\neth1 is up\n  ifindex 3, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.23.1/30, Broadcast 10.0.23.3, Area 0.0.0.1\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type POINTOPOINT, Cost: 1\n  Transmit Delay is 1 sec, State Point-To-Point, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 4.880s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 4\neth2 is up\n  ifindex 4, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.24.1/30, Broadcast 10.0.24.3, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.24.1/30\n  No backup designated router on this network\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 4.880s\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\neth3 is up\n  ifindex 5, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.0.2/24, Broadcast 10.0.0.255, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 2.2.2.2 Interface Address 10.0.0.2/24\n  Backup Designated Router (ID) 1.1.1.1, Interface Address 10.0.0.1\n  Saved Network-LSA sequence number 0x80000002\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 4.880s\n  Neighbor Count is 2, Adjacent neighbor count is 2\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 15\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 2.2.2.2/32, Broadcast 2.2.2.2, Area 0.0.0.0\n  MTU mismatch detection: enabled\n  Router ID 2.2.2.2, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\n"
+    }
+   ]
+  }
+ },
+ "errors": {
+  "set protocols ospf interface eth0 cost 0": "\n  Number is not in any of allowed ranges\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]\nvyos@R1# ",
+  "set protocols ospf area abc network 10.0.0.0/8": "\n  Error: abc is not a valid IP address\n  \n  'abc' is not a valid number\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]\nvyos@R1# ",
+  "set protocols ospf parameters router-id 1.2.3": "\n  Error: 1.2.3 is not a valid IPv4 address\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]\nvyos@R1# ",
+  "set interfaces ethernet eth0 mtu 20": "\n  Number is not in any of allowed ranges\n  \n  \n  \n  MTU must be between 68 and 16000\n  Value validation failed\n  Set failed\n\n[edit]\nvyos@R1# ",
+  "set protocols ospf interface eth0 network nbma": "\n  \n  \n  Must be broadcast, non-broadcast, point-to-multipoint or point-to-point\n  Value validation failed\n  Set failed\n\n[edit]\nvyos@R1# ",
+  "set protocols ospf interface eth0 priority 300": "\n  Number is not in any of allowed ranges\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]\nvyos@R1# "
+ }
+}

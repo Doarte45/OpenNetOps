@@ -131,19 +131,12 @@ export interface StateCheckDetails {
   findings: { id: string; severity: "err" | "warn" | "info"; title: string; nodeIds: string[] }[];
 }
 
-const kindSchema = Type.Union(
-  [
-    Type.Literal("router"),
-    Type.Literal("switch"),
-    Type.Literal("multilayer_switch"),
-    Type.Literal("firewall"),
-    Type.Literal("asa"),
-    Type.Literal("cloud"),
-    Type.Literal("nat"),
-    Type.Literal("computer"),
-    Type.Literal("hub"),
-  ],
-  { description: "Device kind. One of: " + SYMBOLS.map((s) => s.kind).join(", ") },
+// One literal per palette kind; typed as a plain string since the list is built at runtime.
+const kindSchema = Type.Unsafe<string>(
+  Type.Union(
+    SYMBOLS.map((s) => Type.Literal(s.kind)),
+    { description: "Device kind. One of: " + SYMBOLS.map((s) => s.kind).join(", ") },
+  ),
 );
 
 const nodeSpecSchema = Type.Object({

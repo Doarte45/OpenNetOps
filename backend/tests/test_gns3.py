@@ -78,6 +78,12 @@ def test_vpcs_is_a_computer_running_vpcs():
     assert detect_vendor(node)[0] == "vpcs"
 
 
+def test_server_symbols_import_as_servers():
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/server.svg"}, None) == "server"
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/computer.svg"}, None) == "computer"
+    assert kind_for({"node_type": "qemu", "symbol": ""}, {"category": "guest"}) == "computer"
+
+
 def test_detect_vendor_uses_template_name_and_overrides():
     node = qemu("n", "disk.qcow2")
     assert detect_vendor(node)[0] is None

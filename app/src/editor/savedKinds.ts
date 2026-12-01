@@ -18,6 +18,8 @@ export function inferKindFromNodeType(nodeType: string | undefined): string {
       return "multilayer_switch";
     case "vpcs":
       return "computer";
+    case "server":
+      return "server";
     case "cloud":
       return "cloud";
     case "nat":

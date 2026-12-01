@@ -12,15 +12,10 @@ import { confirmDialog, notifyError } from "../ui/notify";
 import { rememberTemplateDefault } from "../gns3/templateDefaults";
 import { useGns3 } from "../gns3/gns3Store";
 import { useCredentialRefs } from "./credentialRefsStore";
-import {
-  confirmGns3Removal,
-  freeGns3Ports,
-  getGns3Templates,
-  isGns3Managed,
-  nodeFromTemplate,
-} from "../gns3/gns3Sync";
+import { confirmGns3Removal, freeGns3Ports, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
+import { vendorsForKind } from "../lib/hosts";
 
 interface Props {
   vendors: string[];
@@ -354,7 +349,7 @@ function NodeInspector({
         onChange={(e) => setTemplateField("vendor", e.target.value)}
       >
         {!netops.vendor && <option value="">Choose the OS…</option>}
-        {vendors.map((v) => (
+        {vendorsForKind(vendors, node.kind).map((v) => (
           <option key={v} value={v}>
             {vendorLabel(v)}
           </option>

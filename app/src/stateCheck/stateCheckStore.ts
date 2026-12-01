@@ -16,6 +16,7 @@ import { runChecks } from "./checks";
 import { snapshotDigest, SUMMARY_SYSTEM_PROMPT } from "./digest";
 import { parseVyos, redactSecrets, VYOS_COMMAND_LIST, VYOS_COMMANDS } from "./vyos";
 import type { DeviceResult, Snapshot } from "./types";
+import { isEndHost } from "../lib/hosts";
 
 export type Lens = "physical" | "health" | "ospf";
 export type DeviceProgress = "pending" | "running" | "done" | "failed";
@@ -70,9 +71,6 @@ export function resetStateCheck(): void {
     selectedFindingId: null,
   });
 }
-
-/** Hosts, not network devices: never checked, and not reported as such. */
-const END_HOST_VENDORS = ["linux", "vpcs"];
 
 /** Vendors with a state profile. */
 export const STATE_CHECK_VENDORS = ["vyos"];
@@ -152,7 +150,8 @@ async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null
         name: n.name,
         vendor: n.netops?.vendor ?? "?",
         reason,
-        quiet: END_HOST_VENDORS.includes(n.netops?.vendor ?? ""),
+        // End hosts are never checked, and not reported as such.
+        quiet: isEndHost(n.kind, n.netops?.vendor),
       };
   }
 

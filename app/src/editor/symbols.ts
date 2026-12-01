@@ -16,6 +16,7 @@ import asaSvg from "../assets/symbols/asa.svg";
 import cloudSvg from "../assets/symbols/cloud.svg";
 import natSvg from "../assets/symbols/nat.svg";
 import computerSvg from "../assets/symbols/computer.svg";
+import serverSvg from "../assets/symbols/server.svg";
 import hubSvg from "../assets/symbols/hub.svg";
 
 export interface SymbolKind {
@@ -96,6 +97,14 @@ export const SYMBOLS: SymbolKind[] = [
     symbol: computerSvg,
     defaultVendor: "linux",
     size: 46,
+  },
+  {
+    kind: "server",
+    label: "Server",
+    nodeType: "server",
+    symbol: serverSvg,
+    defaultVendor: "linux",
+    size: 50,
   },
   {
     kind: "hub",

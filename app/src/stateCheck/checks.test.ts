@@ -61,22 +61,25 @@ const ospf = (rid: string, interfaces: OspfIfaceFact[], neighbors: OspfNeighborF
   neighbors,
 });
 
+/** rN's side of the pair: 10.0.12.N/30 on eth0, router id N.N.N.N, area 0,
+ *  interface DR, neighbor Full — unless overridden (`nbr: null`: none). */
+function side(n: 1 | 2, o: { area?: string; state?: string; nbr?: string | null; mtu?: number } = {}): Partial<DeviceFacts> {
+  const p = 3 - n;
+  return {
+    interfaces: [iface("eth0", `10.0.12.${n}/30`, o.mtu ? { mtu: o.mtu } : {})],
+    ospf: ospf(
+      `${n}.${n}.${n}.${n}`,
+      [oif("eth0", o.area ?? "0.0.0.0", o.state ? { state: o.state } : {})],
+      o.nbr === null ? [] : [nbr(`${p}.${p}.${p}.${p}`, o.nbr ?? "Full", "eth0", `10.0.12.${p}`)],
+    ),
+  };
+}
+
 /** r1 eth0 — eth0 r2, both area 0, healthy unless overridden. */
 function pair(over: { r1?: Partial<DeviceFacts>; r2?: Partial<DeviceFacts> } = {}) {
   const nodes = [node("r1"), node("r2")];
   const links = [link("l1", "r1", "eth0", "r2", "eth0")];
-  const devices = {
-    r1: ok("r1", {
-      interfaces: [iface("eth0", "10.0.12.1/30")],
-      ospf: ospf("1.1.1.1", [oif("eth0", "0.0.0.0")], [nbr("2.2.2.2", "Full", "eth0", "10.0.12.2")]),
-      ...over.r1,
-    }),
-    r2: ok("r2", {
-      interfaces: [iface("eth0", "10.0.12.2/30")],
-      ospf: ospf("2.2.2.2", [oif("eth0", "0.0.0.0")], [nbr("1.1.1.1", "Full", "eth0", "10.0.12.1")]),
-      ...over.r2,
-    }),
-  };
+  const devices = { r1: ok("r1", { ...side(1), ...over.r1 }), r2: ok("r2", { ...side(2), ...over.r2 }) };
   return runChecks({ nodes, links, devices });
 }
 
@@ -97,16 +100,7 @@ describe("runChecks", () => {
   });
 
   it("flags an OSPF area mismatch", () => {
-    const r = pair({
-      r2: {
-        interfaces: [iface("eth0", "10.0.12.2/30")],
-        ospf: ospf("2.2.2.2", [oif("eth0", "0.0.0.2")], []),
-      },
-      r1: {
-        interfaces: [iface("eth0", "10.0.12.1/30")],
-        ospf: ospf("1.1.1.1", [oif("eth0", "0.0.0.0")], []),
-      },
-    });
+    const r = pair({ r1: side(1, { nbr: null }), r2: side(2, { area: "0.0.0.2", nbr: null }) });
     expect(r.findings.map((f) => f.id)).toContain("area:l1");
     const f = r.findings.find((x) => x.id === "area:l1")!;
     expect(f.severity).toBe("err");
@@ -116,12 +110,7 @@ describe("runChecks", () => {
   });
 
   it("explains ExStart with an MTU mismatch", () => {
-    const r = pair({
-      r1: {
-        interfaces: [iface("eth0", "10.0.12.1/30", { mtu: 1400 })],
-        ospf: ospf("1.1.1.1", [oif("eth0", "0.0.0.0")], [nbr("2.2.2.2", "ExStart", "eth0", "10.0.12.2")]),
-      },
-    });
+    const r = pair({ r1: side(1, { mtu: 1400, nbr: "ExStart" }) });
     const f = r.findings.find((x) => x.id === "ospfmtu:l1")!;
     expect(f.title).toContain("ExStart");
     expect(f.severity).toBe("err");
@@ -129,16 +118,7 @@ describe("runChecks", () => {
 
   it("accepts 2-Way only between two DROthers", () => {
     const twoWay = (state: string) =>
-      pair({
-        r1: {
-          interfaces: [iface("eth0", "10.0.12.1/30")],
-          ospf: ospf("1.1.1.1", [oif("eth0", "0.0.0.0", { state })], [nbr("2.2.2.2", "2-Way", "eth0", "10.0.12.2")]),
-        },
-        r2: {
-          interfaces: [iface("eth0", "10.0.12.2/30")],
-          ospf: ospf("2.2.2.2", [oif("eth0", "0.0.0.0", { state })], [nbr("1.1.1.1", "2-Way", "eth0", "10.0.12.1")]),
-        },
-      });
+      pair({ r1: side(1, { state, nbr: "2-Way" }), r2: side(2, { state, nbr: "2-Way" }) });
     expect(twoWay("DROther").findings).toEqual([]);
     const waiting = twoWay("Waiting").findings;
     expect(waiting.map((f) => f.id)).toEqual(["ospfstuck:l1"]);
@@ -146,24 +126,12 @@ describe("runChecks", () => {
   });
 
   it("reports the least advanced side of a stuck adjacency", () => {
-    const r = pair({
-      r1: {
-        interfaces: [iface("eth0", "10.0.12.1/30")],
-        ospf: ospf("1.1.1.1", [oif("eth0", "0.0.0.0", { state: "Waiting" })], [nbr("2.2.2.2", "2-Way", "eth0", "10.0.12.2")]),
-      },
-      r2: {
-        interfaces: [iface("eth0", "10.0.12.2/30")],
-        ospf: ospf("2.2.2.2", [oif("eth0", "0.0.0.0", { state: "DR" })], [nbr("1.1.1.1", "ExStart", "eth0", "10.0.12.1")]),
-      },
-    });
+    const r = pair({ r1: side(1, { state: "Waiting", nbr: "2-Way" }), r2: side(2, { state: "DR", nbr: "ExStart" }) });
     expect(r.findings[0].title).toContain("2-Way");
   });
 
   it("flags a missing adjacency", () => {
-    const r = pair({
-      r1: { interfaces: [iface("eth0", "10.0.12.1/30")], ospf: ospf("1.1.1.1", [oif("eth0", "0.0.0.0")], []) },
-      r2: { interfaces: [iface("eth0", "10.0.12.2/30")], ospf: ospf("2.2.2.2", [oif("eth0", "0.0.0.0")], []) },
-    });
+    const r = pair({ r1: side(1, { nbr: null }), r2: side(2, { nbr: null }) });
     expect(r.findings.map((f) => f.id)).toEqual(["noadj:l1"]);
   });
 

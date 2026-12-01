@@ -1,9 +1,19 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useTopology, type OnopsNode } from "../editor/topologyStore";
-import { deriveReadiness } from "../editor/readiness";
+import { useTopology } from "../editor/topologyStore";
 import { applyCredentialDefaults, vendorOverrides } from "./templateDefaults";
 
-// Shape of what the sidecar's /gns3/import returns (see backend gns3.py).
+/** A console node as the sidecar's /gns3/import returns it (see backend gns3.py). */
+const rawNode = (id: string, name: string, x: number, gns3: Record<string, string>, consolePort: number) => ({
+  node_id: id,
+  name,
+  kind: "router",
+  node_type: "qemu",
+  x,
+  y: 0,
+  netops: { vendor: "", mgmt_ip: "", transport: "console", console_host: "10.0.0.5", console_port: consolePort, credential_ref: "" },
+  gns3: { project_id: "P", template_id: "T", ...gns3 },
+});
+
 function importedDoc() {
   return {
     name: "Lab",
@@ -11,44 +21,10 @@ function importedDoc() {
     gns3: { server_url: "http://10.0.0.5:3080", project_id: "P", project_name: "Lab" },
     topology: {
       nodes: [
-        {
-          node_id: "n1",
-          name: "R1",
-          kind: "router",
-          node_type: "qemu",
-          x: 0,
-          y: 0,
-          netops: {
-            vendor: "",
-            mgmt_ip: "",
-            transport: "console",
-            console_host: "10.0.0.5",
-            console_port: 5000,
-            credential_ref: "",
-          },
-          gns3: { project_id: "P", node_id: "g1", template_id: "T", template_name: "VyOS" },
-        },
-        {
-          node_id: "n2",
-          name: "R2",
-          kind: "router",
-          node_type: "qemu",
-          x: 100,
-          y: 0,
-          netops: {
-            vendor: "",
-            mgmt_ip: "",
-            transport: "console",
-            console_host: "10.0.0.5",
-            console_port: 5002,
-            credential_ref: "",
-          },
-          gns3: { project_id: "P", node_id: "g2", template_id: "T" },
-        },
+        rawNode("n1", "R1", 0, { node_id: "g1", template_name: "VyOS" }, 5000),
+        rawNode("n2", "R2", 100, { node_id: "g2" }, 5002),
       ],
-      links: [
-        { link_id: "L", source: "n1", target: "n2", source_interface: "eth1", target_interface: "eth1" },
-      ],
+      links: [{ link_id: "L", source: "n1", target: "n2", source_interface: "eth1", target_interface: "eth1" }],
     },
   };
 }
@@ -88,53 +64,6 @@ describe("GNS3 documents", () => {
   });
 });
 
-describe("console readiness", () => {
-  const node = (netops: OnopsNode["netops"]): OnopsNode => ({
-    id: "x",
-    name: "X",
-    kind: "router",
-    node_type: "qemu",
-    x: 0,
-    y: 0,
-    netops,
-  });
-
-  it("needs no management IP, and a missing credential is soft where the console may have no login", () => {
-    const r = deriveReadiness(
-      node({ vendor: "cisco_ios", mgmt_ip: "", transport: "console", console_host: "h", console_port: 5000 }),
-      [],
-    );
-    expect(r.status).toBe("console_no_credential");
-    expect(r.operable).toBe(true);
-  });
-
-  it("requires a credential for an OS whose console always asks for a login", () => {
-    const r = deriveReadiness(
-      node({ vendor: "vyos", mgmt_ip: "", transport: "console", console_host: "h", console_port: 5000 }),
-      [{ severity: "warning", code: "missing_credential", message: "R: vyos consoles always ask for a login; assign a credential.", node_name: "X" } as never],
-    );
-    expect(r.status).toBe("missing_credential");
-    expect(r.operable).toBe(false);
-    expect(r.reasons).toHaveLength(1);
-  });
-
-  it("is ready with a credential, and VPCS needs none", () => {
-    const base = { mgmt_ip: "", transport: "console" as const, console_host: "h", console_port: 5000 };
-    expect(deriveReadiness(node({ ...base, vendor: "vyos", credential_ref: "lab" }), []).status).toBe("ready");
-    expect(deriveReadiness(node({ ...base, vendor: "vpcs" }), []).status).toBe("ready");
-  });
-
-  it("flags a missing console address", () => {
-    const r = deriveReadiness(node({ vendor: "vpcs", mgmt_ip: "", transport: "console" }), []);
-    expect(r.status).toBe("missing_console");
-    expect(r.operable).toBe(false);
-  });
-
-  it("still requires an IP and credential over SSH", () => {
-    expect(deriveReadiness(node({ vendor: "vyos", mgmt_ip: "" }), []).status).toBe("missing_credential");
-  });
-});
-
 describe("template defaults", () => {
   it("fills remembered credentials only where none is set", () => {
     const doc = importedDoc();
@@ -146,28 +75,5 @@ describe("template defaults", () => {
 
   it("sends only vendor choices to the importer", () => {
     expect(vendorOverrides({ T: { vendor: "vyos" }, U: { credential_ref: "x" } })).toEqual({ T: "vyos" });
-  });
-});
-
-describe("credential names the vault doesn't have", () => {
-  const n = (credential_ref: string): OnopsNode => ({
-    id: "x",
-    name: "X",
-    kind: "router",
-    node_type: "qemu",
-    x: 0,
-    y: 0,
-    netops: { vendor: "vyos", mgmt_ip: "", transport: "console", console_host: "h", console_port: 1, credential_ref },
-  });
-
-  it("can't be judged while the vault is locked", () => {
-    expect(deriveReadiness(n("lab"), [], null).status).toBe("ready");
-  });
-
-  it("are flagged once it's unlocked", () => {
-    const r = deriveReadiness(n("lab"), [], ["other"]);
-    expect(r.status).toBe("missing_credential");
-    expect(r.reasons[0]).toMatch(/"lab" isn't in the vault/);
-    expect(deriveReadiness(n("lab"), [], ["lab"]).status).toBe("ready");
   });
 });

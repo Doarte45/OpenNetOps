@@ -32,14 +32,7 @@ describe("pruneByTopologyPath", () => {
     expect(result.items).toBe(items);
   });
 
-  it("evicts the oldest by timestamp when over the cap", () => {
-    const items = [rec("old", "p1", 1), rec("mid", "p1", 2), rec("new", "p1", 3)];
-    const result = prune(items, 2);
-    expect(result.changed).toBe(true);
-    expect(ids(result.items)).toEqual(["mid", "new"]);
-  });
-
-  it("caps each topologyPath group independently", () => {
+  it("evicts the oldest of each topologyPath group over the cap", () => {
     const items = [
       rec("a1", "p1", 1),
       rec("b1", "p2", 1),
@@ -49,6 +42,7 @@ describe("pruneByTopologyPath", () => {
     ];
     const result = prune(items, 2);
     // p1 loses its oldest (a1); p2 is at cap and untouched.
+    expect(result.changed).toBe(true);
     expect(ids(result.items)).toEqual(["b1", "a2", "b2", "a3"]);
   });
 

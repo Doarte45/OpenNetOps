@@ -143,101 +143,68 @@ def test_get_unknown_name_still_raises() -> None:
         store.get("R2")
 
 
-def test_missing_credential_on_real_vendor_is_error() -> None:
+@pytest.mark.parametrize(
+    ("netops", "indexed", "code"),
+    [
+        ({"vendor": "cisco_ios", "mgmt_ip": "10.0.0.2"}, False, "missing_credential"),
+        ({"vendor": "fake"}, True, "fake_device"),
+        (
+            {"vendor": "cisco_ios", "mgmt_ip": "10.0.0.3", "credential_ref": "c", "mgmt_port": "x"},
+            True,
+            "invalid_mgmt_port",
+        ),
+        ({"vendor": "made_up", "mgmt_ip": "10.0.0.4", "credential_ref": "c"}, False, "unsupported_vendor"),
+        ({"mgmt_ip": "10.0.0.5", "credential_ref": "c"}, False, "missing_vendor"),
+        ({"vendor": "cisco_ios", "credential_ref": "c"}, True, "missing_mgmt_ip"),
+    ],
+)
+def test_validation(netops: dict, indexed: bool, code: str) -> None:
     store = TopologyStore()
-    count, warnings = store.load(
+    count, warnings = store.load(_doc({"name": "R", "netops": netops}))
+    assert count == int(indexed)
+    assert code in _codes(warnings)
+    assert store.warnings() == warnings
+    if not indexed:
+        with pytest.raises(KeyError):
+            store.get("R")
+
+
+def test_lenient_fields_fall_back() -> None:
+    store = TopologyStore()
+    store.load(
         _doc(
-            {
-                "name": "R2",
-                "netops": {"vendor": "cisco_ios", "mgmt_ip": "10.0.0.2"},
-            }
-        )
-    )
-    assert count == 0
-    assert "missing_credential" in _codes(warnings)
-    with pytest.raises(KeyError):
-        store.get("R2")
-
-
-def test_fake_vendor_does_not_require_credential_or_ip() -> None:
-    store = TopologyStore()
-    count, warnings = store.load(
-        _doc({"name": "Sim1", "netops": {"vendor": "fake"}})
-    )
-    assert count == 1
-    # only the informational fake_device note, no errors/warnings
-    assert all(w.severity == "info" for w in warnings)
-    assert "fake_device" in _codes(warnings)
-
-
-def test_malformed_mgmt_port_warns_and_falls_back() -> None:
-    store = TopologyStore()
-    count, warnings = store.load(
-        _doc(
+            # Simulated: no credential or address needed, only an info note.
+            {"name": "Sim1", "netops": {"vendor": "fake"}},
             {
                 "name": "R3",
-                "netops": {
-                    "vendor": "cisco_ios",
-                    "mgmt_ip": "10.0.0.3",
-                    "credential_ref": "c",
-                    "mgmt_port": "twenty-two",
-                },
-            }
+                "netops": {"vendor": "cisco_ios", "mgmt_ip": "10.0.0.3", "credential_ref": "c", "mgmt_port": "x"},
+            },
+            {"name": "R6", "netops": {"vendor": "cisco_ios", "credential_ref": "c"}},
         )
     )
-    assert count == 1
+    assert all(w.severity == "info" for w in store.warnings() if w.node_name == "Sim1")
+    assert store.get("Sim1").credential_ref == ""
     assert store.get("R3").mgmt_port == 22
-    assert "invalid_mgmt_port" in _codes(warnings)
-
-
-def test_unknown_vendor_is_error() -> None:
-    store = TopologyStore()
-    count, warnings = store.load(
-        _doc(
-            {
-                "name": "R4",
-                "netops": {
-                    "vendor": "totally_made_up",
-                    "mgmt_ip": "10.0.0.4",
-                    "credential_ref": "c",
-                },
-            }
-        )
-    )
-    assert count == 0
-    assert "unsupported_vendor" in _codes(warnings)
-
-
-def test_missing_vendor_is_error() -> None:
-    store = TopologyStore()
-    count, warnings = store.load(
-        _doc(
-            {
-                "name": "R5",
-                "netops": {"mgmt_ip": "10.0.0.5", "credential_ref": "c"},
-            }
-        )
-    )
-    assert count == 0
-    assert "missing_vendor" in _codes(warnings)
-
-
-def test_missing_mgmt_ip_on_real_vendor_warns_but_indexes() -> None:
-    store = TopologyStore()
-    count, warnings = store.load(
-        _doc(
-            {
-                "name": "R6",
-                "netops": {"vendor": "cisco_ios", "credential_ref": "c"},
-            }
-        )
-    )
-    assert count == 1
-    assert "missing_mgmt_ip" in _codes(warnings)
     assert store.get("R6").mgmt_ip == ""
 
 
-def test_warnings_accessor_returns_last_load_results() -> None:
-    store = TopologyStore()
-    store.load(_doc({"name": "X", "netops": {"vendor": "fake"}}))
-    assert any(w.code == "fake_device" for w in store.warnings())
+def test_console_topology_validation():
+    topo = TopologyStore()
+    _, warnings = topo.load(
+        {
+            "topology": {
+                "nodes": [
+                    {"name": "A", "netops": {"vendor": "vyos", "transport": "console"}},
+                    {"name": "B", "netops": {"vendor": "vpcs", "mgmt_ip": "1.2.3.4", "credential_ref": "x"}},
+                    {"name": "C", "netops": {"vendor": "linux", "transport": "telepathy", "mgmt_ip": "1.1.1.1", "credential_ref": "x"}},
+                ]
+            }
+        }
+    )
+    codes = {(w.node_name, w.code) for w in warnings}
+    assert ("A", "missing_console") in codes
+    assert ("A", "missing_credential") in codes  # VyOS always asks for a login
+    assert ("A", "missing_mgmt_ip") not in codes  # no mgmt IP needed on console
+    assert ("B", "console_only_vendor") in codes
+    assert ("C", "invalid_transport") in codes
+    assert topo.get("C").transport == "ssh"

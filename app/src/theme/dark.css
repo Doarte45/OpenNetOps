@@ -53,12 +53,10 @@
   --drop-overlay-bg: rgba(22, 22, 24, 0.8);
   --scrim: rgba(5, 5, 7, 0.6);
 
-  /* Canvas labels and chips. */
+  /* Canvas labels. */
   --shape-label-bg: rgba(32, 32, 35, 0.85);
   --device-label-bg: rgba(18, 18, 20, 0.82);
   --device-shadow: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
-  --edge-iface-text: #c9c9d2;
-  --chip-bg: rgba(255, 255, 255, 0.06);
 
   /* Status rings on devices; pulses fade these with color-mix(). */
   --ring-referenced: #f0b429;

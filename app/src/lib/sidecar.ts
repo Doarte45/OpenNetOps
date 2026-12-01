@@ -64,7 +64,8 @@ export interface CredentialUpdatePatch {
 export interface Gns3NodeStatus {
   node_id: string;
   name: string;
-  /** "started" | "stopped" | "suspended"; null for closed projects. */
+  /** "started" | "stopped" | "suspended", or "always_on" for built-ins GNS3
+   *  can't stop (clouds, NAT, switches, hubs); null for closed projects. */
   status: string | null;
 }
 

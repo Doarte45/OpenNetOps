@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
 import { layoutNodes, type LayoutDirection } from "./autoLayout";
 import type { TopologyWarning } from "../lib/sidecar";
+import { newId } from "../lib/id";
 
 /** How the executor reaches a device: SSH to mgmt_ip, or telnet to a
  *  console (a GNS3 node's console, or a terminal server). */
@@ -253,13 +254,6 @@ export interface TopologyState {
   clearLinkSource(): void;
 }
 
-function genId(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return Math.random().toString(36).slice(2) + Date.now().toString(36);
-}
-
 function readShape(raw: any): OnopsShape | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const kind = raw.kind;
@@ -282,7 +276,7 @@ function readShape(raw: any): OnopsShape | undefined {
 
 function readNode(raw: any): OnopsNode | null {
   if (!raw || typeof raw !== "object") return null;
-  const id = raw.id ?? raw.node_id ?? genId();
+  const id = raw.id ?? raw.node_id ?? newId();
   const name = raw.name ?? "(unnamed)";
   const shape = readShape(raw.shape);
   const gns3 =
@@ -346,7 +340,7 @@ function readLink(raw: any): OnopsLink | null {
   // Native .onops format
   if (raw.source && raw.target) {
     return {
-      id: raw.id ?? raw.link_id ?? genId(),
+      id: raw.id ?? raw.link_id ?? newId(),
       source: raw.source,
       target: raw.target,
       source_handle: raw.source_handle,
@@ -362,7 +356,7 @@ function readLink(raw: any): OnopsLink | null {
   if (Array.isArray(raw.nodes) && raw.nodes.length === 2) {
     const [a, b] = raw.nodes;
     return {
-      id: raw.link_id ?? genId(),
+      id: raw.link_id ?? newId(),
       source: a.node_id,
       target: b.node_id,
       source_port: a.port_number,
@@ -465,17 +459,44 @@ export const useTopology = create<TopologyState>((set, get) => {
     }
     lastCoalesce = coalesceKey ? { key: coalesceKey, at: now } : null;
     const s = get();
-    const entry: Snapshot = {
-      nodes: s.nodes.slice(),
-      links: s.links.slice(),
-      selection: s.selection.slice(),
-    };
-    const past = s.past.length >= HISTORY_LIMIT
-      ? s.past.slice(s.past.length - HISTORY_LIMIT + 1)
-      : s.past.slice();
-    past.push(entry);
-    set({ past, future: [] });
+    set({ past: [...s.past.slice(-(HISTORY_LIMIT - 1)), snapshotOf(s)], future: [] });
   }
+
+  /** Undo (from "past") or redo (from "future"): restore that stack's top and
+   *  push the current state onto the other one. */
+  function step(from: "past" | "future") {
+    lastCoalesce = null;
+    const s = get();
+    const stack = s[from];
+    if (stack.length === 0) return;
+    const to = from === "past" ? "future" : "past";
+    const { nodes, links, selection } = stack[stack.length - 1];
+    set({ nodes, links, selection, [from]: stack.slice(0, -1), [to]: [...s[to], snapshotOf(s)], dirty: true });
+  }
+
+  /** Add copies of `clip`'s nodes and links, moved by `offset`, and select them. */
+  function insertCopies(clip: Clipboard, offset: { dx: number; dy: number }) {
+    recordHistory();
+    const s = get();
+    const { nodes, links } = instantiateClipboard(clip, offset, s.nodes);
+    set({
+      nodes: [...s.nodes, ...nodes],
+      links: [...s.links, ...links],
+      selection: nodes.map((n) => ({ kind: "node", id: n.id })),
+      dirty: true,
+    });
+  }
+
+  /** Fresh-document state shared by New and Open. */
+  const emptyDocument = (loadSeq: number) => ({
+    filePath: null as string | null,
+    loadSeq: loadSeq + 1,
+    dirty: false,
+    selection: [],
+    linkSourceId: null,
+    past: [],
+    future: [],
+  });
 
   return {
   name: "Untitled",
@@ -500,18 +521,12 @@ export const useTopology = create<TopologyState>((set, get) => {
 
   newProject() {
     set((s) => ({
+      ...emptyDocument(s.loadSeq),
       name: "Untitled",
-      filePath: null,
-      loadSeq: s.loadSeq + 1,
-      dirty: false,
       gns3Link: null,
       savedGns3Baseline: null,
       nodes: [],
       links: [],
-      selection: [],
-      linkSourceId: null,
-      past: [],
-      future: [],
     }));
   },
 
@@ -520,18 +535,13 @@ export const useTopology = create<TopologyState>((set, get) => {
     const { nodes, links: rawLinks } = parseDocument(d);
     const links = dedupeLinkInterfaces(nodes, rawLinks);
     set((s) => ({
+      ...emptyDocument(s.loadSeq),
       name: d.name ?? "Untitled",
       filePath,
-      loadSeq: s.loadSeq + 1,
-      dirty: false,
       gns3Link: readGns3Link(d.gns3),
       savedGns3Baseline: d.gns3?.baseline ?? null,
       nodes,
       links,
-      selection: [],
-      linkSourceId: null,
-      past: [],
-      future: [],
     }));
   },
 
@@ -687,25 +697,14 @@ export const useTopology = create<TopologyState>((set, get) => {
       // old vendor's convention (meaning it looks auto-generated). User-
       // edited names are left alone. Then dedupe so rederived names that
       // happen to collide get bumped.
+      const rederive = (end: string, iface?: string) =>
+        end === id && iface ? rederiveInterfaceName(oldVendor, newVendor, iface) : iface;
       const rederived = vendorChanged
-        ? s.links.map((l) => {
-            const out = { ...l };
-            if (l.source === id && l.source_interface) {
-              out.source_interface = rederiveInterfaceName(
-                oldVendor,
-                newVendor,
-                l.source_interface,
-              );
-            }
-            if (l.target === id && l.target_interface) {
-              out.target_interface = rederiveInterfaceName(
-                oldVendor,
-                newVendor,
-                l.target_interface,
-              );
-            }
-            return out;
-          })
+        ? s.links.map((l) => ({
+            ...l,
+            source_interface: rederive(l.source, l.source_interface),
+            target_interface: rederive(l.target, l.target_interface),
+          }))
         : s.links;
       return {
         nodes: newNodes,
@@ -724,17 +723,11 @@ export const useTopology = create<TopologyState>((set, get) => {
     }));
   },
   removeNode(id) {
-    recordHistory();
-    set((s) => ({
-      nodes: s.nodes.filter((n) => n.id !== id),
-      links: s.links.filter((l) => l.source !== id && l.target !== id),
-      dirty: true,
-      selection: s.selection.filter((sel) => !(sel.kind === "node" && sel.id === id)),
-    }));
+    get().removeNodesAndLinks([id], []);
   },
   addShape(kind, x, y, opts) {
     recordHistory();
-    const id = genId();
+    const id = newId();
     const def = SHAPE_DEFAULTS[kind];
     const shape: OnopsShape = {
       ...def,
@@ -779,12 +772,7 @@ export const useTopology = create<TopologyState>((set, get) => {
     }));
   },
   removeLink(id) {
-    recordHistory();
-    set((s) => ({
-      links: s.links.filter((l) => l.id !== id),
-      dirty: true,
-      selection: s.selection.filter((sel) => !(sel.kind === "edge" && sel.id === id)),
-    }));
+    get().removeNodesAndLinks([], [id]);
   },
 
   setSelection(items) {
@@ -878,49 +866,11 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
 
   undo() {
-    lastCoalesce = null;
-    const s = get();
-    if (s.past.length === 0) return;
-    const prev = s.past[s.past.length - 1];
-    const past = s.past.slice(0, -1);
-    const current: Snapshot = {
-      nodes: s.nodes.slice(),
-      links: s.links.slice(),
-      selection: s.selection.slice(),
-    };
-    const future = s.future.slice();
-    future.push(current);
-    set({
-      nodes: prev.nodes,
-      links: prev.links,
-      selection: prev.selection,
-      past,
-      future,
-      dirty: true,
-    });
+    step("past");
   },
 
   redo() {
-    lastCoalesce = null;
-    const s = get();
-    if (s.future.length === 0) return;
-    const next = s.future[s.future.length - 1];
-    const future = s.future.slice(0, -1);
-    const current: Snapshot = {
-      nodes: s.nodes.slice(),
-      links: s.links.slice(),
-      selection: s.selection.slice(),
-    };
-    const past = s.past.slice();
-    past.push(current);
-    set({
-      nodes: next.nodes,
-      links: next.links,
-      selection: next.selection,
-      past,
-      future,
-      dirty: true,
-    });
+    step("future");
   },
 
   selectAll() {
@@ -934,7 +884,7 @@ export const useTopology = create<TopologyState>((set, get) => {
 
   nudgeSelection(dx, dy) {
     const s = get();
-    const ids = new Set(s.selection.filter((x) => x.kind === "node").map((x) => x.id));
+    const ids = selectedNodeIds(s);
     if (ids.size === 0) return;
     recordHistory();
     set({
@@ -946,14 +896,8 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
 
   copySelection() {
-    const s = get();
-    const ids = new Set(s.selection.filter((x) => x.kind === "node").map((x) => x.id));
-    if (ids.size === 0) return;
-    const nodes = s.nodes.filter((n) => ids.has(n.id)).map(cloneNode);
-    const links = s.links
-      .filter((l) => ids.has(l.source) && ids.has(l.target))
-      .map((l) => ({ ...l }));
-    set({ clipboard: { nodes, links } });
+    const clip = selectionClipboard(get());
+    if (clip) set({ clipboard: clip });
   },
 
   cutSelection() {
@@ -962,50 +906,35 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
 
   pasteClipboard(at) {
-    const s = get();
-    const clip = s.clipboard;
-    if (!clip || clip.nodes.length === 0) return;
-    recordHistory();
-    const offset = computePasteOffset(clip.nodes, at);
-    const { nodes: newNodes, links: newLinks } = instantiateClipboard(
-      clip,
-      offset,
-      s.nodes,
-    );
-    set({
-      nodes: [...s.nodes, ...newNodes],
-      links: [...s.links, ...newLinks],
-      selection: newNodes.map((n) => ({ kind: "node", id: n.id })),
-      dirty: true,
-    });
+    const clip = get().clipboard;
+    if (clip && clip.nodes.length > 0) insertCopies(clip, computePasteOffset(clip.nodes, at));
   },
 
   duplicateSelection() {
-    const s = get();
-    const ids = new Set(s.selection.filter((x) => x.kind === "node").map((x) => x.id));
-    if (ids.size === 0) return;
-    recordHistory();
-    const srcNodes = s.nodes.filter((n) => ids.has(n.id));
-    const srcLinks = s.links.filter((l) => ids.has(l.source) && ids.has(l.target));
-    const snapshot: Clipboard = {
-      nodes: srcNodes.map(cloneNode),
-      links: srcLinks.map((l) => ({ ...l })),
-    };
-    const offset = { dx: 20, dy: 20 };
-    const { nodes: newNodes, links: newLinks } = instantiateClipboard(
-      snapshot,
-      offset,
-      s.nodes,
-    );
-    set({
-      nodes: [...s.nodes, ...newNodes],
-      links: [...s.links, ...newLinks],
-      selection: newNodes.map((n) => ({ kind: "node", id: n.id })),
-      dirty: true,
-    });
+    const clip = selectionClipboard(get());
+    if (clip) insertCopies(clip, { dx: 20, dy: 20 });
   },
   };
 });
+
+function snapshotOf(s: TopologyState): Snapshot {
+  return { nodes: s.nodes.slice(), links: s.links.slice(), selection: s.selection.slice() };
+}
+
+function selectedNodeIds(s: TopologyState): Set<string> {
+  return new Set(s.selection.filter((x) => x.kind === "node").map((x) => x.id));
+}
+
+/** Copies of the selected nodes and the links among them; null if no node
+ *  is selected. */
+function selectionClipboard(s: TopologyState): Clipboard | null {
+  const ids = selectedNodeIds(s);
+  if (ids.size === 0) return null;
+  return {
+    nodes: s.nodes.filter((n) => ids.has(n.id)).map(cloneNode),
+    links: s.links.filter((l) => ids.has(l.source) && ids.has(l.target)).map((l) => ({ ...l })),
+  };
+}
 
 function cloneNode(n: OnopsNode): OnopsNode {
   return {
@@ -1040,8 +969,8 @@ function instantiateClipboard(
   const usedNames = new Set(existing.map((n) => n.name));
   const idMap = new Map<string, string>();
   const nodes: OnopsNode[] = clip.nodes.map((src) => {
-    const newId = genId();
-    idMap.set(src.id, newId);
+    const id = newId();
+    idMap.set(src.id, id);
     const name = uniqueName(src.name, usedNames);
     usedNames.add(name);
     // A pasted copy is a new node, not the GNS3 node it was copied from: it
@@ -1061,7 +990,7 @@ function instantiateClipboard(
             },
           }
         : {}),
-      id: newId,
+      id,
       name,
       x: src.x + offset.dx,
       y: src.y + offset.dy,
@@ -1073,7 +1002,7 @@ function instantiateClipboard(
       const tgt = idMap.get(l.target);
       if (!src || !tgt) return null;
       const { gns3_link_id: _g, ...rest } = l;
-      return { ...rest, id: genId(), source: src, target: tgt };
+      return { ...rest, id: newId(), source: src, target: tgt };
     })
     .filter((l): l is OnopsLink => l !== null);
   return { nodes, links };
@@ -1089,4 +1018,4 @@ function uniqueName(base: string, used: Set<string>): string {
   return `${stem}${n}`;
 }
 
-export { genId };
+export { newId as genId };

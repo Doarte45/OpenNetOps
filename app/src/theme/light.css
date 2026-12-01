@@ -48,8 +48,6 @@
   --shape-label-bg: rgba(255, 255, 255, 0.85);
   --device-label-bg: rgba(255, 255, 255, 0.88);
   --device-shadow: drop-shadow(0 2px 4px rgba(20, 20, 40, 0.18));
-  --edge-iface-text: var(--text-dim);
-  --chip-bg: rgba(20, 20, 40, 0.06);
 
   /* Deeper than the dark theme's: bright yellow and periwinkle wash out on white. */
   --ring-referenced: #c98a00;

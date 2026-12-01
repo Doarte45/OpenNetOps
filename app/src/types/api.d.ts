@@ -10,23 +10,25 @@ export interface OpenedFile {
   contents: string;
 }
 
-export interface ModelOptionRecord {
-  id: string;
-  name: string;
-  reasoning: boolean;
-  vision: boolean;
-}
+import type { ModelOptionRecord, ThinkingLevel } from "../lib/modelRecord";
 
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type { ModelOptionRecord, ThinkingLevel };
 
 export interface ModelSettings {
+  /** Stored as a full record (not just an id) so a model picked from the
+   *  catalog without starring it still resolves offline. */
   selectedModel: ModelOptionRecord;
+  /** Starred models, pinned to the top of the picker in this order. */
   favoriteModels: ModelOptionRecord[];
+  /** The user's preferred reasoning effort. The renderer clamps it to the
+   *  levels the selected model supports, so it survives model switches. */
   thinkingLevel: ThinkingLevel;
 }
 
-/** One entry of the OpenRouter catalog (see electron/modelCatalog.ts). Prices
- *  are USD per million tokens; null when OpenRouter has no fixed value. */
+/** One entry of the OpenRouter catalog, slimmed down by
+ *  electron/modelCatalog.ts. Prices are USD per million tokens (OpenRouter
+ *  reports per-token strings); null when OpenRouter has no fixed value, e.g.
+ *  routers like openrouter/auto report -1 for "varies". */
 export interface CatalogModel {
   id: string;
   /** Vendor-prefixed display name, e.g. "Anthropic: Claude Sonnet 5.5". */
@@ -100,12 +102,14 @@ export interface OperationBatchResult {
 
 /** A durable audit record for a single run_commands / quick-action execution.
  *  Keyed by topology file path like ChatSessionRecord. */
+export type OperationSource = "agent" | "quick_action" | "state_check";
+
 export interface OperationRecord {
   id: string;
   topologyPath: string | null;
   startedAt: number;
   durationMs: number;
-  source: "agent" | "quick_action" | "state_check";
+  source: OperationSource;
   request: string;
   approval: "approved" | "rejected" | "not_required";
   devices: string[];

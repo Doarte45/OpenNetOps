@@ -1,33 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./quickActions";
-import { createOperationRunner, type OperationRunnerPorts } from "./operationRunner";
-import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
+import { fakeRunner, ok, type FakeRunnerOptions } from "./fakeRunner";
 
-function setup(over: Partial<OperationRunnerPorts> = {}) {
+function setup(over: FakeRunnerOptions = {}) {
   const agent = { state: { messages: [] as any[] } };
-  const records: OperationRecord[] = [];
-  const runner = createOperationRunner({
-    sidecar: {
-      execute: async () => ({
-        batches: [
-          { device: "R1", mode: "show", ok: true, error: null, results: [{ command: "show version", output: "x", truncated: false, duration_ms: 1 }] },
-        ],
-      }),
-    },
-    requestApproval: async () => "approve",
-    requestUnlock: async () => true,
-    isVaultUnlocked: () => false,
-    getDevices: () => [{ name: "R1", vendor: "vyos" }],
-    getDocument: () => ({ filePath: null, loadSeq: 0 }),
-    setRuntimeStatus: () => {},
-    recordOperation: (input) => {
-      const r = { ...input, id: "x", status: deriveStatus(input) } as OperationRecord;
-      records.push(r);
-      return r;
-    },
-    ...over,
-  });
-  return { agent, runner, records };
+  const { runner, calls } = fakeRunner({ devices: [{ name: "R1", vendor: "vyos" }], answer: (b) => ok(b, "x"), ...over });
+  return { agent, runner, records: calls.records };
 }
 
 const showVersion = () => findQuickAction("vyos", "show_version")!;

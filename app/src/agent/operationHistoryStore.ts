@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { OperationRecord } from "../types/api";
 import type { BatchResult, Mode } from "../lib/sidecar";
+import { newId } from "../lib/id";
 
 export type { OperationRecord };
 
@@ -21,13 +22,6 @@ interface OperationHistoryState {
   /** When an unsaved project is saved, attach its in-memory records to the new
    *  path and persist them. */
   rebindEphemeralToPath(newPath: string): Promise<void>;
-}
-
-function uuid(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export const useOperationHistory = create<OperationHistoryState>((set, get) => ({
@@ -147,7 +141,7 @@ export function deriveStatus(input: RecordOperationInput): OperationRecord["stat
  *  Quick action, State check — is audited the same way. */
 export function recordOperation(input: RecordOperationInput): OperationRecord {
   const record: OperationRecord = {
-    id: uuid(),
+    id: newId(),
     topologyPath: input.topologyPath,
     startedAt: input.startedAt,
     durationMs: input.durationMs,

@@ -2,7 +2,8 @@ import { create } from "zustand";
 import type { ChatSessionRecord } from "../types/api";
 import { isSummaryMessage } from "./compaction";
 import { addUsage, NO_USAGE, type SessionUsage } from "./sessionUsage";
-import { conversationOf } from "./transcript";
+import { conversationOf, messageText } from "./transcript";
+import { newId } from "../lib/id";
 
 /** Local in-renderer copy of a persisted chat session. Mirrors the main-process
  *  ChatSessionRecord exactly; `messages` is opaque to this store (the Agent
@@ -48,28 +49,12 @@ interface ChatSessionState {
   markTitleGenerated(id: string, title?: string): Promise<void>;
 }
 
-function uuid(): string {
-  // Browser crypto is fine in the renderer.
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 function deriveTitle(messages: unknown[]): string {
   for (const m of messages) {
     if (!m || typeof m !== "object" || isSummaryMessage(m)) continue;
     const msg = m as { role?: string; content?: unknown };
-    if (msg.role !== "user") continue;
-    if (!Array.isArray(msg.content)) continue;
-    const text = msg.content
-      .filter(
-        (c): c is { type: string; text?: string } =>
-          !!c && typeof c === "object" && (c as { type?: unknown }).type === "text",
-      )
-      .map((c) => c.text ?? "")
-      .join("")
-      .trim();
+    if (msg.role !== "user" || !Array.isArray(msg.content)) continue;
+    const text = messageText(m, "user");
     if (text) return text.length > 40 ? `${text.slice(0, 40)}…` : text;
     // An image sent without any text.
     if (msg.content.some((c) => !!c && typeof c === "object" && (c as { type?: unknown }).type === "image")) {
@@ -79,209 +64,147 @@ function deriveTitle(messages: unknown[]): string {
   return "New chat";
 }
 
-export const useChatSessions = create<ChatSessionState>((set, get) => ({
-  sessions: [],
-  activeSessionId: null,
-  hydrated: false,
+/** A chat is on disk only once it belongs to a saved topology and has a
+ *  message; empty or unsaved chats are placeholders. */
+function isPersisted(s: ChatSession | null | undefined): s is ChatSession {
+  return !!s && s.topologyPath !== null && s.messages.length > 0;
+}
 
-  async hydrate() {
-    try {
-      const sessions = await window.api.chats.list();
-      set({ sessions, hydrated: true });
-    } catch (e) {
-      console.warn("[chats] hydrate failed:", e);
-      set({ hydrated: true });
-    }
-  },
+async function save(session: ChatSession, what: string): Promise<void> {
+  try {
+    await window.api.chats.save(session);
+  } catch (e) {
+    console.warn(`[chats] ${what} save failed:`, e);
+  }
+}
 
-  newSessionForPath(topologyPath) {
-    // Prune any other zero-message sessions — they were never persisted and
-    // were just placeholders. This keeps repeated "open same file" from
-    // littering the sidebar with empty stubs.
-    const { sessions } = get();
-    const pruned = sessions.filter((s) => s.messages.length > 0);
-    const now = Date.now();
-    const session: ChatSession = {
-      id: uuid(),
-      title: "New chat",
-      topologyPath,
-      createdAt: now,
-      updatedAt: now,
-      messages: [],
-    };
-    set({
-      sessions: [...pruned, session],
-      activeSessionId: session.id,
-    });
-    // Intentionally NOT persisting yet — an empty chat shouldn't hit disk.
-    // It gets saved on first message via persistActive() in App.tsx.
-    return session.id;
-  },
-
-  switchTo(id) {
-    if (get().activeSessionId === id) return;
-    set({ activeSessionId: id });
-  },
-
-  rename(id, title) {
-    const trimmed = title.trim() || "New chat";
+export const useChatSessions = create<ChatSessionState>((set, get) => {
+  /** Replace session `id` with `change(session)`; returns the new copy
+   *  (undefined if there is no such session). */
+  function edit(id: string, change: (s: ChatSession) => ChatSession): ChatSession | undefined {
     let updated: ChatSession | undefined;
-    set((s) => ({
-      sessions: s.sessions.map((sess) => {
-        if (sess.id !== id) return sess;
-        updated = { ...sess, title: trimmed, updatedAt: Date.now() };
-        return updated;
-      }),
-    }));
-    // Only persist if the chat has actually been used; otherwise it's still
-    // an unsaved placeholder and shouldn't be written to disk.
-    if (updated && updated.topologyPath !== null && updated.messages.length > 0) {
-      void window.api.chats.save(updated).catch((e) =>
-        console.warn("[chats] save (rename) failed:", e),
-      );
-    }
-  },
+    set((st) => ({ sessions: st.sessions.map((sess) => (sess.id === id ? (updated = change(sess)) : sess)) }));
+    return updated;
+  }
 
-  setSettled(id, settled) {
-    let updated: ChatSession | undefined;
-    set((s) => ({
-      sessions: s.sessions.map((sess) => {
-        if (sess.id !== id) return sess;
-        // updatedAt is left alone: settling isn't activity, and bumping it
-        // would reorder the inbox under the cursor.
-        updated = settled
-          ? { ...sess, status: "settled", settledAt: Date.now() }
-          : { ...sess, status: "open" };
-        return updated;
-      }),
-    }));
-    if (updated && updated.topologyPath !== null && updated.messages.length > 0) {
-      void window.api.chats.save(updated).catch((e) =>
-        console.warn("[chats] save (settle) failed:", e),
-      );
-    }
-  },
+  return {
+    sessions: [],
+    activeSessionId: null,
+    hydrated: false,
 
-  async remove(id) {
-    const target = get().sessions.find((s) => s.id === id);
-    set((s) => ({
-      sessions: s.sessions.filter((sess) => sess.id !== id),
-      activeSessionId: s.activeSessionId === id ? null : s.activeSessionId,
-    }));
-    // Only call the IPC delete if the chat was ever persisted (it had a path
-    // *and* at least one message). Empty / ephemeral chats never hit disk.
-    if (target && target.topologyPath !== null && target.messages.length > 0) {
+    async hydrate() {
       try {
-        await window.api.chats.remove(id);
+        const sessions = await window.api.chats.list();
+        set({ sessions, hydrated: true });
       } catch (e) {
-        console.warn("[chats] remove failed:", e);
+        console.warn("[chats] hydrate failed:", e);
+        set({ hydrated: true });
       }
-    }
-  },
+    },
 
-  updateSessionMessages(id, transcript) {
-    const messages = conversationOf(transcript);
-    let updated: ChatSession | null = null;
-    set((s) => ({
-      sessions: s.sessions.map((sess) => {
-        if (sess.id !== id) return sess;
+    newSessionForPath(topologyPath) {
+      // Prune any other zero-message sessions — they were never persisted and
+      // were just placeholders. This keeps repeated "open same file" from
+      // littering the sidebar with empty stubs.
+      const { sessions } = get();
+      const pruned = sessions.filter((s) => s.messages.length > 0);
+      const now = Date.now();
+      const session: ChatSession = {
+        id: newId(),
+        title: "New chat",
+        topologyPath,
+        createdAt: now,
+        updatedAt: now,
+        messages: [],
+      };
+      set({
+        sessions: [...pruned, session],
+        activeSessionId: session.id,
+      });
+      // Intentionally NOT persisting yet — an empty chat shouldn't hit disk.
+      // It gets saved on first message via persistActive() in App.tsx.
+      return session.id;
+    },
+
+    switchTo(id) {
+      if (get().activeSessionId === id) return;
+      set({ activeSessionId: id });
+    },
+
+    rename(id, title) {
+      const trimmed = title.trim() || "New chat";
+      const updated = edit(id, (sess) => ({ ...sess, title: trimmed, updatedAt: Date.now() }));
+      if (isPersisted(updated)) void save(updated, "rename");
+    },
+
+    setSettled(id, settled) {
+      // updatedAt is left alone: settling isn't activity, and bumping it
+      // would reorder the inbox under the cursor.
+      const updated = edit(id, (sess) =>
+        settled ? { ...sess, status: "settled", settledAt: Date.now() } : { ...sess, status: "open" },
+      );
+      if (isPersisted(updated)) void save(updated, "settle");
+    },
+
+    async remove(id) {
+      const target = get().sessions.find((s) => s.id === id);
+      set((s) => ({
+        sessions: s.sessions.filter((sess) => sess.id !== id),
+        activeSessionId: s.activeSessionId === id ? null : s.activeSessionId,
+      }));
+      if (isPersisted(target)) {
+        try {
+          await window.api.chats.remove(id);
+        } catch (e) {
+          console.warn("[chats] remove failed:", e);
+        }
+      }
+    },
+
+    updateSessionMessages(id, transcript) {
+      const messages = conversationOf(transcript);
+      const updated = edit(id, (sess) => {
         const title = sess.title === "New chat" ? deriveTitle(messages) : sess.title;
         // New activity in a settled thread reopens it.
         const reopened = sess.status === "settled" && messages.length > sess.messages.length;
-        updated = {
-          ...sess,
-          messages,
-          title,
-          updatedAt: Date.now(),
-          ...(reopened ? { status: "open" as const } : {}),
-        };
-        return updated;
-      }),
-    }));
-    return updated;
-  },
+        return { ...sess, messages, title, updatedAt: Date.now(), ...(reopened ? { status: "open" as const } : {}) };
+      });
+      return updated ?? null;
+    },
 
-  async applyCompaction(id, transcript, carried) {
-    const messages = conversationOf(transcript);
-    let updated: ChatSession | undefined;
-    set((s) => ({
-      sessions: s.sessions.map((sess) => {
-        if (sess.id !== id) return sess;
-        updated = {
-          ...sess,
-          messages,
-          carriedUsage: addUsage(sess.carriedUsage ?? NO_USAGE, carried),
-          updatedAt: Date.now(),
-        };
-        return updated;
-      }),
-    }));
-    if (updated && updated.topologyPath !== null && updated.messages.length > 0) {
-      try {
-        await window.api.chats.save(updated);
-      } catch (e) {
-        console.warn("[chats] applyCompaction save failed:", e);
-      }
-    }
-  },
+    async applyCompaction(id, transcript, carried) {
+      const messages = conversationOf(transcript);
+      const updated = edit(id, (sess) => ({
+        ...sess,
+        messages,
+        carriedUsage: addUsage(sess.carriedUsage ?? NO_USAGE, carried),
+        updatedAt: Date.now(),
+      }));
+      if (isPersisted(updated)) await save(updated, "applyCompaction");
+    },
 
-  async persistSession(id) {
-    const active = get().sessions.find((s) => s.id === id);
-    if (!active || active.topologyPath === null) return;
-    // Skip empty chats — they're placeholders until the user actually says
-    // something, so they shouldn't clutter chats.json on every file open.
-    if (active.messages.length === 0) return;
-    try {
-      await window.api.chats.save(active);
-    } catch (e) {
-      console.warn("[chats] persistSession failed:", e);
-    }
-  },
+    async persistSession(id) {
+      const session = get().sessions.find((s) => s.id === id);
+      if (isPersisted(session)) await save(session, "persistSession");
+    },
 
-  async rebindEphemeralToPath(newPath) {
-    const { activeSessionId, sessions } = get();
-    if (!activeSessionId) return;
-    let updated: ChatSession | undefined;
-    set({
-      sessions: sessions.map((sess) => {
-        if (sess.id !== activeSessionId) return sess;
-        if (sess.topologyPath !== null) return sess; // not ephemeral
-        updated = { ...sess, topologyPath: newPath, updatedAt: Date.now() };
-        return updated;
-      }),
-    });
-    // If the chat is still empty, leave it unsaved — it'll be persisted on
-    // first message just like any other newly created session.
-    if (updated && updated.messages.length > 0) {
-      try {
-        await window.api.chats.save(updated);
-      } catch (e) {
-        console.warn("[chats] rebindEphemeralToPath save failed:", e);
-      }
-    }
-  },
+    async rebindEphemeralToPath(newPath) {
+      const { activeSessionId, sessions } = get();
+      const active = sessions.find((s) => s.id === activeSessionId);
+      if (!active || active.topologyPath !== null) return; // not ephemeral
+      const updated = edit(active.id, (sess) => ({ ...sess, topologyPath: newPath, updatedAt: Date.now() }));
+      // A still-empty chat stays unsaved until its first message.
+      if (isPersisted(updated)) await save(updated, "rebindEphemeralToPath");
+    },
 
-  async markTitleGenerated(id, title) {
-    let updated: ChatSession | undefined;
-    set((s) => ({
-      sessions: s.sessions.map((sess) => {
-        if (sess.id !== id) return sess;
-        const nextTitle = title && title.trim() ? title.trim() : sess.title;
-        updated = {
-          ...sess,
-          title: nextTitle,
-          titleGenerated: true,
-          updatedAt: Date.now(),
-        };
-        return updated;
-      }),
-    }));
-    if (updated && updated.topologyPath !== null && updated.messages.length > 0) {
-      try {
-        await window.api.chats.save(updated);
-      } catch (e) {
-        console.warn("[chats] markTitleGenerated save failed:", e);
-      }
-    }
-  },
-}));
+    async markTitleGenerated(id, title) {
+      const updated = edit(id, (sess) => ({
+        ...sess,
+        title: title?.trim() || sess.title,
+        titleGenerated: true,
+        updatedAt: Date.now(),
+      }));
+      if (isPersisted(updated)) await save(updated, "markTitleGenerated");
+    },
+  };
+});

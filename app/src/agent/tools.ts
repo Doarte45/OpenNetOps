@@ -386,22 +386,36 @@ function pickTemplate(
 }
 
 function takenIfacesFor(nodes: OnopsNode[], links: OnopsLink[]): Map<string, string[]> {
-  const m = new Map<string, string[]>();
+  // Every node gets an entry (even empty) so callers can read freely.
+  const m = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
+  const take = (id: string, iface?: string) => iface && m.set(id, [...(m.get(id) ?? []), iface]);
   for (const l of links) {
-    if (l.source_interface) {
-      const arr = m.get(l.source) ?? [];
-      arr.push(l.source_interface);
-      m.set(l.source, arr);
-    }
-    if (l.target_interface) {
-      const arr = m.get(l.target) ?? [];
-      arr.push(l.target_interface);
-      m.set(l.target, arr);
-    }
+    take(l.source, l.source_interface);
+    take(l.target, l.target_interface);
   }
-  // Make sure every node has an entry (even empty) so callers can read freely.
-  for (const n of nodes) if (!m.has(n.id)) m.set(n.id, []);
   return m;
+}
+
+/** Links for `specs`, plus why any were skipped. */
+function buildLinks(specs: LinkSpec[], nodes: OnopsNode[], taken: Map<string, string[]>) {
+  const links: OnopsLink[] = [];
+  const errors: string[] = [];
+  for (const spec of specs) {
+    const { link, error } = buildLink(spec, nodes, taken);
+    if (link) links.push(link);
+    else if (error) errors.push(error);
+  }
+  return { links, errors };
+}
+
+/** "\n<title>:\n- a\n- b", or "" for no items. */
+function bulletList(title: string, items: string[]): string {
+  return items.length ? `\n${title}:\n- ${items.join("\n- ")}` : "";
+}
+
+/** A plain-text tool result. */
+function textResult<T = null>(text: string, details: T = null as T): AgentToolResult<T> {
+  return { content: [{ type: "text", text }], details };
 }
 
 /** "r1 ↔ r2" label for approval summaries; falls back to raw ids. */
@@ -432,7 +446,7 @@ export function isRejected(details: unknown): details is RejectedDetails {
  *  covers batches where another tool ran alongside. Either way the model gets
  *  no further turn to retry or argue. */
 export function rejectedResult(text: string): AgentToolResult<RejectedDetails> {
-  return { content: [{ type: "text", text }], details: { rejected: true }, terminate: true };
+  return { ...textResult(text, { rejected: true as const }), terminate: true };
 }
 
 /** `current` with only x/y taken from `positioned` (matched by id); nodes
@@ -489,7 +503,26 @@ export function arrangeNodePositions(
   return { arranged, moving, missing };
 }
 
+type TopologyTool = Extract<ApprovalRequest, { kind: "topology" }>["tool"];
+
 export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
+  /** Ask the user to approve a topology change. Counts default to the current
+   *  ones and the lists to empty. False when rejected or the run was stopped. */
+  async function approve(
+    tool: TopologyTool,
+    summary: Partial<TopologyChangeSummary> & { title: string },
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    const { nodes, links } = opts.getStore();
+    const counts = { nodes: nodes.length, links: links.length };
+    const decision = await opts.requestApproval({
+      kind: "topology",
+      tool,
+      summary: { before: counts, after: counts, removedNodes: [], removedLinks: [], addedNodes: [], addedLinks: [], ...summary },
+    });
+    return decision === "approve" && !signal?.aborted;
+  }
+
   const runCommands: AgentTool<typeof runCommandsParams> = {
     name: "run_commands",
     // Gated on a user decision: only one approval can be on screen at a time.
@@ -512,13 +545,13 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       });
       switch (outcome.status) {
         case "declined":
-          return { content: [{ type: "text", text: outcome.text }], details: null };
+          return textResult(outcome.text);
         case "rejected":
           return rejectedResult(outcome.text);
       }
       // The sidecar itself failed: surface it as a tool error.
       if (outcome.error !== undefined) throw new Error(outcome.error);
-      return { content: [{ type: "text", text: outcome.text }], details: outcome.batches };
+      return textResult(outcome.text, outcome.batches);
     },
   };
 
@@ -541,7 +574,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
           const via =
             d.transport === "console" ? ", via console" : d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
-          const run = d.gns3_status ? `, GNS3 node ${d.gns3_status}` : "";
+          const run = d.gns3_status ? `, GNS3 node ${d.gns3_status.replace("_", " ")}` : "";
           lines.push(`- ${d.name} (${d.vendor}${via}${run})${tag}`);
         }
       }
@@ -591,7 +624,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           status.setStatus(name, "referenced");
         }
       }
-      return { content: [{ type: "text", text: lines.join("\n") }], details: topo };
+      return textResult(lines.join("\n"), topo);
     },
   };
 
@@ -625,40 +658,32 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       }
       const newNodes = params.nodes.map(buildNode);
       const taken = takenIfacesFor(newNodes, []);
-      const newLinks: OnopsLink[] = [];
-      const errors: string[] = [];
-      for (const ls of params.links) {
-        const { link, error } = buildLink(ls, newNodes, taken);
-        if (link) newLinks.push(link);
-        else if (error) errors.push(error);
-      }
+      const { links: newLinks, errors } = buildLinks(params.links, newNodes, taken);
       const hints = new Map<string, PositionHint>();
       params.nodes.forEach((ns, i) => {
         if (ns.position) hints.set(newNodes[i].id, ns.position);
       });
       const laidOut = layoutWithHints(newNodes, newLinks, hints, { direction: params.layout ?? "LR" });
       const canvasEmpty = store.nodes.length === 0 && store.links.length === 0;
-      if (!canvasEmpty) {
-        const decision = await opts.requestApproval({
-          kind: "topology",
-          tool: "generate_topology",
-          summary: {
+      const approved =
+        canvasEmpty ||
+        (await approve(
+          "generate_topology",
+          {
             title: "Replace entire topology",
-            before: { nodes: store.nodes.length, links: store.links.length },
             after: { nodes: laidOut.length, links: newLinks.length },
             removedNodes: store.nodes.map((n) => n.name),
             removedLinks: store.links.map((l) => linkLabel(l, store.nodes)),
             addedNodes: laidOut.map((n) => n.name),
             addedLinks: newLinks.map((l) => linkLabel(l, laidOut)),
           },
-        });
-        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
-      }
+          signal,
+        ));
+      if (!approved) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       store.replaceTopology(laidOut, newLinks, params.name);
-      const summary =
-        `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` +
-        (errors.length ? `\nSkipped links:\n- ${errors.join("\n- ")}` : "");
-      return { content: [{ type: "text", text: summary }], details: null };
+      return textResult(
+        `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` + bulletList("Skipped links", errors),
+      );
     },
   };
 
@@ -713,15 +738,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       }
       const allNodes = [...existing, ...newNodes];
 
-      const linksIn = params.links ?? [];
       const taken = takenIfacesFor(allNodes, store.links);
-      const newLinks: OnopsLink[] = [];
-      const errors: string[] = [];
-      for (const ls of linksIn) {
-        const { link, error } = buildLink(ls, allNodes, taken);
-        if (link) newLinks.push(link);
-        else if (error) errors.push(error);
-      }
+      const { links: newLinks, errors } = buildLinks(params.links ?? [], allNodes, taken);
 
       // Lay out: keep existing fixed, place new nodes near existing centroid.
       const anchor = centroidOf(existing) ?? { x: 0, y: 0 };
@@ -734,35 +752,28 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       });
       const laidOutNew = laidOutAll.filter((n) => !fixedIds.has(n.id));
 
-      if (gns3.linked) {
-        // These become real VMs/containers on the GNS3 server.
-        const decision = await opts.requestApproval({
-          kind: "topology",
-          tool: "add_nodes",
-          summary: {
+      // On a GNS3 project these become real VMs/containers: ask first.
+      const approved =
+        !gns3.linked ||
+        (await approve(
+          "add_nodes",
+          {
             title: "Add nodes to the GNS3 project",
-            before: { nodes: store.nodes.length, links: store.links.length },
-            after: {
-              nodes: store.nodes.length + laidOutNew.length,
-              links: store.links.length + newLinks.length,
-            },
-            removedNodes: [],
-            removedLinks: [],
+            after: { nodes: store.nodes.length + laidOutNew.length, links: store.links.length + newLinks.length },
             addedNodes: laidOutNew.map((n) => `${n.name} (${n.gns3?.template_name ?? "?"})`),
             addedLinks: newLinks.map((l) => linkLabel(l, allNodes)),
             note: "They're created in GNS3, stopped and unconfigured.",
           },
-        });
-        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
-      }
+          signal,
+        ));
+      if (!approved) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       store.addNodesAndLinks(laidOutNew, newLinks);
-      const outcome = await gns3Outcome(opts.getStore());
-      const summary =
+      return textResult(
         `Added ${laidOutNew.length} node(s) and ${newLinks.length} link(s).` +
-        (skipped.length ? `\nSkipped nodes:\n- ${skipped.join("\n- ")}` : "") +
-        (errors.length ? `\nSkipped links:\n- ${errors.join("\n- ")}` : "") +
-        outcome;
-      return { content: [{ type: "text", text: summary }], details: null };
+          bulletList("Skipped nodes", skipped) +
+          bulletList("Skipped links", errors) +
+          (await gns3Outcome(opts.getStore())),
+      );
     },
   };
 
@@ -773,21 +784,10 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: addLinksParams,
     execute: async (_id, params: Static<typeof addLinksParams>) => {
       const store = opts.getStore();
-      const taken = takenIfacesFor(store.nodes, store.links);
-      const newLinks: OnopsLink[] = [];
-      const errors: string[] = [];
-      for (const ls of params.links) {
-        const { link, error } = buildLink(ls, store.nodes, taken);
-        if (link) newLinks.push(link);
-        else if (error) errors.push(error);
-      }
+      const { links: newLinks, errors } = buildLinks(params.links, store.nodes, takenIfacesFor(store.nodes, store.links));
       store.addNodesAndLinks([], newLinks);
       const outcome = newLinks.length ? await gns3Outcome(opts.getStore()) : "";
-      const summary =
-        `Added ${newLinks.length} link(s).` +
-        (errors.length ? `\nSkipped:\n- ${errors.join("\n- ")}` : "") +
-        outcome;
-      return { content: [{ type: "text", text: summary }], details: null };
+      return textResult(`Added ${newLinks.length} link(s).` + bulletList("Skipped", errors) + outcome);
     },
   };
 
@@ -838,28 +838,20 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             nodeIdsToRemove.has(l.source) ||
             nodeIdsToRemove.has(l.target),
         );
-        const decision = await opts.requestApproval({
-          kind: "topology",
-          tool: "remove_items",
-          summary: {
+        const approved = await approve(
+          "remove_items",
+          {
             title: "Remove items",
-            before: { nodes: store.nodes.length, links: store.links.length },
-            after: {
-              nodes: store.nodes.length - nodeIdsToRemove.size,
-              links: store.links.length - goneLinks.length,
-            },
-            removedNodes: store.nodes
-              .filter((n) => nodeIdsToRemove.has(n.id))
-              .map((n) => n.name),
+            after: { nodes: store.nodes.length - nodeIdsToRemove.size, links: store.links.length - goneLinks.length },
+            removedNodes: store.nodes.filter((n) => nodeIdsToRemove.has(n.id)).map((n) => n.name),
             removedLinks: goneLinks.map((l) => linkLabel(l, store.nodes)),
-            addedNodes: [],
-            addedLinks: [],
             ...(store.gns3Link && nodeIdsToRemove.size > 0
               ? { note: "Removed nodes are deleted from the GNS3 project, disks included." }
               : {}),
           },
-        });
-        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
+          signal,
+        );
+        if (!approved) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
         store.removeNodesAndLinks([...nodeIdsToRemove], [...linkIdsToRemove]);
       }
 
@@ -869,7 +861,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       ];
       if (missing.length) parts.push(`Unknown node(s): ${missing.join(", ")}`);
       if (unmatchedLinks.length) parts.push(`No matching link(s): ${unmatchedLinks.join(", ")}`);
-      return { content: [{ type: "text", text: parts.join("\n") }], details: null };
+      return textResult(parts.join("\n"));
     },
   };
 
@@ -893,7 +885,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const willRename = p.new_name !== undefined;
       const willPatchNetops = Object.keys(netopsPatch).length > 0;
       if (!willRename && !willPatchNetops) {
-        return { content: [{ type: "text", text: "No changes." }], details: null };
+        return textResult("No changes.");
       }
 
       // One history entry for the whole tool call: rename via the
@@ -917,10 +909,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const finalName = opts.getStore().nodes.find((n) => n.id === id)?.name;
       const renamedNote =
         willRename && finalName && finalName !== p.new_name ? ` (GNS3 named it ${finalName})` : "";
-      return {
-        content: [{ type: "text", text: `Updated ${params.name}: ${changed.join(", ")}${renamedNote}${outcome}` }],
-        details: null,
-      };
+      return textResult(`Updated ${params.name}: ${changed.join(", ")}${renamedNote}${outcome}`);
     },
   };
 
@@ -934,26 +923,17 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     execute: async (_id, params: Static<typeof relayoutParams>, signal) => {
       const store = opts.getStore();
       const direction: LayoutDirection = (params.direction as LayoutDirection) ?? "LR";
-      if (store.nodes.length > 0) {
-        const counts = { nodes: store.nodes.length, links: store.links.length };
-        const decision = await opts.requestApproval({
-          kind: "topology",
-          tool: "relayout",
-          summary: {
+      const approved =
+        store.nodes.length === 0 ||
+        (await approve(
+          "relayout",
+          {
             title: "Re-run automatic layout",
-            before: counts,
-            after: counts,
-            removedNodes: [],
-            removedLinks: [],
-            addedNodes: [],
-            addedLinks: [],
-            note:
-              `Positions of all ${store.nodes.length} node(s) will be ` +
-              `recalculated (${direction}). Nothing is added or removed.`,
+            note: `Positions of all ${store.nodes.length} node(s) will be recalculated (${direction}). Nothing is added or removed.`,
           },
-        });
-        if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
-      }
+          signal,
+        ));
+      if (!approved) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       // The user may have edited the canvas while the approval bubble was
       // open: lay out what is there now, and only move nodes (x, y), so
       // nothing added, removed or renamed meanwhile is undone.
@@ -961,7 +941,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const laidOut = layoutNodes(cur.nodes, cur.links, { direction });
       cur.replaceTopology(mergePositions(cur.nodes, laidOut), cur.links);
       const outcome = await gns3Outcome(opts.getStore());
-      return { content: [{ type: "text", text: `Relayout complete (${direction}).${outcome}` }], details: null };
+      return textResult(`Relayout complete (${direction}).${outcome}`);
     },
   };
 
@@ -981,47 +961,27 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const { moving, missing } = arrangeNodePositions(store.nodes, params.positions);
       if (moving.length === 0) throw new Error(`unknown node(s): ${missing.join(", ")}`);
 
-      const counts = { nodes: store.nodes.length, links: store.links.length };
-      const decision = await opts.requestApproval({
-        kind: "topology",
-        tool: "arrange_nodes",
-        summary: {
+      const approved = await approve(
+        "arrange_nodes",
+        {
           title: "Arrange nodes",
-          before: counts,
-          after: counts,
-          removedNodes: [],
-          removedLinks: [],
-          addedNodes: [],
-          addedLinks: [],
-          note:
-            `${moving.length} node(s) will move: ${moving.map((n) => n.name).join(", ")}. ` +
-            "Nothing is added or removed.",
+          note: `${moving.length} node(s) will move: ${moving.map((n) => n.name).join(", ")}. Nothing is added or removed.`,
         },
-      });
-      if (decision === "reject" || signal?.aborted) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
+        signal,
+      );
+      if (!approved) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       // Recompute against the canvas as it is now (the user may have moved,
       // added or deleted nodes while the approval bubble was open), and only
       // move nodes: everything else stays as the user left it.
       const cur = opts.getStore();
       const now = arrangeNodePositions(cur.nodes, params.positions);
       if (now.moving.length === 0) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Nothing arranged: ${now.missing.join(", ")} no longer on the canvas.`,
-            },
-          ],
-          details: null,
-        };
+        return textResult(`Nothing arranged: ${now.missing.join(", ")} no longer on the canvas.`);
       }
       cur.replaceTopology(mergePositions(cur.nodes, now.arranged), cur.links);
       const outcome = await gns3Outcome(opts.getStore());
-      const text =
-        `Arranged ${now.moving.length} node(s).${outcome}` +
-        (now.missing.length ? `
-Unknown node(s): ${now.missing.join(", ")}` : "");
-      return { content: [{ type: "text", text }], details: null };
+      const unknown = now.missing.length ? `\nUnknown node(s): ${now.missing.join(", ")}` : "";
+      return textResult(`Arranged ${now.moving.length} node(s).${outcome}${unknown}`);
     },
   };
 
@@ -1049,12 +1009,7 @@ Unknown node(s): ${now.missing.join(", ")}` : "");
             summarize: false,
           });
       if (!snap) {
-        return {
-          content: [
-            { type: "text", text: `The state check couldn't run: ${useStateCheck.getState().error ?? "unknown error"}` },
-          ],
-          details: null,
-        };
+        return textResult(`The state check couldn't run: ${useStateCheck.getState().error ?? "unknown error"}`);
       }
       const { nodes, links } = opts.getStore();
       const details: StateCheckDetails = {
@@ -1065,30 +1020,21 @@ Unknown node(s): ${now.missing.join(", ")}` : "");
         findings: snap.findings.map((f) => ({ id: f.id, severity: f.severity, title: f.title, nodeIds: f.nodeIds })),
       };
       const when = new Date(snap.at).toLocaleTimeString();
-      return {
-        content: [
-          {
-            type: "text",
-            text: `${reuse ? `Latest check, taken at ${when} (pass refresh=true to re-run)` : `Checked at ${when}`}.
-
-${snapshotDigest(snap, nodes, links)}`,
-          },
-        ],
-        details,
-      };
+      const head = reuse ? `Latest check, taken at ${when} (pass refresh=true to re-run)` : `Checked at ${when}`;
+      return textResult(`${head}.\n\n${snapshotDigest(snap, nodes, links)}`, details);
     },
   };
 
   return [
-    runCommands as AgentTool<TSchema>,
-    checkState as AgentTool<TSchema>,
-    listDevices as AgentTool<TSchema>,
-    generateTopology as AgentTool<TSchema>,
-    addNodes as AgentTool<TSchema>,
-    addLinks as AgentTool<TSchema>,
-    removeItems as AgentTool<TSchema>,
-    updateNode as AgentTool<TSchema>,
-    relayout as AgentTool<TSchema>,
-    arrangeNodes as AgentTool<TSchema>,
-  ];
+    runCommands,
+    checkState,
+    listDevices,
+    generateTopology,
+    addNodes,
+    addLinks,
+    removeItems,
+    updateNode,
+    relayout,
+    arrangeNodes,
+  ] as AgentTool<TSchema>[];
 }

@@ -143,21 +143,6 @@ async def test_one_batch_failure_does_not_break_siblings(setup: Executor):
     assert by_device["R2"].ok
 
 
-async def test_parallelism(setup: Executor):
-    # We can't observe true parallelism with FakeConn instantly returning, but
-    # we can ensure all batches dispatch and complete in a reasonable bound.
-    started = time.monotonic()
-    results = await setup.execute(
-        [
-            {"device": "R1", "mode": "show", "commands": ["show a"]},
-            {"device": "R2", "mode": "show", "commands": ["show b"]},
-        ]
-    )
-    elapsed = time.monotonic() - started
-    assert all(r.ok for r in results)
-    assert elapsed < 1.0
-
-
 async def test_output_truncation(setup: Executor):
     [result] = await setup.execute(
         [{"device": "R1", "mode": "show", "commands": ["LONG"]}]
@@ -205,27 +190,6 @@ async def test_timeouts_are_passed_to_netmiko(setup: Executor):
         assert conn.read_timeouts == [ex_mod.DEFAULT_READ_TIMEOUT]
 
 
-async def test_hung_connection_hits_backstop_timeout(stores, monkeypatch):
-    class SlowConn(FakeConn):
-        def send_command(self, cmd, read_timeout=None):
-            time.sleep(1.0)  # far past the tiny backstop below
-            return "too late"
-
-    monkeypatch.setattr(ex_mod, "ConnectHandler", SlowConn)
-    monkeypatch.setattr(ex_mod, "BATCH_TIMEOUT_MARGIN", 0.1)
-    topo, creds = stores
-    executor = Executor(topo, creds, conn_timeout=0.05, read_timeout=0.05)
-
-    started = time.monotonic()
-    [result] = await executor.execute(
-        [{"device": "R1", "mode": "show", "commands": ["show version"]}]
-    )
-    elapsed = time.monotonic() - started
-    assert not result.ok
-    assert "timed out" in result.error
-    assert elapsed < 0.9  # returned before the hung thread's sleep finished
-
-
 async def test_backstop_timeout_does_not_break_siblings(stores, monkeypatch):
     class SlowOnR1(FakeConn):
         def send_command(self, cmd, read_timeout=None):
@@ -238,6 +202,7 @@ async def test_backstop_timeout_does_not_break_siblings(stores, monkeypatch):
     topo, creds = stores
     executor = Executor(topo, creds, conn_timeout=0.05, read_timeout=0.05)
 
+    started = time.monotonic()
     results = await executor.execute(
         [
             {"device": "R1", "mode": "show", "commands": ["show a"]},
@@ -247,6 +212,7 @@ async def test_backstop_timeout_does_not_break_siblings(stores, monkeypatch):
     by_device = {r.device: r for r in results}
     assert not by_device["R1"].ok
     assert "timed out" in by_device["R1"].error
+    assert time.monotonic() - started < 0.9  # returned before the hung thread's sleep finished
     assert by_device["R2"].ok
 
 
@@ -368,28 +334,6 @@ async def test_console_login_os_without_credential_fails_fast(stores, monkeypatc
     assert not r.ok
     assert "vyos consoles always ask for a login" in r.error
     assert "inspector" in r.error
-
-
-def test_console_topology_validation():
-    topo = TopologyStore()
-    _, warnings = topo.load(
-        {
-            "topology": {
-                "nodes": [
-                    {"name": "A", "netops": {"vendor": "vyos", "transport": "console"}},
-                    {"name": "B", "netops": {"vendor": "vpcs", "mgmt_ip": "1.2.3.4", "credential_ref": "x"}},
-                    {"name": "C", "netops": {"vendor": "linux", "transport": "telepathy", "mgmt_ip": "1.1.1.1", "credential_ref": "x"}},
-                ]
-            }
-        }
-    )
-    codes = {(w.node_name, w.code) for w in warnings}
-    assert ("A", "missing_console") in codes
-    assert ("A", "missing_credential") in codes  # VyOS always asks for a login
-    assert ("A", "missing_mgmt_ip") not in codes  # no mgmt IP needed on console
-    assert ("B", "console_only_vendor") in codes
-    assert ("C", "invalid_transport") in codes
-    assert topo.get("C").transport == "ssh"
 
 
 async def test_timed_out_session_keeps_device_lock_until_worker_finishes(stores, monkeypatch):

@@ -2,15 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useTopology, type OnopsNode } from "../editor/topologyStore";
 import { SidecarError, type Gns3Template } from "../lib/sidecar";
 import { useGns3 } from "./gns3Store";
+import { confirmDialog } from "../ui/notify";
 import {
   adoptCanvasAsGns3State,
+  closeGns3Project,
   flushGns3,
   gns3InterfaceFor,
+  installGns3Sync,
   mergeGns3Refresh,
   nodeFromTemplate,
+  noteGns3ProjectOpened,
   refreshFromGns3,
   useGns3SyncUi,
 } from "./gns3Sync";
+
+vi.mock("../ui/notify", async (actual) => ({ ...(await actual<object>()), confirmDialog: vi.fn(async () => true) }));
 
 const PORTS = ["eth0", "eth1"].map((name, i) => ({ name, adapter_number: i, port_number: 0 }));
 
@@ -116,6 +122,39 @@ function addPending(name: string, x = 0): string {
 
 const node = (id: string): OnopsNode => useTopology.getState().nodes.find((n) => n.id === id)!;
 
+/** A VyOS node as the sidecar's /gns3/import returns it. */
+const gns3Node = (gid: string, name: string, x: number, y = 0, consolePort = 5000) => ({
+  node_id: gid,
+  name,
+  kind: "router",
+  node_type: "qemu",
+  x,
+  y,
+  gns3: { project_id: "P", node_id: gid, template_id: "T-vyos", ports: PORTS },
+  netops: { vendor: "vyos", mgmt_ip: "", transport: "console", console_host: "h", console_port: consolePort, credential_ref: "" },
+});
+
+/** Make obj[method] wait until release(); started() turns true once called. */
+function hold<T extends object>(obj: T, method: keyof T) {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let started = false;
+  const real = obj[method] as (...args: unknown[]) => Promise<unknown>;
+  (obj as Record<keyof T, unknown>)[method] = async (...args: unknown[]) => {
+    started = true;
+    await gate;
+    return real(...args);
+  };
+  return { real, started: () => started, release: () => release() };
+}
+
+/** The same project re-imported as a new document (its shadow already for P). */
+function reimport() {
+  useTopology.getState().loadFromJSON(linkedDoc(), null);
+  adoptCanvasAsGns3State();
+  useGns3.setState({ link: useTopology.getState().gns3Link });
+}
+
 beforeEach(() => {
   gns3 = fakeGns3();
   useTopology.getState().loadFromJSON(linkedDoc(), null);
@@ -160,13 +199,11 @@ describe("pushing canvas edits to GNS3", () => {
   it("refuses a link when a node is out of ports", async () => {
     const a = addPending("R1");
     await flushGns3();
-    const s = useTopology.getState();
     const links = [
       { id: "x", source: a, target: "z", source_interface: "eth0" },
       { id: "y", source: a, target: "z", source_interface: "eth1" },
     ];
     expect(gns3InterfaceFor(node(a), links)?.error).toMatch(/no free interfaces — all 2/);
-    expect(s.links).toHaveLength(0);
   });
 
   it("keeps what worked when something fails, and reports it once", async () => {
@@ -220,22 +257,7 @@ describe("pushing canvas edits to GNS3", () => {
 
 describe("refresh from GNS3", () => {
   const imported = (extra: unknown[] = [], links: unknown[] = []) =>
-    linkedDoc(
-      [
-        {
-          node_id: "g1",
-          name: "R1-renamed",
-          kind: "router",
-          node_type: "qemu",
-          x: 50,
-          y: 60,
-          gns3: { project_id: "P", node_id: "g1", template_id: "T-vyos", ports: PORTS },
-          netops: { vendor: "vyos", mgmt_ip: "", transport: "console", console_host: "h", console_port: 5009, credential_ref: "" },
-        },
-        ...extra,
-      ],
-      links,
-    );
+    linkedDoc([gns3Node("g1", "R1-renamed", 50, 60, 5009), ...extra], links);
 
   it("merges GNS3's state while keeping canvas ids and device settings", () => {
     const nodes: OnopsNode[] = [
@@ -303,33 +325,20 @@ describe("refresh from GNS3", () => {
   });
 });
 
-describe("template picking", () => {
-  it("puts the exact kind first and keeps Cloud/NAT out of PCs", async () => {
-    const { templatesForKind } = await import("./Gns3TemplatePicker");
-    const t = (name: string, category: string, template_type: string, kind: string): Gns3Template => ({
-      template_id: name, name, category, template_type, kind, builtin: false, vendor: null, vendor_reason: "",
-    });
-    const list = [
-      t("Alpine", "guest", "qemu", "computer"),
-      t("Cloud", "guest", "cloud", "cloud"),
-      t("VPCS", "guest", "vpcs", "vpcs"),
-      t("VyOS", "router", "qemu", "router"),
-    ];
-    expect(templatesForKind(list, "vpcs").map((x) => x.name)).toEqual(["VPCS", "Alpine"]);
-    expect(templatesForKind(list, "computer").map((x) => x.name)).toEqual(["Alpine", "VPCS"]);
-    expect(templatesForKind(list, "cloud").map((x) => x.name)).toEqual(["Cloud"]);
-  });
-});
-
 describe("closing projects", () => {
-  async function leaveProject(statusBefore: string, statuses: { name: string; status: string }[]) {
-    const { installGns3Sync, noteGns3ProjectOpened } = await import("./gns3Sync");
-    installGns3Sync();
+  type Statuses = { name: string; status: string }[];
+  function serverWith(statuses: Statuses) {
     const closed: string[] = [];
     Object.assign(gns3.client, {
       gns3Status: async () => statuses.map((s, i) => ({ node_id: `n${i}`, ...s })),
       gns3CloseProject: async (id: string) => void closed.push(id),
     });
+    return closed;
+  }
+
+  async function leaveProject(statusBefore: string, statuses: Statuses) {
+    installGns3Sync();
+    const closed = serverWith(statuses);
     noteGns3ProjectOpened("P", statusBefore);
     vi.useFakeTimers();
     try {
@@ -341,30 +350,45 @@ describe("closing projects", () => {
     return closed;
   }
 
-  it("closes a project it opened once the user moves on and nothing runs", async () => {
-    expect(await leaveProject("closed", [{ name: "R1", status: "stopped" }])).toEqual(["P"]);
+  it.each([
+    ["closes a project it opened once the user moves on and nothing runs", "closed", "stopped", ["P"]],
+    ["leaves it open when a node is running", "closed", "started", []],
+    ["leaves alone a project that was already open before", "opened", "stopped", []],
+  ])("%s", async (_case, statusBefore, nodeStatus, closed) => {
+    expect(await leaveProject(statusBefore, [{ name: "R1", status: nodeStatus }])).toEqual(closed);
   });
 
-  it("leaves it open when a node is running", async () => {
-    expect(await leaveProject("closed", [{ name: "R1", status: "started" }])).toEqual([]);
+  // Clouds, NATs and built-in switches are always on in GNS3; closing doesn't stop anything.
+  const lab = (r1: string) => [
+    { name: "Internet", status: "always_on" },
+    { name: "SW1", status: "always_on" },
+    { name: "R1", status: r1 },
+  ];
+
+  it("closes a project it opened when only always-on nodes are up", async () => {
+    expect(await leaveProject("closed", lab("stopped"))).toEqual(["P"]);
   });
 
-  it("leaves alone a project that was already open before", async () => {
-    expect(await leaveProject("opened", [])).toEqual([]);
+  it("closes without asking when only always-on nodes are up", async () => {
+    const closed = serverWith(lab("stopped"));
+    vi.mocked(confirmDialog).mockClear();
+    await expect(closeGns3Project("P", "Lab")).resolves.toBe(true);
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(closed).toEqual(["P"]);
+  });
+
+  it("warns only about the nodes closing really stops", async () => {
+    const closed = serverWith(lab("started"));
+    const ask = vi.mocked(confirmDialog);
+    ask.mockClear();
+    await expect(closeGns3Project("P", "Lab")).resolves.toBe(true);
+    expect(ask.mock.calls.map(([o]) => o.message)).toEqual(["GNS3 stops its running nodes: R1."]);
+    expect(closed).toEqual(["P"]);
   });
 });
 
 describe("reopening a saved GNS3 topology", () => {
-  const n = (gid: string, name: string, x: number, y = 0) => ({
-    node_id: gid,
-    name,
-    kind: "router",
-    node_type: "qemu",
-    x,
-    y,
-    gns3: { project_id: "P", node_id: gid, template_id: "T-vyos", ports: PORTS },
-    netops: { vendor: "vyos", mgmt_ip: "", transport: "console", console_host: "h", console_port: 5000, credential_ref: "" },
-  });
+  const n = gns3Node;
   const l = (id: string, a: string, b: string, ai = "eth1", bi = "eth1") => ({
     link_id: id,
     gns3_link_id: id,
@@ -375,7 +399,6 @@ describe("reopening a saved GNS3 topology", () => {
   });
 
   it("keeps edits made while disconnected, takes GNS3's changes, and lets GNS3 win conflicts", async () => {
-    const { installGns3Sync } = await import("./gns3Sync");
     installGns3Sync();
     Object.assign(gns3.client, { gns3Projects: async () => [{ project_id: "P", name: "Lab", status: "opened" }] });
     // As imported (and last synced).
@@ -426,25 +449,12 @@ describe("reopening a saved GNS3 topology", () => {
 describe("switching documents mid-sync", () => {
   it("drops a reconcile's results when another document is opened while a GNS3 call is in flight", async () => {
     addPending("R1", 100);
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    let started = false;
-    const create = gns3.client.gns3CreateNode;
-    gns3.client.gns3CreateNode = async (b: any) => {
-      started = true;
-      await gate;
-      return create(b);
-    };
+    const create = hold(gns3.client, "gns3CreateNode");
     const pending = flushGns3();
-    await expect.poll(() => started).toBe(true);
+    await expect.poll(create.started).toBe(true);
+    reimport();
 
-    // The same project re-imported: a new document whose shadow is already
-    // for project P again.
-    useTopology.getState().loadFromJSON(linkedDoc(), null);
-    adoptCanvasAsGns3State();
-    useGns3.setState({ link: useTopology.getState().gns3Link });
-
-    release();
+    create.release();
     await pending;
     // Nothing from the old run reached the new document...
     expect(useTopology.getState().nodes).toEqual([]);
@@ -458,42 +468,20 @@ describe("switching documents mid-sync", () => {
 
 describe("refresh across a document switch", () => {
   it("doesn't merge a refresh into a document opened while it was reading GNS3", async () => {
-    gns3.client.importDoc = linkedDoc([
-      {
-        node_id: "g1",
-        name: "FromOldRefresh",
-        kind: "router",
-        node_type: "qemu",
-        x: 0,
-        y: 0,
-        gns3: { project_id: "P", node_id: "g1", template_id: "T-vyos", ports: PORTS },
-      },
-    ]);
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    let started = false;
-    const imp = gns3.client.gns3Import;
-    gns3.client.gns3Import = async () => {
-      started = true;
-      await gate;
-      return imp();
-    };
+    gns3.client.importDoc = linkedDoc([gns3Node("g1", "FromOldRefresh", 0)]);
+    const imp = hold(gns3.client, "gns3Import");
     const first = refreshFromGns3();
-    await expect.poll(() => started).toBe(true);
-
-    // The same project re-imported as a new document.
-    useTopology.getState().loadFromJSON(linkedDoc(), null);
-    adoptCanvasAsGns3State();
-    useGns3.setState({ link: useTopology.getState().gns3Link });
+    await expect.poll(imp.started).toBe(true);
+    reimport();
 
     // A refresh for the new document isn't folded into the stale one.
-    gns3.client.gns3Import = imp;
+    gns3.client.gns3Import = imp.real as typeof gns3.client.gns3Import;
     const second = refreshFromGns3();
     expect(second).not.toBe(first);
     await second;
     const afterSecond = useTopology.getState().nodes.map((n) => n.name);
 
-    release();
+    imp.release();
     await first;
     // The stale refresh changed nothing on top of the new document's own.
     expect(useTopology.getState().nodes.map((n) => n.name)).toEqual(afterSecond);

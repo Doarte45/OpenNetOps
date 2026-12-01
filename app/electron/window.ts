@@ -6,10 +6,8 @@
 
 import { BrowserWindow, nativeTheme, type IpcMain } from "electron";
 import { join } from "node:path";
+import type { ThemePreference } from "../src/types/theme";
 import { JsonStore } from "./jsonStore";
-
-/** The theme the user picked; "system" follows the OS. Mirrors src/types/theme.ts. */
-export type ThemePreference = "system" | "light" | "dark";
 
 /** Native window colors per theme. They mirror tokens in src/theme/dark.css and
  *  light.css: `background` is --bg, `overlay` is the toolbar's --surface and

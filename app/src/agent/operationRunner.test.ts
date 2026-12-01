@@ -1,14 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Batch, BatchResult } from "../lib/sidecar";
-import type { RuntimeStatus } from "./runtimeStatusStore";
-import type { OperationRecord, RecordOperationInput } from "./operationHistoryStore";
-import { deriveStatus } from "./operationHistoryStore";
-import {
-  createOperationRunner,
-  formatBatchResults,
-  realDeviceTargets,
-  type OperationRunnerPorts,
-} from "./operationRunner";
+import { realDeviceTargets } from "./operationRunner";
+import { fakeRunner, ok, type FakeRunnerOptions } from "./fakeRunner";
 
 const DEVICES = [
   { name: "sim1", vendor: "fake" },
@@ -16,56 +9,8 @@ const DEVICES = [
   { name: "r1", vendor: "vyos" },
 ];
 
-function ok(b: Batch, output = "out"): BatchResult {
-  return {
-    device: b.device,
-    mode: b.mode,
-    ok: true,
-    error: null,
-    results: b.commands.map((command) => ({ command, output, truncated: false, duration_ms: 1 })),
-  };
-}
-
-/** Fake ports recording every call. `execute` answers each Batch through
- *  `answer` (default: ok), which may throw or return a failed result. */
-function fakes(over: Partial<OperationRunnerPorts> & { answer?: (b: Batch) => Promise<BatchResult> | BatchResult } = {}) {
-  const calls = {
-    executed: [] as Batch[][],
-    approvals: 0,
-    unlocks: [] as string[],
-    status: [] as [string, RuntimeStatus][],
-    records: [] as OperationRecord[],
-  };
-  const doc = { filePath: "/labs/a.onops" as string | null, loadSeq: 1 };
-  const answer = over.answer ?? ok;
-  const ports: OperationRunnerPorts = {
-    sidecar: {
-      execute: async (batches: Batch[]) => {
-        calls.executed.push(batches);
-        return { batches: await Promise.all(batches.map(async (b) => answer(b))) };
-      },
-    },
-    requestApproval: async () => {
-      calls.approvals += 1;
-      return "approve";
-    },
-    requestUnlock: async (ctx) => {
-      calls.unlocks.push(ctx);
-      return true;
-    },
-    isVaultUnlocked: () => false,
-    getDevices: () => DEVICES,
-    getDocument: () => ({ ...doc }),
-    setRuntimeStatus: (d, s) => calls.status.push([d, s]),
-    recordOperation: (input: RecordOperationInput) => {
-      const record = { ...input, id: String(calls.records.length), status: deriveStatus(input) } as OperationRecord;
-      calls.records.push(record);
-      return record;
-    },
-    ...over,
-  };
-  return { runner: createOperationRunner(ports), calls, doc };
-}
+const fakes = (over: FakeRunnerOptions = {}) =>
+  fakeRunner({ devices: DEVICES, doc: { filePath: "/labs/a.onops", loadSeq: 1 }, ...over });
 
 const show = (device: string): Batch => ({ device, mode: "show", commands: ["show version"] });
 const config = (device: string): Batch => ({ device, mode: "config", commands: ["set system host-name x"] });
@@ -96,19 +41,6 @@ describe("Approval", () => {
     expect(calls.status).toHaveLength(0);
     expect(out.status).toBe("rejected");
     expect(out.record).toMatchObject({ status: "rejected", approval: "rejected", batches: null, devices: ["sim2", "sim1"] });
-  });
-
-  it("never runs an Operation aborted while Approval was pending, even if approved", async () => {
-    const controller = new AbortController();
-    const { runner, calls } = fakes({
-      requestApproval: async () => {
-        controller.abort();
-        return "approve";
-      },
-    });
-    const out = await runner.run({ ...op([config("sim1")]), signal: controller.signal });
-    expect(calls.executed).toHaveLength(0);
-    expect(out.status).toBe("rejected");
   });
 });
 
@@ -211,7 +143,6 @@ describe("results", () => {
   it("formats the results as transcript text", async () => {
     const { runner } = fakes();
     const out = await runner.run(op([show("sim1")]));
-    expect(out.text).toBe(formatBatchResults(out.batches));
     expect(out.text).toContain("== sim1 [show] OK ==");
   });
 

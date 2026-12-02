@@ -108,7 +108,7 @@ the result. electron-builder copies that folder to `<resources>/backend`, and
 dev, it still runs `python -m opennetops_backend.main` from `backend/.venv`.
 
 Packaged builds also log main-process and sidecar output to
-`<userData>/logs/main.log` (Help overlay → **Open logs folder**).
+`<userData>/logs/main.log` (**Help → Open logs folder**).
 
 ## Building a release
 

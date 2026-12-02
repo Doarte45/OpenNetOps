@@ -131,6 +131,8 @@ body.row-resizing { cursor: row-resize; user-select: none; }
   width: 100%;
   padding: 10px 12px;
 }
+/* The picker that fills an empty dock sits in the middle of it. */
+.terminal-body > .terminal-picker { margin: 0 auto; }
 
 .terminal-picker-search {
   display: flex;

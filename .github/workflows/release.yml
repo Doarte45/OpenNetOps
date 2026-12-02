@@ -85,7 +85,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            tools/quality/package-lock.json
 
       - name: Backend venv
         working-directory: backend
@@ -93,19 +95,16 @@ jobs:
           python -m pip install uv==0.13.8
           python -m uv sync --locked --all-extras --python "${{ steps.python.outputs.python-path }}"
 
-      - name: Backend tests
-        working-directory: backend
-        run: .venv/bin/python -m pytest
+      - uses: ./.github/actions/install-gitleaks
 
       - name: App install
         working-directory: app
         run: npm ci
 
-      - name: App checks
-        working-directory: app
-        run: |
-          npm run typecheck
-          npm test
+      # The same definition of passing as CI, so a tag can't ship what a PR
+      # would reject. The Windows job reruns only the tests, natively.
+      - name: scripts/check.sh
+        run: bash scripts/check.sh
 
       - name: Build packages
         working-directory: app

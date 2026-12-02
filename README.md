@@ -127,7 +127,7 @@ and a `.deb`. The version comes from
 will see).
 
 To publish, push a tag such as `v0.1.0-alpha.1`. `.github/workflows/release.yml`
-runs the tests, builds on `windows-latest`, and creates a GitHub prerelease
+runs `scripts/check.sh`, builds on Windows and Linux, and creates a GitHub prerelease
 with the installers attached and `docs/ALPHA.md` as the release notes.
 
 The app icon is `app/build/icon.svg`. After editing it, run `npm run icon` to

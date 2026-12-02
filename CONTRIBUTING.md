@@ -36,8 +36,12 @@ and issues.
 
 `scripts/check.sh` is the single definition of passing. It runs typecheck,
 ESLint, import-boundary checks, a file-size budget, the lockfile check, ruff,
-vitest and pytest. The git hooks run it for you (`--fast` on commit, full on
-push), and CI runs it on every pull request.
+vitest and pytest. It also refuses to commit logs, Vault (`.enc`) and `.env`
+files or anything over 1 MB, and scans for secrets with
+[gitleaks](https://github.com/gitleaks/gitleaks) when it's installed (CI always
+runs it, so installing it locally just catches a leak sooner). The git hooks
+run it for you (`--fast` on commit, full on push), and CI runs it on every
+pull request.
 
 ```sh
 scripts/check.sh          # full

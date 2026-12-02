@@ -3,7 +3,7 @@
 
 import type { OperationRecord, OperationSource } from "../src/types/api";
 
-export const OPERATION_SOURCES = ["agent", "quick_action", "state_check"] as const satisfies readonly OperationSource[];
+export const OPERATION_SOURCES = ["agent", "quick_action", "state_check", "terminal"] as const satisfies readonly OperationSource[];
 
 export function isOperationSource(v: unknown): v is OperationSource {
   return (OPERATION_SOURCES as readonly unknown[]).includes(v);

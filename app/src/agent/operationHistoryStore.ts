@@ -156,3 +156,44 @@ export function recordOperation(input: RecordOperationInput): OperationRecord {
   useOperationHistory.getState().add(record);
   return record;
 }
+
+export interface TerminalSessionInput {
+  device: string;
+  topologyPath: string | null;
+  startedAt: number;
+  endedAt: number;
+  transcript: string;
+  changed: boolean;
+  error?: string;
+}
+
+/** Record a closed Terminal session. It is not an Operation (no Approval;
+ *  see docs/adr/0002-terminal-sessions.md) but is audited alongside them,
+ *  with what it showed on screen as its one result. */
+export function recordTerminalSession(input: TerminalSessionInput): OperationRecord {
+  const durationMs = Math.max(0, input.endedAt - input.startedAt);
+  const ok = !input.error;
+  const record: OperationRecord = {
+    id: newId(),
+    topologyPath: input.topologyPath,
+    startedAt: input.startedAt,
+    durationMs,
+    source: "terminal",
+    request: `Terminal session on ${input.device}`,
+    approval: "not_required",
+    devices: [input.device],
+    status: ok ? "ok" : "failed",
+    batches: [
+      {
+        device: input.device,
+        mode: input.changed ? "config" : "show",
+        ok,
+        error: input.error ?? null,
+        results: [{ command: "terminal session", output: input.transcript, truncated: false, duration_ms: durationMs }],
+      },
+    ],
+    ...(input.error ? { error: input.error } : {}),
+  };
+  useOperationHistory.getState().add(record);
+  return record;
+}

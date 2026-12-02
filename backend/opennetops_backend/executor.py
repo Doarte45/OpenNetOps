@@ -246,6 +246,11 @@ class Executor:
         per-device locks and the parallelism bound of in-flight sessions."""
         self._creds = creds
 
+    def busy(self, device_name: str) -> bool:
+        """Whether an Operation is on the device right now."""
+        lock = self._device_locks.get(device_name)
+        return bool(lock and lock.locked())
+
     def _lock_for(self, device_name: str) -> asyncio.Lock:
         lock = self._device_locks.get(device_name)
         if lock is None:

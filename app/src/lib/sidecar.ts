@@ -30,6 +30,20 @@ export interface BatchResult {
   sim_config?: string[] | null;
 }
 
+/** A Simulated device's Terminal session state, opaque to the app. */
+export type SimLineState = Record<string, unknown>;
+
+export interface SimLineResult {
+  output: string;
+  /** Printed after the output; may span lines (VyOS's "[edit]"). */
+  prompt: string;
+  state: SimLineState;
+  /** The Device's new stored configuration, when the line committed one. */
+  config: string[] | null;
+  /** The line ended the session (`exit` at the top level). */
+  closed: boolean;
+}
+
 export type WarningSeverity = "error" | "warning" | "info";
 
 /** One issue produced by the backend while ingesting a topology document.
@@ -122,6 +136,12 @@ export class SidecarClient {
     return `${this.base}/v1`;
   }
 
+  /** The WebSocket behind a live Terminal session (see terminal_ws.py). It
+   *  takes the token in its first message, not in the URL. */
+  get terminalSocketUrl(): string {
+    return `${this.base.replace(/^http/, "ws")}/terminal/ws`;
+  }
+
   /** The sidecar bearer token, used by pi-ai as its apiKey so the proxy's
    *  auth check passes without exposing the provider key. */
   get authToken(): string {
@@ -196,6 +216,12 @@ export class SidecarClient {
 
   async setTopology(document: unknown): Promise<SetTopologyResponse> {
     return this.req("/topology", { document });
+  }
+
+  /** One line typed in a Terminal session on a Simulated device. `state` is
+   *  what the previous line returned ({} to open the session). */
+  async simLine(device: string, line: string, state: SimLineState): Promise<SimLineResult> {
+    return this.req("/terminal/sim/line", { device, line, state });
   }
 
   async testConnection(device: string): Promise<{ ok: boolean; error: string | null }> {

@@ -9,6 +9,13 @@ import {
 import type { Mode } from "../lib/sidecar";
 import { Select } from "../ui/Select";
 
+const SOURCE_LABEL: Record<OperationRecord["source"], string> = {
+  agent: "agent",
+  quick_action: "quick action",
+  state_check: "state check",
+  terminal: "terminal",
+};
+
 const STATUS_LABEL: Record<OperationRecord["status"], string> = {
   ok: "OK",
   partial: "Partial",
@@ -135,7 +142,7 @@ export function OperationHistoryPanel({ header }: { header: ReactNode }) {
                           <span className="ophistory-meta">
                             {formatTime(r.startedAt)} · {r.devices.join(", ") || "—"}{" "}
                             · {recordMode(r)} · {formatDuration(r.durationMs)} ·{" "}
-                            {r.source === "quick_action" ? "quick action" : r.source === "state_check" ? "state check" : "agent"}
+                            {SOURCE_LABEL[r.source]}
                             {r.approval === "approved" ? " · approved" : ""}
                           </span>
                         </span>

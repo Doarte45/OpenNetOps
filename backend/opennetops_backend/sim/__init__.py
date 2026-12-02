@@ -12,12 +12,14 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any, Literal, Optional
 
-from . import vpcs, vyos
+from . import vpcs, vyos, vyos_terminal
 from .network import Network, Port
 from .paths import path as probe_path
 
 # Vendor → front end. Only these Vendors may be marked simulated.
 FRONT_ENDS: dict[str, ModuleType] = {"vyos": vyos, "vpcs": vpcs}
+# Vendor → its command line for a Terminal session (see run_line).
+TERMINALS = {"vyos": vyos_terminal.run_line, "vpcs": vpcs.run_line}
 
 # Nodes with no Device config that the Simulator treats as an unmanaged
 # switch: GNS3's built-in Ethernet switch and hub import this way.
@@ -50,8 +52,11 @@ class World:
         self._trees = {n.name: FRONT_ENDS[n.vendor].load(list(n.config)) for n in nodes.values()}
         self._net: Optional[Network] = None
 
+    def vendor(self, device: str) -> str:
+        return self._nodes[device].vendor
+
     def front_end(self, device: str) -> ModuleType:
-        return FRONT_ENDS[self._nodes[device].vendor]
+        return FRONT_ENDS[self.vendor(device)]
 
     def tree(self, device: str) -> Any:
         return self._trees[device]
@@ -134,3 +139,25 @@ def run_batch(
     transcript, error, committed = fe.run_config(world, device, commands)
     config = fe.dump(committed) if committed is not None else None
     return SimResult(error is None, [("; ".join(commands), transcript)], error, config)
+
+
+@dataclass
+class LineResult:
+    output: str
+    # Printed after the output; where the user types the next line.
+    prompt: str
+    # The session's state, to send back with the next line.
+    state: dict[str, Any]
+    # The Device's new stored configuration, when this line committed one.
+    config: Optional[list[str]] = None
+    # The line ended the session (`exit` at the top level).
+    closed: bool = False
+
+
+def run_line(world: World, device: str, state: dict[str, Any], line: str) -> LineResult:
+    """Answer one line typed in a Terminal session on a Simulated device. An
+    empty line on an empty state opens the session: no output, the prompt."""
+    vendor = world.vendor(device)
+    out, prompt, nxt, committed, closed = TERMINALS[vendor](world, device, state, line)
+    config = world.front_end(device).dump(committed) if committed is not None else None
+    return LineResult(out, prompt, nxt, config, closed)

@@ -5,7 +5,7 @@ import type { Plugin } from "vite";
 
 // Content-Security-Policy for the packaged renderer. Model output is
 // rendered in this page, so nothing may load from or report to the network
-// except the local sidecar. Build-only: the dev server needs inline scripts
+// except the local sidecar (HTTP, and the WebSocket of a Terminal session). Build-only: the dev server needs inline scripts
 // (React Refresh) and a websocket that this policy would block.
 const CSP = [
   "default-src 'self'",
@@ -13,7 +13,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src http://127.0.0.1:*",
+  "connect-src http://127.0.0.1:* ws://127.0.0.1:*",
   "object-src 'none'",
   "frame-src 'none'",
   "base-uri 'none'",

@@ -31,7 +31,7 @@ from pydantic import BaseModel, Field
 from . import console as console_module
 from . import executor as executor_module
 from . import gns3 as gns3_module
-from . import vault_file
+from . import terminal, vault_file
 from .creds import Credential, CredentialStore, CredentialStoreError
 from .executor import DEFAULT_CONN_TIMEOUT, Executor
 from .topology import TopologyStore, TopologyWarning
@@ -292,15 +292,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="OpenNetOps backend", lifespan=lifespan)
+terminal.install(app, _TOPOLOGY, auth=Depends(_auth), token=lambda: _TOKEN, creds=lambda: _CREDS, busy=lambda n: _EXECUTOR.busy(n))
 
 # In dev mode the Electron renderer is served from a Vite dev origin
 # (http://localhost:5173) while the sidecar listens on 127.0.0.1, so the
 # browser does a CORS preflight on every request that carries the bearer
-# token. We accept any localhost / 127.0.0.1 origin and any port — the bearer
-# token is what actually authorizes requests, and the sidecar binds to the
-# loopback interface only. A packaged renderer loads via loadFile, and
-# Chromium sends `Origin: null` (or bare `file://`) for file: pages, so those
-# are allowed too; the token remains the real gate.
+# token. We accept any localhost / 127.0.0.1 origin and any port: the bearer
+# token authorizes requests, and the sidecar binds to loopback only. A
+# packaged renderer loads via loadFile, and Chromium sends `Origin: null` (or
+# bare `file://`) for file: pages, so those are allowed too.
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(null|file://|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",

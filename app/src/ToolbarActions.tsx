@@ -1,8 +1,9 @@
 // The right-hand end of the title bar: the Vault lock, the theme toggle and
-// the side/agent panel toggles.
+// the terminal, side and agent panel toggles.
 import { MOD } from "./editor/shortcuts";
+import { useTerminalDock } from "./lib/terminalDock";
 import { ThemeToggle } from "./theme/ThemeToggle";
-import { IconLock, IconPanelLeft, IconPanelRight, IconUnlock } from "./ui/icons";
+import { IconLock, IconPanelBottom, IconPanelLeft, IconPanelRight, IconUnlock } from "./ui/icons";
 
 export interface ToolbarActionsProps {
   vaultUnlocked: boolean;
@@ -19,6 +20,8 @@ export interface ToolbarActionsProps {
 }
 
 export function ToolbarActions(p: ToolbarActionsProps) {
+  const terminalOpen = useTerminalDock((s) => s.open);
+  const toggleTerminal = useTerminalDock((s) => s.toggle);
   return (
     <div className="toolbar-right">
       <button
@@ -35,6 +38,15 @@ export function ToolbarActions(p: ToolbarActionsProps) {
       </button>
       <span className="toolbar-divider" />
       <ThemeToggle />
+      <button
+        className={`toolbar-icon-btn${terminalOpen ? " active" : ""}`}
+        title={`${terminalOpen ? "Hide" : "Show"} terminal (${MOD}+J)`}
+        aria-label="Toggle terminal"
+        aria-pressed={terminalOpen}
+        onClick={toggleTerminal}
+      >
+        <IconPanelBottom filled={terminalOpen} />
+      </button>
       <button
         className={`toolbar-icon-btn${p.panelOpen ? " active" : ""}`}
         title={`${p.panelOpen ? "Hide" : "Show"} side panel (${MOD}+B)`}

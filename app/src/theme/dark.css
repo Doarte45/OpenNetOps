@@ -15,6 +15,8 @@
   --surface-2: #1d1d21;
   --surface-3: #27272c;
   --canvas-bg: #0b0b0d;
+  /* The Terminal dock: one step below --surface, like --bg is in light. */
+  --terminal-bg: #0b0b0d;
   --canvas-dot: #2f2f38;
   --minimap-node: #5a5d78;
   --minimap-mask: rgba(10, 10, 12, 0.45);

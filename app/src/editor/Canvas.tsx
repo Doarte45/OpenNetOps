@@ -132,6 +132,7 @@ import { MOD } from "./shortcuts";
 import { FOCUS_MARGIN, planFocus, unionBox } from "./focusPlan";
 import { prefersReducedMotion } from "../motion";
 import { IconPortLabels } from "../ui/icons";
+import { useTerminalDock } from "../lib/terminalDock";
 
 /** Interface names for a new link. GNS3 nodes get their first free real
  *  port, and a node with none left refuses the link (returns null). */
@@ -763,10 +764,12 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
       const selectedIds = state.selection
         .filter((s) => s.kind === "node")
         .map((s) => s.id);
-      if (typeof action === "object" && action.kind === "quick_action") {
+      if (typeof action === "object") {
         const id = ctxNodeId ?? selectedIds[0];
         const node = id ? state.nodes.find((n) => n.id === id) : null;
-        if (node?.netops?.vendor) onQuickAction?.(node.name, action.actionId);
+        if (!node?.netops?.vendor) return;
+        if (action.kind === "terminal") useTerminalDock.getState().openDevice(node.name);
+        else onQuickAction?.(node.name, action.actionId);
         return;
       }
       switch (action) {
@@ -1227,12 +1230,9 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             y={contextMenu.y}
             target={contextMenu.target}
             hasClipboard={hasClipboard}
-            quickActions={quickActions.map((qa) => ({
-              id: qa.id,
-              label: qa.label,
-              mode: qa.mode,
-            }))}
+            quickActions={quickActions}
             quickActionsLabel={quickActionsLabel}
+            device={ctxNode?.netops?.vendor ? ctxNode.name : null}
             onAction={(action) =>
               runContextAction(
                 action,

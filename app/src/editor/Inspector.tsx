@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTopology, type NetopsConfig, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
 import { parseInterfaceName } from "./interfaces";
 import { deriveReadiness } from "./readiness";
-import { ReadinessSummary } from "./ReadinessSummary";
+import { ReadinessRow } from "./ReadinessSummary";
 import { currentWarnings, useBackendWarnings } from "./backendWarnings";
 import { symbolByKind } from "./symbols";
 import { normalizeColor } from "./colors";
@@ -231,7 +231,7 @@ function NodeInspector({
         </button>
       </div>
 
-      <ReadinessSummary readiness={readiness} />
+      <ReadinessRow readiness={readiness} device={node} />
 
       <label className="first">Name</label>
       <input

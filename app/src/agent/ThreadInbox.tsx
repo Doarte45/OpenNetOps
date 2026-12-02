@@ -3,6 +3,7 @@ import autoAnimate from "@formkit/auto-animate";
 import { useChatSessions, type ChatSession } from "./chatSessionStore";
 import { IconCheck, IconChevronRight, IconFolder } from "../ui/icons";
 import { confirmDialog } from "../ui/notify";
+import { useStoredState } from "../ui/useStoredState";
 import { buildInbox, isSettled, topologyLabel, useThreadActivity, type LivePhase } from "./threads";
 
 interface Props {
@@ -135,9 +136,7 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
   const switchTo = useChatSessions((s) => s.switchTo);
   const newSessionForPath = useChatSessions((s) => s.newSessionForPath);
   const live = useThreadActivity((s) => s.live);
-  const [settledOpen, setSettledOpen] = useState<boolean>(
-    () => localStorage.getItem("opennetops.settledOpen") === "true",
-  );
+  const [settledOpen, setSettledOpen] = useStoredState("settledOpen", false);
 
   const inbox = useMemo(
     () => buildInbox(sessions, topologyPath, activeSessionId),
@@ -179,11 +178,7 @@ export function ThreadInbox({ topologyPath, onOpenThread, header }: Props) {
     });
   }
 
-  function toggleSettled() {
-    const next = !settledOpen;
-    setSettledOpen(next);
-    localStorage.setItem("opennetops.settledOpen", String(next));
-  }
+  const toggleSettled = () => setSettledOpen((v) => !v);
 
   return (
     <div className="side-panel thread-inbox">

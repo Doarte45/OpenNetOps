@@ -83,7 +83,7 @@ const CONVENTIONS: Record<string, InterfaceConvention> = {
   mikrotik_routeros: mikrotik,
   vyos: linuxlike,
   linux: linuxlike,
-  fake: linuxlike,
+  vpcs: linuxlike,
 };
 
 export function conventionFor(vendor: string): InterfaceConvention {

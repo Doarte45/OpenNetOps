@@ -1,50 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { validateToolArguments } from "@earendil-works/pi-ai";
 import { buildTools, isRejected, type ApprovalDecision } from "./tools";
-import { createOperationRunner } from "./operationRunner";
-import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
+import { fakeRunner, ok, type FakeRunnerOptions } from "./fakeRunner";
 import { useTopology } from "../editor/topologyStore";
-import { batchesFromResult, toolCardStatus } from "./ChatPanel";
+import { batchesFromResult, toolCardStatus } from "./ToolCard";
 
 // ---- approval gate ----
 
 function toolsWith(
   requestApproval: () => Promise<ApprovalDecision>,
-  execute: (batches: any[]) => Promise<{ batches: any[] }> = async (batches) => ({
-    batches: batches.map((b) => ({ device: b.device, mode: b.mode, ok: true, error: null, results: [] })),
-  }),
+  answer?: FakeRunnerOptions["answer"],
 ) {
-  const executed: unknown[] = [];
-  const records: OperationRecord[] = [];
-  const sidecar = {
-    execute: async (batches: any[]) => {
-      executed.push(batches);
-      return execute(batches);
-    },
-  };
-  const devices = [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }];
-  const runner = createOperationRunner({
-    sidecar,
-    requestApproval,
-    requestUnlock: async () => true,
-    isVaultUnlocked: () => true,
-    getDevices: () => devices,
-    getDocument: () => ({ filePath: null, loadSeq: 0 }),
-    setRuntimeStatus: () => {},
-    recordOperation: (input) => {
-      const r = { ...input, id: "x", status: deriveStatus(input) } as OperationRecord;
-      records.push(r);
-      return r;
-    },
-  });
+  const devices = [{ name: "sim1", vendor: "vyos", mgmt_ip: "", tags: [], simulated: true as const }];
+  const { runner, calls } = fakeRunner({ devices, isVaultUnlocked: () => true, requestApproval, answer });
   const tools = buildTools({
-    sidecar: sidecar as never,
+    sidecar: {} as never,
     runner,
     getTopology: () => ({ devices, links: [], selected_devices: [] }),
     getStore: () => useTopology.getState(),
     requestApproval,
   });
-  return { tools, executed, records };
+  return { tools, executed: calls.executed, records: calls.records };
 }
 
 const configBatch = { batches: [{ device: "sim1", mode: "config", commands: ["hostname x"] }] };
@@ -77,14 +53,14 @@ describe("run_commands approval gate", () => {
     expect(executed).toHaveLength(1);
     // The chat card reads the per-device results from `details`.
     expect(batchesFromResult(result.details, "")).toEqual([
-      { device: "sim1", mode: "config", ok: true, error: null, results: [] },
+      { device: "sim1", mode: "config", ok: true, error: null, results: [expect.objectContaining({ command: "hostname x" })] },
     ]);
   });
 });
 
 describe("run_commands results", () => {
   it("fails the tool call when the sidecar itself fails", async () => {
-    const { tools, records } = toolsWith(async () => "approve", async () => {
+    const { tools, records } = toolsWith(async () => "approve", () => {
       throw new Error("sidecar unreachable");
     });
     const run = tools.find((t) => t.name === "run_commands")!;
@@ -96,9 +72,7 @@ describe("run_commands results", () => {
   });
 
   it("returns a failed device as a result, not a tool error", async () => {
-    const { tools } = toolsWith(async () => "approve", async (batches) => ({
-      batches: batches.map((b) => ({ device: b.device, mode: b.mode, ok: false, error: "auth failed", results: [] })),
-    }));
+    const { tools } = toolsWith(async () => "approve", (b) => ({ ...ok(b), ok: false, error: "auth failed", results: [] }));
     const run = tools.find((t) => t.name === "run_commands")!;
     const batches = { batches: [{ device: "sim1", mode: "show", commands: ["show version"] }] };
     const result = await run.execute("t4", batches as never, new AbortController().signal);
@@ -118,14 +92,14 @@ const sketch = {
     { name: "CCHQAccess", kind: "cloud", position: { x: 568, y: 100 } },
     { name: "HQ", kind: "router", position: { x: 570, y: 213 } },
     { name: "SW-HQ", kind: "switch", position: { x: 370, y: 213 } },
-    { name: "PC2", kind: "vpcs", position: { x: 183, y: 210 } },
+    { name: "PC2", kind: "computer", position: { x: 183, y: 210 } },
     { name: "Branch1", kind: "router", position: { x: 405, y: 455 } },
     { name: "SW-B1", kind: "switch", position: { x: 220, y: 455 } },
-    { name: "PC1", kind: "vpcs", position: { x: 44, y: 450 } },
+    { name: "PC1", kind: "computer", position: { x: 44, y: 450 } },
     { name: "CCBranch1Access", kind: "cloud", position: { x: 403, y: 608 } },
     { name: "Branch2", kind: "router", position: { x: 720, y: 455 } },
     { name: "SW-B2", kind: "switch", position: { x: 890, y: 460 } },
-    { name: "PC3", kind: "vpcs", position: { x: 1065, y: 460 } },
+    { name: "PC3", kind: "computer", position: { x: 1065, y: 460 } },
     { name: "CCBranch2Access", kind: "cloud", position: { x: 722, y: 610 } },
   ],
   links: [
@@ -182,6 +156,48 @@ describe("generate_topology with image positions", () => {
   });
 });
 
+describe("Simulated devices from the agent's diagram tools", () => {
+  const netopsOf = (name: string) => useTopology.getState().nodes.find((n) => n.name === name)?.netops;
+  const addNodes = async (nodes: object[]) => {
+    useTopology.getState().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    await tools.find((t) => t.name === "add_nodes")!.execute("t", { nodes } as never);
+    return tools;
+  };
+
+  it("makes new routers and computers simulated, and switches unmanaged", async () => {
+    await addNodes([
+      { name: "R1", kind: "router" },
+      { name: "PC1", kind: "computer" },
+      { name: "SW1", kind: "switch" },
+      { name: "R2", kind: "router", vendor: "cisco_ios" },
+      { name: "R3", kind: "router", simulated: false },
+    ]);
+    expect(netopsOf("R1")).toMatchObject({ vendor: "vyos", simulated: true });
+    expect(netopsOf("PC1")).toMatchObject({ vendor: "vpcs", simulated: true });
+    expect(netopsOf("SW1")).toBeUndefined();
+    expect(netopsOf("R2")?.simulated).toBeUndefined();
+    expect(netopsOf("R3")).toMatchObject({ vendor: "vyos" });
+    expect(netopsOf("R3")?.simulated).toBeUndefined();
+  });
+
+  it("refuses to simulate an OS the Simulator can't stand in for", async () => {
+    const tools = await addNodes([{ name: "R2", kind: "router", vendor: "cisco_ios" }]);
+    const update = tools.find((t) => t.name === "update_node")!;
+    await expect(update.execute("t", { name: "R2", patch: { simulated: true } } as never)).rejects.toThrow(
+      /only VyOS and GNS3 VPCS can be simulated \(this is Cisco IOS\)/,
+    );
+    await update.execute("t", { name: "R2", patch: { vendor: "vyos", simulated: true } } as never);
+    expect(netopsOf("R2")).toMatchObject({ vendor: "vyos", simulated: true });
+  });
+
+  it("stops simulating a Device whose OS changes to one that can't be", async () => {
+    const tools = await addNodes([{ name: "R1", kind: "router" }]);
+    await tools.find((t) => t.name === "update_node")!.execute("t", { name: "R1", patch: { vendor: "cisco_ios" } } as never);
+    expect(netopsOf("R1")?.simulated).toBeUndefined();
+  });
+});
+
 describe("arrange_nodes", () => {
   it("reshapes listed nodes and leaves the rest alone", async () => {
     useTopology.getState().newProject();
@@ -191,7 +207,7 @@ describe("arrange_nodes", () => {
         { name: "a", kind: "router" },
         { name: "b", kind: "router" },
         { name: "c", kind: "router" },
-        { name: "pc", kind: "vpcs" },
+        { name: "pc", kind: "computer" },
       ],
       links: [{ source: "a", target: "b" }, { source: "b", target: "c" }, { source: "c", target: "pc" }],
     } as never);

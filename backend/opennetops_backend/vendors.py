@@ -8,8 +8,6 @@ dropdown is populated from.
 from __future__ import annotations
 
 VENDOR_TO_DEVICE_TYPE: dict[str, str] = {
-    # Simulated device for offline development / demos — never reaches netmiko.
-    "fake": "fake",
     # Cisco
     "cisco_ios": "cisco_ios",
     "cisco_xe": "cisco_xe",
@@ -28,6 +26,11 @@ VENDOR_TO_DEVICE_TYPE: dict[str, str] = {
     # driver since netmiko has none.
     "vpcs": "vpcs",
 }
+
+# Host OSes that can be drawn but not automated yet: netmiko has no driver
+# for them. They are offered in the UI, never indexed as reachable devices.
+# Mirrors DIAGRAM_ONLY_VENDORS in app/src/lib/hosts.ts.
+DIAGRAM_ONLY_VENDORS = {"windows"}
 
 # Vendors that can only be reached over a console (no SSH server).
 CONSOLE_ONLY_VENDORS = {"vpcs"}
@@ -48,4 +51,5 @@ def device_type_for(vendor: str) -> str:
 
 
 def supported_vendors() -> list[str]:
-    return sorted(VENDOR_TO_DEVICE_TYPE.keys())
+    """Every vendor the UI may offer, automatable or not."""
+    return sorted(VENDOR_TO_DEVICE_TYPE.keys() | DIAGRAM_ONLY_VENDORS)

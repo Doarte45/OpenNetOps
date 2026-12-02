@@ -12,19 +12,46 @@ _Avoid_: diagram, network map, project (except a **GNS3 project**)
 Anything placed on the **Topology** canvas.
 
 **Device**:
-A **Node** that runs a network OS identified by its **Vendor**, so commands can be sent to it.
+A **Node** that runs an OS identified by its **Vendor**: a network OS, or a host OS on a **Computer**.
 _Avoid_: host, box, router (unless it is one)
 
+**Kind**:
+What a **Device** is on the **Topology**: its icon and role (router, switch, **Computer**, …). Independent of its **Vendor**.
+_Avoid_: type, symbol
+
+**Computer**:
+The **Kind** for an end user's machine. Its **Vendor** is a host OS: `linux`, `windows`, or `vpcs` for a GNS3 Virtual PC.
+_Avoid_: PC, VPCS (as a **Kind**)
+
+**Server**:
+The **Kind** for a machine that hosts services for others. Same **Vendors** as a **Computer**; only its role differs.
+
+**End host**:
+A **Device** whose **Kind** is **Computer** or **Server**, or whose **Vendor** is a host OS. A **State check** never checks one.
+_Avoid_: client, endpoint
+
+**Diagram-only**:
+Said of a **Vendor** that can be drawn but not automated yet (`windows`): no **Operation** may target it.
+
+**Unmanaged switch**:
+A **Node** of the switch **Kind** that is not a **Device**: it has no OS to operate and joins everything linked to it into one network.
+_Avoid_: dumb switch, bridge
+
 **Simulated device**:
-A **Device** whose **Vendor** is `fake`; it answers commands without a real connection and never needs the **Vault**.
+A **Device** whose commands the **Simulator** answers instead of a real connection; it never needs the **Vault**. Its **Vendor** still decides how commands are spoken to it.
 _Avoid_: fake device, mock device
+
+**Simulator**:
+The model of the network that answers **Simulated devices** from their stored configuration and the **Topology**'s **Links**, without sending any traffic.
+_Avoid_: emulator (that is GNS3), fake
 
 **Link**:
 A connection between two **Nodes**, each end named by an interface.
 _Avoid_: edge, cable
 
 **Vendor**:
-The OS family of a **Device**, which decides how commands are spoken to it.
+The OS of a **Device**, which decides how commands are spoken to it. Chosen separately from its **Kind**.
+_Avoid_: OS (in code and the file format; the UI may say "OS")
 
 ## Operating devices
 
@@ -40,7 +67,7 @@ The single place every **Operation** goes through, whatever asked for it, so tha
 _Avoid_: executor (that is the sidecar's device-connection code)
 
 **Source**:
-What asked for an **Operation**: the agent, a **Quick action** or a **State check**.
+What asked for an **Operation**: the agent, a **Quick action** or a **State check**. The audit record of a **Terminal session** shows the Source `terminal`.
 
 **Approval**:
 The user's yes or no on a change before it happens; required for every `config` **Batch** and for agent edits to the **Topology**.
@@ -55,6 +82,10 @@ A canned `show` **Batch** the user runs on one **Device** from the canvas, witho
 
 **State check**:
 A sweep of `show` **Batches** across the **Topology** whose results are checked into **Findings**.
+
+**Terminal session**:
+The user's own live command line on one **Device**, opened in the dock under the canvas. Not an **Operation** and needs no **Approval**; its transcript is audited when it closes. See `docs/adr/0002-terminal-sessions.md`.
+_Avoid_: console (that is a GNS3 transport), shell
 
 **Finding**:
 One problem or confirmation produced by a **State check**.

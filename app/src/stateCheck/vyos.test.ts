@@ -166,14 +166,11 @@ describe("ospf interfaces", () => {
 });
 
 describe("ospf neighbors", () => {
-  it("parses JSON", () => {
-    expect(parseOspfNeighborsJson(NBR_JSON)).toEqual([
-      { routerId: "2.2.2.2", state: "Full", address: "10.0.12.2", iface: "eth0" },
-      { routerId: "3.3.3.3", state: "ExStart", address: "10.0.13.2", iface: "eth2" },
-    ]);
-  });
-  it("parses text", () => {
-    expect(parseOspfNeighborsText(NBR_TEXT)).toEqual([
+  it.each([
+    ["JSON", () => parseOspfNeighborsJson(NBR_JSON)],
+    ["text", () => parseOspfNeighborsText(NBR_TEXT)],
+  ])("parses %s", (_format, parse) => {
+    expect(parse()).toEqual([
       { routerId: "2.2.2.2", state: "Full", address: "10.0.12.2", iface: "eth0" },
       { routerId: "3.3.3.3", state: "ExStart", address: "10.0.13.2", iface: "eth2" },
     ]);

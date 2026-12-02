@@ -19,8 +19,10 @@ for pkg in ("netmiko", "ntc_templates", "textfsm", "paramiko"):
     binaries += b
     hiddenimports += h
 
-# uvicorn resolves its loop/protocol implementations by string name.
+# uvicorn resolves its loop/protocol implementations by string name; its
+# WebSocket protocol (Terminal sessions) needs the websockets package.
 hiddenimports += collect_submodules("uvicorn")
+hiddenimports += collect_submodules("websockets")
 hiddenimports += collect_submodules("opennetops_backend")
 
 a = Analysis(

@@ -1,7 +1,7 @@
 {
   "electron/chatImages.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     }
   },
   "electron/modelCatalog.ts": {
@@ -9,19 +9,14 @@
       "count": 1
     }
   },
-  "src/agent/ChatPanel.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/agent/ChatPanel.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 18
+      "count": 6
     }
   },
   "src/agent/agent.e2e.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 27
+      "count": 25
     }
   },
   "src/agent/agent.ts": {
@@ -49,11 +44,6 @@
       "count": 6
     }
   },
-  "src/agent/tools.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    }
-  },
   "src/credentials/CredentialManagerModal.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -71,7 +61,7 @@
   },
   "src/gns3/gns3Sync.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 3
     }
   },
   "src/gns3/gns3Sync.ts": {
@@ -86,7 +76,7 @@
   },
   "src/stateCheck/stateCheckStore.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 5
     }
   },
   "src/stateCheck/vyos.test.ts": {

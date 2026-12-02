@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Gns3Project } from "../types/api";
+import { ModalHeader, ModalOverlay } from "../ui/Modal";
 
 interface Props {
   /** Called with the chosen project; resolves once it's on the canvas. */
@@ -29,14 +30,6 @@ export function Gns3Modal({ onOpenProject, onCloseProject, currentProjectId, onC
   const [server, setServer] = useState<{ url: string; version: string } | null>(null);
   const [projects, setProjects] = useState<Gns3Project[]>([]);
   const [filter, setFilter] = useState("");
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   // Prefill from the last server, and go straight to its project list when
   // the password was remembered.
@@ -116,14 +109,9 @@ export function Gns3Modal({ onOpenProject, onCloseProject, currentProjectId, onC
   }, [projects, filter]);
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalOverlay onClose={onClose}>
       <div className="modal gns3-modal">
-        <div className="gns3-modal-head">
-          <h2>Open from GNS3 server</h2>
-          <button className="reject" onClick={onClose}>
-            Close
-          </button>
-        </div>
+        <ModalHeader title="Open from GNS3 server" onClose={onClose} />
 
         {!server ? (
           <>
@@ -242,6 +230,6 @@ export function Gns3Modal({ onOpenProject, onCloseProject, currentProjectId, onC
           </>
         )}
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

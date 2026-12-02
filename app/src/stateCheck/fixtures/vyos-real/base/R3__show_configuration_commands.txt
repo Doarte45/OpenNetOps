@@ -1,0 +1,29 @@
+set interfaces ethernet eth0 address '10.0.23.2/30'
+set interfaces ethernet eth0 hw-id '0c:d6:06:69:00:00'
+set interfaces ethernet eth1 hw-id '0c:d6:06:69:00:01'
+set interfaces ethernet eth2 disable
+set interfaces ethernet eth2 hw-id '0c:d6:06:69:00:02'
+set interfaces ethernet eth3 hw-id '0c:d6:06:69:00:03'
+set interfaces loopback lo address '3.3.3.3/32'
+set protocols static route 0.0.0.0/0 next-hop 10.0.23.1
+set protocols static route 192.0.2.0/24 next-hop 10.9.9.9
+set service ntp allow-client address '127.0.0.0/8'
+set service ntp allow-client address '169.254.0.0/16'
+set service ntp allow-client address '10.0.0.0/8'
+set service ntp allow-client address '172.16.0.0/12'
+set service ntp allow-client address '192.168.0.0/16'
+set service ntp allow-client address '::1/128'
+set service ntp allow-client address 'fe80::/10'
+set service ntp allow-client address 'fc00::/7'
+set service ntp server time1.vyos.net
+set service ntp server time2.vyos.net
+set service ntp server time3.vyos.net
+set system config-management commit-revisions '100'
+set system console device ttyS0 speed '115200'
+set system host-name 'vyos'
+set system login operator-group default command-policy allow '*'
+set system login user vyos authentication encrypted-password '$6$rounds=656000$simulated$0000000000000000000000000000000000000000000000000000000000000000000000000000000000000'
+set system login user vyos authentication plaintext-password ''
+set system option reboot-on-upgrade-failure '5'
+set system syslog local facility all level 'info'
+set system syslog local facility local7 level 'debug'

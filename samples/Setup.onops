@@ -1,57 +1,192 @@
 {
   "name": "Setup",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "topology": {
     "nodes": [
       {
+        "node_id": "225d663b-a87f-4f31-a47c-fa8b8c40a0e6",
         "name": "HQ",
+        "kind": "router",
         "node_type": "router",
-        "x": 0,
-        "y": 0,
-        "symbol": ":/symbols/affinity/circle/blue/router.svg",
+        "x": 400,
+        "y": 120,
         "netops": {
-          "vendor": "fake",
-          "mgmt_ip": "10.0.0.1",
-          "tags": ["core", "hq"]
+          "vendor": "vyos",
+          "mgmt_ip": "",
+          "simulated": true,
+          "sim_config": [
+            "set interfaces ethernet eth0 address '10.0.12.1/30'",
+            "set interfaces ethernet eth0 description 'to Branch1'",
+            "set interfaces ethernet eth1 address '10.0.13.1/30'",
+            "set interfaces ethernet eth1 description 'to Branch2'",
+            "set interfaces ethernet eth2 address '10.1.0.1/24'",
+            "set interfaces ethernet eth2 description 'HQ LAN'",
+            "set protocols static route 10.2.0.0/24 next-hop 10.0.12.2",
+            "set protocols static route 10.3.0.0/24 next-hop 10.0.13.2",
+            "set system host-name 'HQ'"
+          ]
         }
       },
       {
+        "node_id": "e2e3c2b6-3cc4-4fef-905e-371e9168375c",
         "name": "Branch1",
+        "kind": "router",
         "node_type": "router",
-        "x": -200,
-        "y": 200,
-        "symbol": ":/symbols/affinity/circle/blue/router.svg",
+        "x": 150,
+        "y": 330,
         "netops": {
-          "vendor": "fake",
-          "mgmt_ip": "10.0.1.1",
-          "tags": ["branch"]
+          "vendor": "vyos",
+          "mgmt_ip": "",
+          "simulated": true,
+          "sim_config": [
+            "set interfaces ethernet eth0 address '10.0.12.2/30'",
+            "set interfaces ethernet eth1 address '10.2.0.1/24'",
+            "set protocols static route 0.0.0.0/0 next-hop 10.0.12.1",
+            "set system host-name 'Branch1'"
+          ]
         }
       },
       {
+        "node_id": "4986cef0-f479-40f7-99a6-9bd26d945207",
         "name": "Branch2",
+        "kind": "router",
         "node_type": "router",
-        "x": 200,
-        "y": 200,
-        "symbol": ":/symbols/affinity/circle/blue/router.svg",
+        "x": 650,
+        "y": 330,
         "netops": {
-          "vendor": "fake",
-          "mgmt_ip": "10.0.2.1",
-          "tags": ["branch"]
+          "vendor": "vyos",
+          "mgmt_ip": "",
+          "simulated": true,
+          "sim_config": [
+            "set interfaces ethernet eth0 address '10.0.13.2/30'",
+            "set interfaces ethernet eth1 address '10.3.0.1/24'",
+            "set system host-name 'Branch2'"
+          ]
         }
       },
       {
+        "node_id": "74c8fa5f-5ec9-4bfc-b30e-697b62c342ab",
         "name": "Switch1",
+        "kind": "switch",
         "node_type": "ethernet_switch",
-        "x": -350,
-        "y": 350,
-        "symbol": ":/symbols/ethernet_switch.svg",
+        "x": 400,
+        "y": 330
+      },
+      {
+        "node_id": "7d303159-32dc-40eb-a2fb-4897509e2ad5",
+        "name": "PC1",
+        "kind": "computer",
+        "node_type": "vpcs",
+        "x": 320,
+        "y": 520,
         "netops": {
-          "vendor": "fake",
-          "mgmt_ip": "10.0.1.2",
-          "tags": ["access"]
+          "vendor": "vpcs",
+          "mgmt_ip": "",
+          "simulated": true,
+          "sim_config": [
+            "ip 10.1.0.10 10.1.0.1 24"
+          ]
+        }
+      },
+      {
+        "node_id": "77c0e733-1d64-4c71-8241-96115f2f0cdf",
+        "name": "PC2",
+        "kind": "computer",
+        "node_type": "vpcs",
+        "x": 480,
+        "y": 520,
+        "netops": {
+          "vendor": "vpcs",
+          "mgmt_ip": "",
+          "simulated": true,
+          "sim_config": [
+            "ip 10.1.0.11 10.1.0.1 24"
+          ]
+        }
+      },
+      {
+        "node_id": "27003e8e-3c96-48e2-a96e-08195aa26b31",
+        "name": "PC3",
+        "kind": "computer",
+        "node_type": "vpcs",
+        "x": 150,
+        "y": 520,
+        "netops": {
+          "vendor": "vpcs",
+          "mgmt_ip": "",
+          "simulated": true,
+          "sim_config": [
+            "ip 10.2.0.10 10.2.0.1 24"
+          ]
+        }
+      },
+      {
+        "node_id": "86829e0a-77ea-4653-8102-d4f6a2c20fcd",
+        "name": "PC4",
+        "kind": "computer",
+        "node_type": "vpcs",
+        "x": 650,
+        "y": 520,
+        "netops": {
+          "vendor": "vpcs",
+          "mgmt_ip": "",
+          "simulated": true,
+          "sim_config": [
+            "ip 10.3.0.10 10.3.0.1 24"
+          ]
         }
       }
     ],
-    "links": []
+    "links": [
+      {
+        "link_id": "da19314b-fad7-4afe-9020-b7a35b0e74c6",
+        "source": "225d663b-a87f-4f31-a47c-fa8b8c40a0e6",
+        "target": "e2e3c2b6-3cc4-4fef-905e-371e9168375c",
+        "source_interface": "eth0",
+        "target_interface": "eth0"
+      },
+      {
+        "link_id": "188f268b-62e7-40b6-be62-eb4f5df501e1",
+        "source": "225d663b-a87f-4f31-a47c-fa8b8c40a0e6",
+        "target": "4986cef0-f479-40f7-99a6-9bd26d945207",
+        "source_interface": "eth1",
+        "target_interface": "eth0"
+      },
+      {
+        "link_id": "7b3709a2-34b8-4b01-a899-6e5d1066b9e5",
+        "source": "225d663b-a87f-4f31-a47c-fa8b8c40a0e6",
+        "target": "74c8fa5f-5ec9-4bfc-b30e-697b62c342ab",
+        "source_interface": "eth2",
+        "target_interface": "e0"
+      },
+      {
+        "link_id": "73b9544c-107f-4c0e-b1ab-e2195e59fb18",
+        "source": "7d303159-32dc-40eb-a2fb-4897509e2ad5",
+        "target": "74c8fa5f-5ec9-4bfc-b30e-697b62c342ab",
+        "source_interface": "eth0",
+        "target_interface": "e1"
+      },
+      {
+        "link_id": "0d09f3a2-db06-42a3-8a6e-aa3115cbea9f",
+        "source": "77c0e733-1d64-4c71-8241-96115f2f0cdf",
+        "target": "74c8fa5f-5ec9-4bfc-b30e-697b62c342ab",
+        "source_interface": "eth0",
+        "target_interface": "e2"
+      },
+      {
+        "link_id": "e1bd5ee9-b13b-45cf-8a21-ceb87bbb4513",
+        "source": "e2e3c2b6-3cc4-4fef-905e-371e9168375c",
+        "target": "27003e8e-3c96-48e2-a96e-08195aa26b31",
+        "source_interface": "eth1",
+        "target_interface": "eth0"
+      },
+      {
+        "link_id": "5dc0a56e-c0c1-4b63-b4f0-d59d7638113c",
+        "source": "4986cef0-f479-40f7-99a6-9bd26d945207",
+        "target": "86829e0a-77ea-4653-8102-d4f6a2c20fcd",
+        "source_interface": "eth1",
+        "target_interface": "eth0"
+      }
+    ]
   }
 }

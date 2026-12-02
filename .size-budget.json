@@ -2,19 +2,18 @@
   "$comment": "Line budgets: see scripts/size-budget.mjs. Budgeted files may shrink but not grow; others may not exceed limit. Lower with: node scripts/size-budget.mjs --tighten",
   "limit": 500,
   "files": {
-    "app/electron/main.ts": 1142,
-    "app/src/App.tsx": 1413,
-    "app/src/agent/ChatPanel.tsx": 1567,
-    "app/src/agent/agent.e2e.test.ts": 573,
-    "app/src/agent/tools.ts": 1094,
-    "app/src/app.css": 4029,
-    "app/src/editor/Canvas.tsx": 1369,
-    "app/src/editor/Inspector.tsx": 880,
-    "app/src/editor/topologyStore.ts": 1092,
-    "app/src/gns3/gns3Sync.test.ts": 502,
+    "app/electron/main.ts": 851,
+    "app/src/App.tsx": 1278,
+    "app/src/agent/ChatPanel.tsx": 1000,
+    "app/src/agent/agent.e2e.test.ts": 535,
+    "app/src/agent/tools.ts": 967,
+    "app/src/app.css": 3372,
+    "app/src/editor/Canvas.tsx": 1306,
+    "app/src/editor/Inspector.tsx": 718,
+    "app/src/editor/topologyStore.ts": 981,
     "app/src/gns3/gns3Sync.ts": 1095,
     "app/src/stateCheck/checks.ts": 631,
-    "backend/opennetops_backend/gns3.py": 638,
-    "backend/opennetops_backend/main.py": 855
+    "backend/opennetops_backend/gns3.py": 502,
+    "backend/opennetops_backend/main.py": 804
   }
 }

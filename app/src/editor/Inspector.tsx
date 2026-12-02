@@ -1,49 +1,29 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTopology, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
+import { useTopology, type NetopsConfig, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
 import { parseInterfaceName } from "./interfaces";
-import { consoleLoginRequired, deriveReadiness, statusClass, statusLabel } from "./readiness";
+import { deriveReadiness } from "./readiness";
+import { ReadinessRow } from "./ReadinessSummary";
+import { currentWarnings, useBackendWarnings } from "./backendWarnings";
 import { symbolByKind } from "./symbols";
+import { normalizeColor } from "./colors";
+import { TextColorField } from "./TextColorField";
 import { IconClose, IconMore } from "../ui/icons";
 import { MenuButton } from "./MenuButton";
+import { Select } from "../ui/Select";
 import { removeSelectionAfter } from "./removeSelection";
 import { confirmDialog, notifyError } from "../ui/notify";
 import { rememberTemplateDefault } from "../gns3/templateDefaults";
 import { useGns3 } from "../gns3/gns3Store";
 import { useCredentialRefs } from "./credentialRefsStore";
-import {
-  confirmGns3Removal,
-  freeGns3Ports,
-  getGns3Templates,
-  isGns3Managed,
-  nodeFromTemplate,
-} from "../gns3/gns3Sync";
+import { confirmGns3Removal, freeGns3Ports, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
+import { VendorSelect } from "./VendorSelect";
+import { ConnectionFields } from "./ConnectionFields";
 
 interface Props {
   vendors: string[];
   credentialRefs: string[];
-}
-
-const VENDOR_LABELS: Record<string, string> = {
-  fake: "Simulated",
-  linux: "Linux",
-  cisco_ios: "Cisco IOS",
-  cisco_xe: "Cisco IOS-XE",
-  cisco_xr: "Cisco IOS-XR",
-  cisco_nxos: "Cisco NX-OS",
-  cisco_asa: "Cisco ASA",
-  arista_eos: "Arista EOS",
-  juniper_junos: "Juniper Junos",
-  mikrotik_routeros: "MikroTik RouterOS",
-  vyos: "VyOS",
-  vpcs: "GNS3 VPCS",
-  huawei_vrp: "Huawei VRP",
-};
-
-/** Human name for a netmiko device type; unknown ones fall back to the id. */
-export function vendorLabel(v: string): string {
-  return VENDOR_LABELS[v] ?? v;
 }
 
 /** Tags as removable chips with an inline field; Enter or comma adds. */
@@ -147,15 +127,13 @@ function NodeInspector({
   const updateNode = useTopology((s) => s.updateNode);
   const updateNetops = useTopology((s) => s.updateNetops);
   const removeNode = useTopology((s) => s.removeNode);
-  const backendWarnings = useTopology((s) => s.backendWarnings);
+  const backendWarnings = useBackendWarnings();
   const knownCredentialRefs = useCredentialRefs((s) => s.known);
 
   const [name, setName] = useState(node.name);
   useEffect(() => setName(node.name), [node.id, node.name]);
 
-  const netops = node.netops ?? { vendor: "fake", mgmt_ip: "" };
-  const fakeMode = netops.vendor === "fake";
-  const transport = netops.transport ?? "ssh";
+  const netops = node.netops ?? { vendor: "", mgmt_ip: "" };
   const gns3 = node.gns3;
   const gns3Pending = !!gns3 && !gns3.node_id;
   const docLinked = useTopology((s) => !!s.gns3Link);
@@ -167,8 +145,12 @@ function NodeInspector({
   /** Set vendor or credential. On a GNS3 node the choice is remembered for
    *  its template and copied to the other nodes of that template that don't
    *  have one yet, so a 20-node lab needs one pick, not twenty. */
+  /** Edits of one field in a row coalesce into one undo step. */
+  const setNetops = (patch: Partial<NetopsConfig>) =>
+    updateNetops(node.id, patch, { coalesceKey: `${node.id}:${Object.keys(patch)[0]}` });
+
   function setTemplateField(field: "vendor" | "credential_ref", value: string) {
-    updateNetops(node.id, { [field]: value }, { coalesceKey: `${node.id}:${field}` });
+    setNetops({ [field]: value });
     const templateId = node.gns3?.template_id;
     if (!templateId || !value) return;
     rememberTemplateDefault(templateId, { [field]: value });
@@ -202,7 +184,7 @@ function NodeInspector({
       .sort((a, b) => a.local.localeCompare(b.local, undefined, { numeric: true }));
   }, [links, allNodes, node.id]);
   const readiness = useMemo(
-    () => deriveReadiness(node, backendWarnings, knownCredentialRefs),
+    () => deriveReadiness(node, currentWarnings(node, backendWarnings), knownCredentialRefs),
     [node, backendWarnings, knownCredentialRefs],
   );
 
@@ -249,21 +231,7 @@ function NodeInspector({
         </button>
       </div>
 
-      {readiness.status !== "fake" && (
-      <div className={`readiness-summary ${statusClass(readiness.status)}`}>
-        <span className={`readiness-pill ${statusClass(readiness.status)}`}>
-          <span className={`readiness-dot ${statusClass(readiness.status)}`} />
-          {statusLabel(readiness.status)}
-        </span>
-        {readiness.reasons.length > 0 && (
-          <ul className="readiness-reasons">
-            {readiness.reasons.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-      )}
+      <ReadinessRow readiness={readiness} device={node} />
 
       <label className="first">Name</label>
       <input
@@ -301,9 +269,9 @@ function NodeInspector({
                 ? gns3Live
                   ? "creating…"
                   : "not created yet — waiting for the server"
-                : gns3Status ?? (gns3Live ? "unknown" : "not connected")}
+                : gns3Status?.replace("_", " ") ?? (gns3Live ? "unknown" : "not connected")}
             </span>
-            {gns3Live && !gns3Pending && (
+            {gns3Live && !gns3Pending && gns3Status !== "always_on" && (
               <span className="gns3-node-actions">
                 {gns3Status === "started" ? (
                   <>
@@ -343,124 +311,20 @@ function NodeInspector({
       {docLinked && !gns3 && <CreateInGns3 node={node} live={gns3Live} />}
 
       <label>Vendor / OS</label>
-      <select
+      <VendorSelect
+        vendors={vendors}
+        kind={node.kind}
         value={netops.vendor}
-        onChange={(e) => setTemplateField("vendor", e.target.value)}
-      >
-        {!netops.vendor && <option value="">Choose the OS…</option>}
-        {vendors.map((v) => (
-          <option key={v} value={v}>
-            {vendorLabel(v)}
-          </option>
-        ))}
-      </select>
+        onChange={(v) => setTemplateField("vendor", v)}
+      />
 
-      {fakeMode ? (
-        <div className="hint">
-          Simulated — commands are answered locally, so no address or credential is needed.
-        </div>
-      ) : (
-        <>
-          <div className="inspector-section">Connection</div>
-          <label className="first">Connect via</label>
-          <select
-            value={transport}
-            onChange={(e) =>
-              updateNetops(
-                node.id,
-                { transport: e.target.value as "ssh" | "console" },
-                { coalesceKey: `${node.id}:transport` },
-              )
-            }
-          >
-            <option value="console">Console (telnet)</option>
-            <option value="ssh" disabled={netops.vendor === "vpcs"}>
-              SSH to management IP
-            </option>
-          </select>
-          {transport === "console" ? (
-            <div className="field-grid">
-              <div>
-                <label>Console host</label>
-                <input
-                  value={netops.console_host ?? ""}
-                  onChange={(e) => updateNetops(node.id, { console_host: e.target.value }, { coalesceKey: `${node.id}:console_host` })}
-                  placeholder="GNS3 server address"
-                />
-              </div>
-              <div>
-                <label>Port</label>
-                <input
-                  type="number"
-                  value={netops.console_port ?? ""}
-                  onChange={(e) => updateNetops(node.id, { console_port: Number(e.target.value) || undefined }, { coalesceKey: `${node.id}:console_port` })}
-                  placeholder="5000"
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="field-grid">
-              <div>
-                <label>Management IP</label>
-                <input
-                  value={netops.mgmt_ip ?? ""}
-                  onChange={(e) => updateNetops(node.id, { mgmt_ip: e.target.value }, { coalesceKey: `${node.id}:mgmt_ip` })}
-                  placeholder="10.0.0.1"
-                />
-              </div>
-              <div>
-                <label>Port</label>
-                <input
-                  type="number"
-                  value={netops.mgmt_port ?? 22}
-                  onChange={(e) => updateNetops(node.id, { mgmt_port: Number(e.target.value) || 22 }, { coalesceKey: `${node.id}:mgmt_port` })}
-                />
-              </div>
-            </div>
-          )}
-          {gns3 && transport === "ssh" && (
-            <div className="hint">
-              SSH needs the device to have a reachable management address. Switch back to
-              console any time.
-            </div>
-          )}
-          <label>Credential</label>
-          <select
-            value={netops.credential_ref ?? ""}
-            onChange={(e) => setTemplateField("credential_ref", e.target.value)}
-          >
-            <option value="">
-              {transport === "console" && !consoleLoginRequired(netops.vendor)
-                ? "(none — console has no login)"
-                : "(none)"}
-            </option>
-            {netops.credential_ref && !credentialRefs.includes(netops.credential_ref) && (
-              // Assigned, but not in the list: the vault is locked, or the
-              // credential was deleted. Show it rather than "(none)".
-              <option value={netops.credential_ref}>
-                {netops.credential_ref}
-                {knownCredentialRefs ? " (not in vault)" : " (vault locked)"}
-              </option>
-            )}
-            {credentialRefs.map((ref) => (
-              <option key={ref} value={ref}>
-                {ref}
-              </option>
-            ))}
-          </select>
-          {!knownCredentialRefs ? (
-            <div className="hint">
-              The credential vault is locked — unlock it to see or change credentials.
-            </div>
-          ) : (
-            credentialRefs.length === 0 && (
-              <div className="hint">
-                No credentials yet. Open <strong>File → Manage credentials…</strong> to add one.
-              </div>
-            )
-          )}
-        </>
-      )}
+      <ConnectionFields
+        netops={netops}
+        gns3Linked={!!gns3}
+        credentialRefs={credentialRefs}
+        setNetops={setNetops}
+        setTemplateField={setTemplateField}
+      />
 
       <div className="inspector-section">
         Interfaces{" "}
@@ -490,10 +354,7 @@ function NodeInspector({
       )}
 
       <div className="inspector-section">Tags</div>
-      <TagInput
-        tags={netops.tags ?? []}
-        onChange={(tags) => updateNetops(node.id, { tags }, { coalesceKey: `${node.id}:tags` })}
-      />
+      <TagInput tags={netops.tags ?? []} onChange={(tags) => setNetops({ tags })} />
     </div>
   );
 }
@@ -504,6 +365,9 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
   const reorderNode = useTopology((s) => s.reorderNode);
   const shape = node.shape as OnopsShape;
   const isText = shape.kind === "text";
+  /** Edits of one field in a row coalesce into one undo step. */
+  const setShape = (patch: Partial<OnopsShape>) =>
+    updateShape(node.id, patch, { coalesceKey: `${node.id}:${Object.keys(patch)[0]}` });
 
   return (
     <div className="inspector">
@@ -519,7 +383,7 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
           <label>Text</label>
           <input
             value={shape.text ?? ""}
-            onChange={(e) => updateShape(node.id, { text: e.target.value }, { coalesceKey: `${node.id}:text` })}
+            onChange={(e) => setShape({ text: e.target.value })}
           />
           <label>Font size</label>
           <input
@@ -527,21 +391,17 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             min={8}
             max={96}
             value={shape.fontSize ?? 16}
-            onChange={(e) => updateShape(node.id, { fontSize: Number(e.target.value) || 16 }, { coalesceKey: `${node.id}:fontSize` })}
+            onChange={(e) => setShape({ fontSize: Number(e.target.value) || 16 })}
           />
           <label>Color</label>
-          <input
-            type="color"
-            value={normalizeColor(shape.color ?? "#e6e6e6")}
-            onChange={(e) => updateShape(node.id, { color: e.target.value }, { coalesceKey: `${node.id}:color` })}
-          />
+          <TextColorField color={shape.color} onChange={(color) => setShape({ color })} />
         </>
       ) : (
         <>
           <label>Label (optional)</label>
           <input
             value={shape.text ?? ""}
-            onChange={(e) => updateShape(node.id, { text: e.target.value }, { coalesceKey: `${node.id}:text` })}
+            onChange={(e) => setShape({ text: e.target.value })}
             placeholder="e.g. DMZ"
           />
           <div className="dim-grid">
@@ -552,14 +412,14 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
               type="number"
               min={20}
               value={Math.round(shape.width)}
-              onChange={(e) => updateShape(node.id, { width: Number(e.target.value) || shape.width }, { coalesceKey: `${node.id}:width` })}
+              onChange={(e) => setShape({ width: Number(e.target.value) || shape.width })}
             />
             <input
               id={`h-${node.id}`}
               type="number"
               min={20}
               value={Math.round(shape.height)}
-              onChange={(e) => updateShape(node.id, { height: Number(e.target.value) || shape.height }, { coalesceKey: `${node.id}:height` })}
+              onChange={(e) => setShape({ height: Number(e.target.value) || shape.height })}
             />
           </div>
           <label>Fill</label>
@@ -567,11 +427,11 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             <input
               type="color"
               value={normalizeColor(shape.fill ?? "#1f6feb")}
-              onChange={(e) => updateShape(node.id, { fill: e.target.value }, { coalesceKey: `${node.id}:fill` })}
+              onChange={(e) => setShape({ fill: e.target.value })}
             />
             <OpacitySlider
               value={shape.fillOpacity ?? 0.12}
-              onChange={(v) => updateShape(node.id, { fillOpacity: v }, { coalesceKey: `${node.id}:fillOpacity` })}
+              onChange={(v) => setShape({ fillOpacity: v })}
             />
           </div>
           <label>Stroke</label>
@@ -579,11 +439,11 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             <input
               type="color"
               value={normalizeColor(shape.stroke ?? "#1f6feb")}
-              onChange={(e) => updateShape(node.id, { stroke: e.target.value }, { coalesceKey: `${node.id}:stroke` })}
+              onChange={(e) => setShape({ stroke: e.target.value })}
             />
             <OpacitySlider
               value={shape.strokeOpacity ?? 1}
-              onChange={(v) => updateShape(node.id, { strokeOpacity: v }, { coalesceKey: `${node.id}:strokeOpacity` })}
+              onChange={(v) => setShape({ strokeOpacity: v })}
             />
           </div>
           <label>Stroke width</label>
@@ -593,31 +453,29 @@ function ShapeInspector({ node }: { node: OnopsNode }) {
             max={20}
             step={0.5}
             value={shape.strokeWidth ?? 1.5}
-            onChange={(e) =>
-              updateShape(node.id, { strokeWidth: Number(e.target.value) || 0 }, { coalesceKey: `${node.id}:strokeWidth` })
-            }
+            onChange={(e) => setShape({ strokeWidth: Number(e.target.value) || 0 })}
           />
         </>
       )}
 
       <label>Arrange</label>
       <div className="arrange-row">
-        <button onClick={() => reorderNode(node.id, "back")} title="Send to back">
-          ⤓ Back
-        </button>
-        <button onClick={() => reorderNode(node.id, "backward")} title="Send backward">
-          ↓
-        </button>
-        <button onClick={() => reorderNode(node.id, "forward")} title="Bring forward">
-          ↑
-        </button>
-        <button onClick={() => reorderNode(node.id, "front")} title="Bring to front">
-          ⤒ Front
-        </button>
+        {ARRANGE.map(([dir, label, title]) => (
+          <button key={dir} onClick={() => reorderNode(node.id, dir)} title={title}>
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
+
+const ARRANGE = [
+  ["back", "⤓ Back", "Send to back"],
+  ["backward", "↓", "Send backward"],
+  ["forward", "↑", "Bring forward"],
+  ["front", "⤒ Front", "Bring to front"],
+] as const;
 
 function OpacitySlider({
   value,
@@ -641,23 +499,7 @@ function OpacitySlider({
   );
 }
 
-// <input type="color"> requires #rrggbb. Strip any rgba()/named values down to a hex
-// it can render; the underlying field still stores whatever the user picks.
-function normalizeColor(c: string): string {
-  if (/^#[0-9a-fA-F]{6}$/.test(c)) return c;
-  if (/^#[0-9a-fA-F]{3}$/.test(c)) {
-    return "#" + c.slice(1).split("").map((ch) => ch + ch).join("");
-  }
-  return "#1f6feb";
-}
-
 function EdgeInspector({ edge }: { edge: OnopsLink }) {
-  const sourceName = useTopology(
-    (s) => s.nodes.find((n) => n.id === edge.source)?.name ?? "(unknown)",
-  );
-  const targetName = useTopology(
-    (s) => s.nodes.find((n) => n.id === edge.target)?.name ?? "(unknown)",
-  );
   const updateLink = useTopology((s) => s.updateLink);
   const removeLink = useTopology((s) => s.removeLink);
   const sourceNode = useTopology((s) => s.nodes.find((n) => n.id === edge.source));
@@ -678,17 +520,13 @@ function EdgeInspector({ edge }: { edge: OnopsLink }) {
       return (
         <>
           <label>{label}</label>
-          <select
+          <Select
             value={value}
-            onChange={(e) => updateLink(edge.id, { [key]: e.target.value })}
-          >
-            {!value && <option value="">(picked when created)</option>}
-            {options.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => updateLink(edge.id, { [key]: v })}
+            placeholder="(picked when created)"
+            ariaLabel={label}
+            items={options.map((p) => ({ value: p, label: p }))}
+          />
         </>
       );
     }
@@ -710,8 +548,8 @@ function EdgeInspector({ edge }: { edge: OnopsLink }) {
         </button>
       </div>
 
-      {field("source", srcPorts, `${sourceName} interface`)}
-      {field("target", tgtPorts, `${targetName} interface`)}
+      {field("source", srcPorts, `${sourceNode?.name ?? "(unknown)"} interface`)}
+      {field("target", tgtPorts, `${targetNode?.name ?? "(unknown)"} interface`)}
 
       {srcPorts || tgtPorts ? (
         <div className="hint">
@@ -765,7 +603,7 @@ function CreateInGns3({ node, live }: { node: OnopsNode; live: boolean }) {
       netops: made.netops
         ? {
             ...made.netops,
-            vendor: node.netops?.vendor && node.netops.vendor !== "fake" ? node.netops.vendor : made.netops.vendor,
+            vendor: node.netops?.vendor && !node.netops.simulated ? node.netops.vendor : made.netops.vendor,
             credential_ref: node.netops?.credential_ref || made.netops.credential_ref,
             ...(node.netops?.tags ? { tags: node.netops.tags } : {}),
           }
@@ -790,14 +628,14 @@ function CreateInGns3({ node, live }: { node: OnopsNode; live: boolean }) {
         <div className="hint">{error}</div>
       ) : (
         <div className="gns3-create-row">
-          <select value={choice} onChange={(e) => setChoice(e.target.value)} disabled={!templates}>
-            {!templates && <option value="">Loading templates…</option>}
-            {templates?.map((t) => (
-              <option key={t.template_id} value={t.template_id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={choice}
+            onChange={setChoice}
+            disabled={!templates}
+            placeholder={templates ? "" : "Loading templates…"}
+            ariaLabel="GNS3 template"
+            items={(templates ?? []).map((t) => ({ value: t.template_id, label: t.name }))}
+          />
           <button disabled={!choice} onClick={create}>
             Create in GNS3
           </button>

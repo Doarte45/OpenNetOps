@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ModalOverlay } from "../ui/Modal";
 import { MOD, SHORTCUT_GROUPS } from "./shortcuts";
 
 interface Props {
@@ -13,17 +14,9 @@ export function HelpOverlay({ onClose }: Props) {
     window.api.appInfo().then((info) => setVersion(info.version)).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <div className="modal-overlay" onMouseDown={onClose}>
-      <div className="help-overlay" onMouseDown={(e) => e.stopPropagation()}>
+    <ModalOverlay onClose={onClose}>
+      <div className="help-overlay">
         <div className="help-overlay-header">
           <h2>Keyboard shortcuts</h2>
           <button className="help-overlay-close" onClick={onClose} title="Close (Esc)">
@@ -52,6 +45,6 @@ export function HelpOverlay({ onClose }: Props) {
           <button onClick={() => void window.api.openLogsFolder()}>Open logs folder</button>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { OperationRecord } from "../types/api";
 import type { BatchResult, Mode } from "../lib/sidecar";
+import { newId } from "../lib/id";
 
 export type { OperationRecord };
 
@@ -21,13 +22,6 @@ interface OperationHistoryState {
   /** When an unsaved project is saved, attach its in-memory records to the new
    *  path and persist them. */
   rebindEphemeralToPath(newPath: string): Promise<void>;
-}
-
-function uuid(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export const useOperationHistory = create<OperationHistoryState>((set, get) => ({
@@ -147,7 +141,7 @@ export function deriveStatus(input: RecordOperationInput): OperationRecord["stat
  *  Quick action, State check — is audited the same way. */
 export function recordOperation(input: RecordOperationInput): OperationRecord {
   const record: OperationRecord = {
-    id: uuid(),
+    id: newId(),
     topologyPath: input.topologyPath,
     startedAt: input.startedAt,
     durationMs: input.durationMs,
@@ -157,6 +151,47 @@ export function recordOperation(input: RecordOperationInput): OperationRecord {
     devices: input.devices,
     status: deriveStatus(input),
     batches: input.batches,
+    ...(input.error ? { error: input.error } : {}),
+  };
+  useOperationHistory.getState().add(record);
+  return record;
+}
+
+export interface TerminalSessionInput {
+  device: string;
+  topologyPath: string | null;
+  startedAt: number;
+  endedAt: number;
+  transcript: string;
+  changed: boolean;
+  error?: string;
+}
+
+/** Record a closed Terminal session. It is not an Operation (no Approval;
+ *  see docs/adr/0002-terminal-sessions.md) but is audited alongside them,
+ *  with what it showed on screen as its one result. */
+export function recordTerminalSession(input: TerminalSessionInput): OperationRecord {
+  const durationMs = Math.max(0, input.endedAt - input.startedAt);
+  const ok = !input.error;
+  const record: OperationRecord = {
+    id: newId(),
+    topologyPath: input.topologyPath,
+    startedAt: input.startedAt,
+    durationMs,
+    source: "terminal",
+    request: `Terminal session on ${input.device}`,
+    approval: "not_required",
+    devices: [input.device],
+    status: ok ? "ok" : "failed",
+    batches: [
+      {
+        device: input.device,
+        mode: input.changed ? "config" : "show",
+        ok,
+        error: input.error ?? null,
+        results: [{ command: "terminal session", output: input.transcript, truncated: false, duration_ms: durationMs }],
+      },
+    ],
     ...(input.error ? { error: input.error } : {}),
   };
   useOperationHistory.getState().add(record);

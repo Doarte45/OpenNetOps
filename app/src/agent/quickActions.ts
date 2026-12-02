@@ -11,82 +11,71 @@ export interface QuickAction {
   commands: string[];
 }
 
+const show = (id: string, label: string, command: string): QuickAction => ({ id, label, mode: "show", commands: [command] });
+
+/** IOS-style CLIs (IOS-XE, EOS). */
+const IOS_LIKE: QuickAction[] = [
+  show("show_version", "Show version", "show version"),
+  show("show_interfaces", "Show interfaces", "show ip interface brief"),
+  show("show_ip_route", "Show IP route", "show ip route"),
+  show("show_running_config", "Show running-config", "show running-config"),
+];
+
 // Per-vendor command templates. Vendor strings match
 // backend/opennetops_backend/vendors.py VENDOR_TO_DEVICE_TYPE keys.
 const TEMPLATES: Record<string, QuickAction[]> = {
-  cisco_ios: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show ip interface brief"] },
-    { id: "show_ip_route", label: "Show IP route", mode: "show", commands: ["show ip route"] },
-    { id: "show_running_config", label: "Show running-config", mode: "show", commands: ["show running-config"] },
-    { id: "show_arp", label: "Show ARP", mode: "show", commands: ["show arp"] },
-  ],
-  cisco_xe: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show ip interface brief"] },
-    { id: "show_ip_route", label: "Show IP route", mode: "show", commands: ["show ip route"] },
-    { id: "show_running_config", label: "Show running-config", mode: "show", commands: ["show running-config"] },
-  ],
+  cisco_ios: [...IOS_LIKE, show("show_arp", "Show ARP", "show arp")],
+  cisco_xe: IOS_LIKE,
   cisco_xr: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show ipv4 interface brief"] },
-    { id: "show_route", label: "Show route", mode: "show", commands: ["show route"] },
-    { id: "show_running_config", label: "Show running-config", mode: "show", commands: ["show running-config"] },
+    show("show_version", "Show version", "show version"),
+    show("show_interfaces", "Show interfaces", "show ipv4 interface brief"),
+    show("show_route", "Show route", "show route"),
+    show("show_running_config", "Show running-config", "show running-config"),
   ],
   cisco_nxos: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show interface brief"] },
-    { id: "show_ip_route", label: "Show IP route", mode: "show", commands: ["show ip route"] },
-    { id: "show_running_config", label: "Show running-config", mode: "show", commands: ["show running-config"] },
+    show("show_version", "Show version", "show version"),
+    show("show_interfaces", "Show interfaces", "show interface brief"),
+    show("show_ip_route", "Show IP route", "show ip route"),
+    show("show_running_config", "Show running-config", "show running-config"),
   ],
   cisco_asa: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show interface ip brief"] },
-    { id: "show_route", label: "Show route", mode: "show", commands: ["show route"] },
-    { id: "show_running_config", label: "Show running-config", mode: "show", commands: ["show running-config"] },
+    show("show_version", "Show version", "show version"),
+    show("show_interfaces", "Show interfaces", "show interface ip brief"),
+    show("show_route", "Show route", "show route"),
+    show("show_running_config", "Show running-config", "show running-config"),
   ],
-  arista_eos: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show ip interface brief"] },
-    { id: "show_ip_route", label: "Show IP route", mode: "show", commands: ["show ip route"] },
-    { id: "show_running_config", label: "Show running-config", mode: "show", commands: ["show running-config"] },
-  ],
+  arista_eos: IOS_LIKE,
   juniper_junos: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show interfaces terse"] },
-    { id: "show_route", label: "Show route", mode: "show", commands: ["show route"] },
-    { id: "show_configuration", label: "Show configuration", mode: "show", commands: ["show configuration"] },
+    show("show_version", "Show version", "show version"),
+    show("show_interfaces", "Show interfaces", "show interfaces terse"),
+    show("show_route", "Show route", "show route"),
+    show("show_configuration", "Show configuration", "show configuration"),
   ],
   huawei_vrp: [
-    { id: "display_version", label: "Display version", mode: "show", commands: ["display version"] },
-    { id: "display_interfaces", label: "Display interfaces", mode: "show", commands: ["display ip interface brief"] },
-    { id: "display_ip_routing", label: "Display IP routing", mode: "show", commands: ["display ip routing-table"] },
-    { id: "display_current", label: "Display current config", mode: "show", commands: ["display current-configuration"] },
+    show("display_version", "Display version", "display version"),
+    show("display_interfaces", "Display interfaces", "display ip interface brief"),
+    show("display_ip_routing", "Display IP routing", "display ip routing-table"),
+    show("display_current", "Display current config", "display current-configuration"),
   ],
   mikrotik_routeros: [
-    { id: "system_resource", label: "System resource print", mode: "show", commands: ["/system resource print"] },
-    { id: "ip_address", label: "IP address print", mode: "show", commands: ["/ip address print"] },
-    { id: "ip_route", label: "IP route print", mode: "show", commands: ["/ip route print"] },
-    { id: "export", label: "Export config", mode: "show", commands: ["/export"] },
+    show("system_resource", "System resource print", "/system resource print"),
+    show("ip_address", "IP address print", "/ip address print"),
+    show("ip_route", "IP route print", "/ip route print"),
+    show("export", "Export config", "/export"),
   ],
   vyos: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show interfaces"] },
-    { id: "show_ip_route", label: "Show IP route", mode: "show", commands: ["show ip route"] },
-    { id: "show_configuration", label: "Show configuration", mode: "show", commands: ["show configuration"] },
+    show("show_version", "Show version", "show version"),
+    show("show_interfaces", "Show interfaces", "show interfaces"),
+    show("show_ip_route", "Show IP route", "show ip route"),
+    show("show_configuration", "Show configuration", "show configuration"),
   ],
   linux: [
-    { id: "ip_addr", label: "ip addr", mode: "show", commands: ["ip addr"] },
-    { id: "ip_route", label: "ip route", mode: "show", commands: ["ip route"] },
-    { id: "uptime", label: "uptime", mode: "show", commands: ["uptime"] },
-    { id: "ss_tlnp", label: "ss -tlnp", mode: "show", commands: ["ss -tlnp"] },
+    show("ip_addr", "ip addr", "ip addr"),
+    show("ip_route", "ip route", "ip route"),
+    show("uptime", "uptime", "uptime"),
+    show("ss_tlnp", "ss -tlnp", "ss -tlnp"),
   ],
-  fake: [
-    { id: "show_version", label: "Show version", mode: "show", commands: ["show version"] },
-    { id: "show_interfaces", label: "Show interfaces", mode: "show", commands: ["show ip interface brief"] },
-    { id: "show_ip_route", label: "Show IP route", mode: "show", commands: ["show ip route"] },
-    { id: "show_running_config", label: "Show running-config", mode: "show", commands: ["show running-config"] },
-  ],
+  vpcs: [show("show_ip", "Show IP", "show ip"), show("show", "Show", "show")],
 };
 
 export function quickActionsFor(vendor: string): QuickAction[] {

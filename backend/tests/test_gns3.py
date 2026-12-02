@@ -14,8 +14,8 @@ from opennetops_backend.gns3 import (
     Gns3Error,
     Gns3Server,
     build_document,
-    detect_vendor,
 )
+from opennetops_backend.gns3_nodes import detect_vendor, kind_for
 
 SERVER = Gns3Server(url="http://10.0.0.5:3080", username="gns3", password="pw")
 
@@ -72,6 +72,18 @@ def test_detect_vendor_node_types():
     assert detect_vendor({"node_type": "cloud"})[0] is None
 
 
+def test_vpcs_is_a_computer_running_vpcs():
+    node = {"node_type": "vpcs", "symbol": ":/symbols/vpcs_guest.svg"}
+    assert kind_for(node, None) == "computer"
+    assert detect_vendor(node)[0] == "vpcs"
+
+
+def test_server_symbols_import_as_servers():
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/server.svg"}, None) == "server"
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/computer.svg"}, None) == "computer"
+    assert kind_for({"node_type": "qemu", "symbol": ""}, {"category": "guest"}) == "computer"
+
+
 def test_detect_vendor_uses_template_name_and_overrides():
     node = qemu("n", "disk.qcow2")
     assert detect_vendor(node)[0] is None
@@ -104,6 +116,7 @@ def _doc():
         "console": 5010,
         "console_type": "none",
         "symbol": ":/symbols/ethernet_switch.svg",
+        "status": "started",
         "x": 0,
         "y": 0,
         "ports": [{"adapter_number": 0, "port_number": 3, "name": "Ethernet3"}],
@@ -160,9 +173,16 @@ def test_build_document_nodes_and_console():
     # Built-in switch: drawn, not managed.
     assert "netops" not in sw
     assert sw["kind"] == "switch"
+    # GNS3 reports built-ins as started, but they can't be stopped.
+    assert sw["gns3"]["status"] == "always_on"
     # 60px GNS3 symbol at (100,50) is centred under the 64px canvas box.
     assert (r1["x"], r1["y"]) == (98, 48)
     assert r1["gns3"]["node_id"] == "id-R1"
+    assert r1["gns3"]["ports"] == [
+        {"name": "eth0", "adapter_number": 0, "port_number": 0},
+        {"name": "eth1", "adapter_number": 1, "port_number": 0},
+    ]
+    assert (r1["gns3"]["width"], r1["gns3"]["height"]) == (60, 60)
 
 
 def test_build_document_links_and_interface_names():
@@ -184,28 +204,23 @@ def test_build_document_drawings():
     assert shapes[1]["shape"]["text"] == "Core"
 
 
-@pytest.mark.parametrize(
-    "raw,url",
-    [
-        ("10.0.0.5", "http://10.0.0.5:3080"),
-        ("10.0.0.5:3081", "http://10.0.0.5:3081"),
-        ("https://gns3.lab/", "https://gns3.lab:3080"),
-    ],
-)
-def test_normalize_url(raw, url):
-    assert Gns3Server.normalize_url(raw) == url
-
-
-def test_normalize_url_rejects_empty():
-    with pytest.raises(Gns3Error):
-        Gns3Server.normalize_url("  ")
-
-
 # ---- API -------------------------------------------------------------------
 
 
 def _fake_gns3(handler):
     return httpx.MockTransport(handler)
+
+
+AUTH = {"Authorization": "Bearer tok"}
+
+
+def _api_client(monkeypatch, handler) -> TestClient:
+    """The sidecar API, with GNS3 servers answered by `handler`."""
+    real_client = gns3.Gns3Client
+    monkeypatch.setattr(gns3, "Gns3Client", lambda server: real_client(server, transport=_fake_gns3(handler)))
+    monkeypatch.setattr(main, "_TOKEN", "tok")
+    monkeypatch.setattr(main, "_GNS3", None)
+    return TestClient(main.app)
 
 
 async def test_client_reports_bad_credentials():
@@ -234,18 +249,11 @@ def test_api_connect_and_import(monkeypatch):
             return httpx.Response(200, json=[])
         return httpx.Response(404, json={"message": "nope"})
 
-    real_client = gns3.Gns3Client
-    monkeypatch.setattr(
-        gns3, "Gns3Client", lambda server: real_client(server, transport=_fake_gns3(handler))
-    )
-    monkeypatch.setattr(main, "_TOKEN", "tok")
-    monkeypatch.setattr(main, "_GNS3", None)
-    auth = {"Authorization": "Bearer tok"}
-    c = TestClient(main.app)
+    c = _api_client(monkeypatch, handler)
 
-    assert c.post("/gns3/import", headers=auth, json={"project_id": "P"}).status_code == 409
+    assert c.post("/gns3/import", headers=AUTH, json={"project_id": "P"}).status_code == 409
 
-    r = c.post("/gns3/connect", headers=auth, json={"url": "10.0.0.5", "username": "gns3", "password": "pw"})
+    r = c.post("/gns3/connect", headers=AUTH, json={"url": "10.0.0.5", "username": "gns3", "password": "pw"})
     assert r.status_code == 200, r.text
     assert r.json() == {
         "url": "http://10.0.0.5:3080",
@@ -253,7 +261,7 @@ def test_api_connect_and_import(monkeypatch):
         "projects": [{"project_id": "P", "name": "Lab", "status": "closed"}],
     }
 
-    r = c.post("/gns3/import", headers=auth, json={"project_id": "P"})
+    r = c.post("/gns3/import", headers=AUTH, json={"project_id": "P"})
     assert r.status_code == 200, r.text
     doc = r.json()
     assert doc["topology"]["nodes"][0]["netops"]["console_host"] == "10.0.0.5"
@@ -262,15 +270,13 @@ def test_api_connect_and_import(monkeypatch):
     # The imported document is accepted by the topology loader as-is, with
     # no errors: a console device needs no mgmt IP, and no credential is
     # only informational.
-    r = c.post("/topology", headers=auth, json={"document": doc}).json()
+    r = c.post("/topology", headers=AUTH, json={"document": doc}).json()
     assert r["devices_indexed"] == 1
     assert [w["code"] for w in r["warnings"]] == ["missing_credential"]
-    assert r["devices_indexed"] == 1  # still visible to the agent
 
-    r = c.post("/gns3/import", headers=auth, json={"project_id": "missing"})
+    r = c.post("/gns3/import", headers=AUTH, json={"project_id": "missing"})
     assert r.status_code == 502
     assert "nope" in r.json()["detail"]
-    json.dumps(doc)  # serialisable
 
 
 def test_template_summary_detects_os_and_kind():
@@ -282,24 +288,6 @@ def test_template_summary_detects_os_and_kind():
         {"template_id": "S", "name": "Ethernet switch", "category": "switch", "template_type": "ethernet_switch", "builtin": True}
     )
     assert (switch["vendor"], switch["kind"]) == (None, "switch")
-
-
-def test_node_entry_carries_ports_and_symbol_size():
-    node = qemu(
-        "R1",
-        "vyos.qcow2",
-        ports=[
-            {"name": "eth0", "short_name": "e0", "adapter_number": 0, "port_number": 0},
-            {"name": "eth1", "short_name": "e1", "adapter_number": 1, "port_number": 0},
-        ],
-    )
-    e = gns3.node_entry(node, None, SERVER, "P")
-    assert e["gns3"]["ports"] == [
-        {"name": "eth0", "adapter_number": 0, "port_number": 0},
-        {"name": "eth1", "adapter_number": 1, "port_number": 0},
-    ]
-    assert (e["gns3"]["width"], e["gns3"]["height"]) == (60, 60)
-    assert e["netops"]["console_host"] == "10.0.0.5"
 
 
 def test_api_edits(monkeypatch):
@@ -328,22 +316,15 @@ def test_api_edits(monkeypatch):
             return httpx.Response(204)
         return httpx.Response(404, json={"message": "nope"})
 
-    real_client = gns3.Gns3Client
-    monkeypatch.setattr(
-        gns3, "Gns3Client", lambda server: real_client(server, transport=_fake_gns3(handler))
-    )
-    monkeypatch.setattr(main, "_TOKEN", "tok")
-    monkeypatch.setattr(main, "_GNS3", None)
-    auth = {"Authorization": "Bearer tok"}
-    c = TestClient(main.app)
-    assert c.post("/gns3/connect", headers=auth, json={"url": "10.0.0.5"}).status_code == 200
+    c = _api_client(monkeypatch, handler)
+    assert c.post("/gns3/connect", headers=AUTH, json={"url": "10.0.0.5"}).status_code == 200
 
-    templates = c.get("/gns3/templates", headers=auth).json()
+    templates = c.get("/gns3/templates", headers=AUTH).json()
     assert templates[0]["vendor"] == "vyos"
 
     r = c.post(
         "/gns3/nodes/create",
-        headers=auth,
+        headers=AUTH,
         json={"project_id": "P", "template_id": "T", "x": 10, "y": 20, "name": "R1"},
     ).json()
     assert r["node"]["name"] == "R1" and r["warning"] is None
@@ -352,19 +333,19 @@ def test_api_edits(monkeypatch):
 
     r = c.post(
         "/gns3/nodes/create",
-        headers=auth,
+        headers=AUTH,
         json={"project_id": "P", "template_id": "T", "x": 0, "y": 0, "name": "bad name"},
     ).json()
     assert r["node"]["name"] == "VyOS-1"  # GNS3's name kept
     assert "renaming failed" in r["warning"]
 
-    r = c.post("/gns3/nodes/update", headers=auth, json={"project_id": "P", "node_id": "new", "x": 5, "y": 6})
+    r = c.post("/gns3/nodes/update", headers=AUTH, json={"project_id": "P", "node_id": "new", "x": 5, "y": 6})
     assert r.status_code == 200
     assert 'PUT /v2/projects/P/nodes/new {"x": 5, "y": 6}' in calls
 
     r = c.post(
         "/gns3/links/create",
-        headers=auth,
+        headers=AUTH,
         json={
             "project_id": "P",
             "a": {"node_id": "new", "adapter_number": 1, "port_number": 0},
@@ -372,9 +353,9 @@ def test_api_edits(monkeypatch):
         },
     )
     assert r.json() == {"link_id": "L1"}
-    assert c.post("/gns3/links/delete", headers=auth, json={"project_id": "P", "link_id": "L1"}).status_code == 200
-    assert c.post("/gns3/nodes/delete", headers=auth, json={"project_id": "P", "node_id": "new"}).status_code == 200
-    assert c.post("/gns3/projects/P/close", headers=auth).status_code == 200
+    assert c.post("/gns3/links/delete", headers=AUTH, json={"project_id": "P", "link_id": "L1"}).status_code == 200
+    assert c.post("/gns3/nodes/delete", headers=AUTH, json={"project_id": "P", "node_id": "new"}).status_code == 200
+    assert c.post("/gns3/projects/P/close", headers=AUTH).status_code == 200
     assert "POST /v2/projects/P/close" in calls
     assert "DELETE /v2/projects/P/links/L1" in calls
     assert "DELETE /v2/projects/P/nodes/new" in calls
@@ -387,9 +368,12 @@ def test_api_edits(monkeypatch):
         ("[::1]:3081", "http://[::1]:3081"),
         ("http://[FE80::1]", "http://[fe80::1]:3080"),
         ("HTTP://Gns3.Lab:80/v2", "http://gns3.lab:80"),
+        ("10.0.0.5", "http://10.0.0.5:3080"),
+        ("10.0.0.5:3081", "http://10.0.0.5:3081"),
+        ("https://gns3.lab/", "https://gns3.lab:3080"),
     ],
 )
-def test_normalize_url_ipv6_and_case(raw, url):
+def test_normalize_url(raw, url):
     assert Gns3Server.normalize_url(raw) == url
     # The normalized URL is usable as an httpx base URL.
     assert httpx.URL(f"{url}/v2/version").host
@@ -397,9 +381,9 @@ def test_normalize_url_ipv6_and_case(raw, url):
 
 @pytest.mark.parametrize(
     "raw",
-    ["ftp://gns3.lab", "file:///etc/passwd", "http://h:notaport", "http://[::1", "::1/v2", "http://[bad]:3080"],
+    ["", "  ", "ftp://gns3.lab", "file:///etc/passwd", "http://h:notaport", "http://[::1", "::1/v2", "http://[bad]:3080"],
 )
-def test_normalize_url_rejects_bad_scheme_and_port(raw):
+def test_normalize_url_rejects(raw):
     with pytest.raises(Gns3Error):
         Gns3Server.normalize_url(raw)
 
@@ -436,19 +420,36 @@ def test_api_reload_all_nodes(monkeypatch):
             return httpx.Response(200, json=[{"node_id": "n1", "name": "R1", "status": "started"}])
         return httpx.Response(204)
 
-    real_client = gns3.Gns3Client
-    monkeypatch.setattr(
-        gns3, "Gns3Client", lambda server: real_client(server, transport=_fake_gns3(handler))
-    )
-    monkeypatch.setattr(main, "_TOKEN", "tok")
-    monkeypatch.setattr(main, "_GNS3", None)
-    auth = {"Authorization": "Bearer tok"}
-    c = TestClient(main.app)
-    assert c.post("/gns3/connect", headers=auth, json={"url": "10.0.0.5"}).status_code == 200
-    r = c.post("/gns3/nodes/action", headers=auth, json={"project_id": "P", "action": "reload"})
+    c = _api_client(monkeypatch, handler)
+    assert c.post("/gns3/connect", headers=AUTH, json={"url": "10.0.0.5"}).status_code == 200
+    r = c.post("/gns3/nodes/action", headers=AUTH, json={"project_id": "P", "action": "reload"})
     assert r.status_code == 200
     assert "POST /v2/projects/P/nodes/reload" in calls
     assert r.json() == [{"node_id": "n1", "name": "R1", "status": "started"}]
+
+
+@pytest.mark.parametrize(
+    "node_type", ["cloud", "nat", "ethernet_switch", "ethernet_hub", "frame_relay_switch", "atm_switch"]
+)
+def test_api_status_reports_builtins_as_always_on(monkeypatch, node_type):
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/v2/version":
+            return httpx.Response(200, json={"version": "2.2.61"})
+        if req.url.path == "/v2/projects":
+            return httpx.Response(200, json=[])
+        return httpx.Response(
+            200,
+            json=[
+                {"node_id": "c", "name": "Internet", "node_type": node_type, "status": "started"},
+                {"node_id": "r", "name": "R1", "node_type": "qemu", "status": "started"},
+                {"node_id": "s", "name": "R2", "node_type": "qemu", "status": "stopped"},
+            ],
+        )
+
+    c = _api_client(monkeypatch, handler)
+    assert c.post("/gns3/connect", headers=AUTH, json={"url": "10.0.0.5"}).status_code == 200
+    r = c.get("/gns3/projects/P/status", headers=AUTH)
+    assert [n["status"] for n in r.json()] == ["always_on", "started", "stopped"]
 
 
 def test_lifespan_closes_gns3_client(monkeypatch):

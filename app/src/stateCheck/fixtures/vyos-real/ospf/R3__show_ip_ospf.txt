@@ -1,0 +1,37 @@
+ OSPF Routing Process, Router ID: 3.3.3.3
+ Supports only single TOS (TOS0) routes
+ This implementation conforms to RFC2328
+ RFC1583Compatibility flag is disabled
+ OpaqueCapability flag is disabled
+ Initial SPF scheduling delay 200 millisec(s)
+ Minimum hold time between consecutive SPFs 1000 millisec(s)
+ Maximum hold time between consecutive SPFs 10000 millisec(s)
+ Hold time multiplier is currently 1
+ SPF algorithm last executed 1m28s ago
+ Last SPF duration 152 usecs
+ SPF timer is inactive
+ LSA minimum interval 5000 msecs
+ LSA minimum arrival 1000 msecs
+ Write Multiplier set to 20 
+ Refresh timer 10 secs
+ Maximum multiple paths(ECMP) supported 256
+ Administrative distance 110
+ This router is an ASBR (injecting external routing information)
+ Number of external LSA 3. Checksum Sum 0x00019e6f
+ Number of opaque AS LSA 0. Checksum Sum 0x00000000
+ Number of areas attached to this router: 1
+ Area ID: 0.0.0.1
+   Shortcutting mode: Default, S-bit consensus: no
+   Number of interfaces in this area: Total: 5, Active: 5
+   Number of fully adjacent neighbors in this area: 1
+   Area has no authentication
+   Number of full virtual adjacencies going through this area: 0
+   SPF algorithm executed 6 times
+   Number of LSA 11
+   Number of router LSA 2. Checksum Sum 0x0000e6d9
+   Number of network LSA 0. Checksum Sum 0x00000000
+   Number of summary LSA 7. Checksum Sum 0x0002defc
+   Number of ASBR summary LSA 2. Checksum Sum 0x00016f22
+   Number of NSSA LSA 0. Checksum Sum 0x00000000
+   Number of opaque link LSA 0. Checksum Sum 0x00000000
+   Number of opaque area LSA 0. Checksum Sum 0x00000000

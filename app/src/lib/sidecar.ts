@@ -1,4 +1,5 @@
 import type { SidecarInfo } from "../types/api";
+import type { SimPath } from "./simPath";
 
 export type Mode = "show" | "config";
 
@@ -15,6 +16,8 @@ export interface CommandResult {
   output: string;
   truncated: boolean;
   duration_ms: number;
+  /** A simulated ping/traceroute's path, for the canvas. */
+  sim_path?: SimPath | null;
 }
 
 export interface BatchResult {
@@ -23,13 +26,29 @@ export interface BatchResult {
   ok: boolean;
   error: string | null;
   results: CommandResult[];
+  /** A Simulated device's new stored configuration, after a commit changed it. */
+  sim_config?: string[] | null;
+}
+
+/** A Simulated device's Terminal session state, opaque to the app. */
+export type SimLineState = Record<string, unknown>;
+
+export interface SimLineResult {
+  output: string;
+  /** Printed after the output; may span lines (VyOS's "[edit]"). */
+  prompt: string;
+  state: SimLineState;
+  /** The Device's new stored configuration, when the line committed one. */
+  config: string[] | null;
+  /** The line ended the session (`exit` at the top level). */
+  closed: boolean;
 }
 
 export type WarningSeverity = "error" | "warning" | "info";
 
 /** One issue produced by the backend while ingesting a topology document.
  *  `error` = device not indexed; `warning` = indexed but unusable;
- *  `info` = informational (e.g. fake device). */
+ *  `info` = informational (e.g. a diagram-only OS). */
 export interface TopologyWarning {
   severity: WarningSeverity;
   code: string;
@@ -64,7 +83,8 @@ export interface CredentialUpdatePatch {
 export interface Gns3NodeStatus {
   node_id: string;
   name: string;
-  /** "started" | "stopped" | "suspended"; null for closed projects. */
+  /** "started" | "stopped" | "suspended", or "always_on" for built-ins GNS3
+   *  can't stop (clouds, NAT, switches, hubs); null for closed projects. */
   status: string | null;
 }
 
@@ -114,6 +134,12 @@ export class SidecarClient {
    *  real provider key stays in the sidecar. */
   get chatBaseUrl(): string {
     return `${this.base}/v1`;
+  }
+
+  /** The WebSocket behind a live Terminal session (see terminal_ws.py). It
+   *  takes the token in its first message, not in the URL. */
+  get terminalSocketUrl(): string {
+    return `${this.base.replace(/^http/, "ws")}/terminal/ws`;
   }
 
   /** The sidecar bearer token, used by pi-ai as its apiKey so the proxy's
@@ -190,6 +216,12 @@ export class SidecarClient {
 
   async setTopology(document: unknown): Promise<SetTopologyResponse> {
     return this.req("/topology", { document });
+  }
+
+  /** One line typed in a Terminal session on a Simulated device. `state` is
+   *  what the previous line returned ({} to open the session). */
+  async simLine(device: string, line: string, state: SimLineState): Promise<SimLineResult> {
+    return this.req("/terminal/sim/line", { device, line, state });
   }
 
   async testConnection(device: string): Promise<{ ok: boolean; error: string | null }> {

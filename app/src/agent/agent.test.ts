@@ -8,8 +8,7 @@ import {
 import type { SidecarClient } from "../lib/sidecar";
 import { createAgent } from "./agent";
 import type { ApprovalDecision } from "./tools";
-import { createOperationRunner } from "./operationRunner";
-import type { OperationRecord } from "./operationHistoryStore";
+import { fakeRunner } from "./fakeRunner";
 
 vi.mock("../editor/topologyStore", () => ({
   genId: () => "id",
@@ -76,52 +75,21 @@ function agentWith(decision: ApprovalDecision, replies: AssistantMessage[]) {
   const agent = createAgent({
     sidecar: { chatBaseUrl: "http://localhost/v1", authToken: "t" } as SidecarClient,
     getTopology: () => ({
-      devices: [{ name: "sim1", vendor: "fake", mgmt_ip: "", tags: [] }],
+      devices: [{ name: "sim1", vendor: "vyos", mgmt_ip: "", tags: [], simulated: true }],
       links: [],
       selected_devices: [],
     }),
     requestApproval: async () => decision,
-    runner: createOperationRunner({
-      sidecar: { execute: async () => ({ batches: [] }) },
-      requestApproval: async () => decision,
-      requestUnlock: async () => true,
-      isVaultUnlocked: () => true,
-      getDevices: () => [{ name: "sim1", vendor: "fake" }],
-      getDocument: () => ({ filePath: null, loadSeq: 0 }),
-      setRuntimeStatus: () => {},
-      recordOperation: (input) => ({ ...input, id: "x", status: "ok" }) as OperationRecord,
-    }),
+    runner: fakeRunner({ isVaultUnlocked: () => true, requestApproval: async () => decision }).runner,
   });
   const stream = scripted(replies);
   agent.streamFunction = stream.fn;
   return { agent, calls: stream.calls };
 }
 
+// Rejection ending the run and the system prompt are covered end to end
+// in agent.e2e.test.ts.
 describe("approval rejection", () => {
-  it("ends the run without giving the model another turn", async () => {
-    const { agent, calls } = agentWith("reject", [
-      assistant([configCall]),
-      assistant([{ type: "text", text: "Let me try that again." }]),
-    ]);
-    await agent.prompt("set the hostname");
-    expect(calls.count).toBe(1);
-    const last = agent.state.messages[agent.state.messages.length - 1] as {
-      role: string;
-      details: unknown;
-    };
-    expect(last.role).toBe("toolResult");
-    expect(last.details).toEqual({ rejected: true });
-  });
-
-  it("ends the run even when another tool ran in the same batch", async () => {
-    const { agent, calls } = agentWith("reject", [
-      assistant([listCall, configCall]),
-      assistant([{ type: "text", text: "Let me try that again." }]),
-    ]);
-    await agent.prompt("set the hostname");
-    expect(calls.count).toBe(1);
-  });
-
   it("keeps going when nothing was rejected", async () => {
     const { agent, calls } = agentWith("reject", [
       assistant([listCall]),
@@ -175,24 +143,6 @@ describe("messages queued mid-run", () => {
     await agent.continue();
     expect(calls.count).toBe(2);
     expect(userTexts(agent.state.messages)).toEqual(["set the hostname", "just do r2"]);
-  });
-});
-
-describe("system prompt (pi 1.x keeps it in the transcript)", () => {
-  it("starts a new agent's transcript with one system message, sent with every request", async () => {
-    const seen: unknown[][] = [];
-    const { agent } = agentWith("approve", [assistant([{ type: "text", text: "Hi." }])]);
-    const replay = agent.streamFunction;
-    agent.streamFunction = (model, context, options) => {
-      seen.push([...context.messages]);
-      return replay(model, context, options);
-    };
-    expect(agent.state.messages).toHaveLength(1);
-    expect(agent.state.messages[0]).toMatchObject({ role: "system" });
-    expect(agent.state.systemPrompt).toContain("OpenNetOps");
-    await agent.prompt("hello");
-    expect((seen[0][0] as { role: string }).role).toBe("system");
-    expect(seen[0].filter((m) => (m as { role: string }).role === "system")).toHaveLength(1);
   });
 });
 

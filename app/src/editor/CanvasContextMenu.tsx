@@ -10,7 +10,8 @@ export type ContextMenuAction =
   | "backward"
   | "back"
   | "delete"
-  | { kind: "quick_action"; actionId: string };
+  | { kind: "quick_action"; actionId: string }
+  | { kind: "terminal" };
 
 export type ContextMenuTarget = "item" | "pane";
 
@@ -35,6 +36,8 @@ interface Props {
   quickActions: QuickActionEntry[];
   /** Display name used in the submenu header, e.g. "Quick actions on R1". */
   quickActionsLabel: string | null;
+  /** The right-clicked Device, offered "Open terminal"; null otherwise. */
+  device: string | null;
   onAction(action: ContextMenuAction): void;
   onClose(): void;
 }
@@ -56,6 +59,7 @@ export function CanvasContextMenu({
   hasClipboard,
   quickActions,
   quickActionsLabel,
+  device,
   onAction,
   onClose,
 }: Props) {
@@ -167,7 +171,10 @@ export function CanvasContextMenu({
   const deleteGroup: Item[] =
     target === "item" ? [{ action: "delete", label: "Delete", kbd: "Del" }] : [];
 
-  const groups: Item[][] = [editGroup, stackGroup, deleteGroup, quickActionItems].filter(
+  const terminalItems: Item[] =
+    target === "item" && device ? [{ action: { kind: "terminal" }, label: `Open terminal on ${device}` }] : [];
+
+  const groups: Item[][] = [terminalItems, editGroup, stackGroup, deleteGroup, quickActionItems].filter(
     (g) => g.length > 0,
   );
 

@@ -1,0 +1,6 @@
+set protocols static route 0.0.0.0/0 next-hop 10.0.12.2
+set protocols static route 172.16.0.0/16 blackhole
+set protocols static route 172.17.0.0/16 interface eth0
+set protocols static route 172.18.0.0/16 next-hop 10.0.12.2
+set protocols static route 172.18.0.0/16 next-hop 10.0.12.6
+set protocols static route 172.19.0.0/16 next-hop 10.0.15.2

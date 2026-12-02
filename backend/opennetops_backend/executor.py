@@ -10,10 +10,10 @@ from __future__ import annotations
 import asyncio
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Literal, Optional, TypeVar
+from typing import Any, Callable, Literal, Optional, TypeVar
 
 from . import console as console_module
-from . import fake_device
+from . import sim
 from .creds import Credential, CredentialStore
 from .topology import Device, TopologyStore
 from .vendors import CONSOLE_LOGIN_OPTIONAL_VENDORS, device_type_for
@@ -72,6 +72,8 @@ class CommandResult:
     output: str
     truncated: bool
     duration_ms: int
+    # A simulated ping/traceroute's path, for the canvas (see sim/paths.py).
+    sim_path: Optional[dict[str, Any]] = None
 
 
 @dataclass
@@ -81,6 +83,9 @@ class BatchResult:
     ok: bool
     error: Optional[str] = None
     results: list[CommandResult] = field(default_factory=list)
+    # A Simulated device's new stored configuration, after a commit changed
+    # it; the app writes it back to the Node so it is saved.
+    sim_config: Optional[list[str]] = None
 
 
 def _truncate(text: str, line_limit: int) -> tuple[str, bool]:
@@ -151,35 +156,14 @@ def _run_batch_sync(
         ) as conn:
             if enable_password:
                 conn.enable()
-            if mode == "config":
-                started = time.monotonic()
-                raw = conn.send_config_set(commands, read_timeout=read_timeout)
-                duration = int((time.monotonic() - started) * 1000)
-                output, truncated = _truncate(raw, line_limit)
-                # In config mode netmiko returns one combined transcript; we
-                # surface it under a synthetic command key for clarity.
-                results.append(
-                    CommandResult(
-                        command="; ".join(commands),
-                        output=output,
-                        truncated=truncated,
-                        duration_ms=duration,
-                    )
-                )
-            else:
-                for cmd in commands:
-                    started = time.monotonic()
-                    raw = conn.send_command(cmd, read_timeout=read_timeout)
-                    duration = int((time.monotonic() - started) * 1000)
-                    output, truncated = _truncate(raw, line_limit)
-                    results.append(
-                        CommandResult(
-                            command=cmd,
-                            output=output,
-                            truncated=truncated,
-                            duration_ms=duration,
-                        )
-                    )
+            _run_commands(
+                mode,
+                commands,
+                line_limit,
+                lambda cmds: conn.send_config_set(cmds, read_timeout=read_timeout),
+                lambda cmd: conn.send_command(cmd, read_timeout=read_timeout),
+                results,
+            )
     except Exception as e:  # netmiko surfaces many exception types; collapse here
         return BatchResult(
             device=device.name, mode=mode, ok=False, error=str(e), results=results
@@ -188,38 +172,52 @@ def _run_batch_sync(
     return BatchResult(device=device.name, mode=mode, ok=True, results=results)
 
 
-def _run_fake_batch(
-    device: Device, mode: Mode, commands: list[str], line_limit: int
+def _run_simulated_batch(
+    topology: TopologyStore, device: Device, mode: Mode, commands: list[str], line_limit: int
 ) -> BatchResult:
-    results: list[CommandResult] = []
+    started = time.monotonic()
+    world = sim.world_from_topology(topology.list(), topology.raw())
+    out = sim.run_batch(world, device.name, mode, commands)
+    if out.config is not None:
+        topology.set_sim_config(device.name, out.config)
+    each_ms = int((time.monotonic() - started) * 1000) // max(len(out.outputs), 1)
+    results = []
+    paths = out.paths or [None] * len(out.outputs)
+    for (command, raw), sim_path in zip(out.outputs, paths, strict=True):
+        text, truncated = _truncate(raw, line_limit)
+        results.append(CommandResult(command, text, truncated, each_ms, sim_path))
+    return BatchResult(
+        device=device.name, mode=mode, ok=out.ok, error=out.error,
+        results=results, sim_config=out.config,
+    )
+
+
+def _run_commands(
+    mode: Mode,
+    commands: list[str],
+    line_limit: int,
+    send_config: Callable[[list[str]], str],
+    send_show: Callable[[str], str],
+    results: list[CommandResult],
+) -> None:
+    """Run one batch, appending each result as it finishes so a failure part
+    way through keeps what already ran. Config mode yields one combined
+    transcript, reported under a synthetic command key."""
     if mode == "config":
-        started = time.monotonic()
-        raw = fake_device.apply_config(device.name, commands)
-        duration = int((time.monotonic() - started) * 1000)
-        output, truncated = _truncate(raw, line_limit)
-        results.append(
-            CommandResult(
-                command="; ".join(commands),
-                output=output,
-                truncated=truncated,
-                duration_ms=duration,
-            )
-        )
+        results.append(_timed("; ".join(commands), line_limit, send_config, commands))
     else:
         for cmd in commands:
-            started = time.monotonic()
-            raw = fake_device.run_show(device.name, cmd)
-            duration = int((time.monotonic() - started) * 1000)
-            output, truncated = _truncate(raw, line_limit)
-            results.append(
-                CommandResult(
-                    command=cmd,
-                    output=output,
-                    truncated=truncated,
-                    duration_ms=duration,
-                )
-            )
-    return BatchResult(device=device.name, mode=mode, ok=True, results=results)
+            results.append(_timed(cmd, line_limit, send_show, cmd))
+
+
+def _timed(command: str, line_limit: int, run: Callable[[Any], str], arg: Any) -> CommandResult:
+    started = time.monotonic()
+    raw = run(arg)
+    duration = int((time.monotonic() - started) * 1000)
+    output, truncated = _truncate(raw, line_limit)
+    return CommandResult(
+        command=command, output=output, truncated=truncated, duration_ms=duration
+    )
 
 
 class Executor:
@@ -247,6 +245,11 @@ class Executor:
         """Swap the credential store in place (unlock, edits), keeping the
         per-device locks and the parallelism bound of in-flight sessions."""
         self._creds = creds
+
+    def busy(self, device_name: str) -> bool:
+        """Whether an Operation is on the device right now."""
+        lock = self._device_locks.get(device_name)
+        return bool(lock and lock.locked())
 
     def _lock_for(self, device_name: str) -> asyncio.Lock:
         lock = self._device_locks.get(device_name)
@@ -326,8 +329,10 @@ class Executor:
             return BatchResult(device=device_name, mode=mode, ok=False, error=str(e))
 
         # Fake/simulated devices skip the netmiko + credential path entirely.
-        if device.vendor == "fake":
-            return _run_fake_batch(device, mode, commands, line_limit)
+        # The Simulator runs inline, with no await, so Batches on simulated
+        # devices never interleave.
+        if device.simulated:
+            return _run_simulated_batch(self._topology, device, mode, commands, line_limit)
 
         cred: Optional[Credential] = None
         login_error = console_login_error(device)

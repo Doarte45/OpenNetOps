@@ -6,7 +6,7 @@ that talks to devices via netmiko and proxies LLM traffic to OpenRouter.
 
 ## Prerequisites
 
-- Node 18+
+- Node.js 22
 - The backend venv set up per `../backend/README.md`
 - An OpenRouter API key — entered **in the app** (model settings), not in a
   `.env`. It's stored encrypted via Electron `safeStorage` and pushed to the
@@ -14,7 +14,7 @@ that talks to devices via netmiko and proxies LLM traffic to OpenRouter.
 
 ## Dev
 
-```powershell
+```sh
 cd app
 npm install
 npm run dev
@@ -25,8 +25,8 @@ This launches electron-vite, which:
 2. Builds main + preload in watch mode
 3. Boots Electron pointed at the dev server
 
-The Electron main process locates `../backend/.venv/Scripts/python.exe` and
-spawns the sidecar automatically, discovering its port and bearer token from
+The Electron main process locates the backend venv's Python
+(`../backend/.venv`) and spawns the sidecar automatically, discovering its port and bearer token from
 the sidecar's first stdout line.
 
 ## What's here
@@ -48,12 +48,12 @@ the sidecar's first stdout line.
 
 ## Checks
 
-```powershell
-npm run typecheck
+```sh
+npm run typecheck   # or ../scripts/check.sh for everything CI runs
 ```
 
 ## End-to-end check
 
-See `../samples/README.md`: load `Setup.onops`, point it at a reachable VyOS
-VM, and ask the agent to inspect or configure it. Simulated devices work
-with no credentials or reachable lab at all.
+See `../samples/README.md`: open the example topology and ask the agent to
+inspect or fix it. Its Devices are simulated, so it needs no credentials or
+lab at all.

@@ -17,7 +17,7 @@ execution → output → summary, including the config-mode approval gate.
 ### Try it
 
 1. Launch the app (`cd app && npm run dev`).
-2. Skip the Unlock dialog — simulated devices never need the vault.
+2. Click **Cancel** on the Unlock dialog — simulated devices never need the Vault.
 3. Click **Open example topology**.
 4. Ask the agent things like:
    - *"What devices do I have?"*
@@ -30,17 +30,11 @@ execution → output → summary, including the config-mode approval gate.
 To exercise netmiko against a real device, you'll need:
 
 1. A reachable device (lab VM, Cisco DevNet sandbox, hardware on your LAN).
-2. The Unlock dialog completed with a real master password to create
-   `creds.enc`, and a credential added — easiest way for now is the snippet
-   below until the credential-manager UI lands:
-
-```powershell
-cd ..\backend
-.venv\Scripts\python -c "from pathlib import Path; from opennetops_backend.creds import CredentialStore, Credential; s = CredentialStore.unlock(Path('../creds.enc'), 'YOUR-MASTER-PASSWORD'); s.put('lab-default', Credential(username='admin', password='admin'))"
-```
-
-3. A node in your `.onops` file whose `netops` block points at the device,
-   e.g.:
+2. A Vault with a credential for it: unlock (or create) one in the Unlock
+   dialog, then add the credential in **File → Manage credentials…**.
+3. A node pointed at the device: set its OS, management address and
+   credential in the inspector, which writes a `netops` block like this into
+   the `.onops` file:
 
 ```json
 {

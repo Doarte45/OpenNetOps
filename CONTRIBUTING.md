@@ -21,7 +21,8 @@ npm run dev                          # starts the app and the sidecar
 ```
 
 To try the agent without real devices, use **File → Open example topology**
-and choose **Skip — fake devices only** when asked to unlock credentials. See
+and click **Cancel** when asked to unlock credentials: its Devices are
+simulated and need none. See
 `samples/README.md`.
 
 **Test against lab devices only.** The agent runs real commands over SSH or

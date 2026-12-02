@@ -79,14 +79,11 @@ server-side. The provider key never reaches the renderer.
 | `app/`      | Electron + React frontend (canvas, chat, credential manager, …)     |
 | `backend/`  | FastAPI sidecar: netmiko executor, credential store, LLM proxy      |
 | `samples/`  | Example `.onops` topology                                           |
-| `docs/`     | Project reviews / audits                                            |
-| `spike/`    | Throwaway OpenRouter + Pi compatibility check (passed, gitignored)  |
-| `gns3-gui/` | Vendored GNS3 source — reference only (gitignored, no runtime use)  |
+| `docs/`     | Alpha tester notes and architecture decision records (`docs/adr/`)  |
+| `scripts/`, `tools/` | `check.sh` (the definition of passing) and the lint/import-boundary tooling |
 
-The device symbols actually shipped with the app are the ones in
-`app/src/assets/symbols/` (bundled at build time). `gns3-gui/` is kept around
-just as a reference for the larger upstream symbol library and for `.gns3`
-import work.
+The device symbols in `app/src/assets/symbols/` are the project's own
+artwork, bundled at build time.
 
 ## Getting started
 
@@ -115,14 +112,17 @@ Packaged builds also log main-process and sidecar output to
 
 ## Building a release
 
-```powershell
+```sh
 cd app   # PyInstaller comes with the backend's `uv sync --all-extras`
-npm run dist        # freeze sidecar + build app + installers
-npm run dist:app    # same, reusing the last sidecar build
+npm run dist        # Windows: freeze sidecar + build app + installers
+npm run dist:app    # Windows: same, reusing the last sidecar build
+npm run dist:linux  # Linux: freeze sidecar + AppImage + .deb
 ```
 
-Output goes to `app/dist/`: an NSIS per-user installer
-(`OpenNetOps-Setup-<version>.exe`) and a portable exe. The version comes from
+Each build has to run on its own OS, since the sidecar is frozen natively.
+Output goes to `app/dist/`: on Windows an NSIS per-user installer
+(`OpenNetOps-Setup-<version>.exe`) and a portable exe; on Linux an AppImage
+and a `.deb`. The version comes from
 `app/package.json`. Builds are unsigned (see `docs/ALPHA.md` for what testers
 will see).
 
@@ -135,16 +135,10 @@ regenerate `icon.png`, which electron-builder turns into the `.ico`.
 
 ## Tests
 
-```powershell
-# backend (also works from the repo root — the root pytest.ini limits
-# collection to backend/tests, skipping the vendored gns3-gui tests)
-cd backend
-.venv\Scripts\python -m pytest
-
-# frontend
-cd app
-npm run typecheck
-npm run test   # vitest unit tests (history-store pruning)
+```sh
+scripts/check.sh               # everything CI runs: lint, types, boundaries, vitest, pytest
+cd backend && uv run pytest    # just the backend tests
+cd app && npm test             # just the vitest suite
 ```
 
 ## Contributing

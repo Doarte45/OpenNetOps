@@ -32,6 +32,10 @@ gear.
 The domain words (Topology, Device, Vault, ...) are defined in
 [GLOSSARY.md](GLOSSARY.md). Please use them as written there in code, docs
 and issues.
+The reasons behind the bigger design choices (the Python sidecar, the LLM
+proxy, the `.onops` format, the Simulator, ...) are recorded as short
+decision records in [docs/adr/](docs/adr/). If your change reverses one,
+say so in the PR.
 
 ## Checks
 

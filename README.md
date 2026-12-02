@@ -128,7 +128,9 @@ will see).
 
 To publish, push a tag such as `v0.1.0-alpha.1`. `.github/workflows/release.yml`
 runs `scripts/check.sh`, builds on Windows and Linux, and creates a GitHub prerelease
-with the installers attached and `docs/ALPHA.md` as the release notes.
+with the installers attached. Its notes are that version's section of
+`CHANGELOG.md` followed by `docs/ALPHA.md`, so move **Unreleased** to the new
+version before tagging.
 
 The app icon is `app/build/icon.svg`. After editing it, run `npm run icon` to
 regenerate `icon.png`, which electron-builder turns into the `.ico`.

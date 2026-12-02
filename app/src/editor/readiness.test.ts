@@ -74,6 +74,19 @@ describe("console readiness", () => {
   it("still requires an IP and credential over SSH", () => {
     expect(deriveReadiness(node({ vendor: "vyos", mgmt_ip: "" }), []).status).toBe("missing_credential");
   });
+
+  it("puts VPCS on its console when no transport is chosen", () => {
+    const r = deriveReadiness(node({ vendor: "vpcs", mgmt_ip: "" }), []);
+    expect(r.status).toBe("missing_console");
+    expect(r.reasons).toEqual(["Missing console host or port — commands cannot connect."]);
+  });
+
+  it("asks to switch VPCS off SSH, once, without asking for an address or credential", () => {
+    const warning = { severity: "warning", code: "console_only_vendor", message: "X: vpcs has no SSH server.", node_name: "X" };
+    const r = deriveReadiness(node({ vendor: "vpcs", mgmt_ip: "", transport: "ssh" }), [warning as never]);
+    expect(r.status).toBe("missing_console");
+    expect(r.reasons).toEqual(["This OS has no SSH server — set Connect via to Console."]);
+  });
 });
 
 describe("credential names the vault doesn't have", () => {
@@ -86,5 +99,38 @@ describe("credential names the vault doesn't have", () => {
     expect(r.status).toBe("missing_credential");
     expect(r.reasons[0]).toMatch(/"lab" isn't in the vault/);
     expect(deriveReadiness(consoleNode("vyos", "lab"), [], ["lab"]).status).toBe("ready");
+  });
+});
+
+describe("backend warnings in the inspector", () => {
+  const w = (code: string, message: string) => ({ severity: "error", code, message, node_id: "x", node_name: "X" }) as never;
+
+  it("leave a problem the local checks own to them, so it reads once", () => {
+    const r = deriveReadiness(node({ vendor: "vyos", mgmt_ip: "" }), [
+      w("missing_credential", "X: real devices require a credential reference."),
+      w("missing_mgmt_ip", "X: missing management IP; commands will fail to connect."),
+    ]);
+    expect(r.reasons).toHaveLength(2);
+    expect(r.reasons.join(" ")).not.toMatch(/^X:|real devices/);
+  });
+
+  it("add what only the backend knows, without the Device's own name", () => {
+    const r = deriveReadiness(node({ vendor: "vyos", mgmt_ip: "10.0.0.1", credential_ref: "lab" }), [
+      w("duplicate_name", "X: name is used by another device."),
+    ]);
+    expect(r).toMatchObject({ status: "duplicate_name", reasons: ["Name is used by another device."] });
+  });
+
+  it("list the reason behind the pill first", () => {
+    const r = deriveReadiness(node({ vendor: "vyos", mgmt_ip: "" }), []);
+    expect(r.status).toBe("missing_credential");
+    expect(r.reasons[0]).toMatch(/credential/);
+    expect(r.issues).toHaveLength(2);
+  });
+
+  it("count no issues for a Device that is only described", () => {
+    expect(deriveReadiness(node({ vendor: "vyos", mgmt_ip: "", simulated: true }), []).issues).toEqual([]);
+    expect(deriveReadiness({ ...node(undefined), kind: "switch" }, []).issues).toEqual([]);
+    expect(deriveReadiness(consoleNode("vyos", "lab"), []).issues).toEqual([]);
   });
 });

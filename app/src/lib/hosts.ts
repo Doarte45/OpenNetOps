@@ -1,3 +1,5 @@
+import type { NetopsConfig, Transport } from "../types/netops";
+
 /**
  * End hosts: Computers and Servers, as opposed to the network devices
  * between them. Shared by the editor, state check and the agent.
@@ -16,6 +18,16 @@ export const DIAGRAM_ONLY_VENDORS = ["windows"];
 /** Whether commands can be sent to a Device with this Vendor. */
 export function isAutomatable(vendor: string | undefined): boolean {
   return !DIAGRAM_ONLY_VENDORS.includes(vendor ?? "");
+}
+
+/** OSes with no SSH server, reached over their console only. Mirrors
+ *  CONSOLE_ONLY_VENDORS in the backend's vendors.py. */
+export const CONSOLE_ONLY_VENDORS = ["vpcs"];
+
+/** How commands reach a Device: its chosen transport, else the console for an
+ *  OS with no SSH server, else SSH. The backend's topology.py defaults alike. */
+export function effectiveTransport(netops: Pick<NetopsConfig, "vendor" | "transport">): Transport {
+  return netops.transport ?? (CONSOLE_ONLY_VENDORS.includes(netops.vendor) ? "console" : "ssh");
 }
 
 /** Whether a Device is an End host: a host Kind, or a host OS on any Kind

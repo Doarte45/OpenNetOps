@@ -347,30 +347,33 @@ body, html, #root {
 .ophistory-delete { color: var(--err); font-size: 11px; }
 
 /* inspector readiness summary ---- */
-.readiness-summary { padding: 10px 12px; margin-bottom: 0; }
+.readiness-summary { padding: 8px 12px; margin-bottom: 0; background: var(--surface-2); border-radius: var(--radius); border: 0; line-height: 18px; }
 .readiness-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  border-radius: var(--radius-pill);
+  vertical-align: top;
   padding: 0;
   font-size: 12px;
+  background: transparent;
 }
-.readiness-pill .readiness-dot {
-  position: static;
-  width: 8px;
-  height: 8px;
-  border: none;
-}
-.readiness-reasons {
+.readiness-pill .readiness-dot { position: static; width: 8px; height: 8px; border: none; }
+.inspector button.readiness-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
   padding: 0;
-  list-style: none;
-  margin: 6px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-dim);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
 }
+.readiness-count { font-size: 12px; color: var(--text-dim); }
+.readiness-chevron { display: grid; margin-left: auto; color: var(--text-faint); transition: transform 0.15s; }
+.readiness-toggle[aria-expanded="true"] .readiness-chevron { transform: rotate(180deg); }
+.readiness-reasons { padding: 0; list-style: none; margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
 .readiness-reasons li { margin: 2px 0; }
 
 /* file menu dropdown ---- */
@@ -2144,8 +2147,6 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
 }
 .inspector button.reject:hover { color: var(--err); border-color: rgba(236, 138, 143, 0.4); background: rgba(236, 138, 143, 0.08); }
 
-.readiness-pill { background: transparent; }
-
 /* ---- side panel ---- */
 
 .side-panel-header {
@@ -2587,8 +2588,6 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 .inspector input:focus,
 .inspector select:focus { border-color: rgba(139, 149, 255, 0.6); }
 .inspector .field-grid { display: grid; grid-template-columns: 1fr 76px; gap: 8px; }
-
-.readiness-summary { background: var(--surface-2); border-radius: var(--radius); border: 0; }
 
 .iface-list {
   list-style: none;

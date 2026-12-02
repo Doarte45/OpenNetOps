@@ -55,3 +55,13 @@ describe("link tool", () => {
     expect(s().linkSourceId).toBeNull();
   });
 });
+
+describe("console-only OS", () => {
+  it("drops an SSH choice it can't use, so it falls back to its console", () => {
+    const s = useTopology.getState;
+    s().newProject();
+    s().addNode({ id: "p", name: "P", kind: "computer", node_type: "vpcs", x: 0, y: 0, netops: { vendor: "vyos", mgmt_ip: "", transport: "ssh" } });
+    s().updateNetops("p", { vendor: "vpcs" });
+    expect(s().nodes[0].netops?.transport).toBeUndefined();
+  });
+});

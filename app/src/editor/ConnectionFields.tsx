@@ -1,7 +1,7 @@
 import type { NetopsConfig } from "./topologyStore";
 import { consoleLoginRequired } from "./readiness";
 import { useCredentialRefs } from "./credentialRefsStore";
-import { isAutomatable } from "../lib/hosts";
+import { CONSOLE_ONLY_VENDORS, effectiveTransport, isAutomatable } from "../lib/hosts";
 import { simulationRefusal } from "../lib/simulation";
 
 /** The inspector's Connection section: whether the Device is simulated, how
@@ -21,7 +21,7 @@ export function ConnectionFields({
   setTemplateField(field: "vendor" | "credential_ref", value: string): void;
 }) {
   const knownCredentialRefs = useCredentialRefs((s) => s.known);
-  const transport = netops.transport ?? "ssh";
+  const transport = effectiveTransport(netops);
 
   // A node that lives in GNS3 is the real thing: simulating it would leave
   // the GNS3 node behind with nothing driving it.
@@ -87,7 +87,7 @@ export function ConnectionFields({
         onChange={(e) => setNetops({ transport: e.target.value as "ssh" | "console" })}
       >
         <option value="console">Console (telnet)</option>
-        <option value="ssh" disabled={netops.vendor === "vpcs"}>
+        <option value="ssh" disabled={CONSOLE_ONLY_VENDORS.includes(netops.vendor)}>
           SSH to management IP
         </option>
       </select>

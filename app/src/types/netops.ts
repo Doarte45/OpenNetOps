@@ -8,7 +8,7 @@ export interface NetopsConfig {
   mgmt_port?: number;
   credential_ref?: string;
   tags?: string[];
-  /** Defaults to "ssh" when absent (files from before consoles existed). */
+  /** When absent: "console" for an OS with no SSH server, else "ssh" (see effectiveTransport). */
   transport?: Transport;
   console_host?: string;
   console_port?: number;

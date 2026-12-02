@@ -121,15 +121,10 @@ import { PALETTE_DRAG_MIME } from "./NodePalette";
 import { defaultNetops, symbolByKind } from "./symbols";
 import { SimPathOverlay } from "./simPathLens";
 import { nextInterfaceName } from "./interfaces";
-import {
-  genId,
-  useTopology,
-  type OnopsLink,
-  type OnopsNode,
-  type SelectionItem,
-} from "./topologyStore";
+import { genId, useTopology, type OnopsLink, type OnopsNode, type SelectionItem } from "./topologyStore";
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 import { deriveReadiness } from "./readiness";
+import { currentWarnings, useBackendWarnings } from "./backendWarnings";
 import { useCredentialRefs } from "./credentialRefsStore";
 import { quickActionsFor } from "../agent/quickActions";
 import { registerFitView, registerFocusNodes } from "./canvasBridge";
@@ -230,7 +225,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   const links = useTopology((s) => s.links);
   const selection = useTopology((s) => s.selection);
   const toolMode = useTopology((s) => s.toolMode);
-  const backendWarnings = useTopology((s) => s.backendWarnings);
+  const backendWarnings = useBackendWarnings();
   const knownCredentialRefs = useCredentialRefs((s) => s.known);
 
   const addNode = useTopology((s) => s.addNode);
@@ -338,7 +333,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           draggable,
         } as ShapeFlowNode | TextFlowNode;
       }
-      const readiness = deriveReadiness(n, backendWarnings, knownCredentialRefs);
+      const readiness = deriveReadiness(n, currentWarnings(n, backendWarnings), knownCredentialRefs);
       return {
         id: n.id,
         type: "device",

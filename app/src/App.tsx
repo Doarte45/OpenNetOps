@@ -34,6 +34,8 @@ import {
 } from "./gns3/templateDefaults";
 import type { Gns3Project } from "./types/api";
 import { Inspector } from "./editor/Inspector";
+import { useBackendWarnings } from "./editor/backendWarnings";
+import { effectiveTransport } from "./lib/hosts";
 import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
 import { ActivityBar, PanelHeader, SIDE_VIEW_LABELS, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -207,7 +209,7 @@ export function App() {
   const toJSON = useTopology((s) => s.toJSON);
   const setFilePath = useTopology((s) => s.setFilePath);
   const markClean = useTopology((s) => s.markClean);
-  const setBackendWarnings = useTopology((s) => s.setBackendWarnings);
+  const setBackendWarnings = useBackendWarnings((s) => s.setWarnings);
   const tGns3Link = useTopology((s) => s.gns3Link);
   useGns3Sync(sidecar, tGns3Link);
   useEffect(() => installGns3Sync(), []);
@@ -230,7 +232,7 @@ export function App() {
           vendor: n.netops!.vendor,
           mgmt_ip: n.netops!.mgmt_ip,
           tags: n.netops!.tags ?? [],
-          transport: n.netops!.transport ?? "ssh",
+          transport: effectiveTransport(n.netops!),
           ...(n.netops!.simulated ? { simulated: true as const } : {}),
           gns3_status: n.gns3 && gns3Live ? gns3StatusMap[n.gns3.node_id] ?? null : undefined,
         })),
@@ -707,21 +709,19 @@ export function App() {
     if (!sidecar) return;
     const handle = setTimeout(() => {
       const doc = toJSON();
+      const pushedNodes = useTopology.getState().nodes;
       const serialized = JSON.stringify(doc);
       if (serialized === lastPushedRef.current) return;
-      // Recorded only once the push lands, so a failed push (sidecar still
-      // starting, a transient error) is retried on the next change instead
-      // of being deduplicated away. A response that arrives after a newer
-      // push started, or from a sidecar that has since been replaced, is
-      // ignored (it would mark the new sidecar as up to date, or show stale
-      // warnings).
+      // Recorded only once the push lands, so a failed push is retried on the
+      // next change. A response overtaken by a newer push or a replaced sidecar
+      // is ignored. Warnings are kept with the nodes they were computed for.
       const seq = ++pushSeqRef.current;
       sidecar
         .setTopology(doc)
         .then((res) => {
           if (seq !== pushSeqRef.current) return;
           lastPushedRef.current = serialized;
-          setBackendWarnings(res.warnings ?? []);
+          setBackendWarnings(res.warnings ?? [], pushedNodes);
         })
         .catch((e) => console.warn("setTopology failed:", e));
     }, 300);

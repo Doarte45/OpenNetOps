@@ -203,7 +203,9 @@ def test_console_topology_validation():
             "topology": {
                 "nodes": [
                     {"name": "A", "netops": {"vendor": "vyos", "transport": "console"}},
-                    {"name": "B", "netops": {"vendor": "vpcs", "mgmt_ip": "1.2.3.4", "credential_ref": "x"}},
+                    {"name": "B", "netops": {"vendor": "vpcs", "transport": "ssh", "mgmt_ip": "1.2.3.4", "credential_ref": "x"}},
+                    # No transport chosen: an OS with no SSH server defaults to its console.
+                    {"name": "B2", "netops": {"vendor": "vpcs"}},
                     {"name": "C", "netops": {"vendor": "linux", "transport": "telepathy", "mgmt_ip": "1.1.1.1", "credential_ref": "x"}},
                 ]
             }
@@ -214,5 +216,7 @@ def test_console_topology_validation():
     assert ("A", "missing_credential") in codes  # VyOS always asks for a login
     assert ("A", "missing_mgmt_ip") not in codes  # no mgmt IP needed on console
     assert ("B", "console_only_vendor") in codes
+    assert ("B2", "console_only_vendor") not in codes
+    assert topo.get("B2").transport == "console"
     assert ("C", "invalid_transport") in codes
     assert topo.get("C").transport == "ssh"

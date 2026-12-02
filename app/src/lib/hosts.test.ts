@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAutomatable, isEndHost, vendorGroupsForKind } from "./hosts";
+import { effectiveTransport, isAutomatable, isEndHost, vendorGroupsForKind } from "./hosts";
 
 describe("isEndHost", () => {
   it("counts host Kinds and host OSes", () => {
@@ -37,5 +37,13 @@ describe("vendorGroupsForKind", () => {
       { label: "Network OS", vendors: ["cisco_ios", "vyos"] },
       { label: "Other OSes", vendors: ["linux", "vpcs", "windows"] },
     ]);
+  });
+});
+
+describe("effectiveTransport", () => {
+  it("defaults to the console for an OS with no SSH server, else SSH", () => {
+    expect(effectiveTransport({ vendor: "vpcs" })).toBe("console");
+    expect(effectiveTransport({ vendor: "vyos" })).toBe("ssh");
+    expect(effectiveTransport({ vendor: "vyos", transport: "console" })).toBe("console");
   });
 });

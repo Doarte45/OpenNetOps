@@ -6,8 +6,8 @@ import { agyCliStatus } from "./antigravityCli";
 import { paths } from "./antigravityProfile";
 import { getServer, type AcpServer } from "./antigravityServer";
 import { AGY_DEFAULT_MODEL_ID, type SessionConfig } from "./antigravityTypes";
-import type { CatalogModel } from "./modelCatalog";
-import type { ThinkingLevel } from "./modelSettings";
+import type { CatalogModel } from "../src/types/api";
+import type { ThinkingLevel } from "../src/types/api";
 
 /** Reasoning levels agy offers (its `thought_level` config option), in order. */
 const AGY_LEVELS = ["low", "medium", "high", "xhigh"] as const;

@@ -25,22 +25,16 @@ function deferredAsk() {
 }
 
 describe("removeSelectionAfter", () => {
-  it("asks about the selected nodes and removes them on yes", async () => {
-    const ask = vi.fn(async () => true);
-    await removeSelectionAfter(ask, useTopology.getState().removeSelected);
-    expect(ask).toHaveBeenCalledWith(["A", "B"]);
-    expect(ids()).toEqual(["C"]);
-  });
-
   it("removes nothing on no", async () => {
     await removeSelectionAfter(async () => false, useTopology.getState().removeSelected);
     expect(ids()).toEqual(["A", "B", "C"]);
   });
 
-  it("does not remove anything before the answer", async () => {
+  it("asks about the selected nodes and removes them only after a yes", async () => {
     const { ask, answer } = deferredAsk();
     const done = removeSelectionAfter(ask, useTopology.getState().removeSelected);
     await Promise.resolve();
+    expect(ask).toHaveBeenCalledWith(["A", "B"]);
     expect(ids()).toEqual(["A", "B", "C"]);
     answer(true);
     await done;

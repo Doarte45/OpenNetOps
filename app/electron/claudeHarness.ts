@@ -40,8 +40,8 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { CatalogModel } from "./modelCatalog";
-import type { ThinkingLevel } from "./modelSettings";
+import type { CatalogModel } from "../src/types/api";
+import type { ThinkingLevel } from "../src/types/api";
 
 const MCP_SERVER = "opennetops";
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ModalOverlay } from "../ui/Modal";
 
 interface Props {
   /** Why the prompt appeared, e.g. "The agent wants to run commands on r1." */
@@ -27,14 +28,6 @@ export function UnlockModal({ context, onUnlocked, onCancel }: Props) {
   const [createIfMissing, setCreateIfMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onCancel();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onCancel]);
 
   useEffect(() => {
     let live = true;
@@ -83,10 +76,7 @@ export function UnlockModal({ context, onUnlocked, onCancel }: Props) {
   }
 
   return (
-    <div
-      className="modal-overlay"
-      onMouseDown={(e) => e.target === e.currentTarget && onCancel()}
-    >
+    <ModalOverlay onClose={onCancel}>
       <div className="modal">
         <h2>Unlock credential store</h2>
         {context && <p style={{ fontSize: 12 }}>{context}</p>}
@@ -137,6 +127,6 @@ export function UnlockModal({ context, onUnlocked, onCancel }: Props) {
           </button>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

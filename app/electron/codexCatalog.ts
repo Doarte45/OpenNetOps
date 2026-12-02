@@ -2,7 +2,7 @@
 // entries for the model picker, and the default-model placeholder.
 
 import { codexCliStatus } from "./codexCli";
-import type { CatalogModel } from "./modelCatalog";
+import type { CatalogModel } from "../src/types/api";
 import { getServer } from "./codexServer";
 
 /** Placeholder id for "whatever model the Codex login defaults to". It's

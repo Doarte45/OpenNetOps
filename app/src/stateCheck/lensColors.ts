@@ -18,11 +18,3 @@ export const HEALTH_COLOR: Record<Health, string> = {
   info: "var(--edge)",
   unknown: "var(--edge)",
 };
-
-export const HEALTH_LABEL: Record<Health, string> = {
-  ok: "Healthy",
-  warn: "Degraded",
-  err: "Broken",
-  info: "Healthy",
-  unknown: "Not checked",
-};

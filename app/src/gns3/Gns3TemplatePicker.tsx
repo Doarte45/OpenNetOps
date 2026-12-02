@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Gns3Template } from "../lib/sidecar";
 import { getGns3Templates } from "./gns3Sync";
-import { vendorLabel } from "../editor/Inspector";
+import { vendorLabel } from "../lib/vendors";
 
 const LAST_KEY = "gns3.lastTemplateByKind";
 
@@ -42,7 +42,7 @@ export function templateFitsKind(t: Gns3Template, kind: string): boolean {
     case "asa":
       return t.category === "firewall" || t.kind === "firewall" || t.kind === "asa";
     case "computer":
-    case "vpcs":
+    case "server":
       // GNS3 files Cloud and NAT under "guest" too.
       return t.category === "guest" && type !== "cloud" && type !== "nat";
     case "cloud":

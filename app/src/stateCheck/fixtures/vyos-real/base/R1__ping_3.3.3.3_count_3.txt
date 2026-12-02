@@ -1,0 +1,8 @@
+PING 3.3.3.3 (3.3.3.3) 56(84) bytes of data.
+64 bytes from 3.3.3.3: icmp_seq=1 ttl=63 time=3.85 ms
+64 bytes from 3.3.3.3: icmp_seq=2 ttl=63 time=1.93 ms
+64 bytes from 3.3.3.3: icmp_seq=3 ttl=63 time=1.84 ms
+
+--- 3.3.3.3 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2002ms
+rtt min/avg/max/mdev = 1.836/2.539/3.853/0.929 ms

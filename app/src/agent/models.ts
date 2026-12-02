@@ -1,50 +1,14 @@
 import type { Model } from "@earendil-works/pi-ai";
 import type { CatalogModel } from "../types/api";
+import { DEFAULT_MODEL, THINKING_LEVELS, type ModelOptionRecord, type ThinkingLevel } from "../lib/modelRecord";
 
-/** A selectable LLM as persisted in settings.json (the selected model and the
- *  starred favorites). Limits and pricing aren't persisted — they come from
- *  the live OpenRouter catalog when it's loaded (see buildModel).
- *  `reasoning` mirrors whether OpenRouter lists "reasoning" in the model's
- *  supported_parameters; it gates the thinking-level control. */
-export interface ModelOption {
-  id: string;
-  name: string;
-  /** True if the model accepts a reasoning/thinking effort parameter. */
-  reasoning: boolean;
-  /** True if the model accepts image input. */
-  vision: boolean;
-}
+export { DEFAULT_MODEL, THINKING_LEVELS, type ThinkingLevel } from "../lib/modelRecord";
 
-/** Reasoning effort levels, weakest first. Apart from "off" these match
- *  OpenRouter's `reasoning.effort` values one-to-one (and pi's levels). Which
- *  ones a given model accepts comes from reasoningSupport(). */
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-export const THINKING_LEVELS: ThinkingLevel[] = [
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
+export type ModelOption = ModelOptionRecord;
 
 /** Offered for reasoning models whose efforts OpenRouter doesn't list. */
 const GENERIC_EFFORTS: ThinkingLevel[] = ["low", "medium", "high"];
 
-/** Default model for new installs and for internal calls (e.g. chat
- *  auto-titling) so picking an expensive model doesn't inflate those. It's an
- *  OpenRouter `-latest` alias, so it tracks the newest GPT Luna on its own.
- *  (It used to be `~openai/gpt-mini-latest`; OpenAI's small models continued
- *  as the Luna line, so that alias stopped moving and stayed on gpt-5.4-mini.
- *  Saved settings are migrated in electron/modelSettings.ts.)
- *  Keep in sync with DEFAULT_MODEL in electron/modelSettings.ts. */
-export const DEFAULT_MODEL: ModelOption = {
-  id: "~openai/gpt-luna-latest",
-  name: "GPT Luna Latest",
-  reasoning: true,
-  vision: true,
-};
 export const DEFAULT_MODEL_ID = DEFAULT_MODEL.id;
 
 /** Upper bound on the output tokens we request, even when a model allows more.

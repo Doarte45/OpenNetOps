@@ -5,6 +5,7 @@ import type {
   SidecarClient,
 } from "../lib/sidecar";
 import { useTopology } from "../editor/topologyStore";
+import { ModalHeader, ModalOverlay } from "../ui/Modal";
 
 interface Props {
   sidecar: SidecarClient;
@@ -42,12 +43,12 @@ export function CredentialManagerModal({
   const nodes = useTopology((s) => s.nodes);
 
   const usageByRef = useMemo(() => {
-    const map = new Map<string, { name: string; vendor: string }[]>();
+    const map = new Map<string, { name: string; vendor: string; simulated: boolean }[]>();
     for (const n of nodes) {
       const ref = n.netops?.credential_ref;
       if (!ref) continue;
       const arr = map.get(ref) ?? [];
-      arr.push({ name: n.name, vendor: n.netops?.vendor ?? "" });
+      arr.push({ name: n.name, vendor: n.netops?.vendor ?? "", simulated: !!n.netops?.simulated });
       map.set(ref, arr);
     }
     return map;
@@ -89,12 +90,9 @@ export function CredentialManagerModal({
   }
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalOverlay onClose={onClose}>
       <div className="modal" style={{ width: 560 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0 }}>Credentials</h2>
-          <button className="reject" onClick={onClose}>Close</button>
-        </div>
+        <ModalHeader title="Credentials" onClose={onClose} />
         <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>
           Credentials are stored encrypted in your unlocked credential file. The
           sidecar uses them to SSH into real devices; passwords never leave the
@@ -114,7 +112,7 @@ export function CredentialManagerModal({
             )}
             {refs.map((meta) => {
               const usage = usageByRef.get(meta.ref) ?? [];
-              const realUsage = usage.filter((d) => d.vendor && d.vendor !== "fake");
+              const realUsage = usage.filter((d) => d.vendor && !d.simulated);
               const isEditing = form.kind === "edit" && form.ref === meta.ref;
               return (
                 <div
@@ -276,7 +274,7 @@ export function CredentialManagerModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
 

@@ -96,7 +96,7 @@ import work.
    paste your OpenRouter key (`sk-or-v1-...`). It is stored encrypted under
    the app's user-data directory — do **not** put it in a `.env`.
 4. **Credentials (real devices only):** `File → Manage credentials…` after
-   unlocking/creating a credential file. Fake-vendor devices need none.
+   unlocking/creating a credential file. Simulated devices need none.
 
 `npm install` in `app/` also enables the repo's git hooks, which run
 `scripts/check.sh` (the definition of passing; see `AGENTS.md`).
@@ -146,6 +146,13 @@ cd app
 npm run typecheck
 npm run test   # vitest unit tests (history-store pruning)
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the checks every change
+must pass, and how to send a pull request. Report security problems privately
+as described in [SECURITY.md](SECURITY.md). Everyone taking part agrees to the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

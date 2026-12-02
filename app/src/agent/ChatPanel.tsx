@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import { isCliAgent, type ChatAgent } from "./agent";
 import { CliBanner, cliName, HarnessChip, harnessUsage, HarnessMenu, useCliBlocked } from "./HarnessControls";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
@@ -8,34 +8,18 @@ import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
 import { ChatStats } from "./ChatStats";
-import { Markdown } from "./Markdown";
 import { harnessOf, useChatSessions } from "./chatSessionStore";
-import {
-  compactConversation,
-  contextUse,
-  isSummaryMessage,
-  needsCompaction,
-  summaryText,
-} from "./compaction";
-import {
-  filterCommands,
-  LEVEL_LABEL,
-  type SlashCommand,
-} from "./chatCommands";
-import { QUICK_ACTION_ID_PREFIX } from "./quickActions";
+import { compactConversation, contextUse, needsCompaction } from "./compaction";
+import { filterCommands, LEVEL_LABEL, type SlashCommand } from "./chatCommands";
 import { useComposerBridge } from "./composerBridge";
-import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCard";
 import {
   ACCEPTED_IMAGE_TYPES,
   buildUserMessage,
   filesFrom,
   imageSrc,
-  isAcceptedImage,
   isImageBlock,
-  MAX_ATTACHMENTS,
-  MAX_FILE_BYTES,
-  prepareImage,
 } from "./imageAttachments";
+import { useAttachments } from "./useAttachments";
 import { ModelPicker } from "./ModelPicker";
 import {
   effectiveThinkingLevel,
@@ -46,21 +30,16 @@ import {
   type ThinkingLevel,
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
-import { batchesFromResult, resultText, summarizeToolArgs, toolCardStatus, toolVerb } from "./toolSummary";
-import { isRejected, type ApprovalDecision, type ApprovalRequest } from "./tools";
-import { runErrorNotice, runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
-import {
-  IconArrowUp,
-  IconBrain,
-  IconCheck,
-  IconChevronDown,
-  IconClose,
-  IconCopy,
-  IconPaperclip,
-  IconSparkle,
-  IconStop,
-  IconTerminal,
-} from "../ui/icons";
+import type { ApprovalDecision, ApprovalRequest } from "./tools";
+import { runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
+import { IconArrowUp, IconBrain, IconChevronDown, IconPaperclip, IconSparkle, IconStop } from "../ui/icons";
+import { StatusBubble, renderMessage, type AgentStatus } from "./chatMessages";
+import type { ToolBodyRenderer, ToolResults } from "./ToolCard";
+import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCard";
+
+/** check_state cards show the findings instead of raw output. */
+const renderToolBody: ToolBodyRenderer = (name, result) =>
+  name === "check_state" && isStateCheckDetails(result.details) ? <StateCheckCard details={result.details} /> : null;
 
 /** Prompts offered on an empty thread. */
 const SUGGESTIONS = [
@@ -93,407 +72,6 @@ interface Props {
   onCompactingChange?(compacting: boolean): void;
 }
 
-function ToolResultBubble({
-  name,
-  content,
-  details,
-  isError,
-  enter,
-}: {
-  name: string;
-  content: any[];
-  details?: unknown;
-  isError?: boolean;
-  enter?: boolean;
-}) {
-  const text = content
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
-    .join("\n");
-  const batches = name === "run_commands" ? batchesFromResult(details, text) : null;
-  if (batches && batches.length > 0) {
-    const lines = batches.reduce(
-      (n, b) => n + b.results.reduce((m, r) => m + String(r.output ?? "").split("\n").length + 1, 0),
-      0,
-    );
-    const failed = batches.filter((b) => !b.ok).length;
-    return (
-      <div className={`msg toolresult${failed ? " failed" : ""}${enter ? " enter" : ""}`}>
-        <details open={failed > 0 || lines <= 18}>
-          <summary className="tool-head">
-            <span className={`tool-status ${failed ? "err" : "ok"}`} aria-hidden="true">
-              {failed ? <IconClose size={10} /> : <IconCheck size={10} />}
-            </span>
-            <span className="tool-verb">Output</span>
-            <span className="tool-summary">
-              {batches.map((b) => b.device).join(", ")}
-              {failed > 0 && ` · ${failed} failed`}
-            </span>
-            <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
-          </summary>
-          <div className="terminal">
-            {batches.map((b, i) => (
-              <div key={i} className="terminal-batch">
-                {b.error && <div className="terminal-error">{b.device}: {b.error}</div>}
-                {b.results.map((r, j) => (
-                  <div key={j} className="terminal-cmd">
-                    <div className="terminal-line">
-                      <span className="prompt">{b.device}#</span>
-                      <span className="terminal-command">{r.command}</span>
-                      {typeof r.duration_ms === "number" && (
-                        <span className="terminal-dur">{(r.duration_ms / 1000).toFixed(1)}s</span>
-                      )}
-                    </div>
-                    <pre>{r.output}</pre>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </details>
-      </div>
-    );
-  }
-  const lineCount = text.split("\n").length;
-  return (
-    <div className={`msg toolresult${isError ? " failed" : ""}${enter ? " enter" : ""}`}>
-      <details open={isError || lineCount <= 12}>
-        <summary className="tool-head">
-          <span className={`tool-status ${isError ? "err" : "ok"}`} aria-hidden="true">
-            {isError ? <IconClose size={10} /> : <IconCheck size={10} />}
-          </span>
-          <span className="tool-verb">Result</span>
-          <span className="tool-summary">
-            {lineCount} line{lineCount === 1 ? "" : "s"}
-          </span>
-          <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
-        </summary>
-        <div className="terminal"><pre>{text}</pre></div>
-      </details>
-    </div>
-  );
-}
-
-function RejectedBubble({ name, content, enter }: { name: string; content: any[]; enter?: boolean }) {
-  const text = content
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
-    .join(" ");
-  return (
-    <div className={`msg toolresult rejected${enter ? " enter" : ""}`}>
-      <div className="tool-head">
-        <span className="tool-status err" aria-hidden="true"><IconClose size={10} /></span>
-        <span className="tool-verb">Rejected</span>
-        <span className="tool-summary">{name.replace(/_/g, " ")}</span>
-      </div>
-      <div className="rejected-note">{text}</div>
-    </div>
-  );
-}
-
-/** Map of toolCallId → its toolResult message, so a call and its output
- *  render as one card. */
-export type ToolResults = Map<string, any>;
-
-/** A tool call and (once it arrives) its result, as one collapsible card:
- *  status · what ran · where, with the output below. */
-function ToolCard({
-  name,
-  args,
-  result,
-  enter,
-  stopped,
-  expanded,
-}: {
-  name: string;
-  args: unknown;
-  result: any | undefined;
-  enter?: boolean;
-  /** Always open, however long the output (quick actions: the user asked
-   *  for exactly this output). */
-  expanded?: boolean;
-  /** The turn was stopped or errored, so a call with no result never ran. */
-  stopped?: boolean;
-}) {
-  const summary = summarizeToolArgs(name, args);
-  const callBatches =
-    name === "run_commands"
-      ? ((args as { batches?: { device?: string; commands?: string[] }[] } | null)?.batches ?? [])
-      : null;
-  const text = result ? resultText(result) : "";
-  const { state, rejected, batches, failed } = toolCardStatus(name, result, stopped);
-  const lines = batches
-    ? batches.reduce(
-        (n, b) => n + b.results.reduce((m, r) => m + String(r.output ?? "").split("\n").length + 1, 0),
-        0,
-      )
-    : text.split("\n").length;
-  const hasBody = rejected || !!text || (callBatches?.length ?? 0) > 0 || !!args;
-
-  const head = (
-    <>
-      <span className={`tool-status ${state}`} aria-hidden="true">
-        {state === "running" ? (
-          <span className="tool-spinner" />
-        ) : state === "skipped" ? (
-          <span className="tool-skipped-dash" />
-        ) : state === "ok" ? (
-          <IconCheck size={10} />
-        ) : (
-          <IconClose size={10} />
-        )}
-      </span>
-      <span className="tool-verb">{rejected ? "Rejected" : toolVerb(name, args)}</span>
-      {summary && <span className="tool-summary">{summary}</span>}
-      {failed > 0 && batches && batches.length > 0 && <span className="tool-flag">{failed} failed</span>}
-      {state === "skipped" && <span className="tool-flag muted">Not run</span>}
-    </>
-  );
-
-  let body: React.ReactNode = null;
-  if (name === "check_state" && result && isStateCheckDetails(result.details)) {
-    body = <StateCheckCard details={result.details} />;
-  } else if (rejected) {
-    body = <div className="rejected-note">{text}</div>;
-  } else if (batches && batches.length > 0) {
-    body = (
-      <div className="terminal">
-        {batches.map((b, i) => (
-          <div key={i} className="terminal-batch">
-            {b.error && <div className="terminal-error">{b.device}: {b.error}</div>}
-            {b.results.map((r, j) => (
-              <div key={j} className="terminal-cmd">
-                <div className="terminal-line">
-                  <span className="prompt">{b.device}#</span>
-                  <span className="terminal-command">{r.command}</span>
-                  {typeof r.duration_ms === "number" && (
-                    <span className="terminal-dur">{(r.duration_ms / 1000).toFixed(1)}s</span>
-                  )}
-                </div>
-                <pre>{r.output}</pre>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-    );
-  } else if (callBatches && callBatches.length > 0) {
-    // Still running (or a result we couldn't parse): show what was sent.
-    body = (
-      <div className="terminal">
-        {callBatches.map((b, i) =>
-          (b.commands ?? []).map((c, j) => (
-            <div key={`${i}-${j}`} className="terminal-line">
-              <span className="prompt">{b.device}#</span>
-              <span className="terminal-command">{c}</span>
-            </div>
-          )),
-        )}
-        {text && <pre>{text}</pre>}
-      </div>
-    );
-  } else if (text) {
-    body = <div className="terminal"><pre>{text}</pre></div>;
-  } else if (args && typeof args === "object" && Object.keys(args as object).length > 0) {
-    body = <div className="terminal"><pre>{JSON.stringify(args, null, 2)}</pre></div>;
-  }
-
-  return (
-    <div className={`msg toolcard ${state}${enter ? " enter" : ""}`}>
-      {hasBody && body ? (
-        <details open={expanded || name === "check_state" || state !== "ok" || lines <= 18}>
-          <summary className="tool-head">
-            {head}
-            <span className="tool-chevron" aria-hidden="true"><IconChevronDown size={12} /></span>
-          </summary>
-          {body}
-        </details>
-      ) : (
-        <div className="tool-head">{head}</div>
-      )}
-    </div>
-  );
-}
-
-/** What the agent is busy with right now, derived from the AgentEvent stream. */
-export type AgentStatus =
-  | { phase: "compacting" }
-  | { phase: "thinking" }
-  | { phase: "writing" }
-  | { phase: "tool"; toolName: string };
-
-/** Human label for the status bubble. Tool phases reuse the `label` each tool
- *  already declares in tools.ts rather than duplicating a name map here. */
-export function statusLabel(
-  status: AgentStatus,
-  tools: AgentTool<any>[],
-): string {
-  if (status.phase === "compacting") return "Summarizing earlier conversation…";
-  if (status.phase === "thinking") return "Thinking…";
-  if (status.phase === "writing") return "Writing response…";
-  const tool = tools.find((t) => t.name === status.toolName);
-  return `${tool?.label ?? status.toolName}…`;
-}
-
-function StatusBubble({
-  status,
-  tools,
-  elapsed,
-}: {
-  status: AgentStatus;
-  tools: AgentTool<any>[];
-  elapsed: number;
-}) {
-  return (
-    <div className="msg assistant status" role="status" aria-live="polite">
-      <span className="status-dots" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
-      {statusLabel(status, tools)}
-      {elapsed >= 1 && <span className="status-elapsed">{elapsed}s</span>}
-    </div>
-  );
-}
-
-/** `enter` plays the arrival animation — only for messages that arrive live,
- *  not for a transcript being opened. */
-function renderMessage(
-  m: any,
-  idx: number,
-  onOpenImage: (image: ImageContent) => void,
-  enter = false,
-  results: ToolResults = new Map(),
-): React.ReactNode[] {
-  const role = m.role as string | undefined;
-  if (!role) return [];
-  const enterCls = enter ? " enter" : "";
-
-  if (isSummaryMessage(m)) {
-    return [
-      <div key={`${idx}-summary`} className={`msg compaction${enterCls}`}>
-        <details>
-          <summary>
-            Earlier conversation summarized · {m.compaction.replaced} message
-            {m.compaction.replaced === 1 ? "" : "s"}
-          </summary>
-          <Markdown text={summaryText(m)} />
-        </details>
-      </div>,
-    ];
-  }
-
-  if (role === "user") {
-    const text = (m.content ?? [])
-      .filter((c: any) => c.type === "text")
-      .map((c: any) => c.text)
-      .join("");
-    const images = ((m.content ?? []) as unknown[]).filter(isImageBlock);
-    return [
-      <div key={`${idx}-u`} className={`msg user${enterCls}`}>
-        {text}
-        {images.length > 0 && (
-          <div className="msg-images">
-            {images.map((image, i) => (
-              <button
-                key={i}
-                className="msg-image"
-                onClick={() => onOpenImage(image)}
-                title="View full size"
-              >
-                <img src={imageSrc(image)} alt={`Attached image ${i + 1}`} />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>,
-    ];
-  }
-
-  if (role === "assistant") {
-    const out: React.ReactNode[] = [];
-    let textBuffer = "";
-    // Text segments are keyed by where they start, so a streaming segment
-    // keeps its element (and doesn't replay its entrance) once a tool call
-    // follows it.
-    let textStart = 0;
-    const flushText = () => {
-      if (textBuffer.trim()) {
-        const copyText = textBuffer;
-        out.push(
-          <div key={`${idx}-a-text-${textStart}`} className={`msg assistant${enterCls}`}>
-            <button
-              className="msg-copy"
-              title="Copy message"
-              aria-label="Copy message"
-              onClick={() => void navigator.clipboard.writeText(copyText)}
-            >
-              <IconCopy size={13} />
-            </button>
-            <Markdown text={textBuffer} />
-          </div>,
-        );
-      }
-      textBuffer = "";
-    };
-    const contents = (m.content ?? []) as any[];
-    contents.forEach((c, i) => {
-      if (c.type === "text") {
-        if (!textBuffer) textStart = i;
-        textBuffer += c.text;
-      } else if (c.type === "toolCall") {
-        flushText();
-        out.push(
-          <ToolCard
-            key={`${idx}-tc-${i}`}
-            name={c.name}
-            args={c.arguments}
-            result={c.id ? results.get(c.id) : undefined}
-            enter={enter}
-            expanded={typeof c.id === "string" && c.id.startsWith(QUICK_ACTION_ID_PREFIX)}
-            stopped={m.stopReason === "aborted" || m.stopReason === "error"}
-          />,
-        );
-      }
-    });
-    flushText();
-    // pi ends a run on a provider error with this reply; say why it stopped.
-    // (A user Stop is "aborted" and says nothing.)
-    const failure = runErrorNotice(m);
-    if (failure) {
-      out.push(
-        <div key={`${idx}-a-error`} className={`msg error${enterCls}`} role="alert">
-          <strong>{failure.title}</strong> {failure.text}
-        </div>,
-      );
-    }
-    return out;
-  }
-
-  if (role === "toolResult") {
-    // Shown inside its call's card.
-    if (m.toolCallId && results.get(m.toolCallId) === m) return [];
-    // A rejection ends the run with no closing assistant message (see
-    // finishTurn in agent.ts), so the bubble itself has to say so.
-    if (isRejected(m.details)) {
-      return [<RejectedBubble key={`${idx}-tr`} name={m.toolName ?? "tool"} content={m.content ?? []} enter={enter} />];
-    }
-    return [
-      <ToolResultBubble
-        key={`${idx}-tr`}
-        name={m.toolName ?? "tool"}
-        content={m.content ?? []}
-        details={m.details}
-        isError={m.isError === true}
-        enter={enter}
-      />,
-    ];
-  }
-
-  return [];
-}
-
 /** One-line preview of a queued message. */
 function queuedLabel(m: UserMessage): string {
   const blocks = Array.isArray(m.content) ? m.content : [];
@@ -501,12 +79,6 @@ function queuedLabel(m: UserMessage): string {
   const images = blocks.filter(isImageBlock).length;
   const imageNote = images === 0 ? "" : images === 1 ? "1 image" : `${images} images`;
   return [text, imageNote].filter(Boolean).join(" · ");
-}
-
-/** An image waiting in the composer tray. */
-interface Attachment {
-  id: number;
-  image: ImageContent;
 }
 
 function isFileDrag(e: React.DragEvent): boolean {
@@ -590,15 +162,9 @@ export function ChatPanel({
     });
   }, [draft]);
 
-  // Images attached to the next message. `preparing` counts images still
-  // being downscaled, so Send waits for them.
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [preparing, setPreparing] = useState(0);
-  const [attachNotice, setAttachNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [lightbox, setLightbox] = useState<ImageContent | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const nextAttachmentId = useRef(0);
 
   const harness = useChatSessions((s) => harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)));
   const cliBlocked = useCliBlocked(harness, picker === "harness");
@@ -623,6 +189,8 @@ export function ChatPanel({
   // Attached images can't go to a model that doesn't read them (pi would
   // swap them for a placeholder), so Send is blocked until the user removes
   // them or picks a vision model.
+  const tray = useAttachments({ id: selectedModel.id, ...activeModel });
+  const { attachments, preparing } = tray;
   const imagesBlocked = attachments.length > 0 && !activeModel.vision;
   // While running, sending queues the message instead (see send()).
   const canSend =
@@ -737,11 +305,6 @@ export function ChatPanel({
     return () => document.removeEventListener("mousedown", onMouseDown);
   }, [picker]);
 
-  // A notice like "X can't read images" is stale once the model changes.
-  useEffect(() => {
-    setAttachNotice(null);
-  }, [selectedModel.id]);
-
   useEffect(() => {
     if (!lightbox) return;
     function onKeyDown(e: KeyboardEvent) {
@@ -767,49 +330,6 @@ export function ChatPanel({
     closeMenu();
   }
 
-  /** Validate, downscale and queue images from the picker, a paste or a drop. */
-  async function addFiles(files: File[]) {
-    if (files.length === 0) return;
-    setAttachNotice(null);
-    if (!activeModel.vision) {
-      setAttachNotice(
-        `${activeModel.name} can't read images. Pick a vision model from the model chip (/model).`,
-      );
-      return;
-    }
-    const problems: string[] = [];
-    const accepted = files.filter(isAcceptedImage);
-    if (accepted.length < files.length) {
-      problems.push("Only PNG, JPEG, WebP and GIF images can be attached.");
-    }
-    const small = accepted.filter((f) => f.size <= MAX_FILE_BYTES);
-    if (small.length < accepted.length) {
-      problems.push(`Images must be under ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
-    }
-    const room = Math.max(0, MAX_ATTACHMENTS - attachments.length - preparing);
-    const batch = small.slice(0, room);
-    if (batch.length < small.length) {
-      problems.push(`Up to ${MAX_ATTACHMENTS} images per message.`);
-    }
-    if (batch.length > 0) {
-      setPreparing((n) => n + batch.length);
-      const results = await Promise.allSettled(batch.map(prepareImage));
-      setPreparing((n) => n - batch.length);
-      const ready: Attachment[] = [];
-      for (const r of results) {
-        if (r.status === "fulfilled") ready.push({ id: nextAttachmentId.current++, image: r.value });
-      }
-      if (ready.length < batch.length) problems.push("Some images couldn't be read.");
-      setAttachments((a) => [...a, ...ready].slice(0, MAX_ATTACHMENTS));
-    }
-    if (problems.length > 0) setAttachNotice(problems.join(" "));
-  }
-
-  function removeAttachment(id: number) {
-    setAttachments((a) => a.filter((x) => x.id !== id));
-    setAttachNotice(null);
-  }
-
   function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
     // Office apps put a picture of the copied text on the clipboard too; only
     // treat a paste as an attachment when there's no text to paste instead.
@@ -817,7 +337,7 @@ export function ChatPanel({
     const files = filesFrom(e.clipboardData.items);
     if (files.length === 0) return;
     e.preventDefault();
-    void addFiles(files);
+    void tray.add(files);
   }
 
   function onDragOver(e: React.DragEvent) {
@@ -840,7 +360,7 @@ export function ChatPanel({
     if (!isFileDrag(e)) return;
     e.preventDefault();
     setDragging(false);
-    void addFiles(filesFrom(e.dataTransfer.files));
+    void tray.add(filesFrom(e.dataTransfer.files));
   }
 
   /** Summarize older messages into one, freeing context. Returns false if
@@ -934,15 +454,10 @@ export function ChatPanel({
 
   /** Queue a message while the agent is running. */
   function queueMessage(text: string) {
-    const message = buildUserMessage(
-      text,
-      attachments.map((a) => a.image),
-    );
+    const message = buildUserMessage(text, tray.take());
     agent.steer(message);
     setQueued([...queuedRef.current, message]);
     setInput("");
-    setAttachments([]);
-    setAttachNotice(null);
     closeMenu();
   }
 
@@ -957,12 +472,7 @@ export function ChatPanel({
     const texts = blocks.flatMap((c) => (c.type === "text" && c.text ? [c.text] : []));
     const images = blocks.filter(isImageBlock);
     setInput((current) => [...texts, current.trim()].filter(Boolean).join("\n\n"));
-    setAttachments((a) =>
-      [...images.map((image) => ({ id: nextAttachmentId.current++, image })), ...a].slice(
-        0,
-        MAX_ATTACHMENTS,
-      ),
-    );
+    tray.restore(images);
   }
 
   async function send() {
@@ -976,10 +486,8 @@ export function ChatPanel({
     // model's window. Leaves the composer untouched if the user hits Stop.
     const use = contextUse(agent.state.messages as unknown[], agent.state.model.contextWindow);
     if (needsCompaction(use) && !(await compact(true))) return;
-    const images = attachments.map((a) => a.image);
+    const images = tray.take();
     setInput("");
-    setAttachments([]);
-    setAttachNotice(null);
     closeMenu();
     setRunning(true);
     runningRef.current = true;
@@ -1200,12 +708,12 @@ export function ChatPanel({
         {messages.flatMap((m: any, i: number) =>
           // A finished assistant message replaces its streamed partial, which
           // already animated in — don't play it twice.
-          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i), toolResults),
+          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i), toolResults, renderToolBody),
         )}
         {/* Partial assistant message for the in-flight turn. The agent clears
             streamingMessage and pushes the final message in the same step, so
             this never double-renders the completed message. */}
-        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true, toolResults)}
+        {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true, toolResults, renderToolBody)}
         {status && !pendingApproval && (
           <StatusBubble
             status={status}
@@ -1245,7 +753,7 @@ export function ChatPanel({
           ))}
         </div>
       )}
-      {(attachments.length > 0 || preparing > 0 || attachNotice) && (
+      {(attachments.length > 0 || preparing > 0 || tray.notice) && (
         <div className="composer-attachments">
           {(attachments.length > 0 || preparing > 0) && (
             <div className="attachment-thumbs">
@@ -1258,7 +766,7 @@ export function ChatPanel({
                   />
                   <button
                     className="attachment-remove"
-                    onClick={() => removeAttachment(a.id)}
+                    onClick={() => tray.remove(a.id)}
                     title="Remove image"
                     aria-label="Remove image"
                   >
@@ -1280,7 +788,7 @@ export function ChatPanel({
               {activeModel.name} can't read images. Remove them or pick a vision model.
             </div>
           )}
-          {attachNotice && <div className="composer-notice">{attachNotice}</div>}
+          {tray.notice && <div className="composer-notice">{tray.notice}</div>}
         </div>
       )}
       <div className="composer">
@@ -1405,7 +913,7 @@ export function ChatPanel({
           multiple
           hidden
           onChange={(e) => {
-            if (e.target.files) void addFiles(filesFrom(e.target.files));
+            if (e.target.files) void tray.add(filesFrom(e.target.files));
             // Reset so picking the same file again still fires onChange.
             e.target.value = "";
           }}

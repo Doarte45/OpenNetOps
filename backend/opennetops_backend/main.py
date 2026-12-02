@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import dataclasses
 import json
 import os
 import secrets
@@ -24,13 +25,13 @@ import httpx
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from . import console as console_module
 from . import executor as executor_module
 from . import gns3 as gns3_module
-from . import vault_file
+from . import terminal, vault_file
 from .creds import Credential, CredentialStore, CredentialStoreError
 from .executor import DEFAULT_CONN_TIMEOUT, Executor
 from .topology import TopologyStore, TopologyWarning
@@ -40,15 +41,15 @@ from .vendors import supported_vendors
 class _NoCreds:
     """Stand-in CredentialStore that raises for every lookup.
 
-    Used at startup so the executor is wired up immediately. Fake-vendor
-    batches skip credential resolution entirely; real-device batches will
+    Used at startup so the executor is wired up immediately. Batches on
+    Simulated devices skip credential resolution entirely; real-device batches will
     fail informatively until the user unlocks a real store.
     """
 
     def get(self, ref: str) -> Credential:
         raise KeyError(
             "credential store not unlocked — call POST /creds/unlock first "
-            "(not required for vendor:'fake' devices)"
+            "(not required for simulated devices)"
         )
 
     def list_refs(self) -> list[str]:
@@ -71,10 +72,7 @@ _GNS3: Optional[gns3_module.Gns3Client] = None
 
 def _require_creds() -> CredentialStore:
     if _CREDS is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="credential store not unlocked",
-        )
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="credential store not unlocked")
     return _CREDS
 
 
@@ -115,6 +113,7 @@ class CommandResultPayload(BaseModel):
     output: str
     truncated: bool
     duration_ms: int
+    sim_path: Optional[dict[str, Any]] = None
 
 
 class BatchResultPayload(BaseModel):
@@ -123,6 +122,7 @@ class BatchResultPayload(BaseModel):
     ok: bool
     error: Optional[str] = None
     results: list[CommandResultPayload] = []
+    sim_config: Optional[list[str]] = None
 
 
 class ExecuteResponse(BaseModel):
@@ -292,15 +292,15 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="OpenNetOps backend", lifespan=lifespan)
+terminal.install(app, _TOPOLOGY, auth=Depends(_auth), token=lambda: _TOKEN, creds=lambda: _CREDS, busy=lambda n: _EXECUTOR.busy(n))
 
 # In dev mode the Electron renderer is served from a Vite dev origin
 # (http://localhost:5173) while the sidecar listens on 127.0.0.1, so the
 # browser does a CORS preflight on every request that carries the bearer
-# token. We accept any localhost / 127.0.0.1 origin and any port — the bearer
-# token is what actually authorizes requests, and the sidecar binds to the
-# loopback interface only. A packaged renderer loads via loadFile, and
-# Chromium sends `Origin: null` (or bare `file://`) for file: pages, so those
-# are allowed too; the token remains the real gate.
+# token. We accept any localhost / 127.0.0.1 origin and any port: the bearer
+# token authorizes requests, and the sidecar binds to loopback only. A
+# packaged renderer loads via loadFile, and Chromium sends `Origin: null` (or
+# bare `file://`) for file: pages, so those are allowed too.
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"^(null|file://|https?://(localhost|127\.0\.0\.1)(:\d+)?)$",
@@ -478,7 +478,7 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
         device = _TOPOLOGY.get(req.device)
     except KeyError as e:
         return TestConnectionResponse(ok=False, error=str(e))
-    if device.vendor == "fake":
+    if device.simulated:
         return TestConnectionResponse(ok=True)
     # Same fail-fast as the executor: these consoles always ask for a login.
     login_error = executor_module.console_login_error(device)
@@ -534,8 +534,10 @@ def _require_gns3() -> gns3_module.Gns3Client:
     return _GNS3
 
 
-def _gns3_http_error(e: gns3_module.Gns3Error) -> HTTPException:
-    return HTTPException(status_code=502, detail=str(e))
+@app.exception_handler(gns3_module.Gns3Error)
+async def _gns3_error(_request: Request, e: gns3_module.Gns3Error) -> JSONResponse:
+    """A failed GNS3 call is the server's fault, not the caller's: 502."""
+    return JSONResponse(status_code=502, content={"detail": str(e)})
 
 
 def _project_list(raw: list[dict[str, Any]]) -> list[Gns3Project]:
@@ -553,7 +555,7 @@ def _project_list(raw: list[dict[str, Any]]) -> list[Gns3Project]:
 def _status_list(nodes: list[dict[str, Any]]) -> list[Gns3NodeStatus]:
     return [
         Gns3NodeStatus(
-            node_id=n.get("node_id", ""), name=n.get("name", ""), status=n.get("status")
+            node_id=n.get("node_id", ""), name=n.get("name", ""), status=gns3_module.node_status(n)
         )
         for n in nodes
     ]
@@ -562,20 +564,17 @@ def _status_list(nodes: list[dict[str, Any]]) -> list[Gns3NodeStatus]:
 @app.post("/gns3/connect", dependencies=[Depends(_auth)], response_model=Gns3ConnectResponse)
 async def gns3_connect(req: Gns3ConnectRequest) -> Gns3ConnectResponse:
     global _GNS3
+    url = gns3_module.Gns3Server.normalize_url(req.url)
+    server = gns3_module.Gns3Server(
+        url=url, username=(req.username or "").strip() or None, password=req.password
+    )
+    client = gns3_module.Gns3Client(server)
     try:
-        url = gns3_module.Gns3Server.normalize_url(req.url)
-        server = gns3_module.Gns3Server(
-            url=url, username=(req.username or "").strip() or None, password=req.password
-        )
-        client = gns3_module.Gns3Client(server)
-        try:
-            version = await client.version()
-            projects = await client.projects()
-        except Exception:
-            await client.aclose()
-            raise
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+        version = await client.version()
+        projects = await client.projects()
+    except Exception:
+        await client.aclose()
+        raise
     if _GNS3 is not None:
         await _GNS3.aclose()
     _GNS3 = client
@@ -596,32 +595,23 @@ async def gns3_disconnect() -> dict[str, bool]:
 @app.get("/gns3/projects", dependencies=[Depends(_auth)], response_model=list[Gns3Project])
 async def gns3_projects() -> list[Gns3Project]:
     client = _require_gns3()
-    try:
-        return _project_list(await client.projects())
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    return _project_list(await client.projects())
 
 
 @app.post("/gns3/import", dependencies=[Depends(_auth)])
 async def gns3_import(req: Gns3ImportRequest) -> dict[str, Any]:
     """Open a GNS3 project and return it as an `.onops` document."""
     client = _require_gns3()
-    try:
-        return await gns3_module.fetch_document(
-            client, req.project_id, vendor_overrides=req.vendor_overrides
-        )
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    return await gns3_module.fetch_document(
+        client, req.project_id, vendor_overrides=req.vendor_overrides
+    )
 
 
 @app.post("/gns3/projects/{project_id}/close", dependencies=[Depends(_auth)])
 async def gns3_close_project(project_id: str) -> dict[str, bool]:
     """Close a project on the server (stops its nodes)."""
     client = _require_gns3()
-    try:
-        await client.close_project(project_id)
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    await client.close_project(project_id)
     return {"ok": True}
 
 
@@ -632,10 +622,7 @@ async def gns3_close_project(project_id: str) -> dict[str, bool]:
 )
 async def gns3_status(project_id: str) -> list[Gns3NodeStatus]:
     client = _require_gns3()
-    try:
-        return _status_list(await client.nodes(project_id))
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    return _status_list(await client.nodes(project_id))
 
 
 @app.post(
@@ -643,27 +630,21 @@ async def gns3_status(project_id: str) -> list[Gns3NodeStatus]:
 )
 async def gns3_node_action(req: Gns3NodeActionRequest) -> list[Gns3NodeStatus]:
     client = _require_gns3()
-    try:
-        if req.node_ids is None:
-            # Every node in the project (GNS3 has project-wide start, stop
-            # and reload endpoints).
-            await client.project_action(req.project_id, req.action)
-        else:
-            for node_id in req.node_ids:
-                await client.node_action(req.project_id, node_id, req.action)
-        return _status_list(await client.nodes(req.project_id))
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    if req.node_ids is None:
+        # Every node in the project (GNS3 has project-wide start, stop
+        # and reload endpoints).
+        await client.project_action(req.project_id, req.action)
+    else:
+        for node_id in req.node_ids:
+            await client.node_action(req.project_id, node_id, req.action)
+    return _status_list(await client.nodes(req.project_id))
 
 
 @app.get("/gns3/templates", dependencies=[Depends(_auth)])
 async def gns3_templates() -> list[dict[str, Any]]:
     """Templates a node can be created from, with the OS each would get."""
     client = _require_gns3()
-    try:
-        raw = await client.templates()
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    raw = await client.templates()
     out = [gns3_module.template_summary(t) for t in raw]
     return sorted(out, key=lambda t: (t["builtin"], t["name"].lower()))
 
@@ -672,18 +653,15 @@ async def gns3_templates() -> list[dict[str, Any]]:
 async def gns3_create_node(req: Gns3CreateNodeRequest) -> dict[str, Any]:
     """Create a node from a template and return it as an `.onops` node."""
     client = _require_gns3()
-    try:
-        node = await client.create_node_from_template(req.project_id, req.template_id, req.x, req.y)
-        warning = None
-        if req.name and req.name != node.get("name"):
-            try:
-                node = await client.update_node(req.project_id, node["node_id"], {"name": req.name})
-            except gns3_module.Gns3Error as e:
-                # The node exists either way; keep GNS3's name and say why.
-                warning = f"created as {node.get('name')!r}; renaming failed: {e}"
-        templates = await client.templates()
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    node = await client.create_node_from_template(req.project_id, req.template_id, req.x, req.y)
+    warning = None
+    if req.name and req.name != node.get("name"):
+        try:
+            node = await client.update_node(req.project_id, node["node_id"], {"name": req.name})
+        except gns3_module.Gns3Error as e:
+            # The node exists either way; keep GNS3's name and say why.
+            warning = f"created as {node.get('name')!r}; renaming failed: {e}"
+    templates = await client.templates()
     template = next((t for t in templates if t.get("template_id") == req.template_id), None)
     entry = gns3_module.node_entry(
         node, template, client.server, req.project_id, req.vendor_overrides
@@ -697,42 +675,30 @@ async def gns3_update_node(req: Gns3UpdateNodeRequest) -> dict[str, Any]:
     body = {k: v for k, v in {"name": req.name, "x": req.x, "y": req.y}.items() if v is not None}
     if not body:
         return {"name": None}
-    try:
-        node = await client.update_node(req.project_id, req.node_id, body)
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    node = await client.update_node(req.project_id, req.node_id, body)
     return {"name": (node or {}).get("name")}
 
 
 @app.post("/gns3/nodes/delete", dependencies=[Depends(_auth)])
 async def gns3_delete_node(req: Gns3DeleteNodeRequest) -> dict[str, bool]:
     client = _require_gns3()
-    try:
-        await client.delete_node(req.project_id, req.node_id)
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    await client.delete_node(req.project_id, req.node_id)
     return {"ok": True}
 
 
 @app.post("/gns3/links/create", dependencies=[Depends(_auth)])
 async def gns3_create_link(req: Gns3CreateLinkRequest) -> dict[str, str]:
     client = _require_gns3()
-    try:
-        link = await client.create_link(
-            req.project_id, [req.a.model_dump(), req.b.model_dump()]
-        )
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    link = await client.create_link(
+        req.project_id, [req.a.model_dump(), req.b.model_dump()]
+    )
     return {"link_id": link["link_id"]}
 
 
 @app.post("/gns3/links/delete", dependencies=[Depends(_auth)])
 async def gns3_delete_link(req: Gns3DeleteLinkRequest) -> dict[str, bool]:
     client = _require_gns3()
-    try:
-        await client.delete_link(req.project_id, req.link_id)
-    except gns3_module.Gns3Error as e:
-        raise _gns3_http_error(e)
+    await client.delete_link(req.project_id, req.link_id)
     return {"ok": True}
 
 
@@ -796,24 +762,7 @@ async def execute(req: ExecuteRequest) -> ExecuteResponse:
     executor = _require_executor()
     results = await executor.execute([b.model_dump() for b in req.batches])
     return ExecuteResponse(
-        batches=[
-            BatchResultPayload(
-                device=r.device,
-                mode=r.mode,
-                ok=r.ok,
-                error=r.error,
-                results=[
-                    CommandResultPayload(
-                        command=c.command,
-                        output=c.output,
-                        truncated=c.truncated,
-                        duration_ms=c.duration_ms,
-                    )
-                    for c in r.results
-                ],
-            )
-            for r in results
-        ]
+        batches=[BatchResultPayload.model_validate(dataclasses.asdict(r)) for r in results]
     )
 
 

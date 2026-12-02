@@ -2,11 +2,7 @@
 // token goes to the renderer (sidecar:info); the control token, which alone
 // can choose the Vault file (POST /creds/unlock), stays in main.
 
-/** What the renderer may know about the sidecar. */
-export interface SidecarInfo {
-  port: number;
-  token: string;
-}
+import type { SidecarInfo } from "../src/types/api";
 
 export interface SidecarAnnounce {
   info: SidecarInfo;

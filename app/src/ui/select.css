@@ -1,0 +1,82 @@
+/* Select (ui/Select.tsx). Closed: a form field, like the inspector's inputs.
+   Open: the File menu's popover (.file-menu-popover in app.css), with the
+   current value marked like the reasoning-level picker (.chip-menu-item). */
+
+.select-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.select-field:focus-visible,
+.select-field[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 0 3px var(--accent-weak);
+}
+.select-field:disabled { opacity: 0.5; cursor: not-allowed; }
+.select-field.compact { height: 24px; padding: 0 6px; gap: 4px; font-size: 11px; }
+.select-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-value.placeholder { color: var(--text-faint); }
+.select-chevron { flex: none; color: var(--text-dim); }
+
+.select-list {
+  position: fixed;
+  z-index: 1100;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  animation: drop-in var(--dur-fast) var(--ease-out);
+}
+.select-list.up { animation-name: rise-in; }
+/* First render, before it is placed: measured, not seen. */
+.select-list.measuring { top: 0; left: 0; visibility: hidden; animation: none; }
+
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.select-option.active { background: var(--surface-2); }
+.select-option.selected { color: var(--accent-2); }
+.select-option[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.select-option-hint { font-size: 11px; color: var(--text-faint); }
+.select-group {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  cursor: default;
+  user-select: none;
+}

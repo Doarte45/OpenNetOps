@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ModelPicker } from "./ModelPicker";
 import { useModels } from "./modelStore";
+import { ModalHeader, ModalOverlay } from "../ui/Modal";
 
 interface Props {
   onClose(): void;
@@ -11,12 +12,9 @@ interface Props {
  *  Mirrors the structure of CredentialManagerModal. */
 export function ModelManagerModal({ onClose }: Props) {
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <ModalOverlay onClose={onClose}>
       <div className="modal" style={{ width: 560 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0 }}>Models</h2>
-          <button className="reject" onClick={onClose}>Close</button>
-        </div>
+        <ModalHeader title="Models" onClose={onClose} />
         <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>
           Every tool-capable model on OpenRouter is listed here. Star a model to
           pin it to the top of the picker. Models ending in <code>-latest</code>{" "}
@@ -33,7 +31,7 @@ export function ModelManagerModal({ onClose }: Props) {
           </section>
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
 

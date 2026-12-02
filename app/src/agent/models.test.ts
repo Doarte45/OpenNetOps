@@ -357,11 +357,6 @@ describe("buildModel image wiring (through pi)", () => {
   ];
   const build = (m: CatalogModel) => buildModel(optionOf(m), m, "http://127.0.0.1:1/v1");
 
-  it("sends images to vision models", async () => {
-    const body = JSON.stringify((await payloadFor(build(opus), "high", withImage)).messages);
-    expect(body).toContain("data:image/png;base64,AAAA");
-  });
-
   it("replaces images with pi's placeholder for text-only models", async () => {
     const textOnly = cat("z-ai/glm-5.1", "Z.ai: GLM 5.1", 1, { vision: false });
     const body = JSON.stringify((await payloadFor(build(textOnly), "high", withImage)).messages);

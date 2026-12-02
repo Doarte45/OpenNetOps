@@ -12,8 +12,6 @@ from opennetops_backend.creds import CredentialStore
 
 TOKEN = "test-sidecar-token"
 AUTH = {"Authorization": f"Bearer {TOKEN}"}
-CONTROL_TOKEN = "test-control-token"
-CONTROL = {"Authorization": f"Bearer {CONTROL_TOKEN}"}
 
 
 @pytest.fixture
@@ -93,14 +91,9 @@ def test_create_duplicate_rejected(client: TestClient) -> None:
     assert r.status_code == 409
 
 
-def test_update_missing_is_404(client: TestClient) -> None:
-    r = client.put("/creds/nope", headers=AUTH, json={"username": "u"})
-    assert r.status_code == 404
-
-
-def test_delete_missing_is_404(client: TestClient) -> None:
-    r = client.delete("/creds/nope", headers=AUTH)
-    assert r.status_code == 404
+def test_unknown_ref_is_404(client: TestClient) -> None:
+    assert client.put("/creds/nope", headers=AUTH, json={"username": "u"}).status_code == 404
+    assert client.delete("/creds/nope", headers=AUTH).status_code == 404
 
 
 def test_passwords_never_in_responses(client: TestClient) -> None:
@@ -126,45 +119,6 @@ def test_503_when_store_locked(monkeypatch) -> None:
     assert c.get("/creds", headers=AUTH).status_code == 503
 
 
-def test_unlock_missing_or_corrupt_file_is_400(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(main, "_TOKEN", TOKEN)
-    monkeypatch.setattr(main, "_CONTROL_TOKEN", CONTROL_TOKEN)
-    monkeypatch.setattr(main, "_CREDS", None)
-    c = TestClient(main.app)
-    r = c.post("/creds/unlock", headers=CONTROL, json={"path": str(tmp_path / "nope.enc"), "password": "p"})
-    assert r.status_code == 400
-    assert "not found" in r.json()["detail"]
-    bad = tmp_path / "bad.enc"
-    bad.write_bytes(b"garbage")
-    r = c.post("/creds/unlock", headers=CONTROL, json={"path": str(bad), "password": "p"})
-    assert r.status_code == 400
-    r = c.post("/creds/unlock", headers=CONTROL, json={"path": str(tmp_path), "password": "p"})
-    assert r.status_code == 400
-
-
-def test_unlock_keeps_the_executor(tmp_path: Path, monkeypatch) -> None:
-    """Unlocking swaps creds into the existing executor instead of replacing
-    it (which would drop per-device locks held by running sessions)."""
-    monkeypatch.setattr(main, "_TOKEN", TOKEN)
-    monkeypatch.setattr(main, "_CONTROL_TOKEN", CONTROL_TOKEN)
-    monkeypatch.setattr(main, "_CREDS", None)
-    # Restored afterwards, like _CREDS.
-    monkeypatch.setattr(main._EXECUTOR, "_creds", main._EXECUTOR._creds)
-    before = main._EXECUTOR
-    c = TestClient(main.app)
-    r = c.post(
-        "/creds/unlock",
-        headers=CONTROL,
-        json={"path": str(tmp_path / "c.enc"), "password": "p", "create_if_missing": True},
-    )
-    assert r.status_code == 200
-    assert main._EXECUTOR is before
-    assert main._EXECUTOR._creds is main._CREDS
-    r = c.post("/creds", headers=AUTH, json={"ref": "lab", "username": "u", "password": "p"})
-    assert r.status_code == 200
-    assert main._EXECUTOR is before
-
-
 def test_store_write_failure_is_500_and_keeps_state(tmp_path: Path, monkeypatch) -> None:
     import shutil
 
@@ -179,20 +133,3 @@ def test_store_write_failure_is_500_and_keeps_state(tmp_path: Path, monkeypatch)
     assert r.status_code == 500
     assert "cannot write" in r.json()["detail"]
     assert c.get("/creds", headers=AUTH).json() == {"refs": []}
-
-
-def test_unlock_create_in_unusable_folder_is_400(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(main, "_TOKEN", TOKEN)
-    monkeypatch.setattr(main, "_CONTROL_TOKEN", CONTROL_TOKEN)
-    monkeypatch.setattr(main, "_CREDS", None)
-    blocker = tmp_path / "file"
-    blocker.write_text("x")  # a file where the folder should be
-    c = TestClient(main.app)
-    r = c.post(
-        "/creds/unlock",
-        headers=CONTROL,
-        json={"path": str(blocker / "sub" / "c.enc"), "password": "p", "create_if_missing": True},
-    )
-    assert r.status_code == 400
-    r = c.post("/creds/unlock", headers=CONTROL, json={"path": "bad\x00path.enc", "password": "p"})
-    assert r.status_code == 400

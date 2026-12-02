@@ -1,42 +1,12 @@
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-export const THINKING_LEVELS: ThinkingLevel[] = [
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
+import type { ModelSettings } from "../src/types/api";
+import {
+  DEFAULT_MODEL,
+  THINKING_LEVELS,
+  type ModelOptionRecord,
+  type ThinkingLevel,
+} from "../src/lib/modelRecord";
 
-/** A model as persisted in settings.json. Everything else (limits, pricing)
- *  comes from the live OpenRouter catalog at runtime. */
-export interface ModelOptionRecord {
-  id: string;
-  name: string;
-  reasoning: boolean;
-  /** Accepts image input. */
-  vision: boolean;
-}
-
-export interface SettingsFile {
-  /** Stored as a full record (not just an id) so a model picked from the
-   *  catalog without starring it still resolves offline. */
-  selectedModel: ModelOptionRecord;
-  /** Starred models, pinned to the top of the picker in this order. */
-  favoriteModels: ModelOptionRecord[];
-  /** The user's preferred reasoning effort. The renderer clamps it to the
-   *  levels the selected model supports, so it survives model switches. */
-  thinkingLevel: ThinkingLevel;
-}
-
-/** Keep in sync with DEFAULT_MODEL in src/agent/models.ts. */
-export const DEFAULT_MODEL: ModelOptionRecord = {
-  id: "~openai/gpt-luna-latest",
-  name: "GPT Luna Latest",
-  reasoning: true,
-  vision: true,
-};
+export { DEFAULT_MODEL, THINKING_LEVELS };
 
 /** Aliases that stopped tracking their family, mapped to what replaced
  *  them. OpenAI's small models continued as the Luna line, so
@@ -151,7 +121,7 @@ export function isThinkingLevel(v: unknown): v is ThinkingLevel {
   return typeof v === "string" && (THINKING_LEVELS as string[]).includes(v);
 }
 
-/** Turn whatever is in settings.json into a valid SettingsFile, migrating the
+/** Turn whatever is in settings.json into a valid ModelSettings, migrating the
  *  pre-favorites shape ({ selectedModelId, customModels }) on the way: legacy
  *  custom models are appended to the default favorites, and a legacy selected
  *  id is resolved against them. A legacy id that isn't a custom was one of the
@@ -163,7 +133,7 @@ export function isThinkingLevel(v: unknown): v is ThinkingLevel {
 export function normalizeSettings(
   raw: unknown,
   defaults: SettingsDefaults = OPENROUTER_DEFAULTS,
-): SettingsFile {
+): ModelSettings {
   const s = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const legacyCustoms = parseModelOptions(s.customModels);
 

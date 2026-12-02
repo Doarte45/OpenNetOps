@@ -1,13 +1,18 @@
 import type { OnopsNode } from "./topologyStore";
 import type { TopologyWarning } from "../lib/sidecar";
+import { CONSOLE_ONLY_VENDORS, effectiveTransport, isAutomatable } from "../lib/hosts";
+
+/** Kinds that are usually not Devices at all (GNS3's built-ins). */
+const UNMANAGED_KINDS = ["switch", "hub", "cloud", "nat"];
 
 /** Derived operational-readiness state for a single device node, used to draw
- *  the badge on the canvas and the summary in the inspector. Merges local
- *  field checks (vendor / mgmt_ip / credential_ref) with structured warnings
- *  returned by the sidecar's /topology validation. */
+ *  the badge on the canvas and the summary in the inspector. Local field
+ *  checks (vendor / transport / mgmt_ip / credential_ref) own every problem
+ *  with one field; the sidecar's /topology warnings add the rest. */
 export type ReadinessStatus =
   | "ready"
-  | "fake"
+  | "simulated"
+  | "diagram_only"
   | "unconfigured"
   | "missing_vendor"
   | "missing_ip"
@@ -23,6 +28,10 @@ export interface Readiness {
   /** Human-readable reasons, ordered by severity. The first entry is what
    *  the badge tooltip shows. */
   reasons: string[];
+  /** The reasons that are problems to fix, for the inspector's issue count:
+   *  not a line that only describes a Ready, Simulated, diagram-only or
+   *  unmanaged one. */
+  issues: string[];
   /** Whether the executor could plausibly act on this device. */
   operable: boolean;
 }
@@ -39,6 +48,8 @@ const STATUS_FROM_CODE: Record<string, ReadinessStatus> = {
   missing_console: "missing_console",
   console_only_vendor: "missing_console",
   console_no_credential: "console_no_credential",
+  diagram_only: "diagram_only",
+  simulation_unsupported: "unsupported_vendor",
 };
 
 const STATUS_PRIORITY: ReadinessStatus[] = [
@@ -51,7 +62,8 @@ const STATUS_PRIORITY: ReadinessStatus[] = [
   "invalid_mgmt_port",
   "console_no_credential",
   "unconfigured",
-  "fake",
+  "diagram_only",
+  "simulated",
   "ready",
 ];
 
@@ -76,94 +88,116 @@ export function danglingCredentialMessage(ref: string): string {
  *  `knownRefs` is null while the vault is locked: then nothing is known. */
 export function hasDanglingCredential(node: OnopsNode, knownRefs: string[] | null): boolean {
   const ref = node.netops?.credential_ref;
-  return !!knownRefs && !!ref && node.netops?.vendor !== "fake" && !knownRefs.includes(ref);
+  return !!knownRefs && !!ref && !node.netops?.simulated && !knownRefs.includes(ref);
 }
 
+/** Backend codes the local checks above already cover, with wording written
+ *  for the inspector. Their backend message is left to the validation panel. */
+const LOCAL_CODES = new Set([
+  "missing_vendor",
+  "missing_mgmt_ip",
+  "missing_credential",
+  "missing_console",
+  "console_only_vendor",
+  "console_no_credential",
+  "diagram_only",
+]);
+
+/** States that are a description, not a problem to fix. */
+const NOT_ISSUES: (ReadinessStatus | undefined)[] = ["ready", "simulated", "diagram_only"];
+
+/** A backend message inside its own Device's inspector: without the
+ *  "Name: " prefix the sidecar adds for the agent and the validation panel. */
+function withoutNodeName(message: string, name: string): string {
+  if (!name || !message.startsWith(`${name}: `)) return message;
+  const rest = message.slice(name.length + 2);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+/** `warnings` should already be current for `node` (see currentWarnings). */
 export function deriveReadiness(
   node: OnopsNode,
   warnings: TopologyWarning[],
   knownRefs: string[] | null = null,
 ): Readiness {
-  // Backend warnings keyed to this node (by id or by name) come first because
-  // they reflect the executor's actual view of the topology.
-  const nodeWarnings = warnings.filter(
-    (w) => w.node_id === node.id || (w.node_name && w.node_name === node.name),
-  );
+  // Each reason with the status it accounts for (none: it informs only).
+  const found: { status?: ReadinessStatus; text: string; info?: boolean }[] = [];
+  const add = (status: ReadinessStatus | undefined, text: string, info = false) => {
+    if (!found.some((f) => f.text === text)) found.push({ status, text, info });
+  };
 
-  let status: ReadinessStatus = "ready";
-  const reasons: string[] = [];
-
-  // Local checks. These mirror what isConfigured() used to express, but with
-  // granular reasons so the inspector can list them.
   const netops = node.netops;
-  if (!netops || !netops.vendor) {
-    status = "unconfigured";
-    reasons.push("No vendor selected — open the inspector to configure.");
-  } else if (netops.vendor === "fake") {
-    status = "fake";
-    reasons.push("Commands are answered locally — no SSH or credentials needed.");
-  } else if ((netops.transport ?? "ssh") === "console") {
-    // Console: no management IP needed, and the credential is optional (the
-    // console may not ask for a login); the backend flags it as info.
-    if (!netops.console_host || !netops.console_port) {
-      status = pickWorst(status, "missing_console");
-      reasons.push("Missing console host or port — commands cannot connect.");
+  const vendor = netops?.vendor ?? "";
+  if (!netops || !vendor) {
+    if (UNMANAGED_KINDS.includes(node.kind)) {
+      add("unconfigured", "Unmanaged — it joins everything linked to it. Pick an OS only if it is a managed device.", true);
+    } else {
+      add("unconfigured", "No vendor selected — open the inspector to configure.");
     }
-    if (!netops.credential_ref && consoleLoginRequired(netops.vendor)) {
-      status = pickWorst(status, "missing_credential");
-      reasons.push("No credential — this OS always asks for a login on the console. Pick one below.");
-    } else if (!netops.credential_ref && netops.vendor !== "vpcs") {
-      status = pickWorst(status, "console_no_credential");
-      reasons.push(
-        "No credential — fine if the console needs no login, otherwise pick one below.",
-      );
-    }
+  } else if (netops.simulated) {
+    add("simulated", "Simulated — the Simulator answers its commands, so no address or credential is needed.");
+  } else if (!isAutomatable(vendor)) {
+    // Not a problem to fix: the OS can't be automated yet, so there is
+    // nothing to connect to (the backend's diagram_only info says the same).
+    add("diagram_only", "Diagram only — commands can't be run on this OS yet.");
   } else {
-    if (!netops.mgmt_ip) {
-      status = pickWorst(status, "missing_ip");
-      reasons.push("Missing management IP — commands cannot connect.");
-    }
-    if (!netops.credential_ref) {
-      status = pickWorst(status, "missing_credential");
-      reasons.push("No credential reference selected.");
+    const credential = netops.credential_ref?.trim();
+    if (effectiveTransport(netops) === "console") {
+      // No management IP needed, and the credential is optional (the console
+      // may not ask for a login); the backend flags it as info.
+      if (!netops.console_host?.trim() || !netops.console_port) {
+        add("missing_console", "Missing console host or port — commands cannot connect.");
+      }
+      if (!credential && consoleLoginRequired(vendor)) {
+        add("missing_credential", "No credential — this OS always asks for a login on the console. Pick one below.");
+      } else if (!credential && !CONSOLE_ONLY_VENDORS.includes(vendor)) {
+        add("console_no_credential", "No credential — fine if the console needs no login, otherwise pick one below.");
+      }
+    } else if (CONSOLE_ONLY_VENDORS.includes(vendor)) {
+      add("missing_console", "This OS has no SSH server — set Connect via to Console.");
+    } else {
+      if (!netops.mgmt_ip?.trim()) add("missing_ip", "Missing management IP — commands cannot connect.");
+      if (!credential) add("missing_credential", "No credential selected — pick one below.");
     }
   }
 
   if (hasDanglingCredential(node, knownRefs)) {
-    status = pickWorst(status, "missing_credential");
-    reasons.push(danglingCredentialMessage(node.netops!.credential_ref!));
+    add("missing_credential", danglingCredentialMessage(netops!.credential_ref!));
   }
 
-  for (const w of nodeWarnings) {
-    // Covered by the local check above, with wording for the inspector.
-    if (w.code === "console_no_credential") continue;
-    if (w.code === "missing_credential" && (netops?.transport ?? "ssh") === "console") continue;
-    const mapped = STATUS_FROM_CODE[w.code];
-    if (mapped) status = pickWorst(status, mapped);
-    // Skip duplicate "missing X" messages between local + backend.
-    if (!reasons.includes(w.message)) reasons.push(w.message);
+  // The backend's warnings about this Device that the checks above can't
+  // make: those that span Devices (a duplicate name) or need its tables.
+  for (const w of warnings) {
+    if (w.node_id !== node.id && !(w.node_name && w.node_name === node.name)) continue;
+    if (LOCAL_CODES.has(w.code)) continue;
+    add(STATUS_FROM_CODE[w.code], withoutNodeName(w.message, node.name));
   }
 
-  // Ready trumps reasons only when the list is empty.
-  if (status === "ready" && reasons.length === 0) {
-    reasons.push("Ready — vendor and credentials configured.");
-  }
+  // Worst first, so the first reason explains the pill.
+  const rank = (s?: ReadinessStatus) => (s ? STATUS_PRIORITY.indexOf(s) : STATUS_PRIORITY.length);
+  found.sort((a, b) => rank(a.status) - rank(b.status));
+  const status = found.reduce<ReadinessStatus>((worst, f) => (f.status ? pickWorst(worst, f.status) : worst), "ready");
+  const reasons = found.map((f) => f.text);
+  const issues = found.filter((f) => !f.info && !NOT_ISSUES.includes(f.status)).map((f) => f.text);
+  if (reasons.length === 0) reasons.push("Ready — vendor and credentials configured.");
 
   const operable =
     status === "ready" ||
-    status === "fake" ||
+    status === "simulated" ||
     status === "invalid_mgmt_port" ||
     status === "console_no_credential";
 
-  return { status, reasons, operable };
+  return { status, reasons, issues, operable };
 }
 
 export function statusLabel(status: ReadinessStatus): string {
   switch (status) {
     case "ready":
       return "Ready";
-    case "fake":
+    case "simulated":
       return "Simulated";
+    case "diagram_only":
+      return "Diagram only";
     case "unconfigured":
       return "Unconfigured";
     case "missing_vendor":

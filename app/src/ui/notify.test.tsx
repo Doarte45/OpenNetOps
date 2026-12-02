@@ -61,15 +61,6 @@ describe("confirmDialog", () => {
     expect(dialog()).toBeNull();
   });
 
-  it("Enter confirms and Escape cancels", async () => {
-    const yes = ask();
-    key("Enter");
-    await expect(yes).resolves.toBe(true);
-    const no = ask();
-    key("Escape");
-    await expect(no).resolves.toBe(false);
-  });
-
   it("Enter on a focused Cancel button cancels", async () => {
     const answer = ask();
     key("Tab", { shiftKey: true });

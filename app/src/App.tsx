@@ -17,7 +17,6 @@ import type { ApprovalDecision, ApprovalRequest, TopologyView } from "./agent/to
 import { NodePalette } from "./editor/NodePalette";
 import { Canvas } from "./editor/Canvas";
 import { CanvasToolbar } from "./editor/CanvasToolbar";
-import { FileMenu } from "./editor/FileMenu";
 import { Gns3Modal } from "./gns3/Gns3Modal";
 import { useGns3, useGns3Sync } from "./gns3/gns3Store";
 import {
@@ -35,12 +34,15 @@ import {
 } from "./gns3/templateDefaults";
 import type { Gns3Project } from "./types/api";
 import { Inspector } from "./editor/Inspector";
+import { useBackendWarnings } from "./editor/backendWarnings";
+import { effectiveTransport } from "./lib/hosts";
 import { useIssueCount, ValidationPanel } from "./editor/ValidationPanel";
 import { ActivityBar, PanelHeader, SIDE_VIEW_LABELS, SIDE_VIEWS, type SideView } from "./editor/ActivityBar";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { BrandMark } from "./ui/BrandMark";
 import { notify, notifyError } from "./ui/notify";
-import { AGENT_BUSY_MESSAGE, confirmDiscard, confirmStopRun as askStopRun } from "./appPrompts";
+import { AGENT_BUSY_MESSAGE, confirmCloseTerminals, confirmDiscard, confirmStopRun as askStopRun } from "./appPrompts";
+import { AppTerminalDock, toggleTerminal } from "./AppTerminalDock";
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { StatePanel } from "./stateCheck/StatePanel";
 import { resetStateCheck, useStateCheck } from "./stateCheck/stateCheckStore";
@@ -50,6 +52,7 @@ import { createOperationRunner } from "./agent/operationRunner";
 import { CommandPalette, type Command } from "./editor/CommandPalette";
 import { MenuButton, type MenuItem } from "./editor/MenuButton";
 import { HelpOverlay } from "./editor/HelpOverlay";
+import { saveSimConfig } from "./editor/simConfig";
 import { MOD } from "./editor/shortcuts";
 import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
@@ -57,8 +60,11 @@ import { removeSelectionAfter } from "./editor/removeSelection";
 import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
-import { conversationOf, withSystemOf } from "./agent/transcript";
-import { IconDocument, IconLock, IconPanelLeft, IconPanelRight, IconPlus, IconSearch, IconUnlock } from "./ui/icons";
+import { conversationOf, messageText, withSystemOf } from "./agent/transcript";
+import { IconDocument, IconPlus, IconSearch } from "./ui/icons";
+import { ToolbarActions } from "./ToolbarActions";
+import { cycleThemePreference } from "./theme/theme";
+import { useStoredState } from "./ui/useStoredState";
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -76,18 +82,7 @@ interface PendingUnlock {
  *  label operation-history records. Returns a generic fallback if none. */
 function latestUserText(messages: unknown[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i];
-    if (!m || typeof m !== "object") continue;
-    const msg = m as { role?: unknown; content?: unknown };
-    if (msg.role !== "user" || !Array.isArray(msg.content)) continue;
-    const text = msg.content
-      .filter(
-        (c): c is { type: string; text?: string } =>
-          !!c && typeof c === "object" && (c as { type?: unknown }).type === "text",
-      )
-      .map((c) => c.text ?? "")
-      .join("")
-      .trim();
+    const text = messageText(messages[i], "user");
     if (text) return text.length > 120 ? `${text.slice(0, 120)}…` : text;
   }
   return "Agent run_commands";
@@ -123,23 +118,12 @@ export function App() {
   // the freshly-mutated agent.state.messages (pi-agent-core's setter does
   // not emit subscriber events on assignment).
   const [transcriptTick, setTranscriptTick] = useState(0);
-  const [showInterfaceLabels, setShowInterfaceLabels] = useState<boolean>(() => {
-    const stored = localStorage.getItem("opennetops.showInterfaceLabels");
-    return stored === null ? true : stored === "true";
-  });
+  const [showInterfaceLabels, setShowInterfaceLabels] = useStoredState("showInterfaceLabels", true);
 
   // ---- side panel: one view at a time, chosen from the activity bar ----
-  const [sideView, setSideView] = useState<SideView>(() => {
-    const v = localStorage.getItem("opennetops.sideView");
-    return SIDE_VIEWS.includes(v as SideView) ? (v as SideView) : "threads";
-  });
-  const [panelOpen, setPanelOpen] = useState<boolean>(
-    () => localStorage.getItem("opennetops.panelOpen") !== "false",
-  );
-  const [panelWidth, setPanelWidth] = useState<number>(() => {
-    const v = Number(localStorage.getItem("opennetops.panelWidth"));
-    return Number.isFinite(v) && v > 0 ? v : 260;
-  });
+  const [sideView, setSideView] = useStoredState<SideView>("sideView", "threads", SIDE_VIEWS);
+  const [panelOpen, setPanelOpen] = useStoredState("panelOpen", true);
+  const [panelWidth, setPanelWidth] = useStoredState("panelWidth", 260);
   // VS Code behaviour: clicking the open view's icon hides the panel; any
   // other icon switches to it (opening the panel if hidden).
   const sideViewRef = useRef(sideView);
@@ -153,12 +137,12 @@ export function App() {
       setSideView(view);
       setPanelOpen(true);
     }
-  }, []);
+  }, [setPanelOpen, setSideView]);
   const showSideView = useCallback((view: SideView) => {
     setSideView(view);
     setPanelOpen(true);
-  }, []);
-  const togglePanel = useCallback(() => setPanelOpen((v) => !v), []);
+  }, [setPanelOpen, setSideView]);
+  const togglePanel = useCallback(() => setPanelOpen((v) => !v), [setPanelOpen]);
   // The lens dock's timestamp and the agent's check_state card ask for the
   // State panel.
   const loadSeq = useTopology((s) => s.loadSeq);
@@ -177,32 +161,11 @@ export function App() {
   // The right column (inspector + agent chat) can be hidden too, like VS
   // Code's secondary sidebar. It stays mounted while hidden so a running
   // turn, queued messages and the composer draft survive.
-  const [agentPanelOpen, setAgentPanelOpen] = useState<boolean>(
-    () => localStorage.getItem("opennetops.agentPanelOpen") !== "false",
-  );
-  const toggleAgentPanel = useCallback(() => setAgentPanelOpen((v) => !v), []);
+  const [agentPanelOpen, setAgentPanelOpen] = useStoredState("agentPanelOpen", true);
+  const toggleAgentPanel = useCallback(() => setAgentPanelOpen((v) => !v), [setAgentPanelOpen]);
 
-  const [rightWidth, setRightWidth] = useState<number>(() => {
-    const v = Number(localStorage.getItem("opennetops.rightWidth"));
-    return Number.isFinite(v) && v > 0 ? v : 420;
-  });
+  const [rightWidth, setRightWidth] = useStoredState("rightWidth", 420);
   const workspaceRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    localStorage.setItem("opennetops.sideView", sideView);
-  }, [sideView]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.panelOpen", String(panelOpen));
-  }, [panelOpen]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.panelWidth", String(panelWidth));
-  }, [panelWidth]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.agentPanelOpen", String(agentPanelOpen));
-  }, [agentPanelOpen]);
-  useEffect(() => {
-    localStorage.setItem("opennetops.rightWidth", String(rightWidth));
-  }, [rightWidth]);
 
   const startColResize = useCallback(
     (side: "panel" | "right") => (e: React.MouseEvent) => {
@@ -232,7 +195,7 @@ export function App() {
       window.addEventListener("mousemove", onMove);
       window.addEventListener("mouseup", onUp);
     },
-    [],
+    [setPanelWidth, setRightWidth],
   );
 
   // ---- topology (from Zustand) ----
@@ -247,7 +210,7 @@ export function App() {
   const toJSON = useTopology((s) => s.toJSON);
   const setFilePath = useTopology((s) => s.setFilePath);
   const markClean = useTopology((s) => s.markClean);
-  const setBackendWarnings = useTopology((s) => s.setBackendWarnings);
+  const setBackendWarnings = useBackendWarnings((s) => s.setWarnings);
   const tGns3Link = useTopology((s) => s.gns3Link);
   useGns3Sync(sidecar, tGns3Link);
   useEffect(() => installGns3Sync(), []);
@@ -257,9 +220,7 @@ export function App() {
   // Build the TopologyView the agent sees from the same store, derived.
   const topologyView: TopologyView = useMemo(() => {
     const nameById = new Map(tNodes.map((n) => [n.id, n.name]));
-    const isDeviceById = new Map(
-      tNodes.map((n) => [n.id, !!n.netops?.vendor] as const),
-    );
+    const isDeviceById = new Map(tNodes.map((n) => [n.id, !!n.netops?.vendor] as const));
     const selectedDevices = tSelection
       .filter((s) => s.kind === "node" && isDeviceById.get(s.id) === true)
       .map((s) => nameById.get(s.id))
@@ -272,7 +233,8 @@ export function App() {
           vendor: n.netops!.vendor,
           mgmt_ip: n.netops!.mgmt_ip,
           tags: n.netops!.tags ?? [],
-          transport: n.netops!.transport ?? "ssh",
+          transport: effectiveTransport(n.netops!),
+          ...(n.netops!.simulated ? { simulated: true as const } : {}),
           gns3_status: n.gns3 && gns3Live ? gns3StatusMap[n.gns3.node_id] ?? null : undefined,
         })),
       links: tLinks
@@ -294,19 +256,20 @@ export function App() {
   const topologyViewRef = useRef<TopologyView>(topologyView);
   topologyViewRef.current = topologyView;
 
+  /** Vendor ids for the inspector; a failure is retried after a sidecar restart. */
+  const loadVendors = (client: SidecarClient) =>
+    void client
+      .vendors()
+      .then(({ vendors }) => setVendors(vendors))
+      .catch(() => {});
+
   // ---- bring up sidecar on mount ----
   useEffect(() => {
     (async () => {
       try {
-        const info = await window.api.getSidecar();
-        const client = new SidecarClient(info);
+        const client = new SidecarClient(await window.api.getSidecar());
         setSidecar(client);
-        try {
-          const { vendors } = await client.vendors();
-          setVendors(vendors);
-        } catch {
-          /* retried after a sidecar restart */
-        }
+        loadVendors(client);
       } catch (e) {
         setSidecarErr(e instanceof Error ? e.message : String(e));
       }
@@ -396,6 +359,7 @@ export function App() {
             },
             setRuntimeStatus: (device, status) => useRuntimeStatus.getState().setStatus(device, status),
             recordOperation,
+            saveSimConfig,
           })
         : null,
     [sidecar, requestApproval, requestUnlock],
@@ -573,42 +537,6 @@ export function App() {
     const sessionId = activeSessionId;
     const sc = sidecar;
 
-    const countUserTextMessages = (messages: unknown[]): number => {
-      let n = 0;
-      for (const m of messages) {
-        if (!m || typeof m !== "object") continue;
-        const msg = m as { role?: unknown; content?: unknown };
-        if (msg.role !== "user" || !Array.isArray(msg.content)) continue;
-        const hasText = msg.content.some(
-          (c) =>
-            !!c &&
-            typeof c === "object" &&
-            (c as { type?: unknown }).type === "text" &&
-            typeof (c as { text?: unknown }).text === "string" &&
-            ((c as { text: string }).text.trim().length > 0),
-        );
-        if (hasText) n++;
-      }
-      return n;
-    };
-
-    const hasAssistantText = (messages: unknown[]): boolean => {
-      for (const m of messages) {
-        if (!m || typeof m !== "object") continue;
-        const msg = m as { role?: unknown; content?: unknown };
-        if (msg.role !== "assistant" || !Array.isArray(msg.content)) continue;
-        const hit = msg.content.some(
-          (c) =>
-            !!c &&
-            typeof c === "object" &&
-            (c as { type?: unknown }).type === "text" &&
-            typeof (c as { text?: unknown }).text === "string" &&
-            ((c as { text: string }).text.trim().length > 0),
-        );
-        if (hit) return true;
-      }
-      return false;
-    };
 
     const runTitleGeneration = async (messagesSnapshot: unknown[]) => {
       if (titleInFlightRef.current.has(sessionId)) return;
@@ -626,16 +554,16 @@ export function App() {
       }
     };
 
-    const maybeScheduleTitle = (messagesSnapshot: unknown[]) => {
-      const current = useChatSessions
-        .getState()
-        .sessions.find((s) => s.id === sessionId);
-      if (!current || current.titleGenerated === true) return;
-      if (titleInFlightRef.current.has(sessionId)) return;
-      if (agent.state.isStreaming) return;
+    /** Not titled yet, not being titled, and the agent is idle. */
+    const titleDue = () => {
+      const current = useChatSessions.getState().sessions.find((s) => s.id === sessionId);
+      return !!current && !current.titleGenerated && !titleInFlightRef.current.has(sessionId) && !agent.state.isStreaming;
+    };
 
-      const userTurns = countUserTextMessages(messagesSnapshot);
-      const completedExchange = userTurns >= 1 && hasAssistantText(messagesSnapshot);
+    const maybeScheduleTitle = (messagesSnapshot: unknown[]) => {
+      if (!titleDue()) return;
+      const userTurns = messagesSnapshot.filter((m) => messageText(m, "user")).length;
+      const completedExchange = userTurns >= 1 && messagesSnapshot.some((m) => messageText(m, "assistant"));
 
       if (userTurns >= TITLE_TURN_THRESHOLD && completedExchange) {
         if (idleTimer) {
@@ -650,16 +578,8 @@ export function App() {
         if (idleTimer) clearTimeout(idleTimer);
         idleTimer = setTimeout(() => {
           idleTimer = null;
-          // Re-check inside the timer — state may have changed (streaming
-          // started again, title already generated, etc.).
-          const live = useChatSessions
-            .getState()
-            .sessions.find((s) => s.id === sessionId);
-          if (!live || live.titleGenerated === true) return;
-          if (agent.state.isStreaming) return;
-          if (titleInFlightRef.current.has(sessionId)) return;
-          const liveMessages = conversationOf(agent.state.messages ?? []);
-          void runTitleGeneration(liveMessages);
+          // Re-check: streaming may have started again, or a title landed.
+          if (titleDue()) void runTitleGeneration(conversationOf(agent.state.messages ?? []));
         }, TITLE_IDLE_MS);
       }
     };
@@ -698,7 +618,7 @@ export function App() {
   const needsApproval = pendingApproval !== null;
   useEffect(() => {
     if (needsApproval) setAgentPanelOpen(true);
-  }, [needsApproval]);
+  }, [needsApproval, setAgentPanelOpen]);
   const issues = useIssueCount();
   useEffect(() => {
     if (!agent) return;
@@ -742,6 +662,11 @@ export function App() {
     pendingUnlockRef.current?.settle(false);
   }, [cancelApprovals]);
 
+  /** Ask before leaving the open topology: stop a live run, discard edits. */
+  async function canLeaveDocument(): Promise<boolean> {
+    return (await confirmStopRun()) && (await confirmCloseTerminals()) && (await confirmDiscard(tDirty));
+  }
+
   async function onNewThread() {
     if (!(await confirmStopRun())) return;
     stopRun();
@@ -764,7 +689,7 @@ export function App() {
     // A running agent reads whatever topology is on the canvas, so it must
     // not outlive a switch to another file.
     if (!(await confirmStopRun())) return;
-    if (!(await confirmDiscard(tDirty, "Discard unsaved changes to this topology?"))) return;
+    if (!(await confirmCloseTerminals()) || !(await confirmDiscard(tDirty, "Discard unsaved changes to this topology?"))) return;
     stopRun();
     try {
       const file = await window.api.openTopologyPath(session.topologyPath);
@@ -785,21 +710,19 @@ export function App() {
     if (!sidecar) return;
     const handle = setTimeout(() => {
       const doc = toJSON();
+      const pushedNodes = useTopology.getState().nodes;
       const serialized = JSON.stringify(doc);
       if (serialized === lastPushedRef.current) return;
-      // Recorded only once the push lands, so a failed push (sidecar still
-      // starting, a transient error) is retried on the next change instead
-      // of being deduplicated away. A response that arrives after a newer
-      // push started, or from a sidecar that has since been replaced, is
-      // ignored (it would mark the new sidecar as up to date, or show stale
-      // warnings).
+      // Recorded only once the push lands, so a failed push is retried on the
+      // next change. A response overtaken by a newer push or a replaced sidecar
+      // is ignored. Warnings are kept with the nodes they were computed for.
       const seq = ++pushSeqRef.current;
       sidecar
         .setTopology(doc)
         .then((res) => {
           if (seq !== pushSeqRef.current) return;
           lastPushedRef.current = serialized;
-          setBackendWarnings(res.warnings ?? []);
+          setBackendWarnings(res.warnings ?? [], pushedNodes);
         })
         .catch((e) => console.warn("setTopology failed:", e));
     }, 300);
@@ -820,10 +743,7 @@ export function App() {
       setSidecarDown(false);
       lastPushedRef.current = "";
       pushSeqRef.current += 1; // drop responses from the dead sidecar
-      client
-        .vendors()
-        .then(({ vendors }) => setVendors(vendors))
-        .catch(() => {});
+      loadVendors(client);
       // The credential store lived in the dead sidecar's memory, so it is
       // locked again. An open unlock modal holds the dead client — cancel it;
       // the awaiting caller gets a graceful "declined" result.
@@ -853,8 +773,7 @@ export function App() {
 
   // ---- file menu actions ----
   async function onOpen() {
-    if (!(await confirmStopRun())) return;
-    if (!(await confirmDiscard(tDirty))) return;
+    if (!(await canLeaveDocument())) return;
     const file = await window.api.openTopologyFile();
     if (!file) return;
     stopRun();
@@ -879,8 +798,7 @@ export function App() {
    *  stays linked to the GNS3 project. */
   async function openGns3Project(project: Gns3Project): Promise<void> {
     if (!sidecar) throw new Error("The sidecar is not running yet.");
-    if (!(await confirmStopRun())) return;
-    if (!(await confirmDiscard(tDirty))) return;
+    if (!(await canLeaveDocument())) return;
     const defaults = loadTemplateDefaults();
     const doc = await sidecar.gns3Import(project.project_id, vendorOverrides(defaults));
     applyCredentialDefaults(doc, defaults);
@@ -894,8 +812,7 @@ export function App() {
     setGns3ModalOpen(false);
   }
   async function onOpenExample() {
-    if (!(await confirmStopRun())) return;
-    if (!(await confirmDiscard(tDirty))) return;
+    if (!(await canLeaveDocument())) return;
     stopRun();
     try {
       const file = await window.api.openExampleTopology();
@@ -906,16 +823,17 @@ export function App() {
       notifyError(`Failed to open the example topology: ${e}`);
     }
   }
-  async function onSave(): Promise<boolean> {
+  /** Save (or Save As); false when cancelled or failed. */
+  async function save(asNew = false): Promise<boolean> {
     try {
-      const saved = await window.api.saveTopology(toJSON(), `${tName}.onops`);
-      if (!saved) return false; // user cancelled the first-time dialog
+      const write = asNew ? window.api.saveTopologyAs : window.api.saveTopology;
+      const saved = await write(toJSON(), `${tName}.onops`);
+      if (!saved) return false; // the user cancelled the dialog
       const wasEphemeral = tFilePath === null;
       setFilePath(saved);
       markClean();
-      // If we just promoted an unsaved project to a real file, attach the
-      // active (ephemeral) chat and any in-memory operation records to it so
-      // they survive a restart.
+      // An unsaved project just became a file: attach the active (ephemeral)
+      // chat and in-memory operation records to it so they survive a restart.
       if (wasEphemeral) {
         await rebindEphemeralToPath(saved);
         await rebindOperationsToPath(saved);
@@ -926,24 +844,10 @@ export function App() {
       return false;
     }
   }
-  async function onSaveAs() {
-    try {
-      const saved = await window.api.saveTopologyAs(toJSON(), `${tName}.onops`);
-      if (!saved) return;
-      const wasEphemeral = tFilePath === null;
-      setFilePath(saved);
-      markClean();
-      if (wasEphemeral) {
-        await rebindEphemeralToPath(saved);
-        await rebindOperationsToPath(saved);
-      }
-    } catch (e) {
-      notifyError(`Failed to save: ${e}`);
-    }
-  }
+  const onSave = () => save();
+  const onSaveAs = () => save(true);
   async function onNew() {
-    if (!(await confirmStopRun())) return;
-    if (!(await confirmDiscard(tDirty))) return;
+    if (!(await canLeaveDocument())) return;
     stopRun();
     window.api.resetTopologyPath();
     newProject();
@@ -1063,7 +967,7 @@ export function App() {
       run: () =>
         void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))),
     },
-    { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, run: () => void onSave() },
+    { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, disabled: !(tDirty || !tFilePath), run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
     { id: "edit.undo", group: "Edit", title: "Undo", shortcut: `${MOD}+Z`, run: () => useTopology.getState().undo() },
     { id: "edit.redo", group: "Edit", title: "Redo", shortcut: `${MOD}+Shift+Z`, run: () => useTopology.getState().redo() },
@@ -1083,10 +987,12 @@ export function App() {
     { id: "tool.link", group: "Tools", title: "Link tool", shortcut: "6 / L", run: () => useTopology.getState().setToolMode("link") },
     { id: "view.panel", group: "View", title: "Toggle side panel", shortcut: `${MOD}+B`, run: togglePanel },
     { id: "view.agent", group: "View", title: "Toggle agent panel", shortcut: `${MOD}+Alt+B`, run: toggleAgentPanel },
+    { id: "view.terminal", group: "View", title: "Toggle terminal", shortcut: `${MOD}+J`, run: toggleTerminal },
     { id: "view.threads", group: "View", title: "Show threads", run: () => showSideView("threads") },
     { id: "view.devices", group: "View", title: "Show devices", run: () => showSideView("devices") },
     { id: "view.issues", group: "View", title: "Show issues", run: () => showSideView("issues") },
     { id: "view.operations", group: "View", title: "Show operation history", run: () => showSideView("operations") },
+    { id: "view.theme", group: "View", title: "Switch theme (system / light / dark)", run: cycleThemePreference },
     { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
     { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
     { id: "creds.manage", group: "Credentials", title: "Manage credentials…", run: () => void openCredentialManager() },
@@ -1113,16 +1019,7 @@ export function App() {
           <div className="brand" title="OpenNetOps">
             <BrandMark />
           </div>
-          <FileMenu
-            canSave={tDirty || !tFilePath}
-            onNew={onNew}
-            onOpen={() => void onOpen()}
-            onOpenExample={() => void onOpenExample()}
-            onOpenGns3={onOpenGns3}
-            onSave={() => void onSave()}
-            onSaveAs={() => void onSaveAs()}
-            onOpenCredentialManager={() => void openCredentialManager()}
-          />
+          <MenuButton label="File" items={menuItems(["File", "Credentials"])} />
           <MenuButton label="Edit" items={menuItems(["Edit"])} />
           <MenuButton label="View" items={menuItems(["View", "Canvas"])} />
           <MenuButton
@@ -1146,54 +1043,25 @@ export function App() {
         <button
           className="command-search"
           title={`Search commands (${MOD}+K)`}
-          onClick={() => {
-            setHelpOpen(false);
-            setPaletteOpen(true);
-          }}
+          onClick={() => { setHelpOpen(false); setPaletteOpen(true); }}
         >
           <IconSearch size={13} />
           <span className="command-search-label">Search commands</span>
           <span className="kbd">{MOD}+K</span>
         </button>
-        <div className="toolbar-right">
-          <button
-            className={`toolbar-btn cred-lock${credsUnlocked ? " unlocked" : " locked"}`}
-            title={
-              credsUnlocked
-                ? `Credential vault unlocked — ${credentialRefs.length} credential${credentialRefs.length === 1 ? "" : "s"} available to the agent`
-                : "Credential vault locked — unlock it so the agent can reach real (SSH) devices"
-            }
-            onClick={() => void (credsUnlocked ? openCredentialManager() : requestUnlock())}
-          >
-            {credsUnlocked ? <IconUnlock size={14} /> : <IconLock size={14} />}
-            <span>{credsUnlocked ? "Credentials unlocked" : "Credentials locked"}</span>
-          </button>
-          <span className="toolbar-divider" />
-          <button
-            className={`toolbar-icon-btn${panelOpen ? " active" : ""}`}
-            title={`${panelOpen ? "Hide" : "Show"} side panel (${MOD}+B)`}
-            aria-label="Toggle side panel"
-            aria-pressed={panelOpen}
-            onClick={togglePanel}
-          >
-            <IconPanelLeft filled={panelOpen} />
-          </button>
-          <button
-            className={`toolbar-icon-btn${agentPanelOpen ? " active" : ""}`}
-            title={`${agentPanelOpen ? "Hide" : "Show"} agent panel (${MOD}+Alt+B)`}
-            aria-label="Toggle agent panel"
-            aria-pressed={agentPanelOpen}
-            onClick={toggleAgentPanel}
-          >
-            <IconPanelRight filled={agentPanelOpen} />
-            {!agentPanelOpen && agentRunning && <span className="agent-panel-toggle-dot" />}
-          </button>
-        </div>
+        <ToolbarActions
+          vaultUnlocked={credsUnlocked}
+          credentialCount={credentialRefs.length}
+          onVaultClick={() => void (credsUnlocked ? openCredentialManager() : requestUnlock())}
+          panelOpen={panelOpen}
+          onTogglePanel={togglePanel}
+          agentPanelOpen={agentPanelOpen}
+          onToggleAgentPanel={toggleAgentPanel}
+          agentRunning={agentRunning}
+        />
       </div>
 
-      {paletteOpen && (
-        <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />
-      )}
+      {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
       {helpOpen && <HelpOverlay onClose={() => setHelpOpen(false)} />}
 
       {gns3ModalOpen && (
@@ -1309,11 +1177,7 @@ export function App() {
         <ErrorBoundary name="Canvas" fallbackClassName="canvas-host">
         <CanvasToolbar />
         <Canvas
-          onToggleInterfaceLabels={() => {
-            const next = !showInterfaceLabels;
-            setShowInterfaceLabels(next);
-            localStorage.setItem("opennetops.showInterfaceLabels", String(next));
-          }}
+          onToggleInterfaceLabels={() => setShowInterfaceLabels((v) => !v)}
           rightInset={tSelection.length > 0 ? INSPECTOR_WIDTH + 24 : 0}
           onOpenExample={() => void onOpenExample()}
           onOpen={() => void onOpen()}
@@ -1370,6 +1234,7 @@ export function App() {
           </aside>
         )}
         </div>
+        <AppTerminalDock sidecar={sidecar} requestUnlock={requestUnlock} onCredentialsChanged={setCredentialRefs} />
         </div>
         {agentPanelOpen && (
           <div className="col-resizer" onMouseDown={startColResize("right")} />

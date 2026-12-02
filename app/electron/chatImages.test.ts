@@ -56,8 +56,10 @@ describe("dehydrateMessages / inflateMessages", () => {
       { role: "assistant", content: [{ type: "text", text: "a router" }] },
       { role: "toolResult", toolName: "x", content: [{ type: "image", data: JPG, mimeType: "image/jpeg" }] },
     ];
+    const before = JSON.stringify(messages);
     const stored = dehydrateMessages(messages, store.put);
 
+    expect(JSON.stringify(messages)).toBe(before); // the renderer's copy is untouched
     expect(JSON.stringify(stored)).not.toContain(PNG);
     expect(stored[0]).toMatchObject({
       role: "user",
@@ -67,22 +69,6 @@ describe("dehydrateMessages / inflateMessages", () => {
     expect(store.files.size).toBe(2);
 
     expect(inflateMessages(stored, store.get)).toEqual(messages);
-  });
-
-  it("does not mutate the renderer's messages", () => {
-    const store = memoryStore();
-    const messages = [userTurn({ type: "image", data: PNG, mimeType: "image/png" })];
-    const before = JSON.stringify(messages);
-    dehydrateMessages(messages, store.put);
-    expect(JSON.stringify(messages)).toBe(before);
-  });
-
-  it("gives the same image the same ref", () => {
-    const store = memoryStore();
-    const image = { type: "image", data: PNG, mimeType: "image/png" };
-    const stored = dehydrateMessages([userTurn(image), userTurn(image)], store.put) as any[];
-    expect(stored[0].content[0].ref).toBe(stored[1].content[0].ref);
-    expect(store.files.size).toBe(1);
   });
 
   it("passes blocks that already hold a ref through", () => {

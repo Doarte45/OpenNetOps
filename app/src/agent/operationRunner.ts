@@ -12,6 +12,8 @@
 import type { Batch, BatchResult, SidecarClient } from "../lib/sidecar";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 import type { RuntimeStatus } from "./runtimeStatusStore";
+import { isAutomatable } from "../lib/hosts";
+import { useSimPath, type SimPath } from "../lib/simPath";
 import {
   deriveStatus,
   type OperationRecord,
@@ -26,12 +28,23 @@ export interface OperationRunnerPorts {
   requestUnlock: (context: string) => Promise<boolean>;
   isVaultUnlocked: () => boolean;
   /** The Devices of the open Topology (name + Vendor), read fresh per run. */
-  getDevices: () => { name: string; vendor: string }[];
+  getDevices: () => RunnerDevice[];
   /** The open document: its file path (null while unsaved) and its load
    *  sequence, which changes whenever another document is opened. */
   getDocument: () => { filePath: string | null; loadSeq: number };
   setRuntimeStatus: (device: string, status: RuntimeStatus) => void;
   recordOperation: (input: RecordOperationInput) => OperationRecord;
+  /** Store a Simulated device's configuration on its Node after a commit. */
+  saveSimConfig?: (device: string, config: string[]) => void;
+  /** Draw a simulated ping/traceroute's path on the canvas (default: the
+   *  shared path the canvas shows). */
+  showSimPath?: (path: SimPath) => void;
+}
+
+export interface RunnerDevice {
+  name: string;
+  vendor: string;
+  simulated?: boolean;
 }
 
 export interface OperationRequest {
@@ -85,17 +98,26 @@ export const REJECTED_COMMANDS_TEXT = "User rejected the config batch. No comman
 /** Names of Batch targets that are not Simulated devices and therefore need
  *  the Vault. Matching is case-insensitive; unknown device names count as
  *  real (conservative — the backend rejects them anyway). */
-export function realDeviceTargets(
+export function realDeviceTargets(batches: Pick<Batch, "device">[], devices: RunnerDevice[]): string[] {
+  const byName = new Map(devices.map((d) => [d.name.toLowerCase(), d]));
+  const targets: string[] = [];
+  for (const b of batches) {
+    const d = byName.get(b.device.toLowerCase());
+    if (d?.simulated) continue;
+    if (!targets.includes(b.device)) targets.push(b.device);
+  }
+  return targets;
+}
+
+/** Names of Batch targets whose OS can't be automated yet (case-insensitive
+ *  like realDeviceTargets). An Operation targeting any of them is refused. */
+export function diagramOnlyTargets(
   batches: Pick<Batch, "device">[],
   devices: { name: string; vendor: string }[],
 ): string[] {
   const vendorByName = new Map(devices.map((d) => [d.name.toLowerCase(), d.vendor]));
-  const targets: string[] = [];
-  for (const b of batches) {
-    if (vendorByName.get(b.device.toLowerCase()) === "fake") continue;
-    if (!targets.includes(b.device)) targets.push(b.device);
-  }
-  return targets;
+  const names = batches.map((b) => b.device).filter((d) => !isAutomatable(vendorByName.get(d.toLowerCase())));
+  return [...new Set(names)];
 }
 
 /** Plain-text rendering of Batch results, as the transcript shows them. */
@@ -137,6 +159,15 @@ export function createOperationRunner(ports: OperationRunnerPorts): OperationRun
       const devices = [...new Set(batches.map((b) => b.device))];
       const needsApproval = batches.some((b) => b.mode === "config");
       const declined = (): OperationOutcome => ({ status: "declined", batches: [], text: DECLINED_UNLOCK_TEXT });
+
+      // ---- Diagram-only OS: nothing to connect to, refuse before any prompt ----
+      const unreachable = diagramOnlyTargets(batches, ports.getDevices());
+      if (unreachable.length > 0) {
+        const text =
+          `No commands were sent: ${unreachable.join(", ")} run an OS that can't be automated yet ` +
+          "(Windows is diagram-only for now).";
+        return { status: "declined", batches: [], text };
+      }
 
       // ---- Vault ----
       const realTargets = realDeviceTargets(batches, ports.getDevices());
@@ -190,6 +221,11 @@ export function createOperationRunner(ports: OperationRunnerPorts): OperationRun
             errors[i] = errorMessage(e);
             result = { device: batch.device, mode: batch.mode, ok: false, error: errors[i], results: [] };
           }
+          // Before redaction: the stored configuration must stay whole.
+          if (result.sim_config && !stale()) ports.saveSimConfig?.(result.device, result.sim_config);
+          // The latest probe's path is the one shown.
+          const path = [...result.results].reverse().find((r) => r.sim_path)?.sim_path;
+          if (path && !stale()) (ports.showSimPath ?? useSimPath.getState().show)(path);
           result = redact(result);
           setStatus(batch.device, result.ok ? "success" : "failed");
           op.onBatch?.(result, i);

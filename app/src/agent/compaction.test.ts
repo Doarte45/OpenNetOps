@@ -9,7 +9,6 @@ import {
   splitForCompaction,
   summaryInputDropped,
   summaryText,
-  SUMMARY_MODEL,
   type SummaryMessage,
 } from "./compaction";
 
@@ -120,7 +119,6 @@ describe("compactConversation", () => {
     const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body.messages[1].content).toContain("[Tool result]:");
     expect(body.model).toBe("openai/gpt-6-luna");
-    expect(SUMMARY_MODEL).toBe("openai/gpt-6-luna");
     expect(body.reasoning).toEqual({ effort: "none" });
     expect(body.max_tokens).toBe(8_000);
   });
@@ -182,20 +180,16 @@ describe("compactConversation", () => {
 });
 
 describe("summaryInputDropped", () => {
-  it("flags a dropped prompt", () => {
-    expect(summaryInputDropped(230_000, 8)).toBe(true);
-  });
-  it("accepts a normal count, even well under the estimate", () => {
-    expect(summaryInputDropped(150_000, 56_659)).toBe(false);
-    expect(summaryInputDropped(100_000, 10_000)).toBe(false);
-  });
-  it("accepts a reply that reported no usage", () => {
-    expect(summaryInputDropped(300_000, null)).toBe(false);
-  });
-  it("skips small requests below the threshold", () => {
-    expect(summaryInputDropped(8_000, 1)).toBe(false);
-    expect(summaryInputDropped(15_000, 0)).toBe(false);
-    expect(summaryInputDropped(20_000, 0)).toBe(true);
+  it.each([
+    ["a dropped prompt", 230_000, 8, true],
+    ["a normal count", 150_000, 56_659, false],
+    ["a count well under the estimate", 100_000, 10_000, false],
+    ["a reply that reported no usage", 300_000, null, false],
+    ["a small request below the threshold", 8_000, 1, false],
+    ["a request just below the threshold", 15_000, 0, false],
+    ["a request at the threshold", 20_000, 0, true],
+  ])("%s", (_case, estimated, reported, dropped) => {
+    expect(summaryInputDropped(estimated, reported)).toBe(dropped);
   });
 });
 

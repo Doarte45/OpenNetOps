@@ -30,3 +30,15 @@ export function withSystemOf(transcript: readonly unknown[], conversation: reado
   while (head < transcript.length && isSystemMessage(transcript[head])) head++;
   return [...transcript.slice(0, head), ...conversationOf(conversation)];
 }
+
+/** The trimmed text of a `role` message (its text blocks joined), or "" for
+ *  any other message. */
+export function messageText(m: unknown, role: "user" | "assistant"): string {
+  if (!m || typeof m !== "object") return "";
+  const msg = m as { role?: unknown; content?: unknown };
+  if (msg.role !== role || !Array.isArray(msg.content)) return "";
+  return msg.content
+    .flatMap((c) => (c && typeof c === "object" && c.type === "text" && typeof c.text === "string" ? [c.text] : []))
+    .join("")
+    .trim();
+}

@@ -3,36 +3,25 @@ import { spawn, ChildProcess } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   renameSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  MAX_CHAT_SESSIONS_PER_TOPOLOGY,
-  MAX_OPERATIONS_PER_TOPOLOGY,
-  pruneByTopologyPath,
-} from "./pruneStore";
-import {
-  collectImageRefs,
-  dehydrateMessages,
-  inflateMessages,
-  refForImage,
-} from "./chatImages";
+import { registerHistoryStores } from "./historyStores";
 import { appendLog, initLogFile } from "./logFile";
-import { isCatalogModel, parseCatalog, type CatalogModel } from "./modelCatalog";
-import { isHarness, registerHarnessIpc, stopAllHarnessSessions, type Harness } from "./harnessIpc";
-import { isOperationRecord, type OperationRecord } from "./operationRecord";
+import { isCatalogModel, parseCatalog } from "./modelCatalog";
+import { registerHarnessIpc, stopAllHarnessSessions } from "./harnessIpc";
+import type { CatalogModel, SidecarInfo } from "../src/types/api";
 import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPaths";
 import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
 import { gns3PasswordAfterConnect } from "./gns3Profile";
 import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
 import { JsonStore } from "./jsonStore";
-import { parseSidecarAnnounce, type SidecarInfo } from "./sidecarAnnounce";
+import { parseSidecarAnnounce } from "./sidecarAnnounce";
 import { ApprovedVaultPaths, registerVaultIpc, vaultPathStore } from "./vaultPaths";
+import { createMainWindow, initWindowTheme } from "./window";
 
 // Not named __dirname: electron-vite injects its own __dirname shim into the
 // ESM main bundle, and a second declaration is a SyntaxError at startup.
@@ -316,26 +305,10 @@ function stopSidecar(): void {
 }
 
 function createWindow(): void {
-  mainWindow = new BrowserWindow({
-    width: 1280,
-    height: 800,
-    backgroundColor: "#0f0f11",
+  mainWindow = createMainWindow({
+    preloadPath: join(MAIN_DIR, "..", "preload", "preload.cjs"),
     // Packaged builds take the icon from the exe; this covers dev.
-    icon: app.isPackaged ? undefined : join(PROJECT_ROOT, "app", "build", "icon.png"),
-    titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: "#161618", // matches .toolbar background (--surface) so the row is one color
-      symbolColor: "#a1a1aa", // matches toolbar icon color (--text-dim)
-      // 2px shorter than the 40px .toolbar so the overlay's bottom edge clears
-      // the divider below the title row (otherwise it clips/faints the line).
-      height: 38,
-    },
-    webPreferences: {
-      preload: join(MAIN_DIR, "..", "preload", "preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
+    iconPath: app.isPackaged ? undefined : join(PROJECT_ROOT, "app", "build", "icon.png"),
   });
 
   // ELECTRON_RENDERER_URL is set only by electron-vite dev. A packaged build
@@ -503,270 +476,9 @@ ipcMain.handle("app:openLogs", async (): Promise<void> => {
   if (error) console.error(`[main] failed to open logs folder: ${error}`);
 });
 
-// ---------------- chats: persisted agent sessions ----------------
-//
-// Sessions are stored in a single JSON file under userData. The renderer owns
-// session lifecycle (create, rename, delete, switch); main is the durable
-// store. It is a JsonStore (jsonStore.ts): updates are serialized and writes
-// atomic, so racing saves don't lose each other. Retention is capped per topology (newest
-// MAX_CHAT_SESSIONS_PER_TOPOLOGY by updatedAt; oldest evicted on save/list).
-// The renderer may briefly hold evicted records in memory until next launch;
-// deleting an already-evicted id is a harmless no-op.
-//
-// Attached images are stored beside chats.json as content-addressed files
-// (see chatImages.ts): save swaps their data for refs, list swaps it back.
-// The renderer always sends images inline, so a save re-creates any file the
-// startup GC removed.
+// ---------------- chats and operations: persisted history ----------------
 
-interface ChatSessionRecord {
-  id: string;
-  title: string;
-  topologyPath: string | null;
-  createdAt: number;
-  updatedAt: number;
-  messages: unknown[];
-  titleGenerated?: boolean;
-  harness?: Harness;
-}
-
-interface ChatStoreFile {
-  sessions: ChatSessionRecord[];
-}
-
-const chatStore = new JsonStore<ChatStoreFile>(join(app.getPath("userData"), "chats.json"), {
-  fallback: () => ({ sessions: [] }),
-  parse: (raw) =>
-    raw && typeof raw === "object" && Array.isArray((raw as ChatStoreFile).sessions)
-      ? (raw as ChatStoreFile)
-      : { sessions: [] },
-  onCorrupt: (e) => console.warn("[main] failed to parse chats.json; starting empty:", e),
-  indent: 2,
-});
-
-function isChatSession(v: unknown): v is ChatSessionRecord {
-  if (!v || typeof v !== "object") return false;
-  const s = v as Record<string, unknown>;
-  return (
-    typeof s.id === "string" &&
-    typeof s.title === "string" &&
-    (s.topologyPath === null || typeof s.topologyPath === "string") &&
-    typeof s.createdAt === "number" &&
-    typeof s.updatedAt === "number" &&
-    Array.isArray(s.messages) &&
-    (s.titleGenerated === undefined || typeof s.titleGenerated === "boolean") &&
-    (s.carriedUsage === undefined || isUsageTotals(s.carriedUsage)) &&
-    (s.status === undefined || s.status === "open" || s.status === "settled") &&
-    (s.settledAt === undefined || typeof s.settledAt === "number") &&
-    (s.harness === undefined || isHarness(s.harness))
-  );
-}
-
-function isUsageTotals(v: unknown): boolean {
-  if (!v || typeof v !== "object") return false;
-  const u = v as Record<string, unknown>;
-  return typeof u.input === "number" && typeof u.output === "number" && typeof u.cost === "number";
-}
-
-function pruneChatSessions(sessions: ChatSessionRecord[]) {
-  return pruneByTopologyPath(
-    sessions,
-    (s) => s.topologyPath,
-    (s) => s.updatedAt,
-    MAX_CHAT_SESSIONS_PER_TOPOLOGY,
-  );
-}
-
-function chatImagesDir(): string {
-  return join(app.getPath("userData"), "chat-images");
-}
-
-/** Write an image (base64) to the image store if it isn't there yet and
- *  return its ref. */
-function putChatImage(data: string, mimeType: string): string {
-  const bytes = Buffer.from(data, "base64");
-  const ref = refForImage(bytes, mimeType);
-  const p = join(chatImagesDir(), ref);
-  if (!existsSync(p)) {
-    mkdirSync(chatImagesDir(), { recursive: true });
-    const tmp = `${p}.tmp`;
-    writeFileSync(tmp, bytes);
-    renameSync(tmp, p);
-  }
-  return ref;
-}
-
-/** Base64 data for a ref, or null if the file is gone or unreadable. Refs
- *  are validated by inflateMessages before they get here. */
-function getChatImage(ref: string): string | null {
-  const p = join(chatImagesDir(), ref);
-  try {
-    return existsSync(p) ? readFileSync(p).toString("base64") : null;
-  } catch (e) {
-    console.warn(`[main] failed to read chat image ${ref}:`, e);
-    return null;
-  }
-}
-
-/** Delete image files no stored session references (deleted or evicted
- *  chats, and stray .tmp files). */
-function gcChatImages(keep: Set<string>): void {
-  const dir = chatImagesDir();
-  if (!existsSync(dir)) return;
-  for (const name of readdirSync(dir)) {
-    if (keep.has(name)) continue;
-    try {
-      rmSync(join(dir, name));
-    } catch (e) {
-      console.warn(`[main] failed to remove orphaned chat image ${name}:`, e);
-    }
-  }
-}
-
-ipcMain.handle("chats:list", async (): Promise<ChatSessionRecord[]> => {
-  const { sessions } = await chatStore.update((store) => {
-    const pruned = pruneChatSessions(store.sessions);
-    // The renderer lists once, at startup, so this is where orphaned images
-    // are collected (inside the update, so a racing save's images survive).
-    gcChatImages(collectImageRefs(pruned.items));
-    // One-time cleanup of legacy oversized files at hydration.
-    return pruned.changed ? { sessions: pruned.items } : undefined;
-  });
-  return sessions.map((s) => ({
-    ...s,
-    messages: inflateMessages(s.messages, getChatImage),
-  }));
-});
-
-ipcMain.handle("chats:save", async (_e, session: unknown): Promise<void> => {
-  if (!isChatSession(session)) throw new Error("Invalid chat session payload");
-  assertApprovedBinding("chats:save", session.topologyPath);
-  await chatStore.update((store) => {
-    const stored = { ...session, messages: dehydrateMessages(session.messages, putChatImage) };
-    const idx = store.sessions.findIndex((s) => s.id === stored.id);
-    if (idx === -1) store.sessions.push(stored);
-    else store.sessions[idx] = stored;
-    return { sessions: pruneChatSessions(store.sessions).items };
-  });
-});
-
-ipcMain.handle("chats:delete", async (_e, id: unknown): Promise<void> => {
-  if (typeof id !== "string") throw new Error("chats:delete requires a string id");
-  await chatStore.update((store) => {
-    const next = store.sessions.filter((s) => s.id !== id);
-    return next.length !== store.sessions.length ? { sessions: next } : undefined;
-  });
-});
-
-ipcMain.handle(
-  "chats:rebindPath",
-  async (_e, oldPath: unknown, newPath: unknown): Promise<void> => {
-    if (oldPath !== null && typeof oldPath !== "string") {
-      throw new Error("chats:rebindPath oldPath must be string or null");
-    }
-    if (typeof newPath !== "string") {
-      throw new Error("chats:rebindPath newPath must be a string");
-    }
-    assertApprovedBinding("chats:rebindPath", newPath);
-    await chatStore.update((store) => {
-      let changed = false;
-      for (const s of store.sessions) {
-        if (s.topologyPath === oldPath) {
-          s.topologyPath = newPath;
-          s.updatedAt = Date.now();
-          changed = true;
-        }
-      }
-      // Rebinding can merge one group into another and push it over the cap.
-      return changed ? { sessions: pruneChatSessions(store.sessions).items } : undefined;
-    });
-  },
-);
-
-// ---------------- operations: persisted device-command audit log ----------------
-//
-// Each run_commands / quick-action execution is recorded as one OperationRecord
-// in a single JSON file under userData, keyed by topology path (same scheme as
-// chats), as a JsonStore like chats.json. The renderer owns lifecycle;
-// main is the durable store. Retention is capped per topology (newest
-// MAX_OPERATIONS_PER_TOPOLOGY by startedAt; oldest evicted on save/list).
-
-interface OperationStoreFile {
-  operations: OperationRecord[];
-}
-
-const operationStore = new JsonStore<OperationStoreFile>(
-  join(app.getPath("userData"), "operations.json"),
-  {
-    fallback: () => ({ operations: [] }),
-    parse: (raw) =>
-      raw && typeof raw === "object" && Array.isArray((raw as OperationStoreFile).operations)
-        ? (raw as OperationStoreFile)
-        : { operations: [] },
-    onCorrupt: (e) => console.warn("[main] failed to parse operations.json; starting empty:", e),
-    indent: 2,
-  },
-);
-
-function pruneOperations(operations: OperationRecord[]) {
-  return pruneByTopologyPath(
-    operations,
-    (o) => o.topologyPath,
-    (o) => o.startedAt,
-    MAX_OPERATIONS_PER_TOPOLOGY,
-  );
-}
-
-ipcMain.handle("operations:list", async (): Promise<OperationRecord[]> => {
-  const { operations } = await operationStore.update((store) => {
-    const pruned = pruneOperations(store.operations);
-    // One-time cleanup of legacy oversized files at hydration.
-    return pruned.changed ? { operations: pruned.items } : undefined;
-  });
-  return operations;
-});
-
-ipcMain.handle("operations:save", async (_e, record: unknown): Promise<void> => {
-  if (!isOperationRecord(record)) throw new Error("Invalid operation payload");
-  assertApprovedBinding("operations:save", record.topologyPath);
-  await operationStore.update((store) => {
-    const idx = store.operations.findIndex((o) => o.id === record.id);
-    if (idx === -1) store.operations.push(record);
-    else store.operations[idx] = record;
-    return { operations: pruneOperations(store.operations).items };
-  });
-});
-
-ipcMain.handle("operations:delete", async (_e, id: unknown): Promise<void> => {
-  if (typeof id !== "string") throw new Error("operations:delete requires a string id");
-  await operationStore.update((store) => {
-    const next = store.operations.filter((o) => o.id !== id);
-    return next.length !== store.operations.length ? { operations: next } : undefined;
-  });
-});
-
-ipcMain.handle(
-  "operations:rebindPath",
-  async (_e, oldPath: unknown, newPath: unknown): Promise<void> => {
-    if (oldPath !== null && typeof oldPath !== "string") {
-      throw new Error("operations:rebindPath oldPath must be string or null");
-    }
-    if (typeof newPath !== "string") {
-      throw new Error("operations:rebindPath newPath must be a string");
-    }
-    assertApprovedBinding("operations:rebindPath", newPath);
-    await operationStore.update((store) => {
-      let changed = false;
-      for (const o of store.operations) {
-        if (o.topologyPath === oldPath) {
-          o.topologyPath = newPath;
-          changed = true;
-        }
-      }
-      // Rebinding can merge one group into another and push it over the cap.
-      return changed ? { operations: pruneOperations(store.operations).items } : undefined;
-    });
-  },
-);
+const historyStores = registerHistoryStores(ipcMain, app.getPath("userData"), assertApprovedBinding);
 
 // ---------------- settings and agent harnesses ----------------
 //
@@ -1049,12 +761,7 @@ registerVaultIpc({
 /** Approve every path already persisted by chats/operations, so threads bound
  *  to them in earlier runs can still be reopened from the inbox. */
 async function seedApprovedTopologyPaths(): Promise<void> {
-  for (const s of (await chatStore.read()).sessions) {
-    if (typeof s?.topologyPath === "string") approveTopologyPath(s.topologyPath);
-  }
-  for (const o of (await operationStore.read()).operations) {
-    if (typeof o?.topologyPath === "string") approveTopologyPath(o.topologyPath);
-  }
+  for (const p of await historyStores.persistedTopologyPaths()) approveTopologyPath(p);
 }
 
 app.whenReady().then(async () => {
@@ -1063,6 +770,7 @@ app.whenReady().then(async () => {
   // The announce path pushes the stored OpenRouter key on every (re)start.
   startSidecar().catch((e) => console.error("[main] sidecar start failed:", e));
   await seedApprovedTopologyPaths();
+  await initWindowTheme(ipcMain, () => mainWindow, app.getPath("userData"));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

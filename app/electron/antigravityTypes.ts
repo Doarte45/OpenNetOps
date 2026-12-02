@@ -2,7 +2,7 @@
 // the tool-name prefix agy gives our MCP tools, and the JSON-RPC message.
 
 import type { Params } from "../src/lib/wire";
-import type { ThinkingLevel } from "./modelSettings";
+import type { ThinkingLevel } from "../src/types/api";
 
 /** A renderer AgentTool, minus execute(): its JSON Schema comes from TypeBox. */
 export interface ToolSpec {

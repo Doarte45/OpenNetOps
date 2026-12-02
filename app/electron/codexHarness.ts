@@ -35,7 +35,7 @@ import { codexCliStatus, pathToStore, writeConfiguredPath, type CodexCliStatus }
 import { complete, completions, type CompleteRequest } from "./codexComplete";
 import { workspaceDir } from "./codexIsolation";
 import { getServer, setServerHandlers, stopServer, type AppServer, type RpcId } from "./codexServer";
-import type { ThinkingLevel } from "./modelSettings";
+import type { ThinkingLevel } from "../src/types/api";
 
 /** A renderer AgentTool, minus execute(): its JSON Schema comes from TypeBox. */
 export interface ToolSpec {

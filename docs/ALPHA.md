@@ -33,11 +33,13 @@ the local helper that talks to your devices.
    paste your key (`sk-or-v1-…`). You pay OpenRouter directly for usage. The
    key is stored encrypted on your machine.
 2. **Try the example.** Go to **File → Open example topology**. When asked to
-   unlock credentials, choose **Skip — fake devices only**. The example has
-   four simulated devices, so nothing touches a real network. Try asking:
+   unlock credentials, skip it: the example is a small simulated network
+   (three VyOS routers and four PCs), so nothing touches a real network.
+   Try asking:
    - "What devices do I have?"
    - "Compare the routing tables on HQ, Branch1 and Branch2"
-   - "Shut down eth2 on Branch1" (this shows the approval step)
+   - "Can PC1 reach PC4? If not, find out why and fix it" (it can't; the fix
+     shows the approval step)
 3. **Real devices (optional).** Use **File → Manage credentials…** to create an
    encrypted credential file, then set each node's vendor, management IP and
    credential in the inspector.

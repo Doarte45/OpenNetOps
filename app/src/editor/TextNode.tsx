@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { NodeResizer, type Node, type NodeProps } from "@xyflow/react";
 import { useTopology, type OnopsShape } from "./topologyStore";
+import { themedTextColor } from "./colors";
 
 export type TextNodeData = {
   id: string;
@@ -41,7 +42,7 @@ function TextNodeImpl({ id, data, selected }: NodeProps<TextFlowNode>) {
         minWidth: data.shape.width,
         minHeight: data.shape.height,
         fontSize: data.shape.fontSize ?? 16,
-        color: data.shape.color ?? "#e6e6e6",
+        color: themedTextColor(data.shape.color),
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
@@ -73,7 +74,7 @@ function TextNodeImpl({ id, data, selected }: NodeProps<TextFlowNode>) {
           }}
           style={{
             fontSize: data.shape.fontSize ?? 16,
-            color: data.shape.color ?? "#e6e6e6",
+            color: themedTextColor(data.shape.color),
           }}
         />
       ) : (

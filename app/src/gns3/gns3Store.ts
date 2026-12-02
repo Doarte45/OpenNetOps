@@ -19,7 +19,7 @@ export interface Gns3State {
   connectedUrl: string | null;
   /** True when the sidecar is connected to the open document's server. */
   live: boolean;
-  /** node_id -> "started" | "stopped" | "suspended" | null */
+  /** node_id -> "started" | "stopped" | "suspended" | "always_on" | null */
   status: Record<string, string | null>;
   busy: Record<string, boolean>;
   error: string | null;

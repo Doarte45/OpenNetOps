@@ -107,6 +107,13 @@ describe("unlockVault", () => {
   const control = async (): Promise<SidecarControl> => ({ port: 4321, controlToken: "ctl" });
   const ok = (body: unknown, status = 200) =>
     vi.fn(async () => new Response(JSON.stringify(body), { status }));
+  const PATH = "/home/u/creds.enc";
+  /** unlockVault for an approved PATH; `req` overrides the request. */
+  const unlock = (fetchImpl: typeof fetch, req: Record<string, unknown> = {}, ctl = control) => {
+    const a = approvedFor();
+    a.approve(PATH);
+    return unlockVault(a, ctl, { path: PATH, password: "pw", createIfMissing: false, ...req }, fetchImpl);
+  };
 
   it("refuses a path the user didn't pick, without calling the sidecar", async () => {
     const fetchImpl = ok({ refs: [] });
@@ -121,15 +128,8 @@ describe("unlockVault", () => {
   });
 
   it("sends an approved path with the control token and remembers it", async () => {
-    const a = approvedFor();
-    a.approve("/home/u/creds.enc");
     const fetchImpl = ok({ refs: ["lab", 3] });
-    const r = await unlockVault(
-      a,
-      control,
-      { path: "/home/u/creds.enc", password: "pw", createIfMissing: true },
-      fetchImpl,
-    );
+    const r = await unlock(fetchImpl, { createIfMissing: true });
     expect(r).toEqual({ ok: true, refs: ["lab"] });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:4321/creds/unlock");
@@ -143,38 +143,22 @@ describe("unlockVault", () => {
   });
 
   it("passes the sidecar's error through and doesn't remember the path", async () => {
-    const a = approvedFor();
-    a.approve("/home/u/creds.enc");
-    const r = await unlockVault(
-      a,
-      control,
-      { path: "/home/u/creds.enc", password: "wrong", createIfMissing: false },
-      ok({ detail: "wrong master password" }, 400),
-    );
+    const r = await unlock(ok({ detail: "wrong master password" }, 400), { password: "wrong" });
     expect(r).toEqual({ ok: false, error: "wrong master password" });
     expect(await approvedFor().remembered()).toBeNull();
   });
 
   it("rejects a missing password and non-string paths", async () => {
-    const a = approvedFor();
-    a.approve("/home/u/creds.enc");
     const fetchImpl = ok({ refs: [] });
-    expect((await unlockVault(a, control, { path: "/home/u/creds.enc", password: "", createIfMissing: false }, fetchImpl)).ok).toBe(false);
-    expect((await unlockVault(a, control, { path: ["/home/u/creds.enc"], password: "pw", createIfMissing: false }, fetchImpl)).ok).toBe(false);
+    expect((await unlock(fetchImpl, { password: "" })).ok).toBe(false);
+    expect((await unlock(fetchImpl, { path: [PATH] })).ok).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("reports a sidecar that isn't running", async () => {
-    const a = approvedFor();
-    a.approve("/home/u/creds.enc");
-    const r = await unlockVault(
-      a,
-      async () => {
-        throw new Error("exited");
-      },
-      { path: "/home/u/creds.enc", password: "pw", createIfMissing: false },
-      ok({ refs: [] }),
-    );
+    const r = await unlock(ok({ refs: [] }), {}, async () => {
+      throw new Error("exited");
+    });
     expect(r).toEqual({ ok: false, error: expect.stringContaining("exited") });
   });
 });

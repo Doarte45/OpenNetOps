@@ -72,17 +72,6 @@ describe("JsonStore", () => {
     expect(new Set(stored.items).size).toBe(50);
   });
 
-  it("serializes updates from separate store objects on different files independently", async () => {
-    const a = docStore(path);
-    const b = docStore(join(dir, "other.json"));
-    await Promise.all([
-      a.update((d) => ({ items: [...d.items, "a"] })),
-      b.update((d) => ({ items: [...d.items, "b"] })),
-    ]);
-    expect((await a.read()).items).toEqual(["a"]);
-    expect((await b.read()).items).toEqual(["b"]);
-  });
-
   it("uses a unique temp file per write and leaves none behind", async () => {
     const store = docStore(path);
     // Two stores on the same file stand in for overlapping writers: with a

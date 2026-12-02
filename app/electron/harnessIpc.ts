@@ -13,7 +13,7 @@ import { antigravityCatalog, registerAntigravityIpc, stopAllAntigravitySessions 
 import { claudeCatalog, registerClaudeIpc, stopAllClaudeSessions } from "./claudeHarness";
 import { codexCatalog, registerCodexIpc, stopAllCodexSessions } from "./codexHarness";
 import { JsonStore } from "./jsonStore";
-import type { CatalogModel } from "./modelCatalog";
+import type { CatalogModel, ModelSettings } from "../src/types/api";
 import {
   ANTIGRAVITY_DEFAULTS,
   CLAUDE_DEFAULTS,
@@ -24,7 +24,6 @@ import {
   parseModelOptions,
   THINKING_LEVELS,
   type SettingsDefaults,
-  type SettingsFile,
 } from "./modelSettings";
 
 export type Harness = "claude" | "codex" | "antigravity" | "pi";
@@ -59,12 +58,12 @@ export function registerHarnessIpc(
 ): void {
   // Each harness keeps its own model picks: OpenRouter ids and Claude Code
   // aliases don't mean anything to the other one. pi keeps settings.json.
-  const settingsStores = new Map<Harness, JsonStore<SettingsFile>>();
-  const settingsStore = (h: Harness): JsonStore<SettingsFile> => {
+  const settingsStores = new Map<Harness, JsonStore<ModelSettings>>();
+  const settingsStore = (h: Harness): JsonStore<ModelSettings> => {
     let store = settingsStores.get(h);
     if (!store) {
       const file = h === "pi" ? "settings.json" : `settings-${h}.json`;
-      store = new JsonStore<SettingsFile>(join(userDataDir, file), {
+      store = new JsonStore<ModelSettings>(join(userDataDir, file), {
         fallback: () => normalizeSettings(null, DEFAULTS[h]),
         parse: (raw) => normalizeSettings(raw, DEFAULTS[h]),
         onCorrupt: (e) => console.warn(`[main] failed to parse ${file}; using defaults:`, e),
@@ -74,14 +73,14 @@ export function registerHarnessIpc(
     }
     return store;
   };
-  const updateSettings = async (harness: unknown, change: (s: SettingsFile) => void) => {
+  const updateSettings = async (harness: unknown, change: (s: ModelSettings) => void) => {
     await settingsStore(harnessArg(harness)).update((s) => {
       change(s);
       return s;
     });
   };
 
-  ipcMain.handle("settings:get", async (_e, harness: unknown): Promise<SettingsFile> => {
+  ipcMain.handle("settings:get", async (_e, harness: unknown): Promise<ModelSettings> => {
     return settingsStore(harnessArg(harness)).read();
   });
 

@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { useTopology } from "./topologyStore";
+import { useBackendWarnings } from "./backendWarnings";
 import type { TopologyWarning, WarningSeverity } from "../lib/sidecar";
 import { useCredentialRefs } from "./credentialRefsStore";
 import { danglingCredentialMessage, hasDanglingCredential } from "./readiness";
@@ -7,7 +8,7 @@ import { danglingCredentialMessage, hasDanglingCredential } from "./readiness";
 /** Sidecar warnings plus what only the app knows: credentials assigned to a
  *  device that the unlocked vault doesn't have. */
 function useAllWarnings(): TopologyWarning[] {
-  const warnings = useTopology((s) => s.backendWarnings);
+  const warnings = useBackendWarnings((s) => s.warnings);
   const nodes = useTopology((s) => s.nodes);
   const known = useCredentialRefs((s) => s.known);
   return useMemo(() => {

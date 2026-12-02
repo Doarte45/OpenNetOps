@@ -10,6 +10,8 @@ export interface DeviceSummary {
   transport?: "ssh" | "console";
   /** Live GNS3 run state ("started", "stopped", …) when known. */
   gns3_status?: string | null;
+  /** A Simulated device: the Simulator answers its commands. */
+  simulated?: true;
 }
 
 export interface LinkSummary {
@@ -42,8 +44,9 @@ export function formatTopology(topo: TopologyView, extra: string[] = []): string
       const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
       const via =
         d.transport === "console" ? ", via console" : d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
-      const run = d.gns3_status ? `, GNS3 node ${d.gns3_status}` : "";
-      lines.push(`- ${d.name} (${d.vendor}${via}${run})${tag}`);
+      const run = d.gns3_status ? `, GNS3 node ${d.gns3_status.replace("_", " ")}` : "";
+      const how = d.simulated ? ", simulated" : via;
+      lines.push(`- ${d.name} (${d.vendor}${how}${run})${tag}`);
     }
   }
   if (topo.links.length > 0) {

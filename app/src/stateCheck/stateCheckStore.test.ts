@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useTopology } from "../editor/topologyStore";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";
 import { recordOperation, useOperationHistory } from "../agent/operationHistoryStore";
@@ -69,7 +69,12 @@ const opts = (sidecar: unknown) => ({
   summarize: false,
 });
 
+/** Operations main was asked to save (window.api.operations.save). */
+let saved: unknown[] = [];
+
 beforeEach(() => {
+  saved = [];
+  (globalThis as any).window = { api: { operations: { save: async (r: unknown) => saved.push(r) } } };
   useTopology.getState().loadFromJSON(doc("A"), null);
   resetStateCheck();
   useStateCheck.setState({ running: false });
@@ -77,23 +82,20 @@ beforeEach(() => {
   useOperationHistory.setState({ records: [] });
   useGns3.setState({ live: false });
 });
+afterEach(() => {
+  delete (globalThis as any).window;
+});
 
 describe("runStateCheck and Save", () => {
   it("records the run against the path the topology was saved to meanwhile", async () => {
-    const saved: unknown[] = [];
-    (globalThis as any).window = { api: { operations: { save: async (r: unknown) => saved.push(r) } } };
-    try {
-      const s = gatedSidecar();
-      const run = runStateCheck(opts(s.sidecar));
-      await expect.poll(() => s.calls()).toBe(1);
-      useTopology.getState().setFilePath("/labs/a.onops"); // Ctrl+S mid-run
-      s.release();
-      expect(await run).not.toBeNull();
-      expect(useOperationHistory.getState().records[0].topologyPath).toBe("/labs/a.onops");
-      expect(saved).toHaveLength(1);
-    } finally {
-      delete (globalThis as any).window;
-    }
+    const s = gatedSidecar();
+    const run = runStateCheck(opts(s.sidecar));
+    await expect.poll(() => s.calls()).toBe(1);
+    useTopology.getState().setFilePath("/labs/a.onops"); // Ctrl+S mid-run
+    s.release();
+    expect(await run).not.toBeNull();
+    expect(useOperationHistory.getState().records[0].topologyPath).toBe("/labs/a.onops");
+    expect(saved).toHaveLength(1);
   });
 });
 
@@ -125,7 +127,6 @@ describe("runStateCheck redaction", () => {
 
 describe("runStateCheck across a topology switch", () => {
   it("drops the results of a run whose document was replaced mid-flight", async () => {
-    (globalThis as any).window = { api: { operations: { save: async () => {} } } };
     useTopology.getState().loadFromJSON(doc("A"), "/labs/a.onops");
     const s = gatedSidecar();
     const run = runStateCheck(opts(s.sidecar));
@@ -150,7 +151,6 @@ describe("runStateCheck across a topology switch", () => {
     const records = useOperationHistory.getState().records;
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ source: "state_check", topologyPath: "/labs/a.onops" });
-    delete (globalThis as any).window;
   });
 
   it("starts a fresh run on the new document instead of joining the stale one", async () => {

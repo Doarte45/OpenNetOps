@@ -1,42 +1,5 @@
-/** Slimmed-down OpenRouter catalog entry handed to the renderer. OpenRouter
- *  reports prices as per-token decimal strings; we convert them to USD per
- *  million tokens (pi's `cost` unit). Null means the catalog had no usable
- *  value — e.g. routers like openrouter/auto report -1 for "varies". */
-export interface CatalogModel {
-  id: string;
-  /** OpenRouter's display name, vendor-prefixed ("Anthropic: Claude …"). */
-  name: string;
-  /** Unix seconds when the model was listed on OpenRouter. */
-  created: number;
-  contextLength: number | null;
-  maxOutput: number | null;
-  /** True if the model accepts a reasoning/thinking effort parameter. */
-  reasoning: boolean;
-  /** OpenRouter's `reasoning.supported_efforts` as listed (e.g. "max",
-   *  "high", "none"); null when OpenRouter doesn't list them. */
-  reasoningEfforts: string[] | null;
-  /** Effort the model uses when none is sent; "none" means reasoning is off
-   *  by default. */
-  reasoningDefault: string | null;
-  /** Reasoning can't be turned off. */
-  reasoningMandatory: boolean;
-  /** Whether the model reasons when no reasoning parameter is sent; null
-   *  when OpenRouter doesn't say. */
-  reasoningDefaultEnabled: boolean | null;
-  /** True if the model accepts image input (OpenRouter lists "image" in its
-   *  architecture.input_modalities). */
-  vision: boolean;
-  inputPrice: number | null;
-  outputPrice: number | null;
-  /** Prices for cached prompt tokens (read from / written to the provider's
-   *  prompt cache); null when the model has no prompt caching. */
-  cacheReadPrice: number | null;
-  cacheWritePrice: number | null;
-  /** An older, pinned version kept for compatibility (Claude Code lists
-   *  these alongside the aliases for the newest of each family). The picker
-   *  tucks them under "Legacy models". */
-  legacy?: boolean;
-}
+import type { CatalogModel } from "../src/types/api";
+
 
 function positiveNumber(v: unknown): number | null {
   const n = typeof v === "string" ? Number(v) : v;

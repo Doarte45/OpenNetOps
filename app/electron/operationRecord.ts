@@ -1,22 +1,9 @@
 // Validation for persisted OperationRecords (operations.json). Kept out of
 // main.ts so it can be unit-tested without Electron.
 
-export const OPERATION_SOURCES = ["agent", "quick_action", "state_check"] as const;
-export type OperationSource = (typeof OPERATION_SOURCES)[number];
+import type { OperationRecord, OperationSource } from "../src/types/api";
 
-export interface OperationRecord {
-  id: string;
-  topologyPath: string | null;
-  startedAt: number;
-  durationMs: number;
-  source: OperationSource;
-  request: string;
-  approval: "approved" | "rejected" | "not_required";
-  devices: string[];
-  status: "ok" | "partial" | "failed" | "rejected";
-  batches: unknown[] | null;
-  error?: string;
-}
+export const OPERATION_SOURCES = ["agent", "quick_action", "state_check", "terminal"] as const satisfies readonly OperationSource[];
 
 export function isOperationSource(v: unknown): v is OperationSource {
   return (OPERATION_SOURCES as readonly unknown[]).includes(v);

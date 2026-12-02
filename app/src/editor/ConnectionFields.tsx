@@ -3,6 +3,7 @@ import { consoleLoginRequired } from "./readiness";
 import { useCredentialRefs } from "./credentialRefsStore";
 import { isAutomatable } from "../lib/hosts";
 import { simulationRefusal } from "../lib/simulation";
+import { Select } from "../ui/Select";
 
 /** The inspector's Connection section: whether the Device is simulated, how
  *  commands reach it, or why none are needed (simulated) or possible yet (a
@@ -82,15 +83,15 @@ export function ConnectionFields({
       {toggle}
       {refusal && <div className="hint">Can't be simulated: {refusal}.</div>}
       <label className="first">Connect via</label>
-      <select
+      <Select
         value={transport}
-        onChange={(e) => setNetops({ transport: e.target.value as "ssh" | "console" })}
-      >
-        <option value="console">Console (telnet)</option>
-        <option value="ssh" disabled={netops.vendor === "vpcs"}>
-          SSH to management IP
-        </option>
-      </select>
+        onChange={(v) => setNetops({ transport: v })}
+        ariaLabel="Connect via"
+        items={[
+          { value: "console", label: "Console (telnet)" },
+          { value: "ssh", label: "SSH to management IP", disabled: netops.vendor === "vpcs" },
+        ]}
+      />
       {transport === "console" ? (
         <div className="field-grid">
           <div>
@@ -131,29 +132,32 @@ export function ConnectionFields({
         </div>
       )}
       <label>Credential</label>
-      <select
+      <Select
         value={netops.credential_ref ?? ""}
-        onChange={(e) => setTemplateField("credential_ref", e.target.value)}
-      >
-        <option value="">
-          {transport === "console" && !consoleLoginRequired(netops.vendor)
-            ? "(none — console has no login)"
-            : "(none)"}
-        </option>
-        {netops.credential_ref && !credentialRefs.includes(netops.credential_ref) && (
+        onChange={(v) => setTemplateField("credential_ref", v)}
+        ariaLabel="Credential"
+        items={[
+          {
+            value: "",
+            label:
+              transport === "console" && !consoleLoginRequired(netops.vendor)
+                ? "(none — console has no login)"
+                : "(none)",
+          },
           // Assigned, but not in the list: the vault is locked, or the
           // credential was deleted. Show it rather than "(none)".
-          <option value={netops.credential_ref}>
-            {netops.credential_ref}
-            {knownCredentialRefs ? " (not in vault)" : " (vault locked)"}
-          </option>
-        )}
-        {credentialRefs.map((ref) => (
-          <option key={ref} value={ref}>
-            {ref}
-          </option>
-        ))}
-      </select>
+          ...(netops.credential_ref && !credentialRefs.includes(netops.credential_ref)
+            ? [
+                {
+                  value: netops.credential_ref,
+                  label: netops.credential_ref,
+                  hint: knownCredentialRefs ? "not in vault" : "vault locked",
+                },
+              ]
+            : []),
+          ...credentialRefs.map((ref) => ({ value: ref, label: ref })),
+        ]}
+      />
       {!knownCredentialRefs ? (
         <div className="hint">
           The credential vault is locked — unlock it to see or change credentials.

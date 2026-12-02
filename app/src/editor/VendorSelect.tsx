@@ -1,5 +1,7 @@
 import { vendorGroupsForKind } from "../lib/hosts";
+import { canSimulate } from "../lib/simulation";
 import { vendorLabel } from "../lib/vendors";
+import { Select } from "../ui/Select";
 
 /** The OS dropdown: the OSes that suit the node's Kind, then every other OS
  *  under its own heading. Whether the Device is simulated is set beside it. */
@@ -15,17 +17,19 @@ export function VendorSelect({
   onChange(vendor: string): void;
 }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
-      {!value && <option value="">Choose the OS…</option>}
-      {vendorGroupsForKind(vendors, kind).map((g) => (
-        <optgroup key={g.label} label={g.label}>
-          {g.vendors.map((v) => (
-            <option key={v} value={v}>
-              {vendorLabel(v)}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
+    <Select
+      value={value}
+      onChange={onChange}
+      placeholder="Choose the OS…"
+      ariaLabel="Vendor / OS"
+      items={vendorGroupsForKind(vendors, kind).map((g) => ({
+        group: g.label,
+        options: g.vendors.map((v) => ({
+          value: v,
+          label: vendorLabel(v),
+          hint: canSimulate(v) ? "can be simulated" : undefined,
+        })),
+      }))}
+    />
   );
 }

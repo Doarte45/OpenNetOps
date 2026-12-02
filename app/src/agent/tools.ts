@@ -8,7 +8,7 @@ import {
   type OnopsNode,
   type TopologyState,
 } from "../editor/topologyStore";
-import { DEVICE_BOX, SYMBOLS, symbolByKind } from "../editor/symbols";
+import { DEVICE_BOX, PLACEABLE_SYMBOLS, symbolByKind } from "../editor/symbols";
 import {
   centroidOf,
   layoutNodes,
@@ -122,15 +122,15 @@ export interface StateCheckDetails {
 // One literal per palette kind; typed as a plain string since the list is built at runtime.
 const kindSchema = Type.Unsafe<string>(
   Type.Union(
-    SYMBOLS.map((s) => Type.Literal(s.kind)),
-    { description: "Device kind. One of: " + SYMBOLS.map((s) => s.kind).join(", ") },
+    PLACEABLE_SYMBOLS.map((s) => Type.Literal(s.kind)),
+    { description: "Device kind. One of: " + PLACEABLE_SYMBOLS.map((s) => s.kind).join(", ") },
   ),
 );
 
 const nodeSpecSchema = Type.Object({
   name: Type.String({ description: "Unique node name (e.g. 'spine-1', 'core-r1')" }),
   kind: kindSchema,
-  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch, hub, cloud and nat default to unmanaged (no vendor)." })),
+  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch, cloud and nat default to unmanaged (no vendor)." })),
   simulated: Type.Optional(
     Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS and VPCS only). Defaults to true for those, outside GNS3." }),
   ),

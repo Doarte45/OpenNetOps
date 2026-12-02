@@ -225,7 +225,9 @@ class TopologyStore:
                     )
                 )
                 continue
-            transport_raw = (netops.transport or "ssh").strip().lower()
+            # An OS with no SSH server is reached over its console unless told otherwise.
+            default_transport = "console" if vendor in CONSOLE_ONLY_VENDORS else "ssh"
+            transport_raw = (netops.transport or default_transport).strip().lower()
             if transport_raw not in ("ssh", "console"):
                 warnings.append(
                     TopologyWarning(

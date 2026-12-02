@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
 import { layoutNodes, type LayoutDirection } from "./autoLayout";
-import type { TopologyWarning } from "../lib/sidecar";
+import { CONSOLE_ONLY_VENDORS } from "../lib/hosts";
 import { newId } from "../lib/id";
 import { canSimulate } from "../lib/simulation";
 import { inferKindFromNodeType, migrateSavedKind } from "./savedKinds";
@@ -153,10 +153,6 @@ export interface TopologyState {
   past: Snapshot[];
   /** Redo stack. Cleared by any new discrete mutation. */
   future: Snapshot[];
-  /** Latest structured warnings returned by the sidecar's /topology
-   *  validation. Drives readiness badges and the validation panel. */
-  backendWarnings: TopologyWarning[];
-  setBackendWarnings(warnings: TopologyWarning[]): void;
   /** Set when the document was imported from a GNS3 project (and kept
    *  through save/load), so the app can show live node state. */
   gns3Link: Gns3Link | null;
@@ -482,13 +478,8 @@ export const useTopology = create<TopologyState>((set, get) => {
   clipboard: null,
   past: [],
   future: [],
-  backendWarnings: [],
   gns3Link: null,
   savedGns3Baseline: null,
-
-  setBackendWarnings(warnings) {
-    set({ backendWarnings: warnings });
-  },
 
   newProject() {
     set((s) => ({
@@ -659,6 +650,7 @@ export const useTopology = create<TopologyState>((set, get) => {
       // A stored configuration is in the old OS's language, and only some OSes can be simulated.
       if (newVendor !== oldVendor) delete merged.sim_config;
       if (merged.simulated && !canSimulate(merged.vendor)) delete merged.simulated;
+      if (CONSOLE_ONLY_VENDORS.includes(merged.vendor) && merged.transport === "ssh") delete merged.transport;
       const newNodes = s.nodes.map((n) => (n.id === id ? { ...n, netops: merged } : n));
       // When a node's vendor changes, re-derive interface names on every
       // link that touches it — but only if the name parses cleanly with the

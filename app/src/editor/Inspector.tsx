@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTopology, type NetopsConfig, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
 import { parseInterfaceName } from "./interfaces";
-import { deriveReadiness, statusClass, statusLabel } from "./readiness";
+import { deriveReadiness } from "./readiness";
+import { ReadinessSummary } from "./ReadinessSummary";
+import { currentWarnings, useBackendWarnings } from "./backendWarnings";
 import { symbolByKind } from "./symbols";
 import { normalizeColor } from "./colors";
 import { TextColorField } from "./TextColorField";
@@ -125,7 +127,7 @@ function NodeInspector({
   const updateNode = useTopology((s) => s.updateNode);
   const updateNetops = useTopology((s) => s.updateNetops);
   const removeNode = useTopology((s) => s.removeNode);
-  const backendWarnings = useTopology((s) => s.backendWarnings);
+  const backendWarnings = useBackendWarnings();
   const knownCredentialRefs = useCredentialRefs((s) => s.known);
 
   const [name, setName] = useState(node.name);
@@ -182,7 +184,7 @@ function NodeInspector({
       .sort((a, b) => a.local.localeCompare(b.local, undefined, { numeric: true }));
   }, [links, allNodes, node.id]);
   const readiness = useMemo(
-    () => deriveReadiness(node, backendWarnings, knownCredentialRefs),
+    () => deriveReadiness(node, currentWarnings(node, backendWarnings), knownCredentialRefs),
     [node, backendWarnings, knownCredentialRefs],
   );
 
@@ -229,21 +231,7 @@ function NodeInspector({
         </button>
       </div>
 
-      {readiness.status !== "simulated" && (
-      <div className={`readiness-summary ${statusClass(readiness.status)}`}>
-        <span className={`readiness-pill ${statusClass(readiness.status)}`}>
-          <span className={`readiness-dot ${statusClass(readiness.status)}`} />
-          {statusLabel(readiness.status)}
-        </span>
-        {readiness.reasons.length > 0 && (
-          <ul className="readiness-reasons">
-            {readiness.reasons.map((r, i) => (
-              <li key={i}>{r}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-      )}
+      <ReadinessSummary readiness={readiness} />
 
       <label className="first">Name</label>
       <input

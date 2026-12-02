@@ -1,0 +1,92 @@
+/* ---- Motion ----
+   Rule of thumb: animate what tells you something (where it came from, that
+   it's new, which thing a chip means); leave frequent, keyboard-driven or
+   layout-changing things instant. Entrances only — closing stays instant. */
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(4px) scale(0.985); }
+}
+/* Popovers slide a few px away from their anchor. */
+@keyframes drop-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+/* Overlays and menus */
+.modal-overlay {
+  animation: fade-in var(--dur-fast) ease-out;
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+.modal,
+.help-overlay { animation: pop-in var(--dur) var(--ease-out); }
+/* Opened from the keyboard, often — barely there. */
+
+.file-menu-popover,
+.canvas-context-menu { animation: drop-in var(--dur-fast) var(--ease-out); }
+.slash-menu,
+.composer-popover { animation: rise-in var(--dur-fast) var(--ease-out); }
+
+/* Chat — live arrivals only (ChatPanel sets .enter), not an opened transcript. */
+.msg.enter { animation: rise-in var(--dur) var(--ease-out); }
+
+/* The agent is blocked on you: arrive, then one soft pulse to catch the eye. */
+
+@keyframes approval-attention {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 50%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+
+/* Panels */
+
+@keyframes badge-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  60%  { transform: scale(1.12); }
+}
+
+/* Canvas: emphasis from a chat entity chip (editor/canvasHighlight.ts). */
+.focus-ring { position: absolute; inset: -7px; pointer-events: none; }
+.focus-ring.hovered {
+  box-shadow: 0 0 0 2px var(--accent), 0 0 16px 3px color-mix(in srgb, var(--ring-running) 40%, transparent);
+  animation: fade-in var(--dur-fast) ease-out;
+}
+/* Two ripples outward. Total length matches PULSE_MS in canvasHighlight.ts. */
+.focus-ring.pulse::before,
+.focus-ring.pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent);
+  opacity: 0;
+  animation: focus-ripple 600ms var(--ease-out);
+}
+.focus-ring.pulse::after { animation-delay: 220ms; }
+@keyframes focus-ripple {
+  0%   { opacity: 0; transform: scale(0.8); }
+  25%  { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.7); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  /* Keep the click feedback, as a static ring instead of ripples. */
+  .focus-ring.pulse { box-shadow: 0 0 0 2px var(--accent); }
+}
+

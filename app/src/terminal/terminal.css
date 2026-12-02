@@ -107,7 +107,7 @@ body.row-resizing { cursor: row-resize; user-select: none; }
 .terminal-host { height: 100%; }
 /* xterm's scroll layer keeps a black default under the last row. */
 .terminal-view .xterm-viewport { background-color: var(--terminal-bg) !important; }
-/* xterm's root carries the class "terminal", which app.css styles for the
+/* xterm's root carries the class "terminal", which the app stylesheet (styles/) styles for the
    chat's command output; undo the parts that would fight xterm's layout. */
 .terminal-view .terminal.xterm {
   height: 100%;

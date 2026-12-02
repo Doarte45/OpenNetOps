@@ -7,7 +7,6 @@
     "app/src/agent/ChatPanel.tsx": 1000,
     "app/src/agent/agent.e2e.test.ts": 535,
     "app/src/agent/tools.ts": 967,
-    "app/src/app.css": 3372,
     "app/src/editor/Canvas.tsx": 1306,
     "app/src/editor/Inspector.tsx": 718,
     "app/src/editor/topologyStore.ts": 981,

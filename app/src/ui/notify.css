@@ -1,5 +1,5 @@
 /* Confirm dialog and toasts from src/ui/notify.ts. The dialog reuses
-   .modal-overlay/.modal and .btn from app.css. */
+   .modal-overlay/.modal and .btn from the app stylesheet (styles/). */
 .confirm-overlay { z-index: 1100; }
 .confirm-dialog { width: 400px; }
 .confirm-dialog h2 { margin-bottom: 8px; }

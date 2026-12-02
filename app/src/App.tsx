@@ -88,10 +88,10 @@ function latestUserText(messages: unknown[]): string {
   return "Agent run_commands";
 }
 
-/** Width of the floating inspector (matches .inspector-float in app.css). */
+/** Width of the floating inspector (matches .inspector-float in styles/11-design-details.css). */
 const INSPECTOR_WIDTH = 296;
 
-/** Width of the activity bar column (matches .activity-bar in app.css). */
+/** Width of the activity bar column (matches .activity-bar in styles/05-overlays-and-sidebar.css). */
 const ACTIVITY_BAR_WIDTH = 44;
 
 export function App() {

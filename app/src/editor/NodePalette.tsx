@@ -1,5 +1,5 @@
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
-import { SYMBOLS } from "./symbols";
+import { PLACEABLE_SYMBOLS } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { IconSearch } from "../ui/icons";
 
@@ -7,7 +7,7 @@ export const PALETTE_DRAG_MIME = "application/x-onops-kind";
 
 /** Palette sections, in display order. Kinds not listed fall into "Other". */
 const GROUPS: { label: string; kinds: string[] }[] = [
-  { label: "Routing & switching", kinds: ["router", "switch", "multilayer_switch", "hub"] },
+  { label: "Routing & switching", kinds: ["router", "switch", "multilayer_switch"] },
   { label: "Security", kinds: ["firewall", "asa", "nat"] },
   { label: "Endpoints & external", kinds: ["computer", "server", "cloud"] },
 ];
@@ -16,7 +16,6 @@ const DESCRIPTION: Record<string, string> = {
   router: "Layer 3 routing",
   switch: "Layer 2 switching",
   multilayer_switch: "Switching + routing",
-  hub: "Shared segment",
   firewall: "Stateful filtering",
   asa: "Cisco ASA appliance",
   nat: "Address translation",
@@ -42,13 +41,13 @@ export function NodePalette({ header }: { header: ReactNode }) {
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase();
     const match = (kind: string) => {
-      const s = SYMBOLS.find((x) => x.kind === kind);
+      const s = PLACEABLE_SYMBOLS.find((x) => x.kind === kind);
       return !!s && (!q || s.label.toLowerCase().includes(q) || (DESCRIPTION[kind] ?? "").toLowerCase().includes(q));
     };
     const listed = new Set(GROUPS.flatMap((g) => g.kinds));
-    const groups = [...GROUPS, { label: "Other", kinds: SYMBOLS.map((s) => s.kind).filter((k) => !listed.has(k)) }];
+    const groups = [...GROUPS, { label: "Other", kinds: PLACEABLE_SYMBOLS.map((s) => s.kind).filter((k) => !listed.has(k)) }];
     return groups
-      .map((g) => ({ label: g.label, items: g.kinds.filter(match).map((k) => SYMBOLS.find((s) => s.kind === k)!) }))
+      .map((g) => ({ label: g.label, items: g.kinds.filter(match).map((k) => PLACEABLE_SYMBOLS.find((s) => s.kind === k)!) }))
       .filter((g) => g.items.length > 0);
   }, [query]);
 

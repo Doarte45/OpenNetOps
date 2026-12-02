@@ -1,5 +1,6 @@
 /**
- * Catalog of network device kinds the user can drop onto the canvas.
+ * Catalog of network device kinds: their icons, and which ones the user can
+ * drop onto the canvas.
  *
  * The SVG assets are original in-repo duotone icons (see
  * `src/assets/symbols/`), so there are no third-party licensing strings.
@@ -7,6 +8,11 @@
  * and the Device a freshly dropped node becomes: a Simulated device where the
  * Simulator can stand in, so a new lab works offline at once; nothing (an
  * unmanaged node) for switches, hubs, clouds and NAT, like GNS3's built-ins.
+ *
+ * A load-only kind (the hub) is never placed new, since an Unmanaged switch
+ * does everything it does here. It stays so saved files and imported GNS3
+ * projects keep their hubs, and a GNS3 `ethernet_hub` isn't turned into a
+ * switch behind the user's back.
  */
 
 import type { NetopsConfig } from "../types/netops";
@@ -33,6 +39,9 @@ export interface SymbolKind {
   simulated?: boolean;
   /** Width/height in canvas pixels. */
   size: number;
+  /** Only read from saved files and GNS3 projects: not in the palette, and
+   *  the agent can't create one. */
+  loadOnly?: boolean;
 }
 
 /** Every device occupies the same square on the canvas, whatever its icon
@@ -123,8 +132,12 @@ export const SYMBOLS: SymbolKind[] = [
     symbol: hubSvg,
     defaultVendor: null,
     size: 48,
+    loadOnly: true,
   },
 ];
+
+/** The kinds the user (or the agent) can add to a Topology. */
+export const PLACEABLE_SYMBOLS: SymbolKind[] = SYMBOLS.filter((s) => !s.loadOnly);
 
 export function symbolByKind(kind: string): SymbolKind | undefined {
   return SYMBOLS.find((s) => s.kind === kind);

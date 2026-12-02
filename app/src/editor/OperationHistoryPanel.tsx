@@ -7,6 +7,7 @@ import {
   type OperationRecord,
 } from "../agent/operationHistoryStore";
 import type { Mode } from "../lib/sidecar";
+import { Select } from "../ui/Select";
 
 const STATUS_LABEL: Record<OperationRecord["status"], string> = {
   ok: "OK",
@@ -78,37 +79,40 @@ export function OperationHistoryPanel({ header }: { header: ReactNode }) {
         ) : (
           <>
             <div className="ophistory-filters">
-              <select
+              <Select
+                compact
                 value={deviceFilter}
-                onChange={(e) => setDeviceFilter(e.target.value)}
-              >
-                <option value="">All devices</option>
-                {deviceOptions.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </select>
-              <select
+                onChange={setDeviceFilter}
+                ariaLabel="Filter by device"
+                items={[
+                  { value: "", label: "All devices" },
+                  ...deviceOptions.map((d) => ({ value: d, label: d })),
+                ]}
+              />
+              <Select<"all" | Mode>
+                compact
                 value={modeFilter}
-                onChange={(e) => setModeFilter(e.target.value as "all" | Mode)}
-              >
-                <option value="all">All modes</option>
-                <option value="show">show</option>
-                <option value="config">config</option>
-              </select>
-              <select
+                onChange={setModeFilter}
+                ariaLabel="Filter by mode"
+                items={[
+                  { value: "all", label: "All modes" },
+                  { value: "show", label: "show" },
+                  { value: "config", label: "config" },
+                ]}
+              />
+              <Select<"all" | OperationRecord["status"]>
+                compact
                 value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as "all" | OperationRecord["status"])
-                }
-              >
-                <option value="all">All statuses</option>
-                <option value="ok">OK</option>
-                <option value="partial">Partial</option>
-                <option value="failed">Failed</option>
-                <option value="rejected">Rejected</option>
-              </select>
+                onChange={setStatusFilter}
+                ariaLabel="Filter by status"
+                items={[
+                  { value: "all", label: "All statuses" },
+                  { value: "ok", label: "OK" },
+                  { value: "partial", label: "Partial" },
+                  { value: "failed", label: "Failed" },
+                  { value: "rejected", label: "Rejected" },
+                ]}
+              />
             </div>
 
             {filtered.length === 0 ? (

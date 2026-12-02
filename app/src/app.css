@@ -180,7 +180,7 @@ body, html, #root {
   margin: 10px 0 4px;
 }
 .inspector .field-row .field-label { margin: 0; }
-.inspector input:focus, .inspector select:focus { box-shadow: 0 0 0 3px var(--accent-weak); }
+.inspector input:focus { box-shadow: 0 0 0 3px var(--accent-weak); }
 .inspector input:disabled { opacity: 0.5; }
 .inspector .hint { opacity: 1; }
 .inspector .hint code {
@@ -265,16 +265,7 @@ body, html, #root {
   gap: 6px;
   margin-bottom: 8px;
 }
-.ophistory-filters select {
-  flex: 1;
-  min-width: 0;
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--border-2);
-  border-radius: var(--radius-sm);
-  padding: 3px 4px;
-  font-size: 11px;
-}
+.ophistory-filters .select-field { flex: 1; min-width: 0; }
 .ophistory-list { list-style: none; padding: 0; margin: 0; }
 .ophistory-item {
   border: 1px solid var(--border);
@@ -2105,8 +2096,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   color: var(--text-dim);
   margin: 12px 0 6px;
 }
-.inspector input:not([type="checkbox"]):not([type="color"]):not([type="range"]),
-.inspector select {
+.inspector input:not([type="checkbox"]):not([type="color"]):not([type="range"]) {
   width: 100%;
   height: 32px;
   background: var(--surface-2);
@@ -2118,13 +2108,6 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   font-size: 13px;
   outline: none;
   transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
-}
-.inspector select {
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%23a1a1aa' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  padding-right: 30px;
 }
 .inspector .hint { font-size: 12px; line-height: 1.45; }
 .inspector .kind-tag {
@@ -2585,8 +2568,7 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 }
 .inspector label { margin: 10px 0 5px; }
 
-.inspector input:focus,
-.inspector select:focus { border-color: rgba(139, 149, 255, 0.6); }
+.inspector input:focus { border-color: rgba(139, 149, 255, 0.6); }
 .inspector .field-grid { display: grid; grid-template-columns: 1fr 76px; gap: 8px; }
 
 .iface-list {
@@ -3376,12 +3358,12 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
 .gns3-template-foot { padding: 6px 10px 8px; color: var(--text-faint); font-size: 11px; border-top: 1px solid var(--border-2); margin-top: 4px; }
 
 .gns3-create-row { display: flex; gap: 6px; margin-top: 8px; }
-.gns3-create-row select { flex: 1; min-width: 0; }
-.gns3-create-row button {
+.gns3-create-row .select-field { flex: 1; min-width: 0; }
+.gns3-create-row button:not(.select-field) {
   font: inherit; font-size: 12px; padding: 2px 10px; cursor: pointer; white-space: nowrap;
   background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2); border-radius: var(--radius);
 }
-.gns3-create-row button:hover:not(:disabled) { border-color: var(--accent); }
+.gns3-create-row button:not(.select-field):hover:not(:disabled) { border-color: var(--accent); }
 .gns3-run-badge {
   position: absolute; bottom: -2px; left: -2px; width: 12px; height: 12px;
   border-radius: 3px; border: 2px solid var(--canvas-bg); pointer-events: none;

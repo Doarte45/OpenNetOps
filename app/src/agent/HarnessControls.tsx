@@ -35,6 +35,8 @@ const CLI_INFO: Record<
      *  version, or any other version (Antigravity's isolation depends on
      *  behaviour verified on one version only). */
     versionCheck: "older" | "exact";
+    /** A vendor note shown under the install hint. */
+    vendorNote?: string;
   }
 > = {
   claude: {
@@ -45,6 +47,8 @@ const CLI_INFO: Record<
     signIn: "claude",
     update: "claude update",
     versionCheck: "older",
+    vendorNote:
+      "Claude Code is a product of Anthropic. OpenNetOps is not affiliated with or endorsed by Anthropic.",
   },
   codex: {
     store: useCodexCli,
@@ -169,6 +173,7 @@ export function CliBanner({ harness }: { harness: AgentHarness }) {
             </a>
             ), run <code>{info.signIn}</code> once to sign in, then Recheck. Or start a thread on
             another harness instead.
+            {info.vendorNote && <div className="cli-banner-vendor">{info.vendorNote}</div>}
           </>
         ) : (
           cli.error

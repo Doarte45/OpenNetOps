@@ -99,6 +99,7 @@
 }
 .cli-banner-detail { margin-top: 2px; overflow-wrap: anywhere; }
 .cli-banner-detail a { color: var(--accent-2); }
+.cli-banner-vendor { margin-top: 4px; font-size: 0.9em; opacity: 0.75; }
 .cli-banner-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cli-banner-btn {
   height: 26px;

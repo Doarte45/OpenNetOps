@@ -131,8 +131,18 @@ body.row-resizing { cursor: row-resize; user-select: none; }
   width: 100%;
   padding: 10px 12px;
 }
-/* The picker that fills an empty dock sits in the middle of it. */
-.terminal-body > .terminal-picker { margin: 0 auto; }
+/* The picker that fills an empty dock is a full-height column in the middle
+   of it, on the terminal's own black, so the space beside it reads as the
+   terminal area. The column keeps the theme's surface, so its text works in
+   both themes. */
+.terminal-body:has(> .terminal-picker) { background: #0b0b0d; }
+.terminal-body > .terminal-picker {
+  flex: 1;
+  margin: 0 auto;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+}
 
 .terminal-picker-search {
   display: flex;

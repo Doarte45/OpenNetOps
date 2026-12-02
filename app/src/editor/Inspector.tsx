@@ -7,6 +7,7 @@ import { normalizeColor } from "./colors";
 import { TextColorField } from "./TextColorField";
 import { IconClose, IconMore } from "../ui/icons";
 import { MenuButton } from "./MenuButton";
+import { Select } from "../ui/Select";
 import { removeSelectionAfter } from "./removeSelection";
 import { confirmDialog, notifyError } from "../ui/notify";
 import { rememberTemplateDefault } from "../gns3/templateDefaults";
@@ -531,17 +532,13 @@ function EdgeInspector({ edge }: { edge: OnopsLink }) {
       return (
         <>
           <label>{label}</label>
-          <select
+          <Select
             value={value}
-            onChange={(e) => updateLink(edge.id, { [key]: e.target.value })}
-          >
-            {!value && <option value="">(picked when created)</option>}
-            {options.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => updateLink(edge.id, { [key]: v })}
+            placeholder="(picked when created)"
+            ariaLabel={label}
+            items={options.map((p) => ({ value: p, label: p }))}
+          />
         </>
       );
     }
@@ -643,14 +640,14 @@ function CreateInGns3({ node, live }: { node: OnopsNode; live: boolean }) {
         <div className="hint">{error}</div>
       ) : (
         <div className="gns3-create-row">
-          <select value={choice} onChange={(e) => setChoice(e.target.value)} disabled={!templates}>
-            {!templates && <option value="">Loading templates…</option>}
-            {templates?.map((t) => (
-              <option key={t.template_id} value={t.template_id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
+          <Select
+            value={choice}
+            onChange={setChoice}
+            disabled={!templates}
+            placeholder={templates ? "" : "Loading templates…"}
+            ariaLabel="GNS3 template"
+            items={(templates ?? []).map((t) => ({ value: t.template_id, label: t.name }))}
+          />
           <button disabled={!choice} onClick={create}>
             Create in GNS3
           </button>

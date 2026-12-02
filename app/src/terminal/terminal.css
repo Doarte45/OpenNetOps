@@ -102,13 +102,16 @@ body.row-resizing { cursor: row-resize; user-select: none; }
   flex: 1;
   min-height: 0;
   padding: 6px 0 4px 10px;
-  background: #0b0b0d; /* xterm's own background: dark in both themes */
+  background: var(--terminal-bg); /* xterm's own background */
 }
 .terminal-host { height: 100%; }
+/* xterm's scroll layer keeps a black default under the last row. */
+.terminal-view .xterm-viewport { background-color: var(--terminal-bg) !important; }
 /* xterm's root carries the class "terminal", which app.css styles for the
    chat's command output; undo the parts that would fight xterm's layout. */
 .terminal-view .terminal.xterm {
   height: 100%;
+  background: var(--terminal-bg);
   max-height: none;
   padding: 0;
   border: 0;
@@ -132,10 +135,9 @@ body.row-resizing { cursor: row-resize; user-select: none; }
   padding: 10px 12px;
 }
 /* The picker that fills an empty dock is a full-height column in the middle
-   of it, on the terminal's own black, so the space beside it reads as the
-   terminal area. The column keeps the theme's surface, so its text works in
-   both themes. */
-.terminal-body:has(> .terminal-picker) { background: #0b0b0d; }
+   of it, on the terminal's background, so the space beside it reads as the
+   terminal area. */
+.terminal-body:has(> .terminal-picker) { background: var(--terminal-bg); }
 .terminal-body > .terminal-picker {
   flex: 1;
   margin: 0 auto;
@@ -231,8 +233,8 @@ body.row-resizing { cursor: row-resize; user-select: none; }
   flex: none;
   padding: 5px 12px;
   font-size: 12px;
-  background: color-mix(in srgb, var(--warn) 18%, #0b0b0d);
-  color: #f0d9a8;
+  background: color-mix(in srgb, var(--warn) 18%, var(--terminal-bg));
+  color: var(--text);
 }
 
 .terminal-text-btn {
@@ -256,7 +258,7 @@ body.row-resizing { cursor: row-resize; user-select: none; }
   display: grid;
   place-items: center;
   padding: 12px;
-  background: rgba(11, 11, 13, 0.72);
+  background: color-mix(in srgb, var(--terminal-bg) 72%, transparent);
 }
 .terminal-overlay-card {
   display: flex;

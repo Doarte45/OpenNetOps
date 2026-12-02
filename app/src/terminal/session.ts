@@ -25,6 +25,8 @@ export interface SessionHost {
 export interface TerminalSession {
   start(host: SessionHost): void;
   input(data: string): void;
+  /** The terminal's size changed (and once before start). */
+  resize?(cols: number, rows: number): void;
   /** End the session and say what it did, for the audit record. */
   dispose(): SessionEnd;
 }

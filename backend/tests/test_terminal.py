@@ -126,3 +126,157 @@ def test_vpcs_applies_at_once(client: TestClient, topo: TopologyStore) -> None:
     assert body["config"] == ["ip 10.0.0.10 10.0.0.1 24"]
     assert "10.0.0.10" in s.send("show ip")["output"]
     assert s.send("quit")["closed"] is True
+
+
+# ---- live sessions over the WebSocket ---------------------------------------
+
+from opennetops_backend import terminal_ws  # noqa: E402
+from opennetops_backend.creds import Credential, CredentialStore  # noqa: E402
+from opennetops_backend.terminal_lines import DO, IAC, SB, SE, WILL, TelnetFilter  # noqa: E402
+
+
+def test_telnet_filter_answers_negotiation_and_keeps_data() -> None:
+    f = TelnetFilter()
+    # WILL ECHO, DO NAWS (31), then "login: " split around an escaped 255 and
+    # a subnegotiation cut across two reads.
+    data, reply = f.feed(bytes([IAC, WILL, 1, IAC, DO, 31]) + b"log" + bytes([IAC, IAC, IAC, SB, 24]))
+    assert data == b"log\xff"
+    assert reply == bytes([IAC, DO, 1, IAC, 252, 31])
+    data, reply = f.feed(bytes([1, IAC, SE]) + b"in: ")
+    assert (data, reply) == (b"in: ", b"")
+
+
+class FakeLine:
+    def __init__(self) -> None:
+        import queue
+
+        self.q: "queue.Queue[bytes]" = queue.Queue()
+        self.written: list[bytes] = []
+        self.q.put(b"R1# ")
+
+    def read(self) -> bytes:
+        return self.q.get()
+
+    def write(self, data: bytes) -> None:
+        self.written.append(data)
+        self.q.put(b"echo:" + data)
+
+    def resize(self, cols: int, rows: int) -> None:
+        self.written.append(f"resize {cols}x{rows}".encode())
+
+    def close(self) -> None:
+        self.q.put(b"")
+
+
+def _real_doc(credential_ref: str = "") -> dict:
+    netops = {"vendor": "vyos", "mgmt_ip": "192.0.2.10", "credential_ref": credential_ref}
+    return {"topology": {"nodes": [{"node_id": "r", "name": "Real", "netops": netops}], "links": []}}
+
+
+@pytest.fixture
+def real(monkeypatch) -> TopologyStore:
+    monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    t = TopologyStore()
+    t.load(_real_doc("lab"))
+    monkeypatch.setattr(main._TOPOLOGY, "_raw", t._raw)
+    monkeypatch.setattr(main._TOPOLOGY, "_devices", t._devices)
+    return main._TOPOLOGY
+
+
+def _open(ws, **extra) -> dict:
+    ws.send_json({"type": "open", "token": TOKEN, "device": "Real", "cols": 100, "rows": 30, **extra})
+    return ws.receive_json()
+
+
+def test_ws_rejects_a_bad_token(real: TopologyStore) -> None:
+    with TestClient(main.app).websocket_connect("/terminal/ws") as ws:
+        ws.send_json({"type": "open", "token": "nope", "device": "Real"})
+        assert ws.receive_json()["code"] == "unauthorized"
+
+
+def test_ws_asks_to_unlock_the_vault(real: TopologyStore, monkeypatch) -> None:
+    monkeypatch.setattr(main, "_CREDS", None)
+    with TestClient(main.app).websocket_connect("/terminal/ws") as ws:
+        assert _open(ws)["code"] == "locked"
+
+
+def test_ws_asks_for_a_login_when_the_device_has_none(real: TopologyStore, monkeypatch) -> None:
+    real.load(_real_doc(""))
+    with TestClient(main.app).websocket_connect("/terminal/ws") as ws:
+        assert _open(ws)["code"] == "needs_credential"
+
+
+def test_ws_bridges_the_line(real: TopologyStore, monkeypatch, tmp_path) -> None:
+    store = CredentialStore.create(tmp_path / "v.enc", "pw")
+    store.put("lab", Credential(username="admin", password="secret"))
+    monkeypatch.setattr(main, "_CREDS", store)
+    opened = {}
+
+    def fake_ssh(host, port, username, password, cols, rows):
+        opened.update(host=host, port=port, username=username, password=password, size=(cols, rows))
+        return line
+
+    line = FakeLine()
+    monkeypatch.setattr(terminal_ws, "SshLine", fake_ssh)
+    with TestClient(main.app).websocket_connect("/terminal/ws") as ws:
+        assert _open(ws) == {"type": "connected", "transport": "ssh"}
+        assert ws.receive_json() == {"type": "output", "data": "R1# "}
+        ws.send_json({"type": "input", "data": "show version\r"})
+        assert ws.receive_json() == {"type": "output", "data": "echo:show version\r"}
+        ws.send_json({"type": "resize", "cols": 120, "rows": 40})
+        line.close()
+        assert ws.receive_json() == {"type": "closed"}
+    assert opened == {"host": "192.0.2.10", "port": 22, "username": "admin", "password": "secret", "size": (100, 30)}
+    assert b"resize 120x40" in line.written
+
+
+def test_ws_uses_a_typed_login(real: TopologyStore, monkeypatch) -> None:
+    real.load(_real_doc(""))
+    seen = {}
+
+    def fake_ssh(host, port, username, password, cols, rows):
+        seen.update(username=username, password=password)
+        return FakeLine()
+
+    monkeypatch.setattr(terminal_ws, "SshLine", fake_ssh)
+    with TestClient(main.app).websocket_connect("/terminal/ws") as ws:
+        assert _open(ws, username="u", password="p")["type"] == "connected"
+    assert seen == {"username": "u", "password": "p"}
+
+
+def test_ws_console_reports_busy_and_types_the_credential(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(main, "_TOKEN", TOKEN)
+    t = TopologyStore()
+    netops = {"vendor": "vyos", "transport": "console", "console_host": "gns3", "console_port": 5000,
+              "credential_ref": "lab"}
+    t.load({"topology": {"nodes": [{"node_id": "c", "name": "Con", "netops": netops}], "links": []}})
+    monkeypatch.setattr(main._TOPOLOGY, "_raw", t._raw)
+    monkeypatch.setattr(main._TOPOLOGY, "_devices", t._devices)
+    store = CredentialStore.create(tmp_path / "v.enc", "pw")
+    store.put("lab", Credential(username="vyos", password="s3cret"))
+    monkeypatch.setattr(main, "_CREDS", store)
+    busy = {"Con": False}
+    monkeypatch.setattr(main._EXECUTOR, "busy", lambda name: busy[name])
+    monkeypatch.setattr(terminal_ws, "BUSY_POLL", 0.01)
+
+    class Console(FakeLine):
+        def write(self, data: bytes) -> None:
+            self.written.append(data)
+            if data == b"vyos\r":
+                self.q.put(b"Password: ")
+
+    line = Console()
+    monkeypatch.setattr(terminal_ws, "TelnetLine", lambda host, port: line)
+    with TestClient(main.app).websocket_connect("/terminal/ws") as ws:
+        ws.send_json({"type": "open", "token": TOKEN, "device": "Con"})
+        assert ws.receive_json() == {"type": "connected", "transport": "console"}
+        assert ws.receive_json()["type"] == "output"  # the first prompt
+        busy["Con"] = True
+        assert ws.receive_json() == {"type": "busy", "value": True}
+        busy["Con"] = False
+        assert ws.receive_json() == {"type": "busy", "value": False}
+        ws.send_json({"type": "send_credential"})
+        assert ws.receive_json() == {"type": "output", "data": "Password: "}
+        line.close()
+        assert ws.receive_json() == {"type": "closed"}
+    assert line.written == [b"vyos\r", b"s3cret\r"]

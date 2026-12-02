@@ -7,7 +7,9 @@ import { IconClose, IconPlus } from "../ui/icons";
 import { useStoredState } from "../ui/useStoredState";
 import { DevicePicker } from "./DevicePicker";
 import { TRANSPORT_LABEL, type TerminalDevice } from "../lib/terminalDevices";
+import { LiveSession, type TypedLogin } from "./liveSession";
 import type { SessionEnd, TerminalSession } from "./session";
+import { SessionOverlay, useLiveBusy, useLiveStatus } from "./SessionOverlay";
 import { SimSession } from "./simSession";
 import { TerminalView } from "./TerminalView";
 import "./terminal.css";
@@ -19,23 +21,41 @@ interface Props {
   saveSimConfig(device: string, config: string[]): void;
   /** A session closed: record it in the audit history. */
   onSessionEnd(end: SessionEnd): void;
+  /** Unlock the Vault; resolves true once it is open. */
+  requestUnlock(context: string): Promise<boolean>;
+  /** Save a login typed in the dock to the Vault and assign it to `device`. */
+  saveLogin(device: string, login: TypedLogin & { saveAs: string }): void;
+  /** Start a stopped GNS3 node. */
+  startGns3Node(nodeId: string): void;
+}
+
+type Ports = Pick<Props, "saveSimConfig" | "onSessionEnd" | "saveLogin">;
+
+function createSession(device: TerminalDevice, sidecar: SidecarClient, ports: { current: Ports }): TerminalSession {
+  if (device.transport === "simulated") {
+    return new SimSession({ sidecar, device: device.name, saveConfig: (n, c) => ports.current.saveSimConfig(n, c) });
+  }
+  return new LiveSession({
+    url: sidecar.terminalSocketUrl,
+    token: sidecar.authToken,
+    device: device.name,
+    saveLogin: (n, login) => ports.current.saveLogin(n, login),
+  });
 }
 
 const MIN_HEIGHT = 120;
 
-export function TerminalDock({ sidecar, devices, saveSimConfig, onSessionEnd }: Props) {
+export function TerminalDock({ sidecar, devices, requestUnlock, startGns3Node, ...rest }: Props) {
   const { open, tabs, activeId, openDevice, activate, closeTab, setOpen } = useTerminalDock();
   const [height, setHeight] = useStoredState("terminalHeight", 260);
   const [pickerOpen, setPickerOpen] = useState(false);
   const sessions = useRef(new Map<string, { session: TerminalSession; tab: TerminalTab }>());
   const dockRef = useRef<HTMLElement>(null);
   const [, rerender] = useState(0);
-  const onEndRef = useRef(onSessionEnd);
-  const saveRef = useRef(saveSimConfig);
+  const ports = useRef<Ports>(rest);
   useEffect(() => {
-    onEndRef.current = onSessionEnd;
-    saveRef.current = saveSimConfig;
-  }, [onSessionEnd, saveSimConfig]);
+    ports.current = rest;
+  });
 
   // Start a session for each new tab; end the sessions of closed ones. Each
   // entry keeps its tab as last seen, so a session ended because another
@@ -51,15 +71,14 @@ export function TerminalDock({ sidecar, devices, saveSimConfig, onSessionEnd }: 
       }
       if (!sidecar) continue;
       const device = devices.find((d) => d.name === tab.device);
-      if (device?.transport !== "simulated" || device.unavailable) continue;
-      const session = new SimSession({ sidecar, device: tab.device, saveConfig: (n, c) => saveRef.current(n, c) });
-      map.set(tab.id, { session, tab });
+      if (!device || device.unavailable) continue;
+      map.set(tab.id, { session: createSession(device, sidecar, ports), tab });
       added = true;
     }
     for (const [id, entry] of map) {
       if (tabs.some((t) => t.id === id)) continue;
       map.delete(id);
-      onEndRef.current({ ...entry.session.dispose(), topologyPath: entry.tab.topologyPath });
+      ports.current.onSessionEnd({ ...entry.session.dispose(), topologyPath: entry.tab.topologyPath });
     }
     if (added) rerender((n) => n + 1);
   }, [tabs, devices, sidecar]);
@@ -70,7 +89,7 @@ export function TerminalDock({ sidecar, devices, saveSimConfig, onSessionEnd }: 
     const map = sessions.current;
     const endAll = () => {
       for (const { session, tab } of map.values()) {
-        onEndRef.current({ ...session.dispose(), topologyPath: tab.topologyPath });
+        ports.current.onSessionEnd({ ...session.dispose(), topologyPath: tab.topologyPath });
       }
       map.clear();
     };
@@ -105,6 +124,7 @@ export function TerminalDock({ sidecar, devices, saveSimConfig, onSessionEnd }: 
   };
 
   const transportOf = (name: string) => devices.find((d) => d.name === name)?.transport;
+  const active = activeId ? sessions.current.get(activeId)?.session : undefined;
 
   return (
     // Hidden rather than unmounted, so each session keeps its screen.
@@ -146,6 +166,7 @@ export function TerminalDock({ sidecar, devices, saveSimConfig, onSessionEnd }: 
           })}
         </div>
         <div className="terminal-dock-actions">
+          {active instanceof LiveSession && <ConsoleActions session={active} />}
           {tabs.length > 0 && (
             <button
               className="chat-icon-button"
@@ -163,17 +184,22 @@ export function TerminalDock({ sidecar, devices, saveSimConfig, onSessionEnd }: 
         </div>
         {pickerOpen && tabs.length > 0 && (
           <div className="terminal-picker-popover" onMouseLeave={() => setPickerOpen(false)}>
-            <DevicePicker devices={devices} onPick={pick} onDismiss={() => setPickerOpen(false)} />
+            <DevicePicker devices={devices} onPick={pick} onStart={startGns3Node} onDismiss={() => setPickerOpen(false)} />
           </div>
         )}
       </header>
       <div className="terminal-body">
-        {tabs.length === 0 && <DevicePicker devices={devices} onPick={pick} />}
+        {tabs.length === 0 && <DevicePicker devices={devices} onPick={pick} onStart={startGns3Node} />}
         {tabs.map((t) => {
           const session = sessions.current.get(t.id)?.session;
           if (session) {
+            const visible = open && t.id === activeId;
             return (
-              <TerminalView key={t.id} session={session} visible={open && t.id === activeId} onEnded={() => closeTab(t.id)} />
+              <div key={t.id} className="terminal-pane" style={{ display: visible ? undefined : "none" }}>
+                {session instanceof LiveSession && <BusyBanner session={session} />}
+                <TerminalView session={session} visible={visible} onEnded={() => closeTab(t.id)} />
+                {session instanceof LiveSession && <SessionOverlay session={session} requestUnlock={requestUnlock} />}
+              </div>
             );
           }
           if (t.id !== activeId) return null;
@@ -186,5 +212,31 @@ export function TerminalDock({ sidecar, devices, saveSimConfig, onSessionEnd }: 
         })}
       </div>
     </section>
+  );
+}
+
+/** On a console: type the Device's credential at its login prompt. */
+function ConsoleActions({ session }: { session: LiveSession }) {
+  const status = useLiveStatus(session);
+  if (status.kind !== "connected" || status.transport !== "console") return null;
+  return (
+    <button
+      className="terminal-text-btn"
+      title="Type this Device's credential from the Vault at its login prompt"
+      onClick={() => session.sendCredential()}
+    >
+      Send credential
+    </button>
+  );
+}
+
+/** A console is one shared line: while an Operation uses it, typing waits. */
+function BusyBanner({ session }: { session: LiveSession }) {
+  const busy = useLiveBusy(session);
+  if (!busy) return null;
+  return (
+    <div className="terminal-busy" role="status">
+      An Operation is running commands on this console. Typing is paused until it finishes.
+    </div>
   );
 }

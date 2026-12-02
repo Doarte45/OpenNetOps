@@ -136,6 +136,12 @@ export class SidecarClient {
     return `${this.base}/v1`;
   }
 
+  /** The WebSocket behind a live Terminal session (see terminal_ws.py). It
+   *  takes the token in its first message, not in the URL. */
+  get terminalSocketUrl(): string {
+    return `${this.base.replace(/^http/, "ws")}/terminal/ws`;
+  }
+
   /** The sidecar bearer token, used by pi-ai as its apiKey so the proxy's
    *  auth check passes without exposing the provider key. */
   get authToken(): string {

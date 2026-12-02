@@ -17,4 +17,12 @@ describe("terminalDevices", () => {
       ["WIN", "ssh", "Diagram-only OS: nothing can connect to it"],
     ]);
   });
+
+  it("offers Start for a stopped GNS3 node", () => {
+    const [d] = terminalDevices(
+      [{ name: "R1", netops: { vendor: "vyos", mgmt_ip: "", transport: "console", console_host: "h", console_port: 5000 }, gns3: { node_id: "n1" } }],
+      { live: true, status: { n1: "stopped" }, busy: {} },
+    );
+    expect(d).toMatchObject({ unavailable: "The GNS3 node is stopped", startable: "n1", starting: false });
+  });
 });

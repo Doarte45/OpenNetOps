@@ -292,7 +292,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="OpenNetOps backend", lifespan=lifespan)
-app.include_router(terminal.build_router(_TOPOLOGY), dependencies=[Depends(_auth)])
+terminal.install(app, _TOPOLOGY, auth=Depends(_auth), token=lambda: _TOKEN, creds=lambda: _CREDS, busy=lambda n: _EXECUTOR.busy(n))
 
 # In dev mode the Electron renderer is served from a Vite dev origin
 # (http://localhost:5173) while the sidecar listens on 127.0.0.1, so the

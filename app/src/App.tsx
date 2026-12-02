@@ -1234,7 +1234,7 @@ export function App() {
           </aside>
         )}
         </div>
-        <AppTerminalDock sidecar={sidecar} />
+        <AppTerminalDock sidecar={sidecar} requestUnlock={requestUnlock} onCredentialsChanged={setCredentialRefs} />
         </div>
         {agentPanelOpen && (
           <div className="col-resizer" onMouseDown={startColResize("right")} />

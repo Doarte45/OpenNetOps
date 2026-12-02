@@ -4,17 +4,21 @@ Approval or writes the audit record; the app records the transcript when the
 session closes.
 
 A Simulated device's session is answered line by line by the Simulator, with
-the session's state carried by the app between lines.
+the session's state carried by the app between lines. A real Device's session
+is a WebSocket (/terminal/ws) bridged to an SSH shell or a GNS3 console; see
+terminal_ws.py.
 """
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
 from . import sim
+from .creds import CredentialStore
+from .terminal_ws import serve
 from .topology import TopologyStore
 
 
@@ -32,8 +36,25 @@ class SimLineResponse(BaseModel):
     closed: bool = False
 
 
-def build_router(topology: TopologyStore) -> APIRouter:
+def install(
+    app: FastAPI,
+    topology: TopologyStore,
+    *,
+    auth: Any,
+    token: Callable[[], str],
+    creds: Callable[[], Optional[CredentialStore]],
+    busy: Callable[[str], bool],
+) -> None:
+    """Add the routes: the HTTP ones behind `auth` (the app's bearer-token
+    check), the WebSocket, which checks `token` in its first message instead
+    because a browser WebSocket can't send headers. `creds` is the unlocked
+    Vault or None; `busy` says whether an Operation holds a Device."""
     router = APIRouter(prefix="/terminal")
+    ws_router = APIRouter(prefix="/terminal")
+
+    @ws_router.websocket("/ws")
+    async def terminal_ws(websocket: WebSocket) -> None:
+        await serve(websocket, topology, token, creds, busy)
 
     @router.post("/sim/line", response_model=SimLineResponse)
     def sim_line(req: SimLineRequest) -> SimLineResponse:
@@ -51,4 +72,5 @@ def build_router(topology: TopologyStore) -> APIRouter:
             output=out.output, prompt=out.prompt, state=out.state, config=out.config, closed=out.closed
         )
 
-    return router
+    app.include_router(router, dependencies=[auth])
+    app.include_router(ws_router)

@@ -11,6 +11,7 @@ OpenNetOps lets the user open a live command line on a Device in a dock under th
 
 - The agent cannot see a Terminal session, and nothing typed in one reaches the model. The audit transcript is the Device's output only, never the keystrokes, so a password typed at a prompt the Device doesn't echo is not recorded.
 - A Terminal session reaches the same three kinds of Device as an Operation: SSH, a GNS3 console, and a Simulated device. On a Simulated device the Simulator answers each line through the same front end that answers Batches, so `configure` / `set` / `commit` behave as they do for the agent; a commit writes the new configuration onto the Node like an agent commit does (unsaved changes, not an undo step).
+- A live session is a WebSocket from the app to the sidecar, which bridges it to an SSH shell or the raw telnet stream of a GNS3 console; nothing logs in for the user on a console (a "Send credential" button can type the Vault's login). The token travels in the first message, not the URL. An SSH Device with no credential still opens: the user types a login, and may save it to the Vault, assigned to the Device, once it works.
 - The Simulator stays stateless: the session's mode and uncommitted changes travel with each line, so a respawned sidecar loses nothing.
 - Sessions belong to the open Topology. Switching Topology or closing the window ends them.
 - A GNS3 console is one shared line. While an Operation runs on a console the user also has open, the terminal stops taking input and shows why, rather than blocking the Operation.

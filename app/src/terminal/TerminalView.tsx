@@ -47,6 +47,9 @@ export function TerminalView({ session, visible, onEnded }: Props) {
     termRef.current = term;
     fitRef.current = fit;
     const data = term.onData((d) => session.input(d));
+    const sized = term.onResize(({ cols, rows }) => session.resize?.(cols, rows));
+    if (el.offsetParent !== null) fit.fit();
+    session.resize?.(term.cols, term.rows);
     session.start({ write: (t) => term.write(t), ended: () => onEndedRef.current() });
     const resize = new ResizeObserver(() => {
       if (el.offsetParent !== null) fit.fit();
@@ -55,6 +58,7 @@ export function TerminalView({ session, visible, onEnded }: Props) {
     return () => {
       resize.disconnect();
       data.dispose();
+      sized.dispose();
       term.dispose();
       termRef.current = null;
     };
@@ -68,7 +72,7 @@ export function TerminalView({ session, visible, onEnded }: Props) {
 
   // The padding sits outside the element xterm fits to, so no row is cut off.
   return (
-    <div className="terminal-view" style={{ display: visible ? undefined : "none" }}>
+    <div className="terminal-view">
       <div ref={hostRef} className="terminal-host" />
     </div>
   );

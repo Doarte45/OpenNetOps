@@ -6,11 +6,13 @@ import { TRANSPORT_LABEL, type TerminalDevice } from "../lib/terminalDevices";
 interface Props {
   devices: TerminalDevice[];
   onPick(device: string): void;
+  /** Start a stopped GNS3 node. */
+  onStart(nodeId: string): void;
   /** Escape or a click elsewhere (popover only). */
   onDismiss?(): void;
 }
 
-export function DevicePicker({ devices, onPick, onDismiss }: Props) {
+export function DevicePicker({ devices, onPick, onStart, onDismiss }: Props) {
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -44,7 +46,7 @@ export function DevicePicker({ devices, onPick, onDismiss }: Props) {
       ) : (
         <ul className="terminal-picker-list" role="listbox">
           {shown.map((d) => (
-            <li key={d.name}>
+            <li key={d.name} className="terminal-picker-row">
               <button
                 className="terminal-picker-item"
                 disabled={!!d.unavailable}
@@ -56,6 +58,11 @@ export function DevicePicker({ devices, onPick, onDismiss }: Props) {
                 <span className={`terminal-badge ${d.transport}`}>{TRANSPORT_LABEL[d.transport]}</span>
                 {d.unavailable && <span className="terminal-picker-reason">{d.unavailable}</span>}
               </button>
+              {d.startable && (
+                <button className="terminal-text-btn" disabled={d.starting} onClick={() => onStart(d.startable!)}>
+                  {d.starting ? "Starting…" : "Start"}
+                </button>
+              )}
             </li>
           ))}
         </ul>

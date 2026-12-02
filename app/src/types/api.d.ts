@@ -102,7 +102,7 @@ export interface OperationBatchResult {
 
 /** A durable audit record for a single run_commands / quick-action execution.
  *  Keyed by topology file path like ChatSessionRecord. */
-export type OperationSource = "agent" | "quick_action" | "state_check";
+export type OperationSource = "agent" | "quick_action" | "state_check" | "terminal";
 
 export interface OperationRecord {
   id: string;

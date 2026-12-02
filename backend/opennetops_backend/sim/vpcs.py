@@ -371,3 +371,17 @@ def run_config(world: "World", device: str, commands: list[str]) -> tuple[str, O
         world = world.with_tree(device, cfg)
     return "\n".join(lines), None, (cfg if cfg != original else None)
 
+
+
+def run_line(
+    world: "World", device: str, state: dict, line: str
+) -> tuple[str, str, dict, Optional[VpcsConfig], bool]:
+    """Answer one line typed in a Terminal session: (output, next prompt,
+    next state, the new configuration if the line changed it, closed).
+    VPCS applies each change at once, so there is no state to carry."""
+    prompt = f"{device}> "
+    if line.split() in (["quit"], ["exit"]):
+        return "", prompt, {}, None, True
+    cfg = world.tree(device)
+    new, out, _ = _run(world, device, cfg, line, may_change=True)
+    return out, prompt, {}, (new if new != cfg else None), False

@@ -1,0 +1,21 @@
+.readiness-row { display: flex; align-items: flex-start; gap: 6px; }
+.readiness-row > .readiness-summary { flex: 1; min-width: 0; }
+
+.open-terminal-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.open-terminal-btn:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.open-terminal-btn:disabled { cursor: default; opacity: 0.5; }

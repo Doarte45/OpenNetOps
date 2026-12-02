@@ -76,6 +76,13 @@ export const IconPanelRight = ({ filled, ...p }: IconProps & { filled?: boolean 
     <path d="M10 2.5v11" />
   </Icon>
 );
+export const IconPanelBottom = ({ filled, ...p }: IconProps & { filled?: boolean }) => (
+  <Icon {...p}>
+    {filled && <path d="M2 9.5h12v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="currentColor" stroke="none" opacity=".55" />}
+    <rect x="2" y="2.5" width="12" height="11" rx="2" />
+    <path d="M2 9.5h12" />
+  </Icon>
+);
 export const IconPlus = (p: IconProps) => (
   <Icon {...p}><path d="M8 3.5v9M3.5 8h9" /></Icon>
 );

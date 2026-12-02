@@ -1,4 +1,5 @@
 // Questions and messages App.tsx shows before switching files or threads.
+import { useTerminalDock } from "./lib/terminalDock";
 import { confirmDialog } from "./ui/notify";
 
 export const AGENT_BUSY_MESSAGE = "The agent is busy in this thread. Wait for it to finish (or stop it) first.";
@@ -21,6 +22,18 @@ export function confirmDiscard(dirty: boolean, title = "Discard unsaved changes?
     title,
     message: "Your changes to this topology haven't been saved.",
     confirmLabel: "Discard",
+    danger: true,
+  });
+}
+
+/** Ask before ending open Terminal sessions; resolves true to go ahead. */
+export function confirmCloseTerminals(): Promise<boolean> {
+  const n = useTerminalDock.getState().tabs.length;
+  if (n === 0) return Promise.resolve(true);
+  return confirmDialog({
+    title: "Disconnect terminal sessions?",
+    message: `${n === 1 ? "A terminal session is" : `${n} terminal sessions are`} open on this topology.`,
+    confirmLabel: "Disconnect",
     danger: true,
   });
 }

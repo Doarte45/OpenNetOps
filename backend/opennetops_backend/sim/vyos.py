@@ -194,6 +194,21 @@ def _probe(world: "World", device: str, w: tuple[str, ...]) -> str:
 # ---- config session ------------------------------------------------------
 
 
+def commit_error(candidate: ConfigTree, linked: list[str]) -> Optional[tuple[str, str]]:
+    """Why VyOS would refuse to commit `candidate`: (its output, a one-line
+    summary), or None if the commit goes through."""
+    missing = missing_interfaces(candidate, linked)
+    if not missing:
+        return None
+    name = missing[0]
+    return (
+        f"[ interfaces ethernet {name} ]\n"
+        f'Interface "{name}" does not exist!\n'
+        f"[[interfaces ethernet {name}]] failed\nCommit failed",
+        f'Commit failed: interface "{name}" does not exist',
+    )
+
+
 def run_config(
     world: "World", device: str, commands: list[str]
 ) -> tuple[str, Optional[str], Optional[ConfigTree]]:
@@ -233,15 +248,9 @@ def run_config(
                 if candidate == running:
                     lines.append("No configuration changes to commit")
                 else:
-                    missing = missing_interfaces(candidate, linked)
-                    if missing:
-                        name = missing[0]
-                        return fail(
-                            f"[ interfaces ethernet {name} ]\n"
-                            f'Interface "{name}" does not exist!\n'
-                            f"[[interfaces ethernet {name}]] failed\nCommit failed",
-                            f'Commit failed: interface "{name}" does not exist',
-                        )
+                    refused = commit_error(candidate, linked)
+                    if refused:
+                        return fail(*refused)
                     running = candidate.copy()
                     # The prompt keeps the old host name until the next login.
                     world = world.with_tree(device, running)

@@ -67,7 +67,7 @@ The single place every **Operation** goes through, whatever asked for it, so tha
 _Avoid_: executor (that is the sidecar's device-connection code)
 
 **Source**:
-What asked for an **Operation**: the agent, a **Quick action** or a **State check**.
+What asked for an **Operation**: the agent, a **Quick action** or a **State check**. The audit record of a **Terminal session** shows the Source `terminal`.
 
 **Approval**:
 The user's yes or no on a change before it happens; required for every `config` **Batch** and for agent edits to the **Topology**.
@@ -82,6 +82,10 @@ A canned `show` **Batch** the user runs on one **Device** from the canvas, witho
 
 **State check**:
 A sweep of `show` **Batches** across the **Topology** whose results are checked into **Findings**.
+
+**Terminal session**:
+The user's own live command line on one **Device**, opened in the dock under the canvas. Not an **Operation** and needs no **Approval**; its transcript is audited when it closes. See `docs/adr/0002-terminal-sessions.md`.
+_Avoid_: console (that is a GNS3 transport), shell
 
 **Finding**:
 One problem or confirmation produced by a **State check**.

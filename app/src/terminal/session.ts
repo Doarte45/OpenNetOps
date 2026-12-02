@@ -1,0 +1,48 @@
+// A Terminal session as the dock's terminal view drives it: keystrokes in,
+// screen text out. Each kind of connection (Simulated, SSH, console) is one
+// implementation.
+
+export interface SessionEnd {
+  device: string;
+  /** Filled in by the dock from the session's tab. */
+  topologyPath?: string | null;
+  startedAt: number;
+  endedAt: number;
+  /** What the session showed on screen, never the keystrokes behind it. */
+  transcript: string;
+  /** The session changed the Device's configuration. */
+  changed: boolean;
+  error?: string;
+}
+
+export interface SessionHost {
+  /** Write to the terminal screen. */
+  write(text: string): void;
+  /** The session ended on its own (`exit`, connection lost). */
+  ended(): void;
+}
+
+export interface TerminalSession {
+  start(host: SessionHost): void;
+  input(data: string): void;
+  /** End the session and say what it did, for the audit record. */
+  dispose(): SessionEnd;
+}
+
+/** Keeps the last `limit` characters of what a session showed, for audit. */
+export class Transcript {
+  private text = "";
+  constructor(private readonly limit = 256_000) {}
+
+  add(chunk: string): void {
+    this.text += chunk;
+    if (this.text.length > this.limit) this.text = this.text.slice(-this.limit);
+  }
+
+  /** Plain text: escape sequences dropped, line ends normalised. */
+  toString(): string {
+    return this.text
+      .replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[78c=>]/g, "")
+      .replace(/\r\n?/g, "\n");
+  }
+}

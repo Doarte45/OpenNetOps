@@ -63,6 +63,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: `${MOD}+K`, desc: "Open command palette" },
       { keys: `${MOD}+B`, desc: "Show / hide side panel" },
       { keys: `${MOD}+Alt+B`, desc: "Show / hide agent panel" },
+      { keys: `${MOD}+J`, desc: "Show / hide terminal" },
       { keys: "? / F1", desc: "Keyboard shortcuts" },
     ],
   },

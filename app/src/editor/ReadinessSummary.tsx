@@ -2,6 +2,23 @@ import { useId } from "react";
 import { statusClass, statusLabel, type Readiness } from "./readiness";
 import { IconChevronDown } from "../ui/icons";
 import { useStoredState } from "../ui/useStoredState";
+import type { NetopsConfig } from "../types/netops";
+import { OpenTerminalButton } from "./OpenTerminalButton";
+
+interface DeviceRef {
+  name: string;
+  netops?: NetopsConfig;
+}
+
+/** The status row, with a button to open a Terminal session on `device`. */
+export function ReadinessRow({ readiness, device }: { readiness: Readiness; device: DeviceRef }) {
+  return (
+    <div className="readiness-row">
+      <ReadinessSummary readiness={readiness} />
+      <OpenTerminalButton name={device.name} netops={device.netops} />
+    </div>
+  );
+}
 
 /** The inspector's one-line status: the pill, and how many problems there
  *  are. The reasons open below it on request, and stay open or closed for

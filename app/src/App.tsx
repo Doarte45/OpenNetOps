@@ -41,7 +41,8 @@ import { ActivityBar, PanelHeader, SIDE_VIEW_LABELS, SIDE_VIEWS, type SideView }
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { BrandMark } from "./ui/BrandMark";
 import { notify, notifyError } from "./ui/notify";
-import { AGENT_BUSY_MESSAGE, confirmDiscard, confirmStopRun as askStopRun } from "./appPrompts";
+import { AGENT_BUSY_MESSAGE, confirmCloseTerminals, confirmDiscard, confirmStopRun as askStopRun } from "./appPrompts";
+import { AppTerminalDock, toggleTerminal } from "./AppTerminalDock";
 import { OperationHistoryPanel } from "./editor/OperationHistoryPanel";
 import { StatePanel } from "./stateCheck/StatePanel";
 import { resetStateCheck, useStateCheck } from "./stateCheck/stateCheckStore";
@@ -663,7 +664,7 @@ export function App() {
 
   /** Ask before leaving the open topology: stop a live run, discard edits. */
   async function canLeaveDocument(): Promise<boolean> {
-    return (await confirmStopRun()) && (await confirmDiscard(tDirty));
+    return (await confirmStopRun()) && (await confirmCloseTerminals()) && (await confirmDiscard(tDirty));
   }
 
   async function onNewThread() {
@@ -688,7 +689,7 @@ export function App() {
     // A running agent reads whatever topology is on the canvas, so it must
     // not outlive a switch to another file.
     if (!(await confirmStopRun())) return;
-    if (!(await confirmDiscard(tDirty, "Discard unsaved changes to this topology?"))) return;
+    if (!(await confirmCloseTerminals()) || !(await confirmDiscard(tDirty, "Discard unsaved changes to this topology?"))) return;
     stopRun();
     try {
       const file = await window.api.openTopologyPath(session.topologyPath);
@@ -986,6 +987,7 @@ export function App() {
     { id: "tool.link", group: "Tools", title: "Link tool", shortcut: "6 / L", run: () => useTopology.getState().setToolMode("link") },
     { id: "view.panel", group: "View", title: "Toggle side panel", shortcut: `${MOD}+B`, run: togglePanel },
     { id: "view.agent", group: "View", title: "Toggle agent panel", shortcut: `${MOD}+Alt+B`, run: toggleAgentPanel },
+    { id: "view.terminal", group: "View", title: "Toggle terminal", shortcut: `${MOD}+J`, run: toggleTerminal },
     { id: "view.threads", group: "View", title: "Show threads", run: () => showSideView("threads") },
     { id: "view.devices", group: "View", title: "Show devices", run: () => showSideView("devices") },
     { id: "view.issues", group: "View", title: "Show issues", run: () => showSideView("issues") },
@@ -1041,10 +1043,7 @@ export function App() {
         <button
           className="command-search"
           title={`Search commands (${MOD}+K)`}
-          onClick={() => {
-            setHelpOpen(false);
-            setPaletteOpen(true);
-          }}
+          onClick={() => { setHelpOpen(false); setPaletteOpen(true); }}
         >
           <IconSearch size={13} />
           <span className="command-search-label">Search commands</span>
@@ -1235,6 +1234,7 @@ export function App() {
           </aside>
         )}
         </div>
+        <AppTerminalDock sidecar={sidecar} />
         </div>
         {agentPanelOpen && (
           <div className="col-resizer" onMouseDown={startColResize("right")} />

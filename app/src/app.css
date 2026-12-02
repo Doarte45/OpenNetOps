@@ -1902,7 +1902,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
 
 /* ---- canvas ---- */
 .canvas-area {
-  display: flex;
+  display: flex; flex-direction: column; /* canvas, then the Terminal dock */
   min-width: 0;
   overflow: hidden;
   background: var(--canvas-bg);

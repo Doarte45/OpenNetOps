@@ -30,6 +30,20 @@ export interface BatchResult {
   sim_config?: string[] | null;
 }
 
+/** A Simulated device's Terminal session state, opaque to the app. */
+export type SimLineState = Record<string, unknown>;
+
+export interface SimLineResult {
+  output: string;
+  /** Printed after the output; may span lines (VyOS's "[edit]"). */
+  prompt: string;
+  state: SimLineState;
+  /** The Device's new stored configuration, when the line committed one. */
+  config: string[] | null;
+  /** The line ended the session (`exit` at the top level). */
+  closed: boolean;
+}
+
 export type WarningSeverity = "error" | "warning" | "info";
 
 /** One issue produced by the backend while ingesting a topology document.
@@ -196,6 +210,12 @@ export class SidecarClient {
 
   async setTopology(document: unknown): Promise<SetTopologyResponse> {
     return this.req("/topology", { document });
+  }
+
+  /** One line typed in a Terminal session on a Simulated device. `state` is
+   *  what the previous line returned ({} to open the session). */
+  async simLine(device: string, line: string, state: SimLineState): Promise<SimLineResult> {
+    return this.req("/terminal/sim/line", { device, line, state });
   }
 
   async testConnection(device: string): Promise<{ ok: boolean; error: string | null }> {

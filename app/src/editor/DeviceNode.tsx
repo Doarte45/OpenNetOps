@@ -9,6 +9,7 @@ import { useCanvasHighlight } from "./canvasHighlight";
 import { useGns3 } from "../gns3/gns3Store";
 import { NodeSimPathBadge } from "./simPathLens";
 import { NodeLensDecor, NodeLensTag } from "../stateCheck/canvasLens";
+import { DeviceIcon } from "./DeviceIcon";
 
 export type DeviceNodeData = {
   name: string;
@@ -103,7 +104,7 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceFlowNode>) {
       <div className="device-box" style={{ width: DEVICE_BOX, height: DEVICE_BOX }}>
       <div className="device-symbol" style={{ width: size, height: size }}>
         {sym ? (
-          <img src={sym.symbol} alt={sym.label} draggable={false} />
+          <DeviceIcon sym={sym} alt={sym.label} />
         ) : (
           <div className="device-fallback">?</div>
         )}

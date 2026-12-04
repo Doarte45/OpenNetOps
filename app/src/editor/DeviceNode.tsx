@@ -17,6 +17,10 @@ export type DeviceNodeData = {
   status: ReadinessStatus;
   /** First reason from the readiness derivation — shown as the node tooltip. */
   reason: string;
+  /** GNS3 node id when linked, avoiding O(N²) s.nodes.find() per DeviceNode. */
+  gns3NodeId?: string;
+  /** On a GNS3-linked canvas: whether this device exists in the project yet. */
+  gns3Absent?: "pending" | "canvas-only" | null;
 };
 
 export type DeviceFlowNode = Node<DeviceNodeData, "device">;
@@ -37,19 +41,12 @@ function DeviceNodeImpl({ id, data, selected }: NodeProps<DeviceFlowNode>) {
   const pulseNonce = useCanvasHighlight((s) => (s.pulse?.ids.includes(id) ? s.pulse.nonce : 0));
   // Live GNS3 run state, only while connected to the node's server: a node
   // that isn't running is dimmed so it's obvious commands can't reach it.
-  const gns3NodeId = useTopology((s) => s.nodes.find((n) => n.id === id)?.gns3?.node_id);
+  const gns3NodeId = data.gns3NodeId;
   const gns3Status = useGns3((s) =>
     gns3NodeId && s.live ? s.status[gns3NodeId] ?? null : null,
   );
   const gns3Down = gns3Status === "stopped" || gns3Status === "suspended";
-  // On a GNS3-linked canvas: a device that doesn't exist in the project
-  // (yet) — being created, or canvas-only.
-  const gns3Absent = useTopology((s) => {
-    if (!s.gns3Link) return null;
-    const n = s.nodes.find((x) => x.id === id);
-    if (!n || n.shape || n.gns3?.node_id) return null;
-    return n.gns3 ? "pending" : "canvas-only";
-  });
+  const gns3Absent = data.gns3Absent ?? null;
   return (
     <div
       className={[

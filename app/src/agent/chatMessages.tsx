@@ -1,4 +1,5 @@
 // How transcript messages render in the chat panel.
+import { memo, useEffect, useState } from "react";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { Markdown } from "./Markdown";
@@ -58,6 +59,85 @@ export function StatusBubble({
     </div>
   );
 }
+
+/** Self-contained 1s timer so ticking elapsed seconds never re-renders the
+ *  entire ChatPanel transcript. */
+export const ElapsedStatusBubble = memo(function ElapsedStatusBubble({
+  status,
+  tools,
+  startedAt,
+}: {
+  status: AgentStatus;
+  tools: Pick<AgentTool, "name" | "label">[];
+  startedAt: number | null;
+}) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (startedAt === null) {
+      setElapsed(0);
+      return;
+    }
+    setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    const id = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [startedAt]);
+  return <StatusBubble status={status} tools={tools} elapsed={elapsed} />;
+});
+
+/** Return `streamingMessage` only when it contains toolCall blocks, so text
+ *  deltas during streaming don't invalidate memoized tool-result lookups. */
+export function streamingCallIdsKey(streamingMessage: StoredMessage | undefined): string {
+  if (streamingMessage?.role !== "assistant" || !Array.isArray(streamingMessage.content)) return "";
+  let key = "";
+  for (const c of streamingMessage.content) {
+    if (c?.type === "toolCall" && c.id) key += `${c.id}\0`;
+  }
+  return key;
+}
+
+/** Build the toolCallId → toolResult lookup map once per transcript update. */
+export function buildToolResults(
+  messages: readonly StoredMessage[],
+  streamingCallKey = "",
+): ToolResults {
+  const toolResults: ToolResults = new Map();
+  const callIds = new Set<string>();
+  for (const m of messages) {
+    if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
+    for (const c of m.content) if (c?.type === "toolCall" && c.id) callIds.add(c.id);
+  }
+  if (streamingCallKey) {
+    for (const id of streamingCallKey.split("\0")) if (id) callIds.add(id);
+  }
+  for (const m of messages) {
+    if (m?.role === "toolResult" && m.toolCallId && callIds.has(m.toolCallId)) {
+      toolResults.set(m.toolCallId, m);
+    }
+  }
+  return toolResults;
+}
+
+/** Memoized wrapper for one transcript entry so historical messages bail out
+ *  in O(1) while a new reply streams or the user types in the composer. */
+export const MessageRow = memo(function MessageRow({
+  message,
+  idx,
+  onOpenImage,
+  enter,
+  results,
+  renderToolBody,
+}: {
+  message: StoredMessage;
+  idx: number;
+  onOpenImage: (image: ImageContent) => void;
+  enter: boolean;
+  results: ToolResults;
+  renderToolBody?: ToolBodyRenderer;
+}) {
+  return <>{renderMessage(message, idx, onOpenImage, enter, results, renderToolBody)}</>;
+});
 
 /** `enter` plays the arrival animation — only for messages that arrive live,
  *  not for a transcript being opened. */

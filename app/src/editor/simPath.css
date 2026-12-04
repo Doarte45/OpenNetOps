@@ -20,7 +20,7 @@
   /* Above the zoom controls and the lens switch, clear of the toolbar. */
   display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
   padding: 5px 6px 5px 10px; border-radius: 999px; font-size: 12px;
-  background: var(--float-bg); backdrop-filter: blur(10px);
+  background: var(--float-bg-solid);
   border: 1px solid var(--border-2); box-shadow: var(--shadow-float);
   white-space: nowrap; overflow: hidden;
 }

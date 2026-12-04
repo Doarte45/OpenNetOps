@@ -10,8 +10,7 @@ export type ShapeNodeData = {
 export type ShapeFlowNode = Node<ShapeNodeData, "shape-rect" | "shape-circle">;
 
 function ShapeNodeImpl({ id, data, selected }: NodeProps<ShapeFlowNode>) {
-  const updateShape = useTopology((s) => s.updateShape);
-  const updateNode = useTopology((s) => s.updateNode);
+  const updateShapeBounds = useTopology((s) => s.updateShapeBounds);
 
   const { shape } = data;
   const isCircle = shape.kind === "circle";
@@ -33,8 +32,9 @@ function ShapeNodeImpl({ id, data, selected }: NodeProps<ShapeFlowNode>) {
         minHeight={20}
         keepAspectRatio={isCircle && false /* let user free-form ellipses */}
         onResize={(_e, params) => {
-          updateShape(id, { width: params.width, height: params.height });
-          updateNode(id, { x: params.x, y: params.y });
+          updateShapeBounds(id, params.x, params.y, params.width, params.height, {
+            coalesceKey: `resize:${id}`,
+          });
         }}
       />
       <svg

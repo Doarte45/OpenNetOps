@@ -232,6 +232,68 @@ export class SidecarClient {
     return this.req("/execute", { batches });
   }
 
+  /** Run all batches concurrently over a single HTTP NDJSON stream so large
+   *  multi-device checks never hit Chromium's 6-connection/origin cap while
+   *  still delivering per-batch progress as each device finishes. */
+  async executeStream(
+    batches: Batch[],
+    onBatch: (result: BatchResult, index: number) => void,
+  ): Promise<void> {
+    const res = await fetch(`${this.base}/execute/stream`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ batches }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      let detail = text;
+      try {
+        const parsed = JSON.parse(text);
+        if (typeof parsed?.detail === "string") detail = parsed.detail;
+      } catch {
+        /* not JSON */
+      }
+      throw new SidecarError(`/execute/stream -> ${res.status}: ${text}`, res.status, detail);
+    }
+    const reader = res.body?.getReader();
+    const handleLine = (line: string) => {
+      const msg = JSON.parse(line) as { index?: number; batch?: BatchResult; done?: boolean };
+      if (msg.done) return true;
+      if (typeof msg.index === "number" && msg.batch) onBatch(msg.batch, msg.index);
+      return false;
+    };
+    if (!reader) {
+      const text = await res.text();
+      for (const line of text.split("\n")) {
+        const trimmed = line.trim();
+        if (trimmed) handleLine(trimmed);
+      }
+      return;
+    }
+    const decoder = new TextDecoder();
+    let buf = "";
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (value) buf += decoder.decode(value, { stream: !done });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) !== -1) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (line) handleLine(line);
+        }
+        if (done) break;
+      }
+      const rest = buf.trim();
+      if (rest) handleLine(rest);
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  }
+
   /** Open a GNS3 project on the connected server and return it as an
    *  `.onops` document. `vendorOverrides` maps GNS3 template ids to
    *  vendors the user picked before. */

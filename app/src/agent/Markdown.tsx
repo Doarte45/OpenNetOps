@@ -1,3 +1,4 @@
+import { memo } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { EntityLink } from "./EntityLink";
@@ -69,7 +70,7 @@ const urlTransform = (url: string) =>
 
 /** Assistant prose rendered as markdown. Never emits raw HTML: react-markdown
  *  drops it unless rehype-raw is installed, which it deliberately is not. */
-export function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
       <ReactMarkdown
@@ -81,4 +82,4 @@ export function Markdown({ text }: { text: string }) {
       </ReactMarkdown>
     </div>
   );
-}
+});

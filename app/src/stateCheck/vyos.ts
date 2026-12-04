@@ -350,21 +350,20 @@ export function redactSecrets(output: string): string {
 
 /** Build DeviceFacts from a VyOS batch's outputs (keyed by command). */
 export function parseVyos(raw: RawOutput[]): DeviceFacts {
-  const out = (cmd: string) => raw.find((r) => r.command === cmd)?.output ?? "";
+  const byCmd = new Map<string, string>();
+  for (const r of raw) if (!byCmd.has(r.command)) byCmd.set(r.command, r.output);
+  const out = (cmd: string) => byCmd.get(cmd) ?? "";
   const notes: string[] = [];
 
   const interfaces =
     parseIpJson(out(VYOS_COMMANDS.ifacesJson)) ?? parseVyosInterfaces(out(VYOS_COMMANDS.ifacesText));
   if (!interfaces) notes.push("Couldn't read the interface list.");
 
-  const proc =
-    pick(parseOspfJson(out(VYOS_COMMANDS.ospfJson)), parseOspfText(out(VYOS_COMMANDS.ospfText)));
-  const ifaces = pick(
-    parseOspfIfacesJson(out(VYOS_COMMANDS.ospfIfJson)),
+  const proc = pick(parseOspfJson(out(VYOS_COMMANDS.ospfJson)), () => parseOspfText(out(VYOS_COMMANDS.ospfText)));
+  const ifaces = pick(parseOspfIfacesJson(out(VYOS_COMMANDS.ospfIfJson)), () =>
     parseOspfIfacesText(out(VYOS_COMMANDS.ospfIfText)),
   );
-  const nbrs = pick(
-    parseOspfNeighborsJson(out(VYOS_COMMANDS.ospfNbrJson)),
+  const nbrs = pick(parseOspfNeighborsJson(out(VYOS_COMMANDS.ospfNbrJson)), () =>
     parseOspfNeighborsText(out(VYOS_COMMANDS.ospfNbrText)),
   );
 
@@ -388,8 +387,9 @@ export function parseVyos(raw: RawOutput[]): DeviceFacts {
     };
     // Fill MTU gaps from OSPF's view of the interface (the text interface
     // list doesn't carry MTU).
+    const ifaceByName = interfaces ? new Map(interfaces.map((x) => [x.name, x])) : null;
     for (const oi of ifs) {
-      const i = interfaces?.find((x) => x.name === oi.name);
+      const i = ifaceByName?.get(oi.name);
       if (i && i.mtu === null && oi.mtu !== null) i.mtu = oi.mtu;
     }
   } else if (proc === null && ifaces === null && nbrs === null) {
@@ -399,10 +399,14 @@ export function parseVyos(raw: RawOutput[]): DeviceFacts {
   return { interfaces: interfaces ?? [], ospf, raw, notes };
 }
 
-/** Prefer the JSON result, then the text one; "not-running" only wins when
- *  neither parsed to real data. */
-function pick<T>(json: T | "not-running" | null, text: T | "not-running" | null): T | "not-running" | null {
+/** Prefer the JSON result, lazily parsing text fallback only if needed;
+ *  "not-running" only wins when neither parsed to real data. */
+function pick<T>(
+  json: T | "not-running" | null,
+  parseText: () => T | "not-running" | null,
+): T | "not-running" | null {
   if (json !== null && json !== "not-running") return json;
+  const text = parseText();
   if (text !== null && text !== "not-running") return text;
   if (json === "not-running" || text === "not-running") return "not-running";
   return null;

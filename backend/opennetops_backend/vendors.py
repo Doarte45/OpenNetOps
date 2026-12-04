@@ -40,6 +40,10 @@ CONSOLE_ONLY_VENDORS = {"vpcs"}
 # OS always asks for a username on the console, so a credential is required.
 CONSOLE_LOGIN_OPTIONAL_VENDORS = {"vpcs", "cisco_ios", "cisco_xe", "cisco_asa"}
 
+# Vendors supported by the built-in Simulator (kept here so topology/terminal
+# don't need to eagerly import the full sim package on startup).
+SIMULATED_VENDORS = frozenset({"vyos", "vpcs"})
+
 
 def device_type_for(vendor: str) -> str:
     try:

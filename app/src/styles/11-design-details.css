@@ -13,7 +13,6 @@
   max-height: calc(100% - 24px);
   overflow-y: auto;
   background: var(--float-bg-solid);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--border-2);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);

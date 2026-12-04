@@ -201,37 +201,79 @@ export function createOperationRunner(ports: OperationRunnerPorts): OperationRun
       op.onStart?.();
       if (signal?.aborted) return declined();
 
-      // ---- Execute: one sidecar call per Batch, concurrently ----
+      // ---- Execute: stream all batches over one HTTP connection when supported ----
       for (const b of batches) setStatus(b.device, "running");
       const redact = op.redact ?? ((r: BatchResult) => r);
       const errors: (string | null)[] = batches.map(() => null);
-      const results = await Promise.all(
-        batches.map(async (batch, i): Promise<BatchResult> => {
-          let result: BatchResult;
-          try {
-            const response = await ports.sidecar.execute([batch]);
-            result = response.batches[0] ?? {
-              device: batch.device,
-              mode: batch.mode,
-              ok: false,
-              error: "no result",
-              results: [],
-            };
-          } catch (e) {
-            errors[i] = errorMessage(e);
-            result = { device: batch.device, mode: batch.mode, ok: false, error: errors[i], results: [] };
+      const finalizeBatch = (batch: Batch, raw: BatchResult, i: number): BatchResult => {
+        // Before redaction: the stored configuration must stay whole.
+        if (raw.sim_config && !stale()) ports.saveSimConfig?.(raw.device, raw.sim_config);
+        // The latest probe's path is the one shown.
+        let path: SimPath | null | undefined;
+        for (let k = raw.results.length - 1; k >= 0; k--) {
+          if (raw.results[k].sim_path) {
+            path = raw.results[k].sim_path;
+            break;
           }
-          // Before redaction: the stored configuration must stay whole.
-          if (result.sim_config && !stale()) ports.saveSimConfig?.(result.device, result.sim_config);
-          // The latest probe's path is the one shown.
-          const path = [...result.results].reverse().find((r) => r.sim_path)?.sim_path;
-          if (path && !stale()) (ports.showSimPath ?? useSimPath.getState().show)(path);
-          result = redact(result);
-          setStatus(batch.device, result.ok ? "success" : "failed");
-          op.onBatch?.(result, i);
-          return result;
-        }),
-      );
+        }
+        if (path && !stale()) (ports.showSimPath ?? useSimPath.getState().show)(path);
+        const result = redact(raw);
+        setStatus(batch.device, result.ok ? "success" : "failed");
+        op.onBatch?.(result, i);
+        return result;
+      };
+
+      let results: BatchResult[];
+      const streamFn = (ports.sidecar as { executeStream?: SidecarClient["executeStream"] }).executeStream;
+      if (batches.length > 1 && typeof streamFn === "function") {
+        const out: (BatchResult | undefined)[] = new Array(batches.length);
+        try {
+          await streamFn.call(ports.sidecar, batches, (raw, idx) => {
+            if (idx >= 0 && idx < batches.length) out[idx] = finalizeBatch(batches[idx], raw, idx);
+          });
+        } catch (e) {
+          const msg = errorMessage(e);
+          for (let i = 0; i < batches.length; i++) {
+            if (!out[i]) {
+              errors[i] = msg;
+              out[i] = finalizeBatch(
+                batches[i],
+                { device: batches[i].device, mode: batches[i].mode, ok: false, error: msg, results: [] },
+                i,
+              );
+            }
+          }
+        }
+        results = batches.map(
+          (b, i) =>
+            out[i] ??
+            finalizeBatch(
+              b,
+              { device: b.device, mode: b.mode, ok: false, error: "no result", results: [] },
+              i,
+            ),
+        );
+      } else {
+        results = await Promise.all(
+          batches.map(async (batch, i): Promise<BatchResult> => {
+            let result: BatchResult;
+            try {
+              const response = await ports.sidecar.execute([batch]);
+              result = response.batches[0] ?? {
+                device: batch.device,
+                mode: batch.mode,
+                ok: false,
+                error: "no result",
+                results: [],
+              };
+            } catch (e) {
+              errors[i] = errorMessage(e);
+              result = { device: batch.device, mode: batch.mode, ok: false, error: errors[i], results: [] };
+            }
+            return finalizeBatch(batch, result, i);
+          }),
+        );
+      }
 
       // Nothing came back at all: the sidecar is unreachable or broken. The
       // record keeps no per-Batch results, only the error.

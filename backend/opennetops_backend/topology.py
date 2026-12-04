@@ -19,11 +19,11 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .sim import SIMULATED_VENDORS
 from .vendors import (
     CONSOLE_LOGIN_OPTIONAL_VENDORS,
     CONSOLE_ONLY_VENDORS,
     DIAGRAM_ONLY_VENDORS,
+    SIMULATED_VENDORS,
     VENDOR_TO_DEVICE_TYPE,
 )
 
@@ -115,6 +115,8 @@ class TopologyStore:
         self._devices: dict[str, Device] = {}
         self._raw: dict[str, Any] = {}
         self._warnings: list[TopologyWarning] = []
+        self._version: int = 0
+        self._sim_world_cache: Optional[tuple[tuple[int, int, int], Any]] = None
 
     def load(self, document: dict[str, Any]) -> tuple[int, list[TopologyWarning]]:
         """Replace the cached topology.
@@ -140,6 +142,8 @@ class TopologyStore:
                 self._raw = document
                 self._devices = {}
                 self._warnings = warnings
+                self._version += 1
+                self._sim_world_cache = None
             return 0, warnings
 
         nodes = doc.topology.nodes if doc.topology else []
@@ -397,6 +401,8 @@ class TopologyStore:
             self._raw = document
             self._devices = devices
             self._warnings = warnings
+            self._version += 1
+            self._sim_world_cache = None
         return len(devices), warnings
 
     def set_sim_config(self, name: str, config: list[str]) -> None:
@@ -410,6 +416,25 @@ class TopologyStore:
                 if isinstance(node, dict) and (node.get("name") or "").strip() == name:
                     if isinstance(node.get("netops"), dict):
                         node["netops"]["sim_config"] = list(config)
+            self._version += 1
+            self._sim_world_cache = None
+
+    def sim_world(self) -> Any:
+        """Return a cached Simulator World for the current topology snapshot.
+
+        Keyed on `(id(_raw), id(_devices), _version)` so both store updates and
+        direct test monkeypatches of `_raw`/`_devices` invalidate automatically.
+        """
+        from . import sim
+
+        with self._lock:
+            key = (id(self._raw), id(self._devices), self._version)
+            cached = self._sim_world_cache
+            if cached is not None and cached[0] == key:
+                return cached[1]
+            world = sim.world_from_topology(list(self._devices.values()), self._raw)
+            self._sim_world_cache = (key, world)
+            return world
 
     def get(self, name: str) -> Device:
         with self._lock:

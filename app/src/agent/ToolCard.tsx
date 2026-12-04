@@ -1,5 +1,6 @@
 // A tool call and its result as one card in the transcript, plus the parsing
 // of run_commands results it needs.
+import { memo } from "react";
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import { describePath, useSimPath, type SimPath } from "../lib/simPath";
 import { EntityLink } from "./EntityLink";
@@ -305,7 +306,7 @@ export type ToolBodyRenderer = (name: string, result: StoredMessage) => React.Re
 
 /** A tool call and (once it arrives) its result, as one collapsible card:
  *  status · what ran · where, with the output below. */
-export function ToolCard({
+export const ToolCard = memo(function ToolCard({
   name,
   args,
   result,
@@ -413,6 +414,6 @@ export function ToolCard({
       )}
     </div>
   );
-}
+});
 
 /** What the agent is busy with right now, derived from the AgentEvent stream. */

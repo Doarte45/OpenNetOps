@@ -247,8 +247,8 @@ export function searchModels(
     .filter(matches);
   const otherRows = catalog
     .filter((m) => !favoriteIds.has(m.id))
-    .sort((a, b) => b.created - a.created || a.name.localeCompare(b.name))
     .map((m) => ({ option: optionFromCatalog(m), info: m }))
-    .filter(matches);
+    .filter(matches)
+    .sort((a, b) => b.info.created - a.info.created || a.info.name.localeCompare(b.info.name));
   return { favorites: favoriteRows, others: otherRows };
 }

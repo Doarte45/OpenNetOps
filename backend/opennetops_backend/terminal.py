@@ -16,10 +16,10 @@ from typing import Any, Callable, Optional
 from fastapi import APIRouter, FastAPI, HTTPException, WebSocket
 from pydantic import BaseModel, Field
 
-from . import sim
 from .creds import CredentialStore
 from .terminal_ws import serve
 from .topology import TopologyStore
+from .vendors import SIMULATED_VENDORS
 
 
 class SimLineRequest(BaseModel):
@@ -62,9 +62,11 @@ def install(
             device = topology.get(req.device)
         except KeyError as e:
             raise HTTPException(status_code=404, detail=str(e.args[0])) from e
-        if not device.simulated or device.vendor not in sim.FRONT_ENDS:
+        if not device.simulated or device.vendor not in SIMULATED_VENDORS:
             raise HTTPException(status_code=400, detail=f"{device.name} is not a Simulated device")
-        world = sim.world_from_topology(topology.list(), topology.raw())
+        from . import sim
+
+        world = topology.sim_world()
         out = sim.run_line(world, device.name, req.state, req.line)
         if out.config is not None:
             topology.set_sim_config(device.name, out.config)

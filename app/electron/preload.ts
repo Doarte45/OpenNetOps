@@ -39,7 +39,9 @@ const api: Api = {
   operations: {
     list: () => invoke("operations:list"),
     save: (record) => invoke("operations:save", record),
+    saveMany: (records) => invoke("operations:saveMany", records),
     remove: (id) => invoke("operations:delete", id),
+    removeMany: (ids) => invoke("operations:deleteMany", ids),
     rebindPath: (oldPath, newPath) => invoke("operations:rebindPath", oldPath, newPath),
   },
   settings: {

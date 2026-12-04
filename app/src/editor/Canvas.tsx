@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { uniqueNodeName as uniqueNodeNameIn } from "./nodeNames";
 import {
   Background,
@@ -6,20 +6,18 @@ import {
   ConnectionMode,
   ControlButton,
   Controls,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   SelectionMode,
-  getNodesBounds,
   useNodesStore,
   useReactFlow,
-  useShallow,
   useViewportStore,
   type Connection,
   type EdgeChangeset,
   type NodeChangeset,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { AutoMiniMap } from "./AutoMiniMap";
 import { useGns3 } from "../gns3/gns3Store";
 import {
   confirmGns3Removal,
@@ -40,39 +38,54 @@ const FIT_PADDING_RATIO = 0.14;
 const FIT_PADDING = `${(FIT_PADDING_RATIO / (2 * (1 + FIT_PADDING_RATIO))) * 100}%` as const;
 /** Don't blow a two-node topology up to giant icons. */
 const FIT_MAX_ZOOM = 1.3;
-// One object, so React Flow doesn't see new fit options on every render.
+// Stable constants so ReactFlow doesn't see new object/array identities on every render.
 const FIT_VIEW_OPTIONS = { padding: FIT_PADDING, maxZoom: FIT_MAX_ZOOM };
+const PRO_OPTIONS = { hideAttribution: true };
+const PAN_ALL = [0, 1, 2];
+const PAN_MID_RIGHT = [1, 2];
 /** Small diagrams don't need a minimap even when partly off-screen. */
 const MINIMAP_MIN_NODES = 16;
 /** Below this, an automatic refit would make the diagram hard to read. */
 const MIN_AUTO_ZOOM = 0.7;
 
 /** Hides port labels that would collide with a device (icon or name) or with
- *  a label already placed. Labels on the selected device's links win. Runs
- *  after layout whenever the camera or the diagram changes. */
+ *  a label already placed. Labels on the selected device's links win. Debounced
+ *  briefly during continuous pan/zoom and batched (reads before writes) to
+ *  avoid forced synchronous layout thrashing at 60-120Hz. */
 function LabelDeclutter({ host, nodes, edges }: { host: React.RefObject<HTMLDivElement | null>; nodes: unknown; edges: unknown }) {
   const transform = useViewportStore((s) => s.transform);
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const raf = requestAnimationFrame(() => {
-      const placed: DOMRect[] = [];
-      el.querySelectorAll(".device-label, .device-symbol").forEach((n) => placed.push(n.getBoundingClientRect()));
-      const labels = Array.from(el.querySelectorAll<HTMLElement>(".edge-iface"));
-      for (const l of labels) l.classList.remove("collides");
-      const priority = (l: HTMLElement) => (l.classList.contains("selected") || l.classList.contains("near") ? 1 : 0);
-      labels.sort((a, b) => priority(b) - priority(a));
-      for (const l of labels) {
-        const r = l.getBoundingClientRect();
-        if (r.width === 0) continue;
-        const hit = placed.some(
-          (p) => r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1,
-        );
-        if (hit && priority(l) === 0) l.classList.add("collides");
-        else placed.push(r);
-      }
-    });
-    return () => cancelAnimationFrame(raf);
+    let raf = 0;
+    const timer = setTimeout(() => {
+      raf = requestAnimationFrame(() => {
+        const labels = Array.from(el.querySelectorAll<HTMLElement>(".edge-iface"));
+        if (labels.length === 0) return;
+        for (const l of labels) l.classList.remove("collides");
+        // Batch all DOM geometry reads before mutating classes to avoid thrashing.
+        const placed: DOMRect[] = [];
+        el.querySelectorAll(".device-label, .device-symbol").forEach((n) => placed.push(n.getBoundingClientRect()));
+        const priority = (l: HTMLElement) => (l.classList.contains("selected") || l.classList.contains("near") ? 1 : 0);
+        const measured = labels.map((l) => ({ el: l, prio: priority(l), rect: l.getBoundingClientRect() }));
+        measured.sort((a, b) => b.prio - a.prio);
+        const hide: HTMLElement[] = [];
+        for (const item of measured) {
+          const r = item.rect;
+          if (r.width === 0) continue;
+          const hit = placed.some(
+            (p) => r.left < p.right - 1 && r.right > p.left + 1 && r.top < p.bottom - 1 && r.bottom > p.top + 1,
+          );
+          if (hit && item.prio === 0) hide.push(item.el);
+          else placed.push(r);
+        }
+        for (const l of hide) l.classList.add("collides");
+      });
+    }, 40);
+    return () => {
+      clearTimeout(timer);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [transform, nodes, edges, host]);
   return null;
 }
@@ -224,13 +237,15 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
 
   const nodes = useTopology((s) => s.nodes);
   const links = useTopology((s) => s.links);
+  const structureVersion = useTopology((s) => s.structureVersion);
+  const hasGns3Link = useTopology((s) => s.gns3Link !== null);
   const selection = useTopology((s) => s.selection);
   const toolMode = useTopology((s) => s.toolMode);
   const backendWarnings = useBackendWarnings();
   const knownCredentialRefs = useCredentialRefs((s) => s.known);
 
   const addNode = useTopology((s) => s.addNode);
-  const updateNode = useTopology((s) => s.updateNode);
+  const updateNodePositions = useTopology((s) => s.updateNodePositions);
   const removeNode = useTopology((s) => s.removeNode);
   const addLink = useTopology((s) => s.addLink);
   const removeLink = useTopology((s) => s.removeLink);
@@ -310,13 +325,19 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   const prevNodesRef = useRef<FlowNode[]>([]);
   const prevEdgesRef = useRef<DeviceFlowEdge[]>([]);
 
+  // Cache readiness per node across pure x/y drags (which don't bump structureVersion)
+  // so dragging doesn't re-run JSON.stringify(node.netops) & warning scans at 60fps.
+  const readinessById = useMemo(() => {
+    void structureVersion;
+    const map = new Map<string, ReturnType<typeof deriveReadiness>>();
+    for (const n of useTopology.getState().nodes) {
+      if (!n.shape) map.set(n.id, deriveReadiness(n, currentWarnings(n, backendWarnings), knownCredentialRefs));
+    }
+    return map;
+  }, [structureVersion, backendWarnings, knownCredentialRefs]);
+
   const rfNodes: FlowNode[] = useMemo(() => {
-    // Assign zIndex per shape based on its order in the topology's nodes array
-    // so that "bring to front" / "send to back" works deterministically without
-    // relying on DOM order. Shapes stay below devices (which use default 0).
     let shapeIdx = 0;
-    // Nodes are only movable in select mode; other tools own the left-drag
-    // gesture (panning, shape drawing, link creation).
     const draggable = toolMode === "select";
     const list: FlowNode[] = nodes.map((n): FlowNode => {
       if (n.shape) {
@@ -334,7 +355,9 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           draggable,
         } as ShapeFlowNode | TextFlowNode;
       }
-      const readiness = deriveReadiness(n, currentWarnings(n, backendWarnings), knownCredentialRefs);
+      const readiness =
+        readinessById.get(n.id) ?? deriveReadiness(n, currentWarnings(n, backendWarnings), knownCredentialRefs);
+      const gns3Absent = hasGns3Link && !n.gns3?.node_id ? (n.gns3 ? "pending" : "canvas-only") : null;
       return {
         id: n.id,
         type: "device",
@@ -345,6 +368,8 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
           kind: n.kind,
           status: readiness.status,
           reason: readiness.reasons[0] ?? "",
+          gns3NodeId: n.gns3?.node_id,
+          gns3Absent,
         },
         selected: selectedNodeIds.has(n.id),
         draggable,
@@ -377,7 +402,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     }
     prevNodesRef.current = reuseStable(prevNodesRef.current, list);
     return prevNodesRef.current;
-  }, [nodes, selectedNodeIds, drawDrag, toolMode, backendWarnings, knownCredentialRefs, measured]);
+  }, [nodes, selectedNodeIds, drawDrag, toolMode, readinessById, backendWarnings, knownCredentialRefs, hasGns3Link, measured]);
 
   // Forget sizes of nodes that left the canvas, so a reused id (another file,
   // the next shape preview) doesn't start out with a stale size.
@@ -485,6 +510,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     (changes: NodeChangeset<FlowNode>) => {
       setMeasured((prev) => applyDimensionChanges(prev, changes));
       const selectChanges = changes.getByType("select");
+      const posUpdates: { id: string; x: number; y: number }[] = [];
       for (const c of changes) {
         if (c.type === "remove") {
           removeNode(c.id);
@@ -493,16 +519,13 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             draggingRef.current = true;
             beginHistoryEntry();
           } else if (c.dragging === false) {
-            // End of drag. Also emitted when React Flow aborts one (the
-            // dragged node is removed mid-drag), which skips onNodeDragStop.
             draggingRef.current = false;
           }
-          updateNode(c.id, { x: c.position.x, y: c.position.y });
+          posUpdates.push({ id: c.id, x: c.position.x, y: c.position.y });
         }
       }
+      if (posUpdates.length > 0) updateNodePositions(posUpdates);
       if (selectChanges.length > 0) {
-        // Recompute selection from current store + this batch of changes.
-        // React Flow emits one change per affected node when rubber-banding.
         const current = useTopology.getState().selection;
         const nodeSel = new Map<string, SelectionItem>();
         for (const s of current) {
@@ -516,7 +539,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         setSelection([...edges, ...nodeSel.values()]);
       }
     },
-    [removeNode, setSelection, updateNode, beginHistoryEntry],
+    [removeNode, setSelection, updateNodePositions, beginHistoryEntry],
   );
 
   const onEdgesChange = useCallback(
@@ -850,7 +873,10 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         if (action) {
           if (action === "paste" ? !s.clipboard : s.selection.length === 0) return;
           e.preventDefault();
-          return runContextAction(action, lastCursorFlow.current);
+          return runContextAction(
+            action,
+            lastCursorFlow.current ? rf.screenToFlowPosition(lastCursorFlow.current) : null,
+          );
         }
       }
       // Arrow-key nudge for the current node selection. Shift = 10px step.
@@ -868,26 +894,26 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [removeSelected, runContextAction, undo, redo, selectAll, nudgeSelection]);
+  }, [removeSelected, runContextAction, undo, redo, selectAll, nudgeSelection, rf]);
 
-  // Track the cursor in flow space whenever the mouse moves over the canvas,
-  // so Ctrl+V can paste near where the user is looking.
+  // Remember raw client cursor coordinates on hover (zero layout reads per
+  // mousemove) and convert to flow space lazily only when Ctrl+V pastes.
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
     function onMove(ev: MouseEvent) {
-      lastCursorFlow.current = rf.screenToFlowPosition({ x: ev.clientX, y: ev.clientY });
+      lastCursorFlow.current = { x: ev.clientX, y: ev.clientY };
     }
     function onLeave() {
       lastCursorFlow.current = null;
     }
-    el.addEventListener("mousemove", onMove);
+    el.addEventListener("mousemove", onMove, { passive: true });
     el.addEventListener("mouseleave", onLeave);
     return () => {
       el.removeEventListener("mousemove", onMove);
       el.removeEventListener("mouseleave", onLeave);
     };
-  }, [rf]);
+  }, []);
 
   // Track cursor in flow space while a link-source is pending, so the
   // rubber-band line follows the mouse. We attach to the wrapper rather
@@ -960,27 +986,6 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     ro.observe(el);
     return () => ro.disconnect();
   }, [rf]);
-
-  // The minimap only earns its space when part of the topology is off-screen.
-  const bounds = useNodesStore(
-    useShallow((s) => {
-      const all = Array.from(s.nodeLookup.values());
-      if (all.length === 0) return null;
-      const { x, y, width, height } = getNodesBounds(all, { nodeLookup: s.nodeLookup });
-      return { x, y, width, height };
-    }),
-  );
-  const contentFits = useViewportStore((s) => {
-    const r = bounds;
-    if (!r || !s.width || !s.height) return true;
-    const [tx, ty, z] = s.transform;
-    return (
-      r.x * z + tx >= -4 &&
-      r.y * z + ty >= -4 &&
-      (r.x + r.width) * z + tx <= s.width + 4 &&
-      (r.y + r.height) * z + ty <= s.height + 4
-    );
-  });
 
   // Publish a focus action so chat entity references can bring what they
   // point at into view — moving the camera as little as possible (see
@@ -1055,8 +1060,17 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
 
   // panOnDrag/selectionOnDrag depend on toolMode. In "pan" mode left-drag pans.
   // In other modes (incl. select / shape-placement), middle/right mouse still pans.
-  const panOnDrag = toolMode === "pan" ? [0, 1, 2] : [1, 2];
+  const panOnDrag = toolMode === "pan" ? PAN_ALL : PAN_MID_RIGHT;
   const selectionOnDrag = toolMode === "select";
+  const handleMoveStart = useCallback((e: MouseEvent | TouchEvent | null) => {
+    if (e) autoFitRef.current = false;
+  }, []);
+  const handleNodeDragStop = useCallback(() => {
+    draggingRef.current = false;
+  }, []);
+  const handleFitView = useCallback(() => {
+    autoFitRef.current = true;
+  }, []);
 
   return (
     <div
@@ -1093,37 +1107,21 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         onConnect={onConnect}
         onNodeClick={onNodeClick}
         onPaneClick={onPaneClick}
-        onMoveStart={(e) => {
-          // Only user gestures carry an event; our own fits don't.
-          if (e) autoFitRef.current = false;
-        }}
+        onMoveStart={handleMoveStart}
         onNodeContextMenu={onNodeContextMenu}
         onPaneContextMenu={onPaneContextMenu}
-        // The drag's undo entry opens on the first actual move (in
-        // onNodesChange), so a plain click doesn't add an empty one. Keep
-        // React Flow 13's default 1px drag threshold: at 0 it selects on
-        // mousedown instead of click, and Shift+click (multi-select) breaks.
-        // Fires for node and selection-box drags alike since React Flow 12.
-        onNodeDragStop={() => {
-          draggingRef.current = false;
-        }}
+        onNodeDragStop={handleNodeDragStop}
         deleteKeyCode={null}
-        // In link mode a click only picks a link end: selecting would open
-        // the inspector over the canvas (and pan the view to make room),
-        // hiding or moving the device you're about to click next.
         elementsSelectable={toolMode !== "link"}
         panOnDrag={panOnDrag}
         selectionOnDrag={selectionOnDrag}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode="Shift"
-        // React Flow 11 never raised edges on selection; 13 does by default.
         elevateEdgesOnSelect={false}
-        // React Flow 13 follows the OS light/dark preference unless told
-        // otherwise. The canvas look is styled for 11's (light) defaults.
         forceColorMode="light"
         fitView
         fitViewOptions={FIT_VIEW_OPTIONS}
-        proOptions={{ hideAttribution: true }}
+        proOptions={PRO_OPTIONS}
       >
         <ZoomVar host={wrapperRef} />
         <LabelDeclutter host={wrapperRef} nodes={rfNodes} edges={rfEdges} />
@@ -1135,9 +1133,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             fitViewOptions={FIT_VIEW_OPTIONS}
             onZoomIn={stopAutoFit}
             onZoomOut={stopAutoFit}
-            onFitView={() => {
-              autoFitRef.current = true;
-            }}
+            onFitView={handleFitView}
           >
             <ZoomReadout onManual={stopAutoFit} />
             {onToggleInterfaceLabels && (
@@ -1153,20 +1149,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             )}
           </Controls>
         )}
-        {nodes.length >= MINIMAP_MIN_NODES && !contentFits && (
-          <MiniMap
-            position="bottom-left"
-            pannable
-            zoomable
-            onPointerDownCapture={stopAutoFit}
-            onWheelCapture={stopAutoFit}
-            nodeColor={(n) => (n.selected ? "var(--accent)" : "var(--minimap-node)")}
-            nodeBorderRadius={3}
-            nodeStrokeWidth={0}
-            maskColor="var(--minimap-mask)"
-            style={{ width: 150, height: 96 }}
-          />
-        )}
+        {nodes.length >= MINIMAP_MIN_NODES && <AutoMiniMap onInteract={stopAutoFit} />}
         {toolMode === "link" && linkSourceId && linkCursor && <LinkPreview sourceId={linkSourceId} cursor={linkCursor} />}
       </ReactFlow>
       {nodes.length > 0 && <><LensControl /><SimPathOverlay /></>}
@@ -1248,13 +1231,13 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   );
 }
 
-export function Canvas(props: CanvasProps) {
+export const Canvas = memo(function Canvas(props: CanvasProps) {
   return (
     <ReactFlowProvider>
       <CanvasInner {...props} />
     </ReactFlowProvider>
   );
-}
+});
 
 
 /** Rubber-band line from the chosen source device's center to the cursor.

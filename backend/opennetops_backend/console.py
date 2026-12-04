@@ -65,22 +65,40 @@ def _tail(text: str) -> str:
     return lines[-1] if lines else ""
 
 
+def _looks_cred_prompt(text: str) -> bool:
+    """True when the tail is unambiguously a login/password prompt.
+
+    Only credential prompts use the fast quiet cutoff; generic CLI prompts
+    (`>` / `#`) wait for the full quiet window so banners or slow boot lines
+    ending in `>` / `#` are never mistaken for a settled CLI prompt.
+    """
+    tail = _tail(text)
+    return bool(tail and (_PASSWORD_RE.search(tail) or _LOGIN_RE.search(tail)))
+
+
 def _read_until_quiet(conn: Any, quiet: float = 0.6, max_wait: float = 4.0) -> str:
     """Read until the device stops sending for `quiet` seconds."""
     out = ""
     started = time.monotonic()
     last_data = started
+    poll = min(0.02, quiet / 2) if quiet > 0 else 0.0
+    # Login reads use the default quiet>=0.6 and can exit early on unambiguous
+    # credential prompts; post-login drains pass quiet<0.6 and always drain fully.
+    fast_quiet = min(0.08, quiet) if quiet >= 0.6 else quiet
     while True:
         chunk = conn.read_channel()
         now = time.monotonic()
         if chunk:
             out += chunk
             last_data = now
-        elif now - last_data >= quiet:
-            break
+        else:
+            idle = now - last_data
+            if idle >= quiet or (fast_quiet < quiet and out and idle >= fast_quiet and _looks_cred_prompt(out)):
+                break
         if now - started >= max_wait:
             break
-        time.sleep(0.1)
+        if poll > 0:
+            time.sleep(poll)
     return out
 
 
@@ -180,9 +198,15 @@ def console_login(
 # ---- VPCS --------------------------------------------------------------
 
 
+_VPCS_CLASS: Optional[type] = None
+
+
 def _vpcs_class() -> type:
     """netmiko has no VPCS driver; this minimal one treats config batches as
     plain command sequences (VPCS has no config mode)."""
+    global _VPCS_CLASS
+    if _VPCS_CLASS is not None:
+        return _VPCS_CLASS
     from netmiko.base_connection import BaseConnection
 
     class VpcsConnection(BaseConnection):
@@ -209,6 +233,7 @@ def _vpcs_class() -> type:
             self.send_command("save")
             return ""
 
+    _VPCS_CLASS = VpcsConnection
     return VpcsConnection
 
 
@@ -251,7 +276,7 @@ def open_console(
             redispatch(conn, device_type=device_type_for(vendor))
         # Session preparation (paging off, prompt discovery) echoes prompts of
         # its own; drain those too or the first command reads a stale one.
-        _read_until_quiet(conn, quiet=0.5, max_wait=3.0)
+        _read_until_quiet(conn, quiet=0.5, max_wait=2.0)
     except Exception:
         try:
             conn.remote_conn.close()

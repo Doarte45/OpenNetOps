@@ -58,10 +58,29 @@ class OspfRouter:
     cfg: OspfConfig
     router_id: IPv4Address
     interfaces: dict[str, OspfIfaceState] = field(default_factory=dict)
+    _areas_key: tuple[int, int] = field(default=(-1, -1), init=False, repr=False, compare=False)
+    _areas_cache: list[str] = field(default_factory=list, init=False, repr=False, compare=False)
+    _area_set_cache: frozenset[str] = field(default_factory=frozenset, init=False, repr=False, compare=False)
+    _is_abr_cache: bool = field(default=False, init=False, repr=False, compare=False)
+
+    def _sync_areas(self) -> None:
+        key = (id(self.interfaces), len(self.interfaces))
+        if self._areas_key != key:
+            area_set = frozenset(i.cfg.area for i in self.interfaces.values())
+            self._area_set_cache = area_set
+            self._areas_cache = sorted(area_set, key=lambda a: int(IPv4Address(a)))
+            self._is_abr_cache = len(area_set) > 1 and "0.0.0.0" in area_set
+            self._areas_key = key
 
     @property
     def areas(self) -> list[str]:
-        return sorted({i.cfg.area for i in self.interfaces.values()}, key=lambda a: int(IPv4Address(a)))
+        self._sync_areas()
+        return self._areas_cache
+
+    @property
+    def area_set(self) -> frozenset[str]:
+        self._sync_areas()
+        return self._area_set_cache
 
     @property
     def neighbors(self) -> list[OspfNeighbor]:
@@ -70,7 +89,8 @@ class OspfRouter:
     @property
     def is_abr(self) -> bool:
         """Cisco-style ABR: in more than one area, with the backbone among them."""
-        return len(self.areas) > 1 and "0.0.0.0" in self.areas
+        self._sync_areas()
+        return self._is_abr_cache
 
     @property
     def is_asbr(self) -> bool:

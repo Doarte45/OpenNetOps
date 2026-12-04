@@ -14,13 +14,11 @@ import base64
 import json
 import os
 import struct
+import threading
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
-
-from cryptography.fernet import Fernet, InvalidToken
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+from typing import Any, Optional
 
 MAGIC = b"ONOPS1"  # 6 bytes
 SALT_LEN = 16
@@ -39,6 +37,9 @@ class Credential:
 
 
 def _derive_key(password: str, salt: bytes) -> bytes:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
     kdf = PBKDF2HMAC(
         algorithm=hashes.SHA256(),
         length=32,
@@ -76,11 +77,21 @@ class CredentialStore:
     writes don't re-run the KDF; the master password itself is not kept.
     """
 
-    def __init__(self, path: Path, key: bytes, salt: bytes, data: dict[str, dict]):
+    def __init__(
+        self,
+        path: Path,
+        key: bytes,
+        salt: bytes,
+        data: dict[str, dict],
+        fernet: Any = None,
+    ):
+        from cryptography.fernet import Fernet
+
         self._path = path
-        self._fernet = Fernet(key)
+        self._fernet = fernet if fernet is not None else Fernet(key)
         self._salt = salt
         self._data = data
+        self._lock = threading.Lock()
 
     @classmethod
     def create(cls, path: Path, password: str) -> "CredentialStore":
@@ -97,6 +108,8 @@ class CredentialStore:
 
     @classmethod
     def unlock(cls, path: Path, password: str) -> "CredentialStore":
+        from cryptography.fernet import Fernet, InvalidToken
+
         try:
             blob = path.read_bytes()
         except FileNotFoundError as e:
@@ -107,8 +120,9 @@ class CredentialStore:
             ) from e
         salt, token = _unpack(blob)
         key = _derive_key(password, salt)
+        fernet = Fernet(key)
         try:
-            plaintext = Fernet(key).decrypt(token)
+            plaintext = fernet.decrypt(token)
         except InvalidToken as e:
             raise CredentialStoreError("invalid master password or corrupt file") from e
         try:
@@ -124,15 +138,17 @@ class CredentialStore:
                 and isinstance(row.get("password"), str)
             ):
                 raise CredentialStoreError(f"corrupt credential entry: {ref!r}")
-        return cls(path, key, salt, data)
+        return cls(path, key, salt, data, fernet=fernet)
 
     def list_refs(self) -> list[str]:
-        return sorted(self._data.keys())
+        with self._lock:
+            return sorted(self._data.keys())
 
     def get(self, ref: str) -> Credential:
-        if ref not in self._data:
-            raise KeyError(f"unknown credential ref: {ref}")
-        row = self._data[ref]
+        with self._lock:
+            if ref not in self._data:
+                raise KeyError(f"unknown credential ref: {ref}")
+            row = self._data[ref]
         return Credential(
             username=row["username"],
             password=row["password"],
@@ -140,25 +156,27 @@ class CredentialStore:
         )
 
     def put(self, ref: str, cred: Credential) -> None:
-        data = dict(self._data)
-        data[ref] = {
-            "username": cred.username,
-            "password": cred.password,
-            **({"enable_password": cred.enable_password} if cred.enable_password else {}),
-        }
-        # Only adopt the change once it is on disk.
-        self._persist(data)
-        self._data = data
+        with self._lock:
+            data = dict(self._data)
+            data[ref] = {
+                "username": cred.username,
+                "password": cred.password,
+                **({"enable_password": cred.enable_password} if cred.enable_password else {}),
+            }
+            # Only adopt the change once it is on disk.
+            self._persist(data)
+            self._data = data
 
     def delete(self, ref: str) -> None:
-        data = dict(self._data)
-        data.pop(ref, None)
-        self._persist(data)
-        self._data = data
+        with self._lock:
+            data = dict(self._data)
+            data.pop(ref, None)
+            self._persist(data)
+            self._data = data
 
     def _persist(self, data: dict[str, dict]) -> None:
         token = self._fernet.encrypt(json.dumps(data).encode("utf-8"))
-        tmp = self._path.with_suffix(self._path.suffix + ".tmp")
+        tmp = self._path.with_name(f"{self._path.name}.{uuid.uuid4().hex[:8]}.tmp")
         try:
             # Owner-only on POSIX (os.open's mode is ignored on Windows, where
             # the user profile's ACLs apply). chmod too, in case a stale .tmp
@@ -170,6 +188,10 @@ class CredentialStore:
                 os.chmod(tmp, 0o600)
             os.replace(tmp, self._path)
         except OSError as e:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
             raise CredentialStoreError(
                 f"cannot write credential file {self._path}: {e.strerror or e}"
             ) from e

@@ -132,9 +132,15 @@ def _offer(table: dict[IPv4Network, OspfRoute], route: OspfRoute) -> None:
 
 
 def compute(net: "Network", routers: dict[str, OspfRouter]) -> dict[str, list[OspfRoute]]:
+    return compute_with_spf(net, routers)[0]
+
+
+def compute_with_spf(
+    net: "Network", routers: dict[str, OspfRouter]
+) -> tuple[dict[str, list[OspfRoute]], dict[tuple[str, str], tuple[dict[str, int], dict[str, set[Hop]]]]]:
     areas = sorted({a for r in routers.values() for a in r.areas}, key=lambda a: int(IPv4Address(a)))
     edges = {a: _edges(routers, a) for a in areas}
-    spf = {(a, d): _spf(edges[a], d) for a in areas for d, r in routers.items() if a in r.areas}
+    spf = {(a, d): _spf(edges[a], d) for a in areas for d, r in routers.items() if a in r.area_set}
     tables: dict[str, dict[IPv4Network, OspfRoute]] = {d: {} for d in routers}
 
     # 1. Intra-area routes.
@@ -160,15 +166,19 @@ def compute(net: "Network", routers: dict[str, OspfRouter]) -> dict[str, list[Os
                 continue
             routes = intra[(area, abr.device)]
             ranges = abr.cfg.areas[area].ranges
+            range_max: dict[IPv4Network, int] = {}
+            if ranges:
+                # Precompute max cost per range over all prefixes inside it (handles nested ranges).
+                for g in ranges:
+                    if g.advertise and g.cost is None:
+                        m = max((r.cost for p, r in routes.items() if p.subnet_of(g.prefix)), default=0)
+                        range_max[g.prefix] = m
             for prefix, route in routes.items():
                 rng = next((g for g in ranges if prefix.subnet_of(g.prefix)), None)
                 if rng is None:
                     out[prefix] = min(out.get(prefix, route.cost), route.cost)
                 elif rng.advertise:
-                    cost = rng.cost if rng.cost is not None else max(
-                        (x.cost for p, x in routes.items() if p.subnet_of(rng.prefix)), default=0
-                    )
-                    out[rng.prefix] = cost
+                    out[rng.prefix] = rng.cost if rng.cost is not None else range_max[rng.prefix]
         if into != BACKBONE:
             # Into a non-backbone area: what the backbone knows, too.
             for prefix, route in tables[abr.device].items():
@@ -178,14 +188,14 @@ def compute(net: "Network", routers: dict[str, OspfRouter]) -> dict[str, list[Os
 
     def inter_for(area: str, devices: list[str]) -> None:
         for abr in abrs:
-            if area not in abr.areas:
+            if area not in abr.area_set:
                 continue
             kind = abr.cfg.areas[area]
             sums = {} if kind.no_summary and kind.kind != "normal" else summaries_from(abr, area)
             if kind.kind == "stub" or (kind.kind == "nssa" and kind.no_summary):
                 sums[DEFAULT] = STUB_DEFAULT_COST
             for dev in devices:
-                if dev == abr.device or area not in routers[dev].areas:
+                if dev == abr.device or area not in routers[dev].area_set:
                     continue
                 dist, first = spf[(area, dev)]
                 if abr.device not in dist:
@@ -198,9 +208,10 @@ def compute(net: "Network", routers: dict[str, OspfRouter]) -> dict[str, list[Os
     # 2. The backbone (ABRs included) learns the other areas; then each
     # other area learns the rest from its ABRs.
     inter_for(BACKBONE, list(routers))
+    non_abrs = [d for d, r in routers.items() if not r.is_abr]
     for area in areas:
         if area != BACKBONE:
-            inter_for(area, [d for d, r in routers.items() if not r.is_abr])
+            inter_for(area, non_abrs)
 
     # 3. Discard routes for area ranges on ABRs.
     for abr in abrs:
@@ -209,8 +220,11 @@ def compute(net: "Network", routers: dict[str, OspfRouter]) -> dict[str, list[Os
                 if rng.advertise and any(p.subnet_of(rng.prefix) for p in intra[(area, abr.device)]):
                     _offer(tables[abr.device], OspfRoute(rng.prefix, "inter", 0, area, discard=True))
 
-    _externals(net, routers, spf, tables)
-    return {d: sorted(t.values(), key=lambda x: (int(x.prefix.network_address), x.prefix.prefixlen)) for d, t in tables.items()}
+    _externals(net, routers, abrs, spf, tables)
+    return (
+        {d: sorted(t.values(), key=lambda x: (int(x.prefix.network_address), x.prefix.prefixlen)) for d, t in tables.items()},
+        spf,
+    )
 
 
 def _external_prefixes(net: "Network", r: OspfRouter) -> list[tuple[IPv4Network, int, int]]:
@@ -235,7 +249,7 @@ def _external_prefixes(net: "Network", r: OspfRouter) -> list[tuple[IPv4Network,
     return out
 
 
-def _externals(net, routers, spf, tables) -> None:
+def _externals(net, routers, abrs, spf, tables) -> None:
     for asbr in routers.values():
         if not asbr.is_asbr:
             continue
@@ -254,7 +268,7 @@ def _externals(net, routers, spf, tables) -> None:
                     continue
                 if kind == "nssa" and kinds.get(area) != "nssa":
                     continue  # type 5s don't enter an NSSA
-                reach = _reach(routers, spf, area, dev, asbr.device)
+                reach = _reach(abrs, spf, area, dev, asbr.device)
                 if reach and (best is None or reach[0] < best[0]):
                     best = (reach[0], area, reach[1])
             if best is None:
@@ -265,15 +279,15 @@ def _externals(net, routers, spf, tables) -> None:
                 _offer(tables[dev], route)
 
 
-def _reach(routers, spf, area, dev, asbr) -> Optional[tuple[int, set[Hop]]]:
+def _reach(abrs, spf, area, dev, asbr) -> Optional[tuple[int, set[Hop]]]:
     """Cost and first hops from a router to an ASBR: in the same area, or
     through an ABR of this area that reaches it."""
     dist, first = spf[(area, dev)]
     if asbr in dist:
         return dist[asbr], set(first[asbr])
     best = None
-    for abr in routers.values():
-        if not abr.is_abr or abr.device not in dist or abr.device == dev:
+    for abr in abrs:
+        if abr.device not in dist or abr.device == dev:
             continue
         for a in abr.areas:
             d2 = spf.get((a, abr.device), ({}, {}))[0]

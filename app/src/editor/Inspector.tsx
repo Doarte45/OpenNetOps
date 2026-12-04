@@ -5,6 +5,7 @@ import { deriveReadiness } from "./readiness";
 import { ReadinessRow } from "./ReadinessSummary";
 import { currentWarnings, useBackendWarnings } from "./backendWarnings";
 import { symbolByKind } from "./symbols";
+import { DeviceIcon } from "./DeviceIcon";
 import { normalizeColor } from "./colors";
 import { TextColorField } from "./TextColorField";
 import { IconClose, IconMore } from "../ui/icons";
@@ -191,11 +192,7 @@ function NodeInspector({
   return (
     <div className="inspector">
       <div className="inspector-header device">
-        {sym ? (
-          <img className="inspector-symbol" src={sym.symbol} alt="" draggable={false} />
-        ) : (
-          <span className="inspector-symbol" />
-        )}
+        {sym ? <DeviceIcon sym={sym} className="inspector-symbol" /> : <span className="inspector-symbol" />}
         <div className="inspector-titles">
           <div className="inspector-name">{node.name || "Unnamed"}</div>
           <div className="inspector-kind">{sym?.label ?? node.kind}</div>

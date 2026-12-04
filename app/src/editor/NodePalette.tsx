@@ -2,6 +2,7 @@ import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { PLACEABLE_SYMBOLS } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { IconSearch } from "../ui/icons";
+import { DeviceIcon } from "./DeviceIcon";
 
 export const PALETTE_DRAG_MIME = "application/x-onops-kind";
 
@@ -76,7 +77,7 @@ export function NodePalette({ header }: { header: ReactNode }) {
                 onDragStart={(e) => onDragStart(e, s.kind)}
                 title={`Drag to add a ${s.label}`}
               >
-                <img src={s.symbol} alt="" draggable={false} />
+                <DeviceIcon sym={s} />
                 <span className="palette-item-text">
                   <span className="palette-item-label">{s.label}</span>
                   <span className="palette-item-desc">{DESCRIPTION[s.kind] ?? s.nodeType}</span>

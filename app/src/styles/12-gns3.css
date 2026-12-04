@@ -1,0 +1,140 @@
+/* ---- GNS3 ------------------------------------------------------------- */
+.gns3-modal { width: 520px; max-width: calc(100vw - 32px); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.modal-head h2 { margin: 0; }
+.gns3-modal-blurb { font-size: 12px; color: var(--text-faint); line-height: 1.45; margin: 10px 0 0; }
+.gns3-modal .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gns3-remember { display: flex !important; align-items: center; gap: 6px; }
+.gns3-remember input { width: auto; margin: 0; }
+.gns3-server-line {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--text-faint); margin: 12px 0 8px;
+}
+.gns3-modal .link-btn {
+  background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 12px;
+}
+.gns3-project-list {
+  margin-top: 8px; max-height: 320px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.gns3-project {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2);
+  border-radius: var(--radius); padding: 8px 10px; cursor: pointer; font: inherit;
+}
+.gns3-project:hover:not(:disabled) { border-color: var(--accent); }
+.gns3-project:disabled { cursor: default; opacity: 0.6; }
+.gns3-project-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gns3-project-status { font-size: 11px; color: var(--text-faint); }
+.gns3-project-status.opened { color: var(--ok); }
+.gns3-project-open { font-size: 12px; color: var(--accent); }
+.gns3-project-row { display: flex; gap: 4px; }
+.gns3-project-row .gns3-project { flex: 1; min-width: 0; }
+.gns3-project-close {
+  flex: none; padding: 0 12px; font: inherit; font-size: 12px; cursor: pointer;
+  background: var(--surface-2); color: var(--text-dim);
+  border: 1px solid var(--border-2); border-radius: var(--radius);
+}
+.gns3-project-close:hover:not(:disabled) { border-color: var(--err); color: var(--err); }
+.gns3-project-close:disabled { opacity: 0.6; cursor: default; }
+.gns3-empty { padding: 16px; text-align: center; font-size: 13px; color: var(--text-faint); }
+
+.gns3-node-info {
+  margin-top: 12px; padding: 8px 10px; border: 1px solid var(--border-2);
+  border-radius: var(--radius); background: var(--surface-2);
+}
+.gns3-node-info .hint { margin-top: 6px; }
+.gns3-node-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.gns3-status-label { flex: 1; min-width: 0; }
+.gns3-status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); flex: none; }
+.gns3-status-dot.started, .gns3-status-dot.always_on { background: var(--ok); }
+.gns3-status-dot.suspended { background: var(--warn); }
+.gns3-status-dot.stopped { background: var(--err); }
+.gns3-node-actions { display: flex; gap: 4px; }
+.gns3-node-actions button {
+  font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer;
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border-2); border-radius: var(--radius);
+}
+.gns3-node-actions button:hover:not(:disabled) { border-color: var(--accent); }
+.gns3-node-actions button:disabled { opacity: 0.5; cursor: default; }
+
+.device-node.gns3-down .device-symbol img { opacity: 0.4; filter: grayscale(1); }
+.device-node.gns3-absent .device-symbol {
+  outline: 1.5px dashed var(--text-faint); outline-offset: 3px; border-radius: 8px;
+}
+.device-node.gns3-absent .device-symbol img { opacity: 0.55; }
+
+/* GNS3 sync bar (top-left of the canvas) */
+.gns3-sync-bar {
+  /* Below the tool dock (.canvas-toolbar, top-left). */
+  position: absolute; top: 58px; left: 12px; z-index: 6;
+  display: flex; flex-direction: column; gap: 6px; max-width: min(420px, calc(100% - 20px));
+  pointer-events: none;
+}
+.gns3-sync-bar > * { pointer-events: auto; }
+.gns3-sync-chip {
+  display: flex; align-items: center; gap: 8px; align-self: flex-start;
+  padding: 4px 6px 4px 10px; font-size: 12px;
+  background: var(--surface); border: 1px solid var(--border-2); border-radius: 999px;
+  box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.2));
+}
+.gns3-sync-project { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.gns3-sync-state { color: var(--text-faint); white-space: nowrap; }
+.gns3-sync-refresh {
+  font: inherit; font-size: 11px; padding: 2px 10px; cursor: pointer;
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border-2); border-radius: 999px;
+}
+.gns3-sync-refresh:hover:not(:disabled) { border-color: var(--accent); }
+.gns3-sync-refresh:disabled { opacity: 0.5; cursor: default; }
+.gns3-sync-issue {
+  display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px 6px 10px;
+  font-size: 12px; line-height: 1.4; color: var(--text);
+  background: var(--surface); border: 1px solid var(--warn); border-radius: var(--radius);
+}
+.gns3-sync-issue span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gns3-sync-issue button {
+  background: none; border: 0; color: var(--text-faint); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px;
+}
+
+/* Template picker shown on drop */
+.gns3-template-picker {
+  position: fixed; z-index: 50; width: 280px; max-height: 330px;
+  display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: 12px;
+}
+.gns3-template-head { padding: 8px 10px 6px; font-weight: 600; }
+.gns3-template-list { overflow-y: auto; padding: 0 4px; }
+.gns3-template {
+  display: flex; width: 100%; align-items: baseline; gap: 8px; padding: 6px 8px;
+  font: inherit; text-align: left; color: var(--text); cursor: pointer;
+  background: none; border: 0; border-radius: var(--radius);
+}
+.gns3-template.active { background: var(--surface-2); outline: 1px solid var(--accent); }
+.gns3-template.other .gns3-template-name { color: var(--text-faint); }
+.gns3-template-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gns3-template-os { color: var(--text-faint); font-size: 11px; white-space: nowrap; }
+.gns3-template-more {
+  margin: 4px 12px 0; align-self: flex-start; padding: 0; font: inherit; font-size: 11px;
+  background: none; border: 0; color: var(--accent); cursor: pointer;
+}
+.gns3-template-more:hover { text-decoration: underline; }
+.gns3-template-empty, .gns3-template-error { padding: 6px 10px; color: var(--text-faint); }
+.gns3-template-error { color: var(--err); }
+.gns3-template-foot { padding: 6px 10px 8px; color: var(--text-faint); font-size: 11px; border-top: 1px solid var(--border-2); margin-top: 4px; }
+
+.gns3-create-row { display: flex; gap: 6px; margin-top: 8px; }
+.gns3-create-row .select-field { flex: 1; min-width: 0; }
+.gns3-create-row button:not(.select-field) {
+  font: inherit; font-size: 12px; padding: 2px 10px; cursor: pointer; white-space: nowrap;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border-2); border-radius: var(--radius);
+}
+.gns3-create-row button:not(.select-field):hover:not(:disabled) { border-color: var(--accent); }
+.gns3-run-badge {
+  position: absolute; bottom: -2px; left: -2px; width: 12px; height: 12px;
+  border-radius: 3px; border: 2px solid var(--canvas-bg); pointer-events: none;
+  background: var(--text-faint);
+}
+.gns3-run-badge.suspended { background: var(--warn); }

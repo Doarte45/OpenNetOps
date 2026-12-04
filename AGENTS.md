@@ -2,6 +2,10 @@
 
 Domain terms (Topology, Device, Vault, ...) are defined in `GLOSSARY.md`; use them as written there.
 
+## Testing in GNS3
+
+Refer to @gns3.md
+
 ## Done means `scripts/check.sh` passes
 
 Run `scripts/check.sh` (full) before you finish and fix every failure it names. Git hooks run it too: `--fast` on commit, full on push. Hooks are the repo's guardrail, so commit and push with them on; when one fails, fix the cause it reports.

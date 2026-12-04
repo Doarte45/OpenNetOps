@@ -1,0 +1,9 @@
+# gitleaks config for scripts/check.sh and CI: the default rules, plus the
+# placeholder tokens the backend docs use for a standalone sidecar.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder sidecar tokens in docs"
+regexTarget = "match"
+regexes = ['''Bearer dev-(control-)?token''']

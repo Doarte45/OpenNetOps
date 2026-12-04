@@ -85,7 +85,9 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            tools/quality/package-lock.json
 
       - name: Backend venv
         working-directory: backend
@@ -93,19 +95,16 @@ jobs:
           python -m pip install uv==0.13.8
           python -m uv sync --locked --all-extras --python "${{ steps.python.outputs.python-path }}"
 
-      - name: Backend tests
-        working-directory: backend
-        run: .venv/bin/python -m pytest
+      - uses: ./.github/actions/install-gitleaks
 
       - name: App install
         working-directory: app
         run: npm ci
 
-      - name: App checks
-        working-directory: app
-        run: |
-          npm run typecheck
-          npm test
+      # The same definition of passing as CI, so a tag can't ship what a PR
+      # would reject. The Windows job reruns only the tests, natively.
+      - name: scripts/check.sh
+        run: bash scripts/check.sh
 
       - name: Build packages
         working-directory: app
@@ -125,7 +124,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      # Only for docs/ALPHA.md (the release notes); nothing from it is run.
+      # Only for CHANGELOG.md and docs/ALPHA.md (the release notes); nothing
+      # from it is run. Sparse checkout always includes root files.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -141,11 +141,26 @@ jobs:
           name: linux-packages
           path: app/dist
 
+      # This version's CHANGELOG.md section, then the install notes. A tag
+      # without a section fails here rather than publishing empty notes.
+      - name: Release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v head="## [${version}]" '
+            /^## \[/ { if (on) exit; on = index($0, head) == 1; next }
+            on' CHANGELOG.md > changes.md
+          if ! grep -q '[^[:space:]]' changes.md; then
+            echo "::error::CHANGELOG.md has no notes under '## [${version}]'"; exit 1
+          fi
+          { echo "## What's new"; cat changes.md; echo; cat docs/ALPHA.md; } > release-notes.md
+
       - name: Publish release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
-          body_path: docs/ALPHA.md
+          body_path: release-notes.md
           files: |
             app/dist/OpenNetOps-Setup-*.exe
             app/dist/OpenNetOps-*-portable.exe

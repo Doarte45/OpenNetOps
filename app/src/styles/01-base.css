@@ -1,0 +1,229 @@
+:root {
+  /* Color tokens live in theme/dark.css and theme/light.css. */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Motion — short, ease-out entrances. See 06-motion.css. */
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --font: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Consolas, monospace;
+
+  font-family: var(--font);
+  /* Inter alternates: tailed l and serifed I, so device names like "SW-B1"
+     and "eth1" can't be misread (the 1 already has a flag). */
+  font-feature-settings: "cv05", "cv08", "calt";
+  background: var(--bg);
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Form controls don't inherit font-family by default; make every button,
+   input and select use the theme font so nothing falls back to the UA font. */
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+body, html, #root {
+  margin: 0;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app { display: grid; height: 100vh; grid-template-rows: 40px 1fr; }
+
+.workspace {
+  display: grid;
+  height: 100%;
+  overflow: hidden;
+}
+.right-col {
+  border-left: 1px solid var(--border);
+  display: grid;
+  grid-template-rows: 1fr;
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* canvas / nodes ---- */
+.canvas-host .react-flow__attribution { display: none; }
+
+.device-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+}
+
+.device-node.unconfigured .device-symbol {
+  outline: 1px dashed var(--warn);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+.device-node.linking-source .device-symbol {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 50%;
+  animation: linking-pulse 1.2s ease-in-out infinite;
+}
+@keyframes linking-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-running) 55%, transparent); }
+  50%      { box-shadow: 0 0 16px 4px color-mix(in srgb, var(--ring-running) 45%, transparent); }
+}
+/* Agent runtime status — applied to device-node while the agent is referencing
+   or executing against the device. Cleared from runtimeStatusStore on timeout
+   or chat session switch. */
+.device-node.agent-referenced .device-symbol {
+  outline: 2px solid var(--ring-referenced);
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+.device-node.agent-running .device-symbol {
+  outline: 2px solid var(--ring-running);
+  outline-offset: 3px;
+  border-radius: 50%;
+  animation: agent-running-pulse 1s ease-in-out infinite;
+}
+@keyframes agent-running-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-running) 60%, transparent); }
+  50%      { box-shadow: 0 0 18px 5px color-mix(in srgb, var(--ring-running) 55%, transparent); }
+}
+.device-node.agent-success .device-symbol {
+  outline: 2px solid var(--ring-success);
+  outline-offset: 3px;
+  border-radius: 50%;
+  animation: agent-success-flash 1.2s ease-out;
+}
+@keyframes agent-success-flash {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-success) 70%, transparent); }
+  60%  { box-shadow: 0 0 22px 6px color-mix(in srgb, var(--ring-success) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.device-node.agent-failed .device-symbol {
+  outline: 2px solid var(--ring-failed);
+  outline-offset: 3px;
+  border-radius: 50%;
+  animation: agent-failed-flash 1.2s ease-out;
+}
+@keyframes agent-failed-flash {
+  0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring-failed) 70%, transparent); }
+  60%  { box-shadow: 0 0 22px 6px color-mix(in srgb, var(--ring-failed) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.canvas-host.tool-link { cursor: crosshair; }
+.canvas-host.tool-link .react-flow__node-device { cursor: crosshair; }
+.device-symbol { position: relative; }
+.device-symbol img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: var(--device-shadow);
+}
+/* Small status dot in the top-right of the device symbol. Driven by the
+   readiness derivation in editor/readiness.ts. */
+.readiness-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--canvas-bg);
+  pointer-events: none;
+}
+.readiness-dot.ready { background: var(--ok); }
+.readiness-dot.simulated, .readiness-dot.diagram_only { background: var(--text-faint); }
+.readiness-dot.unconfigured { background: var(--text-dim); }
+.readiness-dot.missing_ip,
+.readiness-dot.missing_console,
+.readiness-dot.console_no_credential,
+.readiness-dot.invalid_mgmt_port { background: var(--warn); }
+.readiness-dot.missing_credential,
+.readiness-dot.missing_vendor,
+.readiness-dot.unsupported_vendor,
+.readiness-dot.duplicate_name { background: var(--err); }
+.device-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  font-size: 24px;
+}
+
+.react-flow__handle {
+  width: 8px;
+  height: 8px;
+  background: var(--accent);
+  border: 1px solid var(--canvas-bg);
+}
+
+.edge-iface.selected { border-color: var(--accent); }
+
+/* inspector ---- */
+.inspector .kind-tag { font-size: 11px; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; }
+.inspector .field-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 10px 0 4px;
+}
+.inspector .field-row .field-label { margin: 0; }
+.inspector input:focus { box-shadow: 0 0 0 3px var(--accent-weak); }
+.inspector input:disabled { opacity: 0.5; }
+.inspector .hint { opacity: 1; }
+.inspector .hint code {
+  background: var(--bg);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 10px;
+}
+.inspector button.small {
+  font-size: 11px;
+  padding: 3px 8px;
+}
+.inspector .iface-split {
+  display: grid;
+  grid-template-columns: 1fr 80px;
+  gap: 6px;
+}
+.inspector .iface-prefix,
+.inspector .iface-number {
+  font-family: var(--font-mono);
+}
+.inspector .link-button {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 0 0 8px;
+  text-decoration: underline;
+}
+.inspector .link-button:hover { color: var(--accent-2); }
+
+/* interactive controls must opt out of the drag region to stay clickable */
+.toolbar button,
+.toolbar input,
+.toolbar label,
+.toolbar .file-menu {
+  -webkit-app-region: no-drag;
+}
+
+.status.ok { color: var(--ok); }
+.status.err { color: var(--err); }
+
+/* the agent is still working while its panel is hidden */
+.agent-panel-toggle-dot { position: absolute; top: 4px; right: 5px; }
+

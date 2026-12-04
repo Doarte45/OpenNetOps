@@ -21,7 +21,8 @@ npm run dev                          # starts the app and the sidecar
 ```
 
 To try the agent without real devices, use **File → Open example topology**
-and choose **Skip — fake devices only** when asked to unlock credentials. See
+and click **Cancel** when asked to unlock credentials: its Devices are
+simulated and need none. See
 `samples/README.md`.
 
 **Test against lab devices only.** The agent runs real commands over SSH or
@@ -31,13 +32,21 @@ gear.
 The domain words (Topology, Device, Vault, ...) are defined in
 [GLOSSARY.md](GLOSSARY.md). Please use them as written there in code, docs
 and issues.
+The reasons behind the bigger design choices (the Python sidecar, the LLM
+proxy, the `.onops` format, the Simulator, ...) are recorded as short
+decision records in [docs/adr/](docs/adr/). If your change reverses one,
+say so in the PR.
 
 ## Checks
 
 `scripts/check.sh` is the single definition of passing. It runs typecheck,
 ESLint, import-boundary checks, a file-size budget, the lockfile check, ruff,
-vitest and pytest. The git hooks run it for you (`--fast` on commit, full on
-push), and CI runs it on every pull request.
+vitest and pytest. It also refuses to commit logs, Vault (`.enc`) and `.env`
+files or anything over 1 MB, and scans for secrets with
+[gitleaks](https://github.com/gitleaks/gitleaks) when it's installed (CI always
+runs it, so installing it locally just catches a leak sooner). The git hooks
+run it for you (`--fast` on commit, full on push), and CI runs it on every
+pull request.
 
 ```sh
 scripts/check.sh          # full

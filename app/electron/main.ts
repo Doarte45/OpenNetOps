@@ -1,24 +1,20 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createCatalogGetter } from "./catalogService";
 import { registerHistoryStores } from "./historyStores";
 import { appendLog, initLogFile } from "./logFile";
-import { isCatalogModel, parseCatalog } from "./modelCatalog";
 import { registerHarnessIpc, stopAllHarnessSessions } from "./harnessIpc";
-import type { CatalogModel, SidecarInfo } from "../src/types/api";
+import type { SidecarInfo } from "../src/types/api";
 import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPaths";
 import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
 import { gns3PasswordAfterConnect } from "./gns3Profile";
 import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
-import { JsonStore } from "./jsonStore";
+import { JsonStore, renameWithRetry } from "./jsonStore";
 import { parseSidecarAnnounce } from "./sidecarAnnounce";
 import { ApprovedVaultPaths, registerVaultIpc, vaultPathStore } from "./vaultPaths";
 import { createMainWindow, initWindowTheme } from "./window";
@@ -30,9 +26,7 @@ const PROJECT_ROOT = resolve(MAIN_DIR, "..", "..", "..");
 
 const LOGS_DIR = join(app.getPath("userData"), "logs");
 initLogFile(LOGS_DIR);
-console.log(
-  `[main] OpenNetOps ${app.getVersion()} starting (packaged=${app.isPackaged}, userData=${app.getPath("userData")})`,
-);
+console.log(`[main] OpenNetOps ${app.getVersion()} starting (packaged=${app.isPackaged}, userData=${app.getPath("userData")})`);
 
 // Backend location contract:
 //  - dev: <repo>/backend, run as `python -m opennetops_backend.main` with the
@@ -40,9 +34,7 @@ console.log(
 //  - packaged: <resources>/backend holds the PyInstaller one-folder build
 //    (backend/packaging/), run directly as opennetops-backend(.exe)
 function backendDir(): string {
-  return app.isPackaged
-    ? join(process.resourcesPath, "backend")
-    : join(PROJECT_ROOT, "backend");
+  return app.isPackaged ? join(process.resourcesPath, "backend") : join(PROJECT_ROOT, "backend");
 }
 
 // From the announce line; only main holds it (see sidecarAnnounce.ts).
@@ -59,7 +51,8 @@ function approveTopologyPath(p: string | null): void {
   approvedTopologyPaths.add(p);
 }
 
-function assertApprovedBinding(channel: string, p: string | null): void {
+async function assertApprovedBinding(channel: string, p: string | null): Promise<void> {
+  await seedPathsReady;
   if (!approvedTopologyPaths.allowsBinding(p)) {
     throw new Error(`${channel}: topologyPath is not an opened or saved topology`);
   }
@@ -78,11 +71,16 @@ function ensureOnopsExt(p: string): string {
   return p.toLowerCase().endsWith(".onops") ? p : `${p}.onops`;
 }
 
-function writeDoc(filePath: string, doc: unknown): void {
+async function writeDoc(filePath: string, doc: unknown): Promise<void> {
   if (!isTopologyDoc(doc)) throw new Error("Invalid topology document");
-  const tmp = `${filePath}.tmp`;
-  writeFileSync(tmp, JSON.stringify(doc, null, 2), "utf-8");
-  renameSync(tmp, filePath);
+  const tmp = `${filePath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(doc, null, 2), "utf-8");
+    await renameWithRetry(tmp, filePath);
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw e;
+  }
 }
 
 let sidecarProcess: ChildProcess | null = null;
@@ -113,12 +111,13 @@ function broadcast(channel: string, ...args: unknown[]): void {
 /** Poll /healthz until the announced port is actually accepting connections
  *  (the sidecar prints its announce line before uvicorn starts listening). */
 async function waitForSidecarListening(info: SidecarInfo): Promise<void> {
-  for (let i = 0; i < 20; i++) {
+  const delays = [15, 25, 40, 60, 100, 150];
+  for (let i = 0; i < 35; i++) {
     try {
       await fetch(`http://127.0.0.1:${info.port}/healthz`);
       return;
     } catch {
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, delays[Math.min(i, delays.length - 1)]));
     }
   }
   console.warn("[main] sidecar announced but never started listening");
@@ -170,6 +169,9 @@ function startSidecar(): Promise<SidecarInfo> {
   sidecarReady = new Promise((resolveInfo, rejectInfo) => {
     const { command, args } = sidecarCommand();
     console.log(`[main] starting sidecar: ${command} ${args.join(" ")}`);
+    // Prefetch the OS-encrypted API key while Python boots so it is ready on announce.
+    const apiKeyPromise = readApiKey();
+    apiKeyPromise.catch(() => {});
     const child = spawn(command, args, {
       cwd: backendDir(),
       env: { ...process.env, PYTHONUNBUFFERED: "1" },
@@ -226,8 +228,8 @@ function startSidecar(): Promise<SidecarInfo> {
         const isRestart = sidecarHasStartedOnce;
         sidecarHasStartedOnce = true;
         void (async () => {
-          await waitForSidecarListening(info);
-          await pushApiKeyToSidecar(info, await readApiKey());
+          const [, apiKey] = await Promise.all([waitForSidecarListening(info), apiKeyPromise]);
+          await pushApiKeyToSidecar(info, apiKey);
           // Died while we waited: the exit handler already rejected.
           if (sidecarProcess !== child) return;
           console.log(`[main] sidecar ready on port ${info.port}`);
@@ -371,7 +373,7 @@ ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents
   });
   if (result.canceled || result.filePaths.length === 0) return null;
   const path = result.filePaths[0];
-  const contents = readFileSync(path, "utf-8");
+  const contents = await readFile(path, "utf-8");
   // Only adopt the opened path for native .onops files. Anything else (e.g. an
   // imported .gns3 project) is import-only: leaving currentTopologyPath null
   // forces the next Save through the Save-As dialog so we never overwrite the
@@ -400,7 +402,7 @@ ipcMain.handle(
       if (result.canceled || !result.filePath) return null;
       currentTopologyPath = ensureOnopsExt(result.filePath);
     }
-    writeDoc(currentTopologyPath, doc);
+    await writeDoc(currentTopologyPath, doc);
     approveTopologyPath(currentTopologyPath);
     return currentTopologyPath;
   },
@@ -420,7 +422,7 @@ ipcMain.handle(
     });
     if (result.canceled || !result.filePath) return null;
     currentTopologyPath = ensureOnopsExt(result.filePath);
-    writeDoc(currentTopologyPath, doc);
+    await writeDoc(currentTopologyPath, doc);
     approveTopologyPath(currentTopologyPath);
     return currentTopologyPath;
   },
@@ -434,7 +436,7 @@ ipcMain.on("topology:reset", () => {
 // read-only, so Save must go through Save As.
 ipcMain.handle("topology:openExample", async (): Promise<{ path: string; contents: string }> => {
   const path = join(resourceDir("samples"), "Setup.onops");
-  const contents = readFileSync(path, "utf-8");
+  const contents = await readFile(path, "utf-8");
   currentTopologyPath = null;
   return { path, contents };
 });
@@ -445,21 +447,13 @@ ipcMain.handle("topology:openExample", async (): Promise<{ path: string; content
 ipcMain.handle(
   "topology:openPath",
   async (_e, path: unknown): Promise<{ path: string; contents: string }> => {
-    if (!isOnopsPath(path)) {
-      throw new Error("topology:openPath requires an .onops path");
-    }
-    // UNC paths (\\host\share) would make Windows authenticate to that host.
-    if (isNetworkPath(path)) {
-      throw new Error("topology:openPath does not open network paths");
-    }
-    // Only a file main opened/saved itself or that a persisted thread was
-    // bound to at startup — the inbox is the sole caller, so anything else is
-    // not a request the UI could have made. (chats:save can't add to this
-    // set: it only accepts already-approved paths.)
+    if (!isOnopsPath(path)) throw new Error("topology:openPath requires an .onops path");
+    if (isNetworkPath(path)) throw new Error("topology:openPath does not open network paths");
+    await seedPathsReady;
     if (!approvedTopologyPaths.has(path)) {
       throw new Error("topology:openPath: not a thread's topology");
     }
-    const contents = readFileSync(path, "utf-8");
+    const contents = await readFile(path, "utf-8");
     currentTopologyPath = path;
     return { path, contents };
   },
@@ -500,14 +494,20 @@ const apiKeyFile = new EncryptedSecretFile(
   "openrouter.key.enc",
 );
 
-async function readApiKey(): Promise<string | null> {
-  const key = (await apiKeyFile.read())?.trim();
-  return key || null;
+let apiKeyCache: Promise<string | null> | null = null;
+
+function readApiKey(): Promise<string | null> {
+  apiKeyCache ??= apiKeyFile.read().then(
+    (raw) => raw?.trim() || null,
+    (e) => { apiKeyCache = null; throw e; },
+  );
+  return apiKeyCache;
 }
 
 async function writeApiKey(key: string): Promise<void> {
   try {
     await apiKeyFile.write(key);
+    apiKeyCache = Promise.resolve(key);
   } catch (e) {
     if (e instanceof SecretUnavailableError) {
       throw new Error("OS encryption is unavailable; cannot securely store the API key");
@@ -573,6 +573,7 @@ ipcMain.handle("settings:setApiKey", async (_e, key: unknown): Promise<void> => 
 
 ipcMain.handle("settings:clearApiKey", async (): Promise<void> => {
   apiKeyFile.clear();
+  apiKeyCache = Promise.resolve(null);
   await pushApiKeyWhenReady(null);
 });
 
@@ -690,61 +691,7 @@ ipcMain.handle("gns3:forget", async (): Promise<void> => {
 });
 
 // ---------------- models: OpenRouter catalog ----------------
-//
-// The model picker searches OpenRouter's public catalog (no key needed). It's
-// fetched here rather than in the renderer so it can be cached in memory and
-// on disk: the disk copy keeps the picker (and per-model limits) working when
-// OpenRouter is unreachable.
-
-const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
-const CATALOG_TTL_MS = 10 * 60 * 1000;
-
-interface CatalogSnapshot {
-  /** Epoch ms of the successful fetch; 0 when no catalog was ever fetched. */
-  fetchedAt: number;
-  models: CatalogModel[];
-}
-
-let catalogCache: CatalogSnapshot | null = null;
-
-const catalogStore = new JsonStore<CatalogSnapshot | null>(
-  join(app.getPath("userData"), "openrouter-models.json"),
-  {
-    fallback: () => null,
-    parse: (raw) => {
-      const r = raw as Partial<CatalogSnapshot> | null;
-      if (!r || typeof r.fetchedAt !== "number" || !Array.isArray(r.models)) return null;
-      return { fetchedAt: r.fetchedAt, models: r.models.filter(isCatalogModel) };
-    },
-    onCorrupt: (e) => console.warn("[main] failed to read openrouter-models.json:", e),
-  },
-);
-
-async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
-  if (!force && catalogCache && Date.now() - catalogCache.fetchedAt < CATALOG_TTL_MS) {
-    return catalogCache;
-  }
-  try {
-    const res = await fetch(OPENROUTER_MODELS_URL, { signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) throw new Error(`OpenRouter catalog HTTP ${res.status}`);
-    const models = parseCatalog(await res.json());
-    if (models.length === 0) throw new Error("OpenRouter catalog was empty");
-    catalogCache = { fetchedAt: Date.now(), models };
-    try {
-      await catalogStore.write(catalogCache);
-    } catch (e) {
-      console.warn("[main] failed to write openrouter-models.json:", e);
-    }
-    return catalogCache;
-  } catch (e) {
-    console.warn("[main] models:catalog fetch failed; using cached copy:", e);
-    // Keep the stale fetchedAt so the next call retries the network.
-    catalogCache = catalogCache ?? (await catalogStore.read());
-    return catalogCache ?? { fetchedAt: 0, models: [] };
-  }
-}
-
-registerHarnessIpc(ipcMain, app.getPath("userData"), getCatalog);
+registerHarnessIpc(ipcMain, app.getPath("userData"), createCatalogGetter(app.getPath("userData")));
 
 registerVaultIpc({
   ipcMain,
@@ -758,18 +705,20 @@ registerVaultIpc({
 
 // ---------------- lifecycle ----------------
 
-/** Approve every path already persisted by chats/operations, so threads bound
- *  to them in earlier runs can still be reopened from the inbox. */
+let seedPathsReady: Promise<void> = Promise.resolve();
 async function seedApprovedTopologyPaths(): Promise<void> {
-  for (const p of await historyStores.persistedTopologyPaths()) approveTopologyPath(p);
+  try {
+    for (const p of await historyStores.persistedTopologyPaths()) approveTopologyPath(p);
+  } catch (e) {
+    console.error("[main] failed to seed approved topology paths:", e);
+  }
 }
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  // Kick the sidecar off early so it's warm by the time the renderer asks.
-  // The announce path pushes the stored OpenRouter key on every (re)start.
+  // Kick sidecar + history path seeding off in parallel so neither delays window creation.
   startSidecar().catch((e) => console.error("[main] sidecar start failed:", e));
-  await seedApprovedTopologyPaths();
+  seedPathsReady = seedApprovedTopologyPaths();
   await initWindowTheme(ipcMain, () => mainWindow, app.getPath("userData"));
   createWindow();
   app.on("activate", () => {

@@ -187,11 +187,36 @@ class Unsupported(Exception):
     """A path the Simulator doesn't model (it may be valid on real VyOS)."""
 
 
-def _match(path: Path, schema: Optional[list[tuple[Token, ...]]] = None) -> tuple[Token, ...]:
+_SCHEMA_INDEX: dict[tuple[str, int], list[tuple[Token, ...]]] = {}
+_ALL_SCHEMA_INDEX: dict[tuple[str, int], list[tuple[Token, ...]]] = {}
+_NATURAL_RE = re.compile(r"(\d+)")
+_CURLY_SAFE_RE = re.compile(r"[\w.:/@+-]+")
+_ETH_RE = re.compile(r"eth\d+")
+
+
+def _build_schema_index(patterns: list[tuple[Token, ...]]) -> dict[tuple[str, int], list[tuple[Token, ...]]]:
+    idx: dict[tuple[str, int], list[tuple[Token, ...]]] = {}
+    for p in patterns:
+        head = p[0] if p and isinstance(p[0], str) else ""
+        idx.setdefault((head, len(p)), []).append(p)
+    return idx
+
+
+def _match(
+    path: Path,
+    schema: Optional[list[tuple[Token, ...]]] = None,
+    index: Optional[dict[tuple[str, int], list[tuple[Token, ...]]]] = None,
+) -> tuple[Token, ...]:
     """The schema pattern `path` fully matches. Raises ConfigError for a bad
     value and Unsupported for a path outside the schema."""
     bad: Optional[str] = None
-    for pattern in schema or SCHEMA:
+    if index is not None:
+        candidates = index.get((path[0], len(path)), ()) if path else ()
+    elif schema is None and _SCHEMA_INDEX:
+        candidates = _SCHEMA_INDEX.get((path[0], len(path)), ()) if path else ()
+    else:
+        candidates = schema or SCHEMA
+    for pattern in candidates:
         if len(pattern) != len(path):
             continue
         ok = True
@@ -307,12 +332,12 @@ class ConfigTree:
 
 
 def _natural(word: str) -> list:
-    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", word)]
+    return [int(t) if t.isdigit() else t for t in _NATURAL_RE.split(word)]
 
 
 def _pattern(p: Path) -> tuple[Token, ...]:
     """The pattern of a stored or derived path, for rendering."""
-    return _match(p, SCHEMA + DERIVED_SCHEMA)
+    return _match(p, index=_ALL_SCHEMA_INDEX) if _ALL_SCHEMA_INDEX else _match(p, SCHEMA + DERIVED_SCHEMA)
 
 
 def _ordered(paths: list[Path]) -> list[Path]:
@@ -387,7 +412,7 @@ def render_tree(tree: ConfigTree, derived: Optional[list[Path]] = None) -> str:
 
 
 def _curly_value(v: str) -> str:
-    return v if re.fullmatch(r"[\w.:/@+-]+", v) else f'"{v}"'
+    return v if _CURLY_SAFE_RE.fullmatch(v) else f'"{v}"'
 
 
 # ---- to the shared model -------------------------------------------------
@@ -400,7 +425,7 @@ NIC_COUNT = 4
 def ethernets(linked: list[str]) -> list[str]:
     """A Device's ethernet interfaces: its NICs, plus any higher-numbered
     one its Links name."""
-    names = {f"eth{i}" for i in range(NIC_COUNT)} | {n for n in linked if re.fullmatch(r"eth\d+", n)}
+    names = {f"eth{i}" for i in range(NIC_COUNT)} | {n for n in linked if _ETH_RE.fullmatch(n)}
     return sorted(names, key=_natural)
 
 
@@ -453,3 +478,5 @@ def missing_interfaces(tree: ConfigTree, linked: list[str]) -> list[str]:
 from .vyos_ospf import OSPF_SCHEMA, to_ospf  # noqa: E402
 
 SCHEMA.extend(OSPF_SCHEMA)
+_SCHEMA_INDEX = _build_schema_index(SCHEMA)
+_ALL_SCHEMA_INDEX = _build_schema_index(SCHEMA + DERIVED_SCHEMA)

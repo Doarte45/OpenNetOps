@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import { isCliAgent, type ChatAgent } from "./agent";
 import { CliBanner, cliName, HarnessChip, harnessUsage, HarnessMenu, useCliBlocked } from "./HarnessControls";
@@ -33,8 +33,8 @@ import { useCatalogInfo, useModels } from "./modelStore";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 import { runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
 import { IconArrowUp, IconBrain, IconChevronDown, IconPaperclip, IconSparkle, IconStop } from "../ui/icons";
-import { StatusBubble, renderMessage, type AgentStatus } from "./chatMessages";
-import type { ToolBodyRenderer, ToolResults } from "./ToolCard";
+import { buildToolResults, ElapsedStatusBubble, MessageRow, renderMessage, streamingCallIdsKey, type AgentStatus } from "./chatMessages";
+import type { StoredMessage, ToolBodyRenderer } from "./ToolCard";
 import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCard";
 
 /** check_state cards show the findings instead of raw output. */
@@ -81,11 +81,9 @@ function queuedLabel(m: UserMessage): string {
   return [text, imageNote].filter(Boolean).join(" · ");
 }
 
-function isFileDrag(e: React.DragEvent): boolean {
-  return e.dataTransfer.types.includes("Files");
-}
+const isFileDrag = (e: React.DragEvent): boolean => e.dataTransfer.types.includes("Files");
 
-export function ChatPanel({
+export const ChatPanel = memo(function ChatPanel({
   agent,
   sidecar,
   pendingApproval,
@@ -95,7 +93,8 @@ export function ChatPanel({
   onStop,
   onCompactingChange,
 }: Props) {
-  const [, setTick] = useState(0);
+  const [messagesTick, setMessagesTick] = useState(0);
+  const [streamTick, setStreamTick] = useState(0);
   const [input, setInput] = useState("");
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +117,6 @@ export function ChatPanel({
   // whenever no turn is in flight.
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [startedAt, setStartedAt] = useState<number | null>(null);
-  const [elapsed, setElapsed] = useState(0);
   const transcriptRef = useRef<HTMLDivElement>(null);
   // Arrival-animation bookkeeping, per agent (i.e. thread): `index` is where
   // live messages start; `streamed` holds the indexes of finished assistant
@@ -203,29 +201,42 @@ export function ChatPanel({
   const commandMatches = useMemo(() => filterCommands(query), [query]);
 
   useEffect(() => {
+    let rafId: number | null = null;
+    const scheduleStreamTick = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        setStreamTick((n) => n + 1);
+      });
+    };
+    const flushMessagesTick = () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      setMessagesTick((n) => n + 1);
+    };
     const unsubscribe = agent.subscribe((event: AgentEvent) => {
-      setTick((n) => n + 1);
+      // Coalesce high-frequency streaming deltas to one render per animation frame
+      // without invalidating memoized historical messages/toolResults/usage.
+      if (event.type === "message_update") scheduleStreamTick();
+      else flushMessagesTick();
       switch (event.type) {
         case "agent_start":
           setStartedAt(Date.now());
-          setElapsed(0);
           setStatus({ phase: "thinking" });
           break;
         case "turn_start":
           setStatus({ phase: "thinking" });
           break;
         case "message_update": {
-          // Only flip to "writing" once actual prose starts arriving —
-          // reasoning-only deltas keep it on "thinking".
-          const content = (event.message as any)?.content;
-          const hasText =
-            Array.isArray(content) &&
-            content.some((c: any) => c.type === "text" && c.text?.trim());
-          if (hasText) setStatus({ phase: "writing" });
+          const content = (event.message as StoredMessage | undefined)?.content;
+          if (Array.isArray(content) && content.some((c) => c.type === "text" && c.text?.trim())) {
+            setStatus((prev) => (prev?.phase === "writing" ? prev : { phase: "writing" }));
+          }
           break;
         }
         case "message_start":
-          // A queued message is being injected into the conversation.
           if (queuedRef.current.includes(event.message as UserMessage)) {
             setQueued(queuedRef.current.filter((m) => m !== event.message));
           }
@@ -242,26 +253,16 @@ export function ChatPanel({
           break;
       }
     });
-    return unsubscribe;
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      unsubscribe();
+    };
   }, [agent]);
 
   // Queued messages belong to the agent (i.e. chat) they were sent to.
   useEffect(() => {
     setQueued([]);
   }, [agent]);
-
-  // Elapsed-seconds counter. Kept off the render tick (which fires per token)
-  // so it ticks exactly once a second.
-  useEffect(() => {
-    if (startedAt === null) {
-      setElapsed(0);
-      return;
-    }
-    const id = setInterval(() => {
-      setElapsed(Math.floor((Date.now() - startedAt) / 1000));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [startedAt]);
 
   // Follow new output only while the user is already at the bottom, so
   // scrolling up to read earlier output isn't yanked back on every token.
@@ -271,11 +272,6 @@ export function ChatPanel({
     if (!el) return;
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
   }
-  useEffect(() => {
-    if (transcriptRef.current && stickToBottomRef.current) {
-      transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
-    }
-  });
 
   useEffect(() => {
     onCompactingChange?.(compacting);
@@ -632,40 +628,34 @@ export function ChatPanel({
     }
   }
 
-  // The chat shows the conversation; the agent's system message isn't part of it.
-  const messages = conversationOf(agent.state.messages ?? []);
-  // A thread's transcript belongs to the harness that wrote it.
+  // Memoized on non-delta ticks so streaming tokens and composer typing never
+  // rescan historical messages, rebuild toolResults, or recompute usage/context.
+  const streamingMessage = agent.state.streamingMessage as StoredMessage | undefined;
+  const messages = useMemo(() => {
+    void _transcriptTick;
+    void messagesTick;
+    return conversationOf(agent.state.messages ?? []) as StoredMessage[];
+  }, [agent, _transcriptTick, messagesTick]);
   const harnessLocked = messages.length > 0 || running || compacting;
-  // Messages at or past this index arrived while the thread was open and get
-  // the arrival animation; the ones it opened with don't. Shrinks with
-  // compaction, which rewrites the transcript in place.
   if (liveFrom.current.agent !== agent) {
     liveFrom.current = { agent, index: messages.length, streamed: new Set() };
   } else if (messages.length < liveFrom.current.index) {
     liveFrom.current.index = messages.length;
     liveFrom.current.streamed.clear();
   }
-  // The in-flight partial becomes the message at the end of the transcript.
-  if (agent.state.streamingMessage) liveFrom.current.streamed.add(messages.length);
+  if (streamingMessage) liveFrom.current.streamed.add(messages.length);
   const { index: liveIndex, streamed } = liveFrom.current;
-  const streamingMessage = agent.state.streamingMessage as any;
-  // Results whose call is in the transcript render inside that call's card.
-  const toolResults: ToolResults = new Map();
-  {
-    const callIds = new Set<string>();
-    for (const m of [...messages, streamingMessage] as any[]) {
-      if (m?.role === "assistant")
-        for (const c of m.content ?? []) if (c?.type === "toolCall" && c.id) callIds.add(c.id);
+  const streamingCallKey = streamingCallIdsKey(streamingMessage);
+  const toolResults = useMemo(() => buildToolResults(messages, streamingCallKey), [messages, streamingCallKey]);
+  const contextWindow = agent.state.model.contextWindow;
+  const { usage, showCost } = useMemo(() => harnessUsage(harness, messages, carriedUsage), [harness, messages, carriedUsage]);
+  const context = useMemo(() => contextUse(messages, contextWindow), [messages, contextWindow]);
+
+  useEffect(() => {
+    if (transcriptRef.current && stickToBottomRef.current) {
+      transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
     }
-    for (const m of messages as any[]) {
-      if (m?.role === "toolResult" && m.toolCallId && callIds.has(m.toolCallId))
-        toolResults.set(m.toolCallId, m);
-    }
-  }
-  // Read from the live transcript rather than the persisted session, which
-  // is only mirrored after a debounce.
-  const { usage, showCost } = harnessUsage(harness, messages, carriedUsage);
-  const context = contextUse(messages, agent.state.model.contextWindow);
+  }, [messages.length, streamingMessage, streamTick, status, pendingApproval, error, notice]);
 
   return (
     <div
@@ -705,21 +695,25 @@ export function ChatPanel({
             </div>
           </div>
         )}
-        {messages.flatMap((m: any, i: number) =>
+        {messages.map((m, i) => (
           // A finished assistant message replaces its streamed partial, which
           // already animated in — don't play it twice.
-          renderMessage(m, i, setLightbox, i >= liveIndex && !streamed.has(i), toolResults, renderToolBody),
-        )}
+          <MessageRow
+            key={i}
+            message={m}
+            idx={i}
+            onOpenImage={setLightbox}
+            enter={i >= liveIndex && !streamed.has(i)}
+            results={toolResults}
+            renderToolBody={renderToolBody}
+          />
+        ))}
         {/* Partial assistant message for the in-flight turn. The agent clears
             streamingMessage and pushes the final message in the same step, so
             this never double-renders the completed message. */}
         {streamingMessage && renderMessage(streamingMessage, -1, setLightbox, true, toolResults, renderToolBody)}
         {status && !pendingApproval && (
-          <StatusBubble
-            status={status}
-            tools={agent.state.tools}
-            elapsed={elapsed}
-          />
+          <ElapsedStatusBubble status={status} tools={agent.state.tools} startedAt={startedAt} />
         )}
         {pendingApproval && (
           <ApprovalBubble
@@ -958,4 +952,4 @@ export function ChatPanel({
       )}
     </div>
   );
-}
+});

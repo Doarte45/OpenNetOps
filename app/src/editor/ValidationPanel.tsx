@@ -1,30 +1,9 @@
 import { useMemo, type ReactNode } from "react";
 import { useTopology } from "./topologyStore";
-import { useBackendWarnings } from "./backendWarnings";
 import type { TopologyWarning, WarningSeverity } from "../lib/sidecar";
-import { useCredentialRefs } from "./credentialRefsStore";
-import { danglingCredentialMessage, hasDanglingCredential } from "./readiness";
+import { useAllWarnings, useIssueCount } from "./validationHooks";
 
-/** Sidecar warnings plus what only the app knows: credentials assigned to a
- *  device that the unlocked vault doesn't have. */
-function useAllWarnings(): TopologyWarning[] {
-  const warnings = useBackendWarnings((s) => s.warnings);
-  const nodes = useTopology((s) => s.nodes);
-  const known = useCredentialRefs((s) => s.known);
-  return useMemo(() => {
-    const extra: TopologyWarning[] = nodes
-      .filter((n) => hasDanglingCredential(n, known))
-      .map((n) => ({
-        severity: "warning" as const,
-        code: "unknown_credential",
-        message: `${n.name}: ${danglingCredentialMessage(n.netops!.credential_ref!)}`,
-        node_id: n.id,
-        node_name: n.name,
-        field: "credential_ref",
-      }));
-    return extra.length ? [...warnings, ...extra] : warnings;
-  }, [warnings, nodes, known]);
-}
+export { useIssueCount };
 
 const SEVERITY_ORDER: WarningSeverity[] = ["error", "warning", "info"];
 
@@ -33,21 +12,6 @@ const SEVERITY_LABEL: Record<WarningSeverity, string> = {
   warning: "Warnings",
   info: "Info",
 };
-
-/** Errors + warnings (info excluded) for the activity-bar badge, and
- *  whether any are errors (which turns the badge red). */
-export function useIssueCount(): { count: number; hasErrors: boolean } {
-  const warnings = useAllWarnings();
-  return useMemo(() => {
-    let count = 0;
-    let hasErrors = false;
-    for (const w of warnings) {
-      if (w.severity === "error") hasErrors = true;
-      if (w.severity !== "info") count += 1;
-    }
-    return { count, hasErrors };
-  }, [warnings]);
-}
 
 /** Central list of topology issues returned by the sidecar's /topology
  *  validation, shown as a side-panel view. Clicking a row selects the

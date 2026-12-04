@@ -12,7 +12,7 @@ export type TextFlowNode = Node<TextNodeData, "text">;
 
 function TextNodeImpl({ id, data, selected }: NodeProps<TextFlowNode>) {
   const updateShape = useTopology((s) => s.updateShape);
-  const updateNode = useTopology((s) => s.updateNode);
+  const updateShapeBounds = useTopology((s) => s.updateShapeBounds);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(data.shape.text ?? "");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,8 +54,9 @@ function TextNodeImpl({ id, data, selected }: NodeProps<TextFlowNode>) {
         minWidth={40}
         minHeight={20}
         onResize={(_e, params) => {
-          updateShape(id, { width: params.width, height: params.height });
-          updateNode(id, { x: params.x, y: params.y });
+          updateShapeBounds(id, params.x, params.y, params.width, params.height, {
+            coalesceKey: `resize:${id}`,
+          });
         }}
       />
       {editing ? (

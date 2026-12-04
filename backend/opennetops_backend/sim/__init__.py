@@ -50,6 +50,11 @@ class World:
         self._links = links
         self._bridges = bridges
         self._trees = {n.name: FRONT_ENDS[n.vendor].load(list(n.config)) for n in nodes.values()}
+        linked: dict[str, list[str]] = {}
+        for a, b in links:
+            linked.setdefault(a[0], []).append(a[1])
+            linked.setdefault(b[0], []).append(b[1])
+        self._linked = linked
         self._net: Optional[Network] = None
 
     def vendor(self, device: str) -> str:
@@ -66,11 +71,13 @@ class World:
         return [n.name for n in self._nodes.values() if n.vendor == vendor]
 
     def linked(self, device: str) -> list[str]:
-        return [p[1] for link in self._links for p in link if p[0] == device]
+        return self._linked.get(device, [])
 
     def with_tree(self, device: str, tree: Any) -> "World":
         w = World.__new__(World)
-        w._nodes, w._links, w._bridges, w._net = self._nodes, self._links, self._bridges, None
+        w._nodes, w._links, w._bridges, w._linked, w._net = (
+            self._nodes, self._links, self._bridges, self._linked, None
+        )
         w._trees = {**self._trees, device: tree}
         return w
 

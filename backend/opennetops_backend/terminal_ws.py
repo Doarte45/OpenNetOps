@@ -145,7 +145,7 @@ async def serve(
     try:
         await session.run()
     finally:
-        line.close()
+        await asyncio.to_thread(line.close)
 
 
 async def _send(ws: WebSocket, msg: dict[str, Any]) -> bool:
@@ -207,12 +207,29 @@ class _Bridge:
             chunk = await self.out.get()
             if chunk is None:
                 return
-            text = self.decoder.decode(chunk)
-            if not text:
-                continue
-            if self.password is not None:
-                await self._maybe_send_password(text)
-            if not await _send(self.ws, {"type": "output", "data": text}):
+            # Coalesce any already-queued chunks up to 64 KiB into one WS frame
+            # with zero added latency — dramatically cuts JSON/WS overhead during bursts.
+            parts = [chunk]
+            total = len(chunk)
+            closed = False
+            while total < 65536:
+                try:
+                    nxt = self.out.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                if nxt is None:
+                    closed = True
+                    break
+                parts.append(nxt)
+                total += len(nxt)
+            raw = parts[0] if len(parts) == 1 else b"".join(parts)
+            text = self.decoder.decode(raw)
+            if text:
+                if self.password is not None:
+                    await self._maybe_send_password(text)
+                if not await _send(self.ws, {"type": "output", "data": text}):
+                    return
+            if closed:
                 return
 
     async def _pump_in(self) -> None:
@@ -226,9 +243,11 @@ class _Bridge:
                 await asyncio.to_thread(self.line.write, msg["data"].encode("utf-8"))
             elif kind == "resize":
                 try:
-                    self.line.resize(int(msg["cols"]), int(msg["rows"]))
+                    cols, rows = int(msg["cols"]), int(msg["rows"])
                 except (KeyError, TypeError, ValueError):
                     pass
+                else:
+                    self.line.resize(cols, rows)
             elif kind == "send_credential":
                 await self._send_credential()
 

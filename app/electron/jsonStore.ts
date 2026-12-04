@@ -47,6 +47,7 @@ export async function renameWithRetry(
 
 export class JsonStore<T> {
   private queue: Promise<unknown> = Promise.resolve();
+  private cache: { value: T } | null = null;
 
   constructor(
     readonly path: string,
@@ -70,16 +71,26 @@ export class JsonStore<T> {
   update(change: (current: T) => T | undefined): Promise<T> {
     return this.enqueue(async () => {
       const current = await this.load();
-      const next = change(current);
-      if (next === undefined) return current;
-      await this.save(next);
-      return next;
+      try {
+        const next = change(current);
+        if (next === undefined) return current;
+        await this.save(next);
+        return next;
+      } catch (e) {
+        // `change` may have mutated `current` in place before it or `save()`
+        // threw; drop the cache so the next call reloads the untouched disk copy.
+        this.cache = null;
+        throw e;
+      }
     });
   }
 
   /** Delete the file (a later read gets the fallback). */
   remove(): Promise<void> {
-    return this.enqueue(() => rm(this.path, { force: true }));
+    return this.enqueue(async () => {
+      this.cache = null;
+      await rm(this.path, { force: true });
+    });
   }
 
   private enqueue<R>(op: () => Promise<R>): Promise<R> {
@@ -90,6 +101,7 @@ export class JsonStore<T> {
   }
 
   private async load(): Promise<T> {
+    if (this.cache) return this.cache.value;
     let text: string;
     try {
       text = await readFile(this.path, "utf-8");
@@ -104,7 +116,9 @@ export class JsonStore<T> {
       this.options.onCorrupt?.(e);
       return this.options.fallback();
     }
-    return this.options.parse(raw);
+    const parsed = this.options.parse(raw);
+    this.cache = { value: parsed };
+    return parsed;
   }
 
   private async save(value: T): Promise<void> {
@@ -113,6 +127,7 @@ export class JsonStore<T> {
     try {
       await writeFile(tmp, JSON.stringify(value, null, this.options.indent), "utf-8");
       await renameWithRetry(tmp, this.path);
+      this.cache = { value };
     } catch (e) {
       await rm(tmp, { force: true }).catch(() => undefined);
       throw e;

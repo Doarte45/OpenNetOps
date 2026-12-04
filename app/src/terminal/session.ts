@@ -31,19 +31,30 @@ export interface TerminalSession {
   dispose(): SessionEnd;
 }
 
-/** Keeps the last `limit` characters of what a session showed, for audit. */
+/** Keeps the last `limit` characters of what a session showed, for audit.
+ *  Buffers chunks to avoid O(limit) string slicing on every incoming frame. */
 export class Transcript {
-  private text = "";
+  private chunks: string[] = [];
+  private total = 0;
   constructor(private readonly limit = 256_000) {}
 
   add(chunk: string): void {
-    this.text += chunk;
-    if (this.text.length > this.limit) this.text = this.text.slice(-this.limit);
+    if (!chunk) return;
+    this.chunks.push(chunk);
+    this.total += chunk.length;
+    // Compact lazily once buffered chars exceed 2× limit so trimming is amortized O(1).
+    if (this.total > this.limit * 2) {
+      const joined = this.chunks.join("").slice(-this.limit);
+      this.chunks = [joined];
+      this.total = joined.length;
+    }
   }
 
   /** Plain text: escape sequences dropped, line ends normalised. */
   toString(): string {
-    return this.text
+    const raw = this.chunks.join("");
+    const bounded = raw.length > this.limit ? raw.slice(-this.limit) : raw;
+    return bounded
       .replace(/\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b[78c=>]/g, "")
       .replace(/\r\n?/g, "\n");
   }

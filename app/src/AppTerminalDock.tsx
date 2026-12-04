@@ -1,7 +1,7 @@
 // Connects the Terminal dock to the rest of the app: the Topology's Devices,
 // Simulated commits, the audit history, and ending sessions when another
 // Topology is opened.
-import { useCallback, useEffect, useMemo } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo } from "react";
 import { recordTerminalSession } from "./agent/operationHistoryStore";
 import { saveSimConfig } from "./editor/simConfig";
 import { useTopology } from "./editor/topologyStore";
@@ -11,8 +11,10 @@ import { useTerminalDock } from "./lib/terminalDock";
 import { terminalDevices } from "./lib/terminalDevices";
 import type { TypedLogin } from "./terminal/liveSession";
 import type { SessionEnd } from "./terminal/session";
-import { TerminalDock } from "./terminal/TerminalDock";
 import { notify, notifyError } from "./ui/notify";
+
+// Lazy-load TerminalDock (and xterm.js + xterm.css) only once the dock is opened.
+const TerminalDock = lazy(() => import("./terminal/TerminalDock").then((m) => ({ default: m.TerminalDock })));
 
 interface Props {
   sidecar: SidecarClient | null;
@@ -22,17 +24,14 @@ interface Props {
   onCredentialsChanged(refs: string[]): void;
 }
 
-export function AppTerminalDock({ sidecar, requestUnlock, onCredentialsChanged }: Props) {
-  const nodes = useTopology((s) => s.nodes);
+export const AppTerminalDock = memo(function AppTerminalDock({
+  sidecar,
+  requestUnlock,
+  onCredentialsChanged,
+}: Props) {
+  const dockMounted = useTerminalDock((s) => s.open || s.tabs.length > 0);
   const loadSeq = useTopology((s) => s.loadSeq);
   const filePath = useTopology((s) => s.filePath);
-  const gns3Live = useGns3((s) => s.live);
-  const gns3Status = useGns3((s) => s.status);
-  const gns3Busy = useGns3((s) => s.busy);
-  const devices = useMemo(
-    () => terminalDevices(nodes, { live: gns3Live, status: gns3Status, busy: gns3Busy }),
-    [nodes, gns3Live, gns3Status, gns3Busy],
-  );
 
   // Sessions belong to the open Topology. The close runs first, so the
   // sessions are recorded under the old path before the new one is set.
@@ -50,6 +49,28 @@ export function AppTerminalDock({ sidecar, requestUnlock, onCredentialsChanged }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  if (!dockMounted) return null;
+  return (
+    <Suspense fallback={null}>
+      <MountedTerminalDock
+        sidecar={sidecar}
+        requestUnlock={requestUnlock}
+        onCredentialsChanged={onCredentialsChanged}
+      />
+    </Suspense>
+  );
+});
+
+function MountedTerminalDock({ sidecar, requestUnlock, onCredentialsChanged }: Props) {
+  const structureVersion = useTopology((s) => s.structureVersion);
+  const gns3Live = useGns3((s) => s.live);
+  const gns3Status = useGns3((s) => s.status);
+  const gns3Busy = useGns3((s) => s.busy);
+  const devices = useMemo(() => {
+    void structureVersion;
+    return terminalDevices(useTopology.getState().nodes, { live: gns3Live, status: gns3Status, busy: gns3Busy });
+  }, [structureVersion, gns3Live, gns3Status, gns3Busy]);
 
   const onSessionEnd = useCallback((end: SessionEnd) => {
     recordTerminalSession({ ...end, topologyPath: end.topologyPath ?? null });
@@ -80,6 +101,17 @@ export function AppTerminalDock({ sidecar, requestUnlock, onCredentialsChanged }
     [sidecar, requestUnlock, onCredentialsChanged],
   );
 
+  const handleSaveLogin = useCallback(
+    (device: string, login: TypedLogin & { saveAs: string }) => {
+      void saveLogin(device, login);
+    },
+    [saveLogin],
+  );
+
+  const startGns3Node = useCallback((id: string) => {
+    void useGns3.getState().act("start", [id]);
+  }, []);
+
   return (
     <TerminalDock
       sidecar={sidecar}
@@ -87,8 +119,8 @@ export function AppTerminalDock({ sidecar, requestUnlock, onCredentialsChanged }
       saveSimConfig={saveSimConfig}
       onSessionEnd={onSessionEnd}
       requestUnlock={requestUnlock}
-      saveLogin={(device, login) => void saveLogin(device, login)}
-      startGns3Node={(id) => void useGns3.getState().act("start", [id])}
+      saveLogin={handleSaveLogin}
+      startGns3Node={startGns3Node}
     />
   );
 }

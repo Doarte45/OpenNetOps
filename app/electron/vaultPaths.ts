@@ -59,8 +59,8 @@ export class ApprovedVaultPaths {
 
   /** The Vault path of the last successful unlock (approved), or null. */
   async remembered(): Promise<string | null> {
-    await this.load();
     const { path } = await this.store.read();
+    if (path !== null) this.approve(path);
     return path !== null && (await this.isApproved(path)) ? path : null;
   }
 

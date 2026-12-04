@@ -357,7 +357,9 @@ export interface Api {
   operations: {
     list(): Promise<OperationRecord[]>;
     save(record: OperationRecord): Promise<void>;
+    saveMany?(records: OperationRecord[]): Promise<void>;
     remove(id: string): Promise<void>;
+    removeMany?(ids: string[]): Promise<void>;
     rebindPath(oldPath: string | null, newPath: string): Promise<void>;
   };
   settings: {

@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal, Optional, TypeVar
 
 from . import console as console_module
-from . import sim
 from .creds import Credential, CredentialStore
 from .topology import Device, TopologyStore
 from .vendors import CONSOLE_LOGIN_OPTIONAL_VENDORS, device_type_for
@@ -175,8 +175,10 @@ def _run_batch_sync(
 def _run_simulated_batch(
     topology: TopologyStore, device: Device, mode: Mode, commands: list[str], line_limit: int
 ) -> BatchResult:
+    from . import sim
+
     started = time.monotonic()
-    world = sim.world_from_topology(topology.list(), topology.raw())
+    world = topology.sim_world()
     out = sim.run_batch(world, device.name, mode, commands)
     if out.config is not None:
         topology.set_sim_config(device.name, out.config)
@@ -232,14 +234,29 @@ class Executor:
     ) -> None:
         self._topology = topology
         self._creds = creds
+        self._max_parallel = max_parallel
         self._semaphore = asyncio.Semaphore(max_parallel)
         self._line_limit = line_limit
         self._conn_timeout = conn_timeout
         self._read_timeout = read_timeout
+        # Dedicated thread pool (lazily created, cleanly shut down on lifespan
+        # exit) so long-running Netmiko sessions never starve interactive
+        # WebSocket terminals or Vault unlocks on the default pool.
+        self._pool: Optional[ThreadPoolExecutor] = None
         # One lock per device so batches against the same device never open
         # overlapping SSH sessions (config interleaving hazard). Created on
         # first use; device counts are small, so no eviction.
         self._device_locks: dict[str, asyncio.Lock] = {}
+
+    def _get_pool(self) -> ThreadPoolExecutor:
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(max_workers=self._max_parallel, thread_name_prefix="netmiko")
+        return self._pool
+
+    def close(self) -> None:
+        pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
 
     def set_creds(self, creds: CredentialStore) -> None:
         """Swap the credential store in place (unlock, edits), keeping the
@@ -296,7 +313,8 @@ class Executor:
                 fut.exception()
 
         try:
-            task = asyncio.ensure_future(asyncio.to_thread(fn))
+            loop = asyncio.get_running_loop()
+            task = asyncio.ensure_future(loop.run_in_executor(self._get_pool(), fn))
         except BaseException:
             self._semaphore.release()
             lock.release()
@@ -316,6 +334,38 @@ class Executor:
         the result list — they do not raise."""
         tasks = [self._run_one(b) for b in batches]
         return await asyncio.gather(*tasks)
+
+    async def execute_stream(self, batches: list[dict]):
+        """Yield `(index, BatchResult)` as each batch finishes.
+
+        Per-batch exceptions are converted into failed `BatchResult` items so
+        one fault never breaks the stream for other in-flight batches. Any
+        tasks still pending on generator close (e.g. client disconnect) are
+        cancelled and awaited so no unhandled task exceptions leak.
+        """
+        async def _indexed(idx: int, batch: dict) -> tuple[int, BatchResult]:
+            try:
+                return idx, await self._run_one(batch)
+            except Exception as e:
+                return idx, BatchResult(
+                    device=str(batch.get("device", "")),
+                    mode=batch.get("mode", "show"),
+                    ok=False,
+                    error=f"unexpected error: {e}",
+                )
+
+        tasks = [asyncio.create_task(_indexed(i, b)) for i, b in enumerate(batches)]
+        pending = set(tasks)
+        try:
+            for fut in asyncio.as_completed(tasks):
+                result = await fut
+                pending = {t for t in pending if not t.done()}
+                yield result
+        finally:
+            for t in pending:
+                t.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
 
     async def _run_one(self, batch: dict) -> BatchResult:
         device_name = batch["device"]

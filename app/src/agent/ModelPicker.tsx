@@ -112,10 +112,15 @@ export function ModelPicker({ variant, onClose }: Props) {
     }
   }
 
+  const shortcutById = useMemo(
+    () => new Map(favorites.map((f, i) => [f.id, i + 1])),
+    [favorites],
+  );
+
   function renderRow(row: PickerRow, index: number) {
     const { option, info } = row;
     const favorite = favoriteIds.has(option.id);
-    const shortcut = favorites.findIndex((f) => f.id === option.id) + 1;
+    const shortcut = shortcutById.get(option.id) ?? 0;
     const meta = [vendorOf(option.id)];
     if (info?.contextLength) meta.push(`${formatTokens(info.contextLength)} ctx`);
     if (info?.inputPrice != null && info.outputPrice != null) {
@@ -132,7 +137,9 @@ export function ModelPicker({ variant, onClose }: Props) {
         className={`model-row${index === active ? " active" : ""}${
           option.id === selectedId ? " selected" : ""
         }`}
-        onMouseMove={() => setActive(index)}
+        onMouseMove={() => {
+          if (active !== index) setActive(index);
+        }}
         // Keep focus in the search box: a focused star button would be blurred
         // when starring moves its row into Favorites, killing keyboard nav.
         onMouseDown={(e) => e.preventDefault()}

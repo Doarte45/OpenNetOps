@@ -157,8 +157,10 @@ export const SYMBOLS: SymbolKind[] = [
 /** The kinds the user (or the agent) can add to a Topology. */
 export const PLACEABLE_SYMBOLS: SymbolKind[] = SYMBOLS.filter((s) => !s.loadOnly);
 
+const SYMBOLS_BY_KIND = new Map(SYMBOLS.map((s) => [s.kind, s]));
+
 export function symbolByKind(kind: string): SymbolKind | undefined {
-  return SYMBOLS.find((s) => s.kind === kind);
+  return SYMBOLS_BY_KIND.get(kind);
 }
 
 /** The netops block a freshly dropped node of this kind gets. */

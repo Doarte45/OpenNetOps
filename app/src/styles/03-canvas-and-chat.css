@@ -4,7 +4,7 @@
   pointer-events: auto;
 }
 .shape-node.selected {
-  filter: drop-shadow(0 0 0 var(--accent));
+  outline: none;
 }
 .shape-node.selected svg :is(rect, ellipse) {
   stroke: var(--accent) !important;

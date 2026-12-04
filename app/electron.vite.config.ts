@@ -85,6 +85,8 @@ export default defineConfig({
     plugins: [react(), cspPlugin()],
     build: {
       outDir: "out/renderer",
+      minify: true,
+      cssMinify: true,
       rolldownOptions: { input: resolve(__dirname, "index.html") },
     },
   },

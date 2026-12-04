@@ -34,7 +34,7 @@ interface RecordStoreOptions<T extends TopologyRecord> {
   age(item: T): number;
   maxPerTopology: number;
   /** Throws unless main approved `path` for this binding. */
-  assertApprovedBinding(channel: string, path: string | null): void;
+  assertApprovedBinding(channel: string, path: string | null): void | Promise<void>;
   /** Applied to a record before it is stored / after it is read back. */
   toStored?(item: T): T;
   fromStored?(item: T): T;
@@ -53,7 +53,6 @@ function registerRecordStore<T extends TopologyRecord>(o: RecordStoreOptions<T>)
     parse: (raw) =>
       raw && typeof raw === "object" && Array.isArray((raw as File)[o.field]) ? (raw as File) : { [o.field]: [] },
     onCorrupt: (e) => console.warn(`[main] failed to parse ${basename(o.file)}; starting empty:`, e),
-    indent: 2,
   });
   const prune = (items: T[]) => pruneByTopologyPath(items, (r) => r.topologyPath, o.age, o.maxPerTopology);
   const fromStored = o.fromStored ?? ((r: T) => r);
@@ -73,13 +72,39 @@ function registerRecordStore<T extends TopologyRecord>(o: RecordStoreOptions<T>)
 
   o.ipcMain.handle(`${o.channel}:save`, async (_e, record: unknown): Promise<void> => {
     if (!o.isValid(record)) throw new Error(`Invalid ${o.channel} payload`);
-    o.assertApprovedBinding(`${o.channel}:save`, record.topologyPath);
+    await o.assertApprovedBinding(`${o.channel}:save`, record.topologyPath);
     await store.update((file) => {
       const items = file[o.field];
       const stored = toStored(record);
       const idx = items.findIndex((r) => r.id === stored.id);
       if (idx === -1) items.push(stored);
       else items[idx] = stored;
+      return { [o.field]: prune(items).items };
+    });
+  });
+
+  o.ipcMain.handle(`${o.channel}:saveMany`, async (_e, records: unknown): Promise<void> => {
+    if (!Array.isArray(records)) throw new Error(`Invalid ${o.channel}:saveMany payload`);
+    const valid: T[] = [];
+    for (const r of records) {
+      if (!o.isValid(r)) throw new Error(`Invalid ${o.channel} payload`);
+      await o.assertApprovedBinding(`${o.channel}:saveMany`, r.topologyPath);
+      valid.push(r);
+    }
+    if (valid.length === 0) return;
+    await store.update((file) => {
+      const items = file[o.field];
+      const indexById = new Map(items.map((r, i) => [r.id, i]));
+      for (const r of valid) {
+        const stored = toStored(r);
+        const idx = indexById.get(stored.id);
+        if (idx === undefined) {
+          indexById.set(stored.id, items.length);
+          items.push(stored);
+        } else {
+          items[idx] = stored;
+        }
+      }
       return { [o.field]: prune(items).items };
     });
   });
@@ -92,12 +117,24 @@ function registerRecordStore<T extends TopologyRecord>(o: RecordStoreOptions<T>)
     });
   });
 
+  o.ipcMain.handle(`${o.channel}:deleteMany`, async (_e, ids: unknown): Promise<void> => {
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+      throw new Error(`${o.channel}:deleteMany requires string ids`);
+    }
+    if (ids.length === 0) return;
+    const doomed = new Set(ids);
+    await store.update((file) => {
+      const next = file[o.field].filter((r) => !doomed.has(r.id));
+      return next.length !== file[o.field].length ? { [o.field]: next } : undefined;
+    });
+  });
+
   o.ipcMain.handle(`${o.channel}:rebindPath`, async (_e, oldPath: unknown, newPath: unknown): Promise<void> => {
     if (oldPath !== null && typeof oldPath !== "string") {
       throw new Error(`${o.channel}:rebindPath oldPath must be string or null`);
     }
     if (typeof newPath !== "string") throw new Error(`${o.channel}:rebindPath newPath must be a string`);
-    o.assertApprovedBinding(`${o.channel}:rebindPath`, newPath);
+    await o.assertApprovedBinding(`${o.channel}:rebindPath`, newPath);
     await store.update((file) => {
       let changed = false;
       for (const r of file[o.field]) {
@@ -144,6 +181,23 @@ function isChatSession(v: unknown): v is ChatSessionRecord {
  *  renderer always sends images inline, so a save re-creates any file the
  *  startup GC removed. */
 function chatImageFiles(dir: string) {
+  // Small byte-bounded read cache for inflating stored refs; avoids duplicating
+  // multi-MB base64 strings as Map keys on save.
+  const MAX_CACHE_BYTES = 8 * 1024 * 1024;
+  const refToData = new Map<string, string>();
+  let cachedBytes = 0;
+  const cacheRef = (ref: string, data: string) => {
+    if (data.length > MAX_CACHE_BYTES) return;
+    if (refToData.has(ref)) return;
+    while (cachedBytes + data.length > MAX_CACHE_BYTES && refToData.size > 0) {
+      const oldest = refToData.keys().next().value;
+      if (oldest === undefined) break;
+      cachedBytes -= refToData.get(oldest)?.length ?? 0;
+      refToData.delete(oldest);
+    }
+    refToData.set(ref, data);
+    cachedBytes += data.length;
+  };
   return {
     /** Write an image (base64) unless it is already stored; returns its ref. */
     put(data: string, mimeType: string): string {
@@ -155,13 +209,19 @@ function chatImageFiles(dir: string) {
         writeFileSync(`${p}.tmp`, bytes);
         renameSync(`${p}.tmp`, p);
       }
+      cacheRef(ref, data);
       return ref;
     },
     /** Base64 data for a ref (validated by inflateMessages), or null if gone. */
     get(ref: string): string | null {
+      const cached = refToData.get(ref);
+      if (cached !== undefined) return cached;
       const p = join(dir, ref);
       try {
-        return existsSync(p) ? readFileSync(p).toString("base64") : null;
+        if (!existsSync(p)) return null;
+        const data = readFileSync(p).toString("base64");
+        cacheRef(ref, data);
+        return data;
       } catch (e) {
         console.warn(`[main] failed to read chat image ${ref}:`, e);
         return null;
@@ -174,6 +234,11 @@ function chatImageFiles(dir: string) {
         if (keep.has(name)) continue;
         try {
           rmSync(join(dir, name));
+          const old = refToData.get(name);
+          if (old !== undefined) {
+            cachedBytes -= old.length;
+            refToData.delete(name);
+          }
         } catch (e) {
           console.warn(`[main] failed to remove orphaned chat image ${name}:`, e);
         }
@@ -185,7 +250,7 @@ function chatImageFiles(dir: string) {
 export function registerHistoryStores(
   ipcMain: IpcMain,
   userData: string,
-  assertApprovedBinding: (channel: string, path: string | null) => void,
+  assertApprovedBinding: (channel: string, path: string | null) => void | Promise<void>,
 ): { persistedTopologyPaths(): Promise<string[]> } {
   const images = chatImageFiles(join(userData, "chat-images"));
   const chatPaths = registerRecordStore<ChatSessionRecord>({
@@ -217,6 +282,9 @@ export function registerHistoryStores(
     assertApprovedBinding,
   });
   return {
-    persistedTopologyPaths: async () => [...(await chatPaths()), ...(await operationPaths())],
+    persistedTopologyPaths: async () => {
+      const [c, o] = await Promise.all([chatPaths(), operationPaths()]);
+      return [...c, ...o];
+    },
   };
 }

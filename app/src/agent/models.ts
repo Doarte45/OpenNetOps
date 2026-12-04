@@ -249,11 +249,13 @@ export function searchModels(
     .filter(matches);
   const rest = catalog
     .filter((m) => !favoriteIds.has(m.id))
-    .sort((a, b) =>
-      !a.created && !b.created ? 0 : b.created - a.created || a.name.localeCompare(b.name),
-    )
     .map((m) => ({ option: optionFromCatalog(m), info: m }))
-    .filter(matches);
+    .filter(matches)
+    .sort((a, b) =>
+      !a.info.created && !b.info.created
+        ? 0
+        : b.info.created - a.info.created || a.info.name.localeCompare(b.info.name),
+    );
   return {
     favorites: favoriteRows,
     others: rest.filter((r) => !r.info.legacy),

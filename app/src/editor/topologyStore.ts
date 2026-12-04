@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import { nextInterfaceName, rederiveInterfaceName } from "./interfaces";
-import { layoutNodes, type LayoutDirection } from "./autoLayout";
+import { rederiveInterfaceName } from "./interfaces";
+import type { LayoutDirection } from "./autoLayout";
+import { dedupeLinkInterfaces, nodesStructurallyEqual } from "./topologyLinks";
 import { CONSOLE_ONLY_VENDORS } from "../lib/hosts";
 import { newId } from "../lib/id";
 import { canSimulate } from "../lib/simulation";
@@ -137,6 +138,9 @@ export interface TopologyState {
    *  when an unsaved one gets a path. */
   loadSeq: number;
   dirty: boolean;
+  /** Monotonic counter bumped only when topology structure changes (names,
+   *  netops, links, load/undo — NOT pure x/y position drags or selection). */
+  structureVersion: number;
   nodes: OnopsNode[];
   links: OnopsLink[];
   selection: SelectionItem[];
@@ -187,6 +191,10 @@ export interface TopologyState {
   // mutations
   addNode(node: OnopsNode): void;
   updateNode(id: string, patch: Partial<OnopsNode>): void;
+  /** History-free batched position commit for multi-node drags. */
+  updateNodePositions(updates: ReadonlyArray<{ id: string; x: number; y: number }>): void;
+  /** Coalesced single-step update for shape resize (position + size). */
+  updateShapeBounds(id: string, x: number, y: number, width: number, height: number, opts?: EditOpts): void;
   updateNetops(
     id: string,
     patch: Partial<NetopsConfig>,
@@ -360,45 +368,6 @@ export function isShapeNode(n: OnopsNode): boolean {
   return !!n.shape;
 }
 
-/** Walk `links` in order and bump any interface name that would collide with
- *  one already in use on the same node. Earlier links keep their names; later
- *  collisions are renamed via `nextInterfaceName` against the target node's
- *  vendor convention. Used by addLink/updateLink, vendor rederive, and JSON
- *  load so the invariant "an interface name appears at most once per node"
- *  holds centrally. */
-function dedupeLinkInterfaces(nodes: OnopsNode[], links: OnopsLink[]): OnopsLink[] {
-  const nodeById = new Map(nodes.map((n) => [n.id, n]));
-  const takenByNode = new Map<string, string[]>();
-  const bucket = (id: string): string[] => {
-    let arr = takenByNode.get(id);
-    if (!arr) {
-      arr = [];
-      takenByNode.set(id, arr);
-    }
-    return arr;
-  };
-  return links.map((l) => {
-    const out = { ...l };
-    if (out.source_interface) {
-      const taken = bucket(out.source);
-      if (taken.includes(out.source_interface)) {
-        const vendor = nodeById.get(out.source)?.netops?.vendor ?? "";
-        out.source_interface = nextInterfaceName(vendor, taken);
-      }
-      taken.push(out.source_interface);
-    }
-    if (out.target_interface) {
-      const taken = bucket(out.target);
-      if (taken.includes(out.target_interface)) {
-        const vendor = nodeById.get(out.target)?.netops?.vendor ?? "";
-        out.target_interface = nextInterfaceName(vendor, taken);
-      }
-      taken.push(out.target_interface);
-    }
-    return out;
-  });
-}
-
 /** Edits that arrive as a stream (typing in an Inspector field, dragging a
  *  slider or colour picker) pass a `coalesceKey` naming the field; repeated
  *  edits with the same key, each within COALESCE_MS of the last, share one
@@ -408,7 +377,20 @@ export interface EditOpts {
 }
 const COALESCE_MS = 1500;
 
-export const useTopology = create<TopologyState>((set, get) => {
+export const useTopology = create<TopologyState>((rawSet, get) => {
+  // Wrap set() so structureVersion advances automatically on any structural
+  // edit (names, netops, links, load/undo) while staying constant on x/y drags.
+  const set: typeof rawSet = (partial, replace) =>
+    rawSet((s) => {
+      const patch = typeof partial === "function" ? partial(s) : partial;
+      if (!patch || typeof patch !== "object") return patch;
+      const p = patch as Partial<TopologyState>;
+      const structural =
+        (p.links !== undefined && p.links !== s.links) ||
+        (p.name !== undefined && p.name !== s.name) ||
+        (p.nodes !== undefined && !nodesStructurallyEqual(s.nodes, p.nodes));
+      return structural ? { ...p, structureVersion: s.structureVersion + 1 } : p;
+    }, replace as never);
   let lastCoalesce: { key: string; at: number } | null = null;
 
   /** Capture current state into past, clear future, cap at HISTORY_LIMIT.
@@ -469,6 +451,7 @@ export const useTopology = create<TopologyState>((set, get) => {
   name: "Untitled",
   filePath: null,
   loadSeq: 0,
+  structureVersion: 0,
   dirty: false,
   nodes: [],
   links: [],
@@ -535,11 +518,13 @@ export const useTopology = create<TopologyState>((set, get) => {
   },
 
   relayout(direction = "LR") {
-    const s = get();
-    if (s.nodes.length === 0) return;
-    const laidOut = layoutNodes(s.nodes, s.links, { direction });
-    // replaceTopology records one history entry and marks dirty.
-    get().replaceTopology(laidOut, s.links);
+    const startSeq = get().loadSeq;
+    if (get().nodes.length === 0) return;
+    void import("./autoLayout").then(({ layoutNodes }) => {
+      const s = get();
+      if (s.loadSeq !== startSeq || s.nodes.length === 0) return;
+      s.replaceTopology(layoutNodes(s.nodes, s.links, { direction }), s.links);
+    }).catch((e) => console.warn("[topology] auto-layout failed:", e));
   },
 
   toJSON() {
@@ -632,8 +617,23 @@ export const useTopology = create<TopologyState>((set, get) => {
    *  by drag-end position commits. Discrete callers (Inspector rename)
    *  should call `beginHistoryEntry()` first. */
   updateNode(id, patch) {
+    set((s) => ({ nodes: s.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)), dirty: true }));
+  },
+  updateNodePositions(updates) {
+    if (updates.length === 0) return;
+    const byId = new Map(updates.map((u) => [u.id, u]));
     set((s) => ({
-      nodes: s.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)),
+      nodes: s.nodes.map((n) => {
+        const u = byId.get(n.id);
+        return u ? { ...n, x: u.x, y: u.y } : n;
+      }),
+      dirty: true,
+    }));
+  },
+  updateShapeBounds(id, x, y, width, height, opts) {
+    recordHistory(opts?.coalesceKey);
+    set((s) => ({
+      nodes: s.nodes.map((n) => (n.id === id && n.shape ? { ...n, x, y, shape: { ...n.shape, width, height } } : n)),
       dirty: true,
     }));
   },
@@ -676,9 +676,7 @@ export const useTopology = create<TopologyState>((set, get) => {
   updateShape(id, patch, opts) {
     recordHistory(opts?.coalesceKey);
     set((s) => ({
-      nodes: s.nodes.map((n) =>
-        n.id === id && n.shape ? { ...n, shape: { ...n.shape, ...patch } } : n,
-      ),
+      nodes: s.nodes.map((n) => (n.id === id && n.shape ? { ...n, shape: { ...n.shape, ...patch } } : n)),
       dirty: true,
     }));
   },

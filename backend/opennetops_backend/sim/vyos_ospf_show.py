@@ -350,9 +350,16 @@ def show_ip_ospf_route(net: Network, device: str) -> str:
 
 def _router_table(net: Network, r: OspfRouter) -> list[str]:
     """ABRs and ASBRs this router reaches, from its own areas' shortest paths."""
-    routers = net.ospf().routers
+    view = net.ospf()
+    routers = view.routers
+    cached_spf = view.spf
     best: dict[str, tuple[int, str, set, bool]] = {}  # device → (cost, area, hops, inter-area)
-    spf = {area: area_spf(routers, area, r.device) for area in r.areas}
+
+    def _get_spf(area: str, dev: str):
+        hit = cached_spf.get((area, dev))
+        return hit if hit is not None else area_spf(routers, area, dev)
+
+    spf = {area: _get_spf(area, r.device) for area in r.areas}
     for area, (dist, first) in spf.items():
         for dev, d in dist.items():
             other = routers[dev]
@@ -360,13 +367,16 @@ def _router_table(net: Network, r: OspfRouter) -> list[str]:
                 best[dev] = (d, area, first[dev], False)
     # ASBRs in other areas, through an ABR of ours (non-ABRs only).
     if not r.is_abr:
+        abrs = [x for x in routers.values() if x.is_abr]
         for dev, other in routers.items():
             if not other.is_asbr or dev in best or dev == r.device:
                 continue
             for area, (dist, first) in spf.items():
-                for abr in (x for x in routers.values() if x.is_abr and x.device in dist):
+                for abr in abrs:
+                    if abr.device not in dist:
+                        continue
                     for a in abr.areas:
-                        d2 = area_spf(routers, a, abr.device)[0].get(dev)
+                        d2 = _get_spf(a, abr.device)[0].get(dev)
                         if d2 is not None and (dev not in best or dist[abr.device] + d2 < best[dev][0]):
                             best[dev] = (dist[abr.device] + d2, area, first[abr.device], True)
     out = []

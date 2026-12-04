@@ -19,6 +19,7 @@ from .vyos_config import (
     render_tree,
     split_command,
 )
+from .vyos_help import HELP_HINT, Context, completions
 
 if TYPE_CHECKING:
     from . import World
@@ -73,8 +74,13 @@ def run_line(
             out = run_show(world, device, line)
         return out, _prompt(st), st, None, closed
 
+    if words == ["help"]:
+        return HELP_HINT, _prompt(st), st, None, False
     running = world.tree(device)
     candidate, st["pending"] = _candidate(running, st["pending"])
+    if line.rstrip().endswith("?"):
+        ctx = _context(world, device, candidate)
+        return completions(line.rstrip()[:-1], True, ctx), _prompt(st), st, None, False
     try:
         words = split_command(line)
     except ConfigError as e:
@@ -118,3 +124,15 @@ def run_line(
     except ConfigError as e:
         out = f"\n  {e}\n"
     return out, _prompt(st), st, committed, False
+
+
+def _context(world: "World", device: str, candidate: ConfigTree) -> Context:
+    ifaces = set(world.linked(device)) | set(world.network().states[device].interfaces) | {"lo"}
+    return Context(sorted(ifaces), candidate)
+
+
+def complete(world: "World", device: str, state: State, line: str) -> str:
+    """What the `?` key lists after `line` in a session in `state`."""
+    config = bool(state.get("config"))
+    candidate = _candidate(world.tree(device), list(state.get("pending") or []))[0] if config else world.tree(device)
+    return completions(line, config, _context(world, device, candidate))

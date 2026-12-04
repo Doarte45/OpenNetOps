@@ -9,7 +9,10 @@ export type EditorEvent =
   /** Ctrl+C: the line was abandoned. */
   | { kind: "interrupt" }
   /** Ctrl+L: clear the screen and redraw the prompt and line. */
-  | { kind: "clear" };
+  | { kind: "clear" }
+  /** `?` where it asks for help (see helpKey): the line up to the cursor,
+   *  and what redraws the line as it was, since it stays in the editor. */
+  | { kind: "help"; text: string; redraw: string };
 
 const HISTORY_LIMIT = 200;
 
@@ -20,6 +23,8 @@ export class LineEditor {
   /** Where ↑/↓ is in history; history.length means the line being typed. */
   private hIdx = 0;
   private draft = "";
+  /** `?` asks for help as you type (VyOS) instead of typing a `?`. */
+  helpKey = false;
 
   get line(): string {
     return this.buf;
@@ -64,6 +69,8 @@ export class LineEditor {
         this.move(this.buf.length, out);
       } else if (ch === "\x15") {
         this.edit(this.buf.slice(this.cur), 0, out);
+      } else if (ch === "?" && this.helpKey) {
+        out.push({ kind: "help", text: this.buf.slice(0, this.cur), redraw: this.redraw() });
       } else if (ch === "\t") {
         this.insert(" ", out);
       } else if (ch >= " ") {

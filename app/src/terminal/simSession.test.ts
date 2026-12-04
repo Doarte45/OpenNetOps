@@ -2,17 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 import type { SidecarClient, SimLineResult } from "../lib/sidecar";
 import { SimSession } from "./simSession";
 
-/** A fake Simulator: echoes the line back as output, commits on "commit". */
+/** A fake Simulator: echoes the line back as output, commits on "commit";
+ *  `?` is its help key, answered with "help:<line>". */
 function fakeSidecar() {
   const calls: string[] = [];
-  const simLine = vi.fn(async (_device: string, line: string): Promise<SimLineResult> => {
-    calls.push(line);
+  const simLine = vi.fn(async (_device: string, line: string, _state: unknown, help = false): Promise<SimLineResult> => {
+    calls.push(help ? `${line}?` : line);
     return {
-      output: line ? `out:${line}` : "",
+      output: help ? `help:${line}` : line ? `out:${line}` : "",
       prompt: "R1> ",
       state: {},
       config: line === "commit" ? ["set system host-name R1"] : null,
       closed: line === "exit",
+      help_key: true,
     };
   });
   return { sidecar: { simLine } as unknown as SidecarClient, calls };
@@ -46,6 +48,21 @@ describe("SimSession", () => {
     s.input("exit\r");
     for (let i = 0; i < 3; i++) await flush();
     expect(ended).toHaveBeenCalled();
+  });
+
+  it("answers the help key and gives the line back to finish", async () => {
+    const { sidecar, calls } = fakeSidecar();
+    const s = new SimSession({ sidecar, device: "R1", saveConfig: () => {} });
+    let screen = "";
+    s.start({ write: (t) => (screen += t), ended: () => {} });
+    await flush();
+    s.input("show ?");
+    for (let i = 0; i < 3; i++) await flush();
+    s.input("version\r");
+    for (let i = 0; i < 3; i++) await flush();
+    expect(calls).toEqual(["", "show ?", "show version"]);
+    expect(screen).toContain("show \r\nhelp:show \r\nR1> show \x1b[5D"); // the line, given back
+    expect(s.dispose().transcript).toContain("R1> show \nhelp:show \nR1> show version\nout:show version\nR1> ");
   });
 
   it("replays the screen to a remounted view", async () => {

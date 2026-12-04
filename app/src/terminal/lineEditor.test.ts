@@ -22,6 +22,17 @@ describe("LineEditor", () => {
     expect(ed.line).toBe("ho");
   });
 
+  it("types ? unless ? is the help key, which keeps the line", () => {
+    const ed = new LineEditor();
+    ed.feed("ping ?");
+    expect(ed.line).toBe("ping ?");
+    const vyos = new LineEditor();
+    vyos.helpKey = true;
+    const evs = vyos.feed("show ip\x1b[D?");
+    expect(evs.at(-1)).toEqual({ kind: "help", text: "show i", redraw: "show ip\x1b[1D" });
+    expect(vyos.line).toBe("show ip");
+  });
+
   it("splits a pasted block into lines, in order", () => {
     const ed = new LineEditor();
     const evs = ed.feed("configure\r\nset system host-name R9\ncommit\r");

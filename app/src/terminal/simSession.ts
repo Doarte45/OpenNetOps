@@ -17,6 +17,9 @@ const SCREEN_LIMIT = 512_000;
 
 const crlf = (s: string) => s.replace(/\r?\n/g, "\r\n");
 
+const errorText = (e: unknown) =>
+  e instanceof SidecarError ? e.detail : e instanceof Error ? e.message : String(e);
+
 export class SimSession implements TerminalSession {
   private host: SessionHost | null = null;
   private editor = new LineEditor();
@@ -83,6 +86,10 @@ export class SimSession implements TerminalSession {
       else if (ev.kind === "interrupt") this.write(`^C\n${this.prompt}`);
       else if (ev.kind === "clear") {
         this.show(`\x1b[2J\x1b[H${crlf(this.lastPromptLine())}${this.editor.redraw()}`);
+      } else if (ev.kind === "help") {
+        this.transcript.add(`${ev.text}\n`);
+        this.show("\r\n");
+        await this.help(ev.text, ev.redraw);
       } else {
         this.transcript.add(`${ev.text}\n`);
         this.show("\r\n");
@@ -95,6 +102,23 @@ export class SimSession implements TerminalSession {
     return this.prompt.split("\n").pop() ?? "";
   }
 
+  /** Ask what may follow `line` (the `?` key), then give the line back to
+   *  be finished: the help, the prompt, and the line as it was. */
+  private async help(line: string, redraw: string): Promise<void> {
+    this.busy = true;
+    try {
+      const res = await this.ports.sidecar.simLine(this.ports.device, line, this.state, true);
+      if (this.closed) return;
+      this.write(res.output.endsWith("\n") ? res.output : `${res.output}\n`);
+    } catch (e) {
+      this.write(`\x1b[31m% ${errorText(e)}\x1b[0m\n`);
+    } finally {
+      this.busy = false;
+    }
+    this.write(this.prompt);
+    this.show(redraw);
+  }
+
   private async send(line: string, typed: boolean): Promise<void> {
     this.busy = true;
     try {
@@ -102,6 +126,7 @@ export class SimSession implements TerminalSession {
       if (this.closed) return;
       this.state = res.state;
       this.prompt = res.prompt;
+      this.editor.helpKey = res.help_key;
       if (res.config) {
         this.ports.saveConfig(this.ports.device, res.config);
         this.changed = true;
@@ -115,7 +140,7 @@ export class SimSession implements TerminalSession {
       }
       this.write(out + res.prompt);
     } catch (e) {
-      const msg = e instanceof SidecarError ? e.detail : e instanceof Error ? e.message : String(e);
+      const msg = errorText(e);
       if (!typed) this.error = msg;
       this.write(`\x1b[31m% ${msg}\x1b[0m\n${typed ? this.prompt : ""}`);
     } finally {

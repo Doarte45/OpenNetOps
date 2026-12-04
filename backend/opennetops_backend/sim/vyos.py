@@ -7,7 +7,7 @@ import ipaddress
 import re
 from typing import TYPE_CHECKING, Optional
 
-from . import probes, vyos_ospf_show, vyos_show
+from . import probes, vyos_help, vyos_ospf_show, vyos_show
 from .model import DeviceState
 from .vyos_config import (
     DEFAULTS,
@@ -21,10 +21,12 @@ from .vyos_config import (
     split_command,
     to_state,
 )
+from .vyos_help import HELP_HINT, completions
 
 if TYPE_CHECKING:
     from . import World
 
+HELP = vyos_help.HELP
 UNSUPPORTED = "% [simulated] command not supported: {}"
 REJECTED = "% [simulated] batch rejected; the configuration was not changed"
 DISCARDED = (
@@ -72,6 +74,11 @@ def _derived(world: "World", device: str) -> list[Path]:
 
 
 def run_show(world: "World", device: str, line: str) -> str:
+    if line.split() == ["help"]:
+        return HELP_HINT
+    if line.rstrip().endswith("?"):
+        # What the `?` key would list: an Operation can't press keys.
+        return completions(line.rstrip()[:-1], config=False)
     cmd, bar, pipe = line.partition("|")
     out = _op(world, device, cmd.strip())
     if not bar:

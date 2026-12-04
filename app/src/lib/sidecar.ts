@@ -42,6 +42,8 @@ export interface SimLineResult {
   config: string[] | null;
   /** The line ended the session (`exit` at the top level). */
   closed: boolean;
+  /** The `?` key asks for help as you type (VyOS), rather than typing `?`. */
+  help_key: boolean;
 }
 
 export type WarningSeverity = "error" | "warning" | "info";
@@ -220,8 +222,10 @@ export class SidecarClient {
 
   /** One line typed in a Terminal session on a Simulated device. `state` is
    *  what the previous line returned ({} to open the session). */
-  async simLine(device: string, line: string, state: SimLineState): Promise<SimLineResult> {
-    return this.req("/terminal/sim/line", { device, line, state });
+  /** With `help`, the line is unfinished: answer what may follow it (the
+   *  `?` key) and leave the session as it was. */
+  async simLine(device: string, line: string, state: SimLineState, help = false): Promise<SimLineResult> {
+    return this.req("/terminal/sim/line", { device, line, state, ...(help ? { help } : {}) });
   }
 
   async testConnection(device: string): Promise<{ ok: boolean; error: string | null }> {

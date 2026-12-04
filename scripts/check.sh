@@ -92,6 +92,41 @@ app_lint_changed() {
   cd "$APP" && node "$ROOT/tools/quality/run.mjs" eslint --no-warn-ignored -- "${files[@]}"
 }
 
+# Files that must never be committed: logs, Vault files, env files, and
+# anything over 1 MB. Fast mode checks what is staged; full mode checks every
+# tracked file. Sizes are read from the index, so they match what gets committed.
+MAX_FILE_BYTES=$((1024 * 1024))
+FORBIDDEN_RE='(\.log|\.enc|(^|/)\.env(\.[^/]*)?)$'
+committed_files() {
+  if [[ $MODE == fast ]]; then git -C "$ROOT" diff --cached --name-only --diff-filter=ACMR -z
+  else git -C "$ROOT" ls-files -z; fi
+}
+forbidden_files() {
+  local f size bad=0
+  while IFS= read -r -d '' f; do
+    if [[ $f =~ $FORBIDDEN_RE && $f != *.env.example ]]; then
+      echo "$f: logs, Vault (.enc) and .env files must not be committed"; bad=1
+    elif size="$(git -C "$ROOT" cat-file -s ":$f" 2>/dev/null)" && ((size > MAX_FILE_BYTES)); then
+      echo "$f: $((size / 1024)) KB is over the 1 MB limit for committed files"; bad=1
+    fi
+  done < <(committed_files)
+  ((bad == 0)) || echo "Unstage these (git rm --cached <file>) and add them to .gitignore if they are local files."
+  return "$bad"
+}
+
+# Secret scan. Fast mode scans the staged diff; full mode scans the working
+# tree (gitleaks skips .gitignore'd files). CI installs gitleaks, so a machine
+# without it only skips the step here. Placeholder tokens: .gitleaks.toml.
+secrets() {
+  if ! command -v gitleaks >/dev/null; then
+    echo "NOTE: gitleaks is not installed, so the secret scan was skipped (CI runs it). See CONTRIBUTING.md."
+    return 0
+  fi
+  cd "$ROOT" || return 1
+  if [[ $MODE == fast ]]; then gitleaks git --pre-commit --staged --redact --no-banner --verbose .
+  else gitleaks dir --redact --no-banner --verbose .; fi
+}
+
 app_deps()      { need_app_modules && cd "$APP" && node "$ROOT/tools/quality/deps.mjs"; }
 size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
 py_lock()       { need_uv && uv lock --check --directory "$BACKEND" --quiet || { echo "backend/uv.lock is out of date with backend/pyproject.toml: run 'uv lock' in backend/ and commit it."; return 1; }; }
@@ -101,6 +136,8 @@ py_test()       { uvpy python -m pytest -q -p no:cacheprovider; }
 echo "${BOLD}check.sh ($MODE)${RESET} in $ROOT"
 TOTAL_START=$SECONDS
 
+step "no forbidden files" forbidden_files
+step "secret scan" secrets
 step "app: typecheck" app_typecheck
 if [[ $MODE == fast ]]; then step "app: eslint (changed files)" app_lint_changed
 else step "app: eslint" app_lint_all; fi

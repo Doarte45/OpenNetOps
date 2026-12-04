@@ -1,0 +1,312 @@
+/* ---- canvas ---- */
+.canvas-area {
+  display: flex; flex-direction: column; /* canvas, then the Terminal dock */
+  min-width: 0;
+  overflow: hidden;
+  background: var(--canvas-bg);
+}
+.canvas-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.canvas-host {
+  position: absolute;
+  inset: 0;
+  background: var(--canvas-bg);
+  overflow: hidden;
+  --z: 1;
+}
+.canvas-toolbar {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  background: var(--float-bg-solid);
+  border: 1px solid var(--border-2);
+  box-shadow: var(--shadow-float);
+  user-select: none;
+  top: 8px;
+  left: 8px;
+  gap: 1px;
+}
+.canvas-toolbar .tool-btn {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  color: var(--text-dim);
+  border: 0;
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast);
+  position: relative;
+}
+.canvas-toolbar .tool-btn:hover { background: var(--surface-3); color: var(--text); }
+.canvas-toolbar .tool-btn.active { background: var(--accent-weak); color: var(--accent-2); }
+.canvas-toolbar .tool-btn.danger:hover:not(:disabled) { background: rgba(236, 138, 143, 0.12); color: var(--err); }
+.canvas-toolbar .tool-btn:disabled { opacity: 0.3; cursor: default; }
+.canvas-toolbar .tool-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--border-2); }
+.canvas-hint {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 6px 14px;
+  background: var(--float-bg);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-float);
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: rise-in var(--dur) var(--ease-out);
+}
+
+.canvas-host .react-flow__controls {
+  margin: 12px;
+  box-shadow: var(--shadow-float);
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--float-bg);
+}
+.canvas-host .react-flow__controls-button {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-dim);
+}
+.canvas-host .react-flow__controls-button:last-child { border-bottom: 0; }
+.canvas-host .react-flow__controls-button:hover { background: var(--surface-3); color: var(--text); }
+.canvas-host .react-flow__controls-button svg { fill: currentColor; max-width: 11px; max-height: 11px; }
+.canvas-host .react-flow__minimap {
+  margin: 12px;
+  background: var(--float-bg);
+  border: 1px solid var(--border-2);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: var(--shadow-float);
+}
+
+.device-label {
+  font-family: var(--font);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  background: var(--device-label-bg);
+  border-radius: 5px;
+  white-space: nowrap;
+  padding: 1px 8px;
+}
+.device-node.selected .device-label { background: var(--accent); color: var(--accent-contrast); }
+.device-node.selected .device-symbol { outline: 2px solid var(--accent); }
+
+.react-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; }
+.react-flow__edge:hover .react-flow__edge-path { stroke: var(--edge-hover); }
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--accent); stroke-width: 2.2; }
+.edge-iface {
+  position: absolute;
+  pointer-events: none;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+  user-select: none;
+  color: var(--text-dim);
+}
+
+.canvas-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+.empty-card {
+  pointer-events: auto;
+  width: 460px;
+  max-width: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--text-dim);
+  animation: pop-in var(--dur) var(--ease-out);
+}
+.empty-illustration { margin-bottom: 18px; }
+.empty-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.empty-card p { margin: 0; font-size: 14px; line-height: 1.6; }
+.empty-card p strong { color: var(--text); font-weight: 600; }
+.empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; }
+.empty-actions .btn { white-space: nowrap; }
+.empty-foot { display: flex; align-items: center; gap: 8px; margin-top: 22px; font-size: 12px; color: var(--text-faint); }
+.dot-sep { width: 3px; height: 3px; border-radius: 50%; background: var(--text-faint); margin: 0 4px; }
+
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  padding: 16px;
+}
+.inspector-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.inspector-header.device {
+  height: 44px;
+  margin: -16px -16px 14px;
+  padding: 0 8px 0 16px;
+  box-shadow: inset 0 -1px 0 var(--border);
+  gap: 6px;
+}
+.inspector-symbol { object-fit: contain; flex-shrink: 0; width: 26px; height: 26px; }
+.inspector-titles {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.inspector-name {
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.inspector-kind { color: var(--text-faint); margin: 0; }
+.inspector label,
+.inspector .field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  margin: 12px 0 6px;
+}
+.inspector input:not([type="checkbox"]):not([type="color"]):not([type="range"]) {
+  width: 100%;
+  height: 32px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.inspector .hint { font-size: 12px; line-height: 1.45; }
+.inspector .kind-tag {
+  margin-right: auto;
+  background: var(--surface-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  color: var(--text-dim);
+}
+.inspector button.reject,
+.inspector button.small {
+  background: transparent;
+  color: var(--text-dim);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.inspector button.reject:hover { color: var(--err); border-color: rgba(236, 138, 143, 0.4); background: rgba(236, 138, 143, 0.08); }
+
+/* ---- side panel ---- */
+
+.side-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px 0 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+.side-panel-header .chat-icon-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+.activity-item.active { color: var(--text); border-left-color: var(--accent); background: linear-gradient(to right, var(--accent-weak), transparent 70%); }
+
+.thread-inbox-scroll { padding: 0 8px 12px; }
+.thread-group { margin-top: 6px; }
+.thread-group + .thread-group { margin-top: 14px; }
+.thread-group-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.thread-group-icon { display: grid; place-items: center; }
+.thread-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-dim);
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.thread-row:hover { background: var(--surface-2); color: var(--text); }
+.thread-row.active { background: var(--surface-3); color: var(--text); }
+.thread-row.settled { color: var(--text-faint); }
+.thread-dot { width: 6px; height: 6px; background: var(--border-2); }
+.thread-age { font-family: var(--font); font-size: 12px; font-variant-numeric: tabular-nums; }
+.thread-empty { padding: 2px 10px 4px 30px; font-size: 12px; }
+
+.thread-settled-toggle { font-weight: 600; }
+
+/* devices palette: two-column tile grid */
+.palette { align-content: start; grid-template-columns: repeat(3, minmax(0, 1fr)); display: flex; gap: 0; }
+.palette-item {
+  display: flex;
+  cursor: grab;
+  font-weight: 550;
+  color: var(--text-dim);
+  user-select: none;
+  transition: background var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast), transform var(--dur-fast);
+  align-items: center;
+  gap: 10px;
+  transform: none;
+}
+.palette-item:hover { border-color: var(--border-2); color: var(--text); transform: none; }
+.palette-item:active { cursor: grabbing; }
+.palette-item img { object-fit: contain; width: 30px; }
+.palette-hint {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-faint);
+  margin-top: 14px;
+}
+.palette-hint strong { color: var(--text-dim); font-weight: 600; }
+

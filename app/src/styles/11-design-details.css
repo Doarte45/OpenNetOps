@@ -1,0 +1,331 @@
+/* ---- Floating inspector, navigation cluster, port labels, thread rings, chat header ---- */
+
+.toolbar-divider { width: 1px; height: 16px; margin: 0 4px; background: var(--border-2); }
+.file-menu-popover.align-right { left: auto; right: 0; }
+.file-menu-popover button.danger { color: var(--err); }
+.file-menu-popover button.danger:hover:not(:disabled) { background: rgba(236, 138, 143, 0.1); }
+
+/* floating inspector, top-right over the canvas */
+.inspector-float {
+  position: absolute;
+  z-index: 7;
+  width: 296px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  background: var(--float-bg-solid);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  animation: pop-in var(--dur) var(--ease-out);
+  top: 8px;
+  right: 8px;
+}
+.inspector-float .inspector-header.device { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+
+/* navigation cluster bottom-left: controls, minimap stacked above */
+.canvas-host .react-flow__minimap { margin-bottom: 52px; }
+.canvas-host .react-flow__minimap-mask { stroke: var(--accent); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+
+/* devices this thread touched: a dashed ring, amber when it changed config */
+.device-node.thread-show .device-symbol,
+.device-node.thread-config .device-symbol {
+  background: none;
+  outline: 1.5px dashed var(--ring-thread);
+  outline-offset: 5px;
+}
+.device-node.thread-config .device-symbol { outline-color: var(--ring-thread-config); }
+
+/* chat header */
+.chat-stats { display: inline-flex; align-items: center; color: var(--text-dim); }
+.chat-stats.warn { color: var(--warn); }
+
+.chat-settle-button:hover { color: var(--ok); }
+.chat-settle-button.settled { color: var(--ok); }
+
+/* Done section uses the project-header look */
+.thread-settled { margin-top: 14px; }
+.thread-settled-toggle.thread-group-label { padding: 0 8px 0 4px; height: 28px; font-size: 12px; color: var(--text-dim); }
+.thread-settled-toggle .thread-group-icon { color: var(--ok); }
+
+.palette-item img { height: 30px; }
+.inspector-header.device + .inspector-section.first { margin-top: 0; padding-top: 0; border-top: 0; }
+.readiness-summary + .inspector-section.first { margin-top: 18px; }
+
+/* ---- Primary actions, chat empty state, zoom readout, rhythm ---- */
+
+/* primary actions: saturated fill, white text */
+.btn.primary,
+.send-btn { background: var(--accent-strong); color: #fff; }
+.btn.primary:hover,
+.send-btn:hover:not(:disabled) { background: var(--accent-strong-hover); }
+
+/* chat empty state sits just above the composer, suggestions are light rows */
+.chat-empty { padding: 24px 4px 8px; }
+
+.chat-suggestion::before {
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8h9M8.5 4.5 12 8l-3.5 3.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.chat-suggestion:hover::before { opacity: 1; color: var(--accent-2); }
+
+/* chat header "Mark done" */
+.chat-settle-button {
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-dim);
+}
+.chat-settle-button:hover { background: rgba(111, 207, 151, 0.1); border: 1px solid rgba(111, 207, 151, 0.4); }
+.chat-cost { color: var(--text-faint); font-size: 12px; }
+.chat-stats { cursor: default; }
+
+/* inbox: counts only when a group is collapsed */
+.thread-group-label[aria-expanded="true"] .thread-group-count { display: none; }
+
+/* zoom cluster: readout + view toggle */
+.canvas-host .react-flow__controls-button.zoom-readout {
+  width: 46px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+.canvas-host .react-flow__controls-button.labels-toggle svg { fill: none; max-width: 14px; max-height: 14px; }
+.canvas-host .react-flow__controls-button.labels-toggle.on { color: var(--accent-2); }
+
+/* rhythm fixes */
+
+.inspector .hint { color: var(--text-faint); margin-top: 6px; }
+
+/* ---- Dividers, device tile rings, entity chips, message actions ---- */
+/* panel dividers: a single 1px line with a wider invisible grab area */
+.col-resizer { background: var(--border); }
+.col-resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: -4px; right: -4px; }
+.col-resizer:hover { background: var(--accent); }
+
+/* device tiles are rounded squares, so their rings are too */
+.device-node .device-symbol,
+.device-node.selected .device-symbol,
+.device-node.unconfigured .device-symbol,
+.device-node.linking-source .device-symbol,
+.device-node[class*="agent-"] .device-symbol,
+.device-node.thread-show .device-symbol,
+.device-node.thread-config .device-symbol { border-radius: 15px; }
+.device-node.selected .device-symbol {
+  outline-style: solid;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 7px var(--accent-weak);
+}
+.focus-ring { border-radius: 18px; }
+.focus-ring.pulse::before, .focus-ring.pulse::after { border-radius: 18px; }
+.device-fallback { border-radius: 15px; }
+
+/* links read as the structure of the map */
+
+.edge-iface.collides { visibility: hidden; }
+
+.msg-copy {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast);
+}
+.msg.assistant:hover .msg-copy,
+.msg-copy:focus-visible { opacity: 1; }
+.msg-copy:hover { color: var(--text); background: var(--surface-3); }
+
+/* title bar: vault is a real button; panel toggles show their state */
+.toolbar-btn.cred-lock.locked,
+.toolbar-btn.cred-lock.unlocked {
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px var(--border-2);
+}
+.toolbar-icon-btn { color: var(--text-faint); }
+.toolbar-icon-btn.active { color: var(--text-dim); }
+.toolbar-icon-btn:hover { color: var(--text); }
+
+.doc-crumb-icon { color: var(--text-faint); flex-shrink: 0; }
+
+/* activity bar icons a step brighter */
+.activity-item { color: var(--text-dim); }
+
+/* ---- Header alignment, on-line port labels, suggestion pills, palette breaks ---- */
+/* floating chrome lines up with the panel headers: top 8px, bottom on the 44px rule */
+.canvas-toolbar { padding: 3px; border-radius: 10px; }
+.canvas-toolbar .tool-btn { width: 28px; height: 28px; border-radius: 7px; }
+
+.inspector label.first { margin-top: 0; }
+
+.inspector-header.device .inspector-titles { margin-right: auto; }
+
+/* chat empty state: compact, suggestions as clickable pills */
+.chat-empty-mark { width: 34px; height: 34px; border-radius: 10px; }
+.chat-empty h3 { font-size: 14px; }
+.chat-empty p { font-size: 13px; }
+
+/* entity chips: a leading device mark so they read as interactive, unlike code */
+
+.entity-ref.device::before,
+.entity-ref.link::before,
+.entity-ref.interface::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 2.5px;
+  border: 1.5px solid var(--accent);
+  margin: 0;
+  opacity: 1;
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: 0.05em;
+}
+.entity-ref.link::before { width: 10px; height: 0; border-width: 1px 0 0; border-radius: 0; }
+.entity-ref.interface::before { border-radius: 50%; width: 7px; height: 7px; }
+
+/* command palette: icon column and clear group breaks */
+
+.command-palette-heading { padding: 18px 10px 6px; }
+.command-palette-heading:first-child { padding-top: 6px; }
+
+/* activity badge: top-right of the icon, ringed in the bar colour */
+
+.activity-badge {
+  min-width: 13px;
+  height: 13px;
+  line-height: 13px;
+  padding: 0 3px;
+  font-size: 9px;
+  border: 0;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* ---- Device footprint, quiet port labels and chips, interface table, keycaps ---- */
+/* fixed device footprint: tile centred in a 64px box, names on one baseline */
+.device-box { display: grid; place-items: center; }
+.device-label { margin-top: 2px; }
+
+/* port labels: plain text with a canvas-coloured halo (no box) */
+.edge-iface {
+  line-height: 1.35;
+  font-size: max(10.5px, calc(10px / var(--z)));
+  background: var(--canvas-bg);
+  border: 0;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+.edge-iface.near { border: 0; }
+
+/* entity chips: same height as the text line, tinted, no border */
+.entity-ref {
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.95em;
+  font-family: var(--font);
+  border: 0;
+  background: rgba(139, 149, 255, 0.12);
+  padding: 0 5px 0 4px;
+  line-height: inherit;
+  border-radius: 4px;
+}
+
+.entity-ref:hover {
+  color: var(--accent-2);
+  border: 0;
+  background: var(--accent-weak);
+}
+.md code { background: transparent; color: var(--text); padding: 0; font-size: 0.88em; }
+
+/* chat suggestions: left-aligned rows with a leading arrow, resting tint */
+.chat-suggestions {
+  justify-content: center;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 4px;
+}
+.chat-suggestion {
+  color: var(--text-dim);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.chat-suggestion::before {
+  content: "";
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  opacity: 0.55;
+}
+.chat-suggestion:hover {
+  color: var(--text);
+  background: var(--surface-3);
+  border: 1px solid rgba(139, 149, 255, 0.45);
+}
+
+/* inspector: interfaces as a table; section labels match field labels */
+.inspector-section { font-size: 12px; font-weight: 600; }
+
+.iface-list li {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 0 2px;
+}
+.iface-list li:last-child { border-bottom: 0; }
+
+/* command palette: separate keycaps */
+.keys { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.keys-alt { display: inline-flex; gap: 3px; align-items: center; }
+.keys-or { font-size: 11px; color: var(--text-faint); margin-right: 3px; }
+.command-palette .keys .kbd { min-width: 20px; text-align: center; padding: 1px 5px; }
+
+/* The chat column is exactly as wide as the panel: without an explicit
+   track, its single grid column grew to fit the content's natural width
+   and spilled past the window edge whenever the panel was narrower. */
+.right-col,
+.chat { grid-template-columns: minmax(0, 1fr); }
+
+/* A tool call from a stopped or failed turn: it never ran. */
+.tool-status.skipped { background: var(--surface-3); color: var(--text-faint); }
+.tool-skipped-dash { width: 7px; height: 1.6px; border-radius: 1px; background: currentColor; }
+.tool-flag.muted { color: var(--text-faint); background: var(--surface-3); }
+
+/* Title-bar buttons keep their label on one line at narrow widths. */
+.toolbar-right .toolbar-btn,
+.toolbar-right .cred-lock { white-space: nowrap; flex-shrink: 0; }
+
+/* Narrow windows: the search box gives up width before anything collides. */
+.command-search { width: clamp(180px, 26vw, 300px); }
+@media (max-width: 1100px) {
+  .command-search { width: auto; }
+  .command-search-label { display: none; }
+}
+

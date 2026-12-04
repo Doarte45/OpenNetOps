@@ -1,0 +1,278 @@
+/* validation panel ---- */
+.validation-group { margin-bottom: 10px; }
+.validation-group-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+  margin-bottom: 4px;
+}
+.validation-group.error .validation-group-title { color: var(--err); }
+.validation-group.warning .validation-group-title { color: var(--warn); }
+.validation-group ul { list-style: none; padding: 0; margin: 0; }
+.validation-group li {
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  margin-bottom: 4px;
+  background: var(--surface-2);
+}
+.validation-group li.clickable { cursor: pointer; }
+.validation-group li.clickable:hover { background: var(--surface-3); }
+.validation-node {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-right: 6px;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+}
+.validation-message { color: var(--text); }
+
+/* operation history panel ---- */
+.ophistory-filters {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.ophistory-filters .select-field { flex: 1; min-width: 0; }
+.ophistory-list { list-style: none; padding: 0; margin: 0; }
+.ophistory-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-bottom: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.ophistory-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.ophistory-row:hover { background: var(--surface-3); }
+.ophistory-status {
+  flex: 0 0 auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-2);
+}
+.ophistory-status.ok { color: var(--ok, #3fb950); border-color: var(--ok, #3fb950); }
+.ophistory-status.partial { color: var(--warn); border-color: var(--warn); }
+.ophistory-status.failed { color: var(--err); border-color: var(--err); }
+.ophistory-status.rejected { color: var(--muted, #8b949e); }
+.ophistory-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ophistory-request {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ophistory-meta { font-size: 10px; opacity: 0.7; }
+.ophistory-detail {
+  border-top: 1px solid var(--border);
+  padding: 6px 8px;
+  background: var(--surface);
+  animation: rise-in var(--dur) var(--ease-out);
+}
+.ophistory-error { color: var(--err); margin-bottom: 4px; }
+.ophistory-batch { margin-bottom: 6px; }
+.ophistory-batch-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.ophistory-cmd { margin-bottom: 4px; }
+.ophistory-cmd-line {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text);
+}
+.ophistory-cmd-dur { opacity: 0.6; }
+.ophistory-output {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--surface-3);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
+  margin: 2px 0 0;
+  max-height: 200px;
+  overflow: auto;
+}
+.ophistory-delete { color: var(--err); font-size: 11px; }
+
+/* inspector readiness summary ---- */
+.readiness-summary { padding: 8px 12px; margin-bottom: 0; background: var(--surface-2); border-radius: var(--radius); border: 0; line-height: 18px; }
+.readiness-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  vertical-align: top;
+  padding: 0;
+  font-size: 12px;
+  background: transparent;
+}
+.readiness-pill .readiness-dot { position: static; width: 8px; height: 8px; border: none; }
+.inspector button.readiness-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.readiness-count { font-size: 12px; color: var(--text-dim); }
+.readiness-chevron { display: grid; margin-left: auto; color: var(--text-faint); transition: transform 0.15s; }
+.readiness-toggle[aria-expanded="true"] .readiness-chevron { transform: rotate(180deg); }
+.readiness-reasons { padding: 0; list-style: none; margin: 6px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-dim); }
+.readiness-reasons li { margin: 2px 0; }
+
+/* file menu dropdown ---- */
+.file-menu { position: relative; display: inline-block; }
+.file-menu-button {
+  background: var(--surface-2);
+}
+.file-menu-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 50;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  min-width: 240px;
+}
+.file-menu-popover button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  cursor: pointer;
+  text-align: left;
+}
+.file-menu-popover button:hover:not(:disabled) { background: var(--surface-2); }
+.file-menu-popover button:disabled { opacity: 0.45; cursor: not-allowed; }
+.file-menu-popover .kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.55;
+  margin-left: 16px;
+}
+
+/* canvas right-click context menu ---- */
+.canvas-context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 200px;
+  background: var(--surface);
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+}
+.canvas-context-menu-group {
+  display: flex;
+  flex-direction: column;
+}
+.canvas-context-menu-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 2px;
+}
+.canvas-context-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+.canvas-context-menu button:disabled { opacity: 0.4; cursor: not-allowed; }
+.canvas-context-menu .kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.55;
+  margin-left: 16px;
+}
+/* Submenu — a child menu that opens when its host item is hovered. The
+   host is positioned relative; the submenu floats to the right. */
+.canvas-context-menu-submenu-host {
+  position: relative;
+}
+/* Invisible bridge so a slow cursor traversing the gap between the host item
+   and the submenu keeps host:hover true. Without this, the submenu hides
+   mid-traversal. */
+.canvas-context-menu-submenu-host::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: 12px;
+  height: 100%;
+  pointer-events: auto;
+}
+/* When the submenu flips to the left, the bridge must follow to the other
+   edge so the cursor can still traverse the gap without closing it. */
+.canvas-context-menu-submenu-host.flip-left::after {
+  left: auto;
+  right: 100%;
+}
+/* Kept mounted (visibility:hidden) rather than display:none so it can be
+   measured for viewport-aware flipping. Visibility + flip are driven by JS. */
+.canvas-context-menu-submenu {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), visibility 0s linear var(--dur-fast);
+  position: absolute;
+  top: 0;
+  left: 100%;
+  margin-left: 2px;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  visibility: hidden;
+  pointer-events: none;
+}
+.canvas-context-menu-submenu.open {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.canvas-context-menu-submenu.flip-up {
+  top: auto;
+  bottom: 0;
+}
+.canvas-context-menu-submenu.flip-left {
+  left: auto;
+  right: 100%;
+  margin-left: 0;
+  margin-right: 2px;
+}
+

@@ -1,10 +1,10 @@
 /* ---- Dark theme (the default) ----
    Calm, low-contrast dark palette: warm charcoal surfaces, soft borders and a
    single periwinkle accent. Restyle the app by editing these tokens; every rule
-   in app.css reads its colors from them.
+   in the app stylesheet (styles/) reads its colors from them.
    theme/light.css redefines every token here for <html data-theme="light">.
    Keep the two files in step, token for token: add a token to both, never a
-   light-only selector (it would outrank app.css's hover/selected/disabled
+   light-only selector (it would outrank the app stylesheet's hover/selected/disabled
    variants of that element and silently break them). */
 
 :root {

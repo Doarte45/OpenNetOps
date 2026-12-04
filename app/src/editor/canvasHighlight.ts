@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-/** How long a node keeps the focus pulse class (matches `focus-pulse` in app.css). */
+/** How long a node keeps the focus pulse class (matches the `.focus-ring.pulse` animation in styles/06-motion.css). */
 const PULSE_MS = 900;
 
 /** Transient emphasis on canvas nodes driven from outside the canvas — chat

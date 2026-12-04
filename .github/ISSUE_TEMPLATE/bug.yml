@@ -1,0 +1,58 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the example topology
+        2. Ask the agent "..."
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenNetOps version
+      description: The release you installed, or the commit if you built it yourself.
+      placeholder: 0.1.0-alpha.1
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Your OS
+      placeholder: Windows 11, Ubuntu 24.04, ...
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Devices involved
+      description: >-
+        For anything that talks to a Device: its vendor and OS version, whether
+        it's simulated, reached over SSH or a GNS3 console, and the GNS3 version
+        if you use one. Write "none" if no Device is involved.
+      placeholder: VyOS 1.4 in GNS3 2.2.54, over the GNS3 console
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log excerpt
+      description: >-
+        **Help → Open logs folder**, then main.log. Paste only the
+        relevant lines. **Read them first and redact what you don't want to
+        publish**: logs can contain management IPs, hostnames, GNS3 addresses,
+        device output and your OS username. API keys and passwords are masked
+        automatically, but check anyway.
+      render: text

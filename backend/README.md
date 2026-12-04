@@ -8,7 +8,7 @@ testing against a real lab device (e.g. a VyOS VM in GNS3).
 
 Needs [uv](https://docs.astral.sh/uv/) (`pipx install uv`, or `winget install astral-sh.uv`).
 
-```powershell
+```sh
 cd backend
 uv sync --all-extras   # creates .venv from uv.lock (dev + packaging extras)
 ```
@@ -20,16 +20,14 @@ releases at least 14 days old (`[tool.uv] exclude-newer`).
 
 ## Run tests
 
-```powershell
-# also works from the repo root — the root pytest.ini limits collection to
-# backend/tests, skipping the vendored gns3-gui tests
-.venv\Scripts\python -m pytest
+```sh
+uv run pytest   # or scripts/check.sh from the repo root for every check
 ```
 
 ## Freeze for packaging
 
-```powershell
-.venv\Scripts\python packaging\build_sidecar.py
+```sh
+uv run python packaging/build_sidecar.py
 ```
 
 This writes a PyInstaller one-folder build to `dist/opennetops-backend/`, then
@@ -38,11 +36,13 @@ app's `npm run dist` runs this step for you.
 
 ## Run the sidecar standalone
 
-```powershell
-$env:OPENNETOPS_TOKEN = "dev-token"
-$env:OPENNETOPS_CONTROL_TOKEN = "dev-control-token"
-.venv\Scripts\python -m opennetops_backend.main --port 8765
+```sh
+OPENNETOPS_TOKEN=dev-token OPENNETOPS_CONTROL_TOKEN=dev-control-token \
+  uv run python -m opennetops_backend.main --port 8765
 ```
+
+(In PowerShell, set the two variables with `$env:NAME = "value"` first. The
+`curl` examples below use `\` line continuations; PowerShell uses a backtick.)
 
 On start the process prints a single JSON line to stdout — the Electron parent
 parses this to discover the port and both bearer tokens:
@@ -62,31 +62,31 @@ Vault never creates folders.
 
 1. Start the sidecar (above).
 2. Unlock (or create) a credential file:
-   ```powershell
-   curl -X POST http://127.0.0.1:8765/creds/unlock `
-     -H "Authorization: Bearer dev-control-token" `
-     -H "Content-Type: application/json" `
-     -d '{"path":"C:\\Users\\you\\dev-creds.enc","password":"hunter2","create_if_missing":true}'
+   ```sh
+   curl -X POST http://127.0.0.1:8765/creds/unlock \
+     -H "Authorization: Bearer dev-control-token" \
+     -H "Content-Type: application/json" \
+     -d '{"path":"/absolute/path/to/dev-creds.enc","password":"hunter2","create_if_missing":true}'
    ```
 3. Add a credential. In normal use, do this in the app via
    `File → Manage credentials…`. When driving the sidecar standalone, either
    use the credential CRUD endpoints (`POST /creds`, see table below) or a
    short Python snippet:
-   ```powershell
-   .venv\Scripts\python -c "from pathlib import Path; from opennetops_backend.creds import CredentialStore, Credential; s = CredentialStore.unlock(Path('dev-creds.enc'), 'hunter2'); s.put('lab-default', Credential(username='vyos', password='vyos'))"
+   ```sh
+   uv run python -c "from pathlib import Path; from opennetops_backend.creds import CredentialStore, Credential; s = CredentialStore.unlock(Path('dev-creds.enc'), 'hunter2'); s.put('lab-default', Credential(username='vyos', password='vyos'))"
    ```
 4. Push a topology document (the JSON content of a `.onops` file):
-   ```powershell
-   curl -X POST http://127.0.0.1:8765/topology `
-     -H "Authorization: Bearer dev-token" `
-     -H "Content-Type: application/json" `
+   ```sh
+   curl -X POST http://127.0.0.1:8765/topology \
+     -H "Authorization: Bearer dev-token" \
+     -H "Content-Type: application/json" \
      -d '{"document": <contents of your .onops file>}'
    ```
 5. Run a command:
-   ```powershell
-   curl -X POST http://127.0.0.1:8765/execute `
-     -H "Authorization: Bearer dev-token" `
-     -H "Content-Type: application/json" `
+   ```sh
+   curl -X POST http://127.0.0.1:8765/execute \
+     -H "Authorization: Bearer dev-token" \
+     -H "Content-Type: application/json" \
      -d '{"batches":[{"device":"VyOS-1","mode":"show","commands":["show version"]}]}'
    ```
 

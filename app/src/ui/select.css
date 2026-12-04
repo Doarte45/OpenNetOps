@@ -1,5 +1,5 @@
 /* Select (ui/Select.tsx). Closed: a form field, like the inspector's inputs.
-   Open: the File menu's popover (.file-menu-popover in app.css), with the
+   Open: the File menu's popover (.file-menu-popover in styles/02-lists-and-menus.css), with the
    current value marked like the reasoning-level picker (.chip-menu-item). */
 
 .select-field {

@@ -1,8 +1,11 @@
 // Persistent log so packaged builds (which have no console) leave a trail:
 // main's console output and the sidecar's stdout/stderr are appended to
 // <dir>/main.log via a buffered WriteStream (so sidecar HTTP logs never block
-// Electron's main event loop). Rotated when it grows past MAX_BYTES, keeping a
-// single main.old.log.
+// Electron's main event loop; error lines flush synchronously so crash trails
+// aren't lost). Rotated when it grows past MAX_BYTES, keeping a single
+// main.old.log. Users attach this file to bug reports, so lines are passed
+// through redactSecrets first: nothing is meant to log a secret, and this is
+// the backstop for when something does.
 
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, renameSync, statSync, type WriteStream } from "node:fs";
 import { dirname, join } from "node:path";
@@ -60,9 +63,28 @@ export function initLogFile(dir: string): void {
   }
 }
 
+const SECRET_PATTERNS: [RegExp, string][] = [
+  // OpenRouter (and other sk-*) API keys.
+  [/\bsk-[A-Za-z0-9_-]{2,}-[A-Za-z0-9_-]{16,}/g, "sk-[redacted]"],
+  // Authorization headers.
+  [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/-]+=*/gi, "$1 [redacted]"],
+  // JSON or key=value fields named like a secret, e.g. the sidecar's
+  // announce line ({"token": ...}) or {"password": ...}.
+  [
+    /("?\b(?:token|control_token|api_key|apiKey|password|secret|enable_password)"?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,}]+)/gi,
+    "$1[redacted]",
+  ],
+];
+
+/** Mask API keys, bearer/basic credentials and secret-named fields. */
+export function redactSecrets(text: string): string {
+  return SECRET_PATTERNS.reduce((t, [re, to]) => t.replace(re, to), text);
+}
+
 export function appendLog(text: string, sync = false): void {
   if (!logPath) return;
-  const line = text.endsWith("\n") ? text : `${text}\n`;
+  const redacted = redactSecrets(text);
+  const line = redacted.endsWith("\n") ? redacted : `${redacted}\n`;
   const entry = `${new Date().toISOString()} ${line}`;
   const bytes = Buffer.byteLength(entry);
   try {

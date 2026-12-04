@@ -8,6 +8,11 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+
+class Gns3Error(Exception):
+    """A GNS3 request failed in a way worth showing to the user verbatim."""
+
+
 # Built-in GNS3 appliances that are drawn on the canvas but have no CLI. GNS3
 # keeps them always running (see node_status).
 UNMANAGED_NODE_TYPES = {
@@ -51,7 +56,7 @@ IMAGE_RULES: list[tuple[re.Pattern[str], str]] = [
         (r"asav", "cisco_asa"),
         (r"vios|iosv|iol|c7200|c3725|c3745|c2691|c3600|c2600|\bios\b", "cisco_ios"),
         (r"veos|ceos|arista|aboot", "arista_eos"),
-        (r"vmx|vqfx|vsrx|vjunos|vsrx|junos|juniper|vptx|\bvrr\b", "juniper_junos"),
+        (r"vmx|vqfx|vsrx|vjunos|junos|juniper|vptx|\bvrr\b", "juniper_junos"),
         (r"\bchr\b|chr-|mikrotik|routeros", "mikrotik_routeros"),
         (r"vyos", "vyos"),
         (r"huawei|ne40|ce12800|usg6000|\bvrp\b", "huawei_vrp"),
@@ -116,20 +121,28 @@ def detect_vendor(
     return None, "could not recognise the OS from the image or template name"
 
 
+_DIRECT_KINDS = {
+    "ethernet_switch": "switch",
+    "ethernet_hub": "hub",
+    "cloud": "cloud",
+    "nat": "nat",
+    "vpcs": "computer",
+    "frame_relay_switch": "switch",
+    "atm_switch": "switch",
+}
+_CATEGORY_KINDS = {
+    "router": "router",
+    "switch": "switch",
+    "guest": "computer",
+    "firewall": "firewall",
+}
+
+
 def kind_for(node: dict[str, Any], template: Optional[dict[str, Any]]) -> str:
     """The canvas kind (symbol) for a GNS3 node."""
     node_type = node.get("node_type") or ""
-    direct = {
-        "ethernet_switch": "switch",
-        "ethernet_hub": "hub",
-        "cloud": "cloud",
-        "nat": "nat",
-        "vpcs": "computer",
-        "frame_relay_switch": "switch",
-        "atm_switch": "switch",
-    }
-    if node_type in direct:
-        return direct[node_type]
+    if node_type in _DIRECT_KINDS:
+        return _DIRECT_KINDS[node_type]
     symbol = (node.get("symbol") or "").lower()
     if "multilayer" in symbol:
         return "multilayer_switch"
@@ -146,9 +159,4 @@ def kind_for(node: dict[str, Any], template: Optional[dict[str, Any]]) -> str:
     if any(k in symbol for k in ("client", "computer", "pc", "host", "guest", "laptop")):
         return "computer"
     category = (template or {}).get("category")
-    return {
-        "router": "router",
-        "switch": "switch",
-        "guest": "computer",
-        "firewall": "firewall",
-    }.get(category or "", "router")
+    return _CATEGORY_KINDS.get(category or "", "router")

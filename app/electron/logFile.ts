@@ -1,46 +1,82 @@
 // Persistent log so packaged builds (which have no console) leave a trail:
 // main's console output and the sidecar's stdout/stderr are appended to
-// <dir>/main.log. Rotated when it grows past MAX_BYTES (checked at startup and
-// every ROTATE_CHECK_EVERY writes), keeping a single main.old.log.
+// <dir>/main.log via a buffered WriteStream (so sidecar HTTP logs never block
+// Electron's main event loop). Rotated when it grows past MAX_BYTES, keeping a
+// single main.old.log.
 
-import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, createWriteStream, existsSync, mkdirSync, renameSync, statSync, type WriteStream } from "node:fs";
 import { dirname, join } from "node:path";
 import { format } from "node:util";
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const ROTATE_CHECK_EVERY = 500;
 
 let logPath: string | null = null;
-let writesSinceCheck = 0;
+let stream: WriteStream | null = null;
+let writtenBytes = 0;
 
-function rotateIfLarge(path: string): void {
-  if (existsSync(path) && statSync(path).size > MAX_BYTES) {
-    renameSync(path, join(dirname(path), "main.old.log"));
+function openStream(path: string): WriteStream {
+  const s = createWriteStream(path, { flags: "a", encoding: "utf-8" });
+  s.on("error", () => {
+    // Logging must never take the app down (disk full, file locked, ...).
+  });
+  return s;
+}
+
+/** Rotate `path` when its on-disk size exceeds MAX_BYTES. Returns true only
+ *  when the file was actually rotated (and the previous stream ended). */
+function rotateIfLarge(path: string): boolean {
+  if (!existsSync(path)) {
+    writtenBytes = 0;
+    return false;
   }
+  const size = statSync(path).size;
+  if (size > MAX_BYTES) {
+    stream?.end();
+    stream = null;
+    renameSync(path, join(dirname(path), "main.old.log"));
+    writtenBytes = 0;
+    return true;
+  }
+  writtenBytes = size;
+  return false;
 }
 
 export function initLogFile(dir: string): void {
   mkdirSync(dir, { recursive: true });
   logPath = join(dir, "main.log");
   rotateIfLarge(logPath);
+  stream = openStream(logPath);
+  process.once("exit", () => {
+    stream?.end();
+    stream = null;
+  });
   for (const level of ["log", "warn", "error"] as const) {
     const original = console[level].bind(console);
+    const sync = level === "error";
     console[level] = (...args: unknown[]) => {
       original(...args);
-      appendLog(format(...args));
+      appendLog(format(...args), sync);
     };
   }
 }
 
-export function appendLog(text: string): void {
+export function appendLog(text: string, sync = false): void {
   if (!logPath) return;
   const line = text.endsWith("\n") ? text : `${text}\n`;
+  const entry = `${new Date().toISOString()} ${line}`;
+  const bytes = Buffer.byteLength(entry);
   try {
-    if (++writesSinceCheck >= ROTATE_CHECK_EVERY) {
-      writesSinceCheck = 0;
-      rotateIfLarge(logPath);
+    if (writtenBytes > MAX_BYTES && rotateIfLarge(logPath)) {
+      stream = openStream(logPath);
     }
-    appendFileSync(logPath, `${new Date().toISOString()} ${line}`);
+    if (sync) {
+      // Write error lines synchronously so crash trails are never lost in buffers.
+      appendFileSync(logPath, entry, "utf-8");
+    } else {
+      if (!stream) stream = openStream(logPath);
+      stream.write(entry);
+    }
+    writtenBytes += bytes;
   } catch {
     // Logging must never take the app down (disk full, file locked, ...).
   }

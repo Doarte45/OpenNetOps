@@ -110,13 +110,26 @@ export function TerminalDock({ sidecar, devices, requestUnlock, startGns3Node, .
 
   const startResize = (e: React.MouseEvent) => {
     e.preventDefault();
-    const bottom = dockRef.current?.getBoundingClientRect().bottom ?? window.innerHeight;
-    const max = Math.max(MIN_HEIGHT, (dockRef.current?.parentElement?.clientHeight ?? 600) - 120);
-    const onMove = (ev: MouseEvent) => setHeight(Math.round(Math.max(MIN_HEIGHT, Math.min(max, bottom - ev.clientY))));
+    const dock = dockRef.current;
+    const bottom = dock?.getBoundingClientRect().bottom ?? window.innerHeight;
+    const max = Math.max(MIN_HEIGHT, (dock?.parentElement?.clientHeight ?? 600) - 120);
+    let latest = height;
+    let rafId: number | null = null;
+    const onMove = (ev: MouseEvent) => {
+      latest = Math.round(Math.max(MIN_HEIGHT, Math.min(max, bottom - ev.clientY)));
+      if (rafId === null && dock) {
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          dock.style.height = `${latest}px`;
+        });
+      }
+    };
     const onUp = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       document.body.classList.remove("row-resizing");
+      setHeight(latest);
     };
     document.body.classList.add("row-resizing");
     window.addEventListener("mousemove", onMove);

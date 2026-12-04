@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import dataclasses
 import json
 import os
 import secrets
@@ -19,23 +18,82 @@ import socket
 import sys
 import threading
 from contextlib import asynccontextmanager
-from typing import Any, Literal, Optional
+from typing import Any, Optional
 
-import httpx
-import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
 
 from . import console as console_module
 from . import executor as executor_module
-from . import gns3 as gns3_module
 from . import terminal, vault_file
 from .creds import Credential, CredentialStore, CredentialStoreError
 from .executor import DEFAULT_CONN_TIMEOUT, Executor
-from .topology import TopologyStore, TopologyWarning
+from .gns3_nodes import Gns3Error, node_status
+from .schemas import (
+    BatchResultPayload,
+    CredentialCreateRequest,
+    CredentialListResponse,
+    CredentialMeta,
+    CredentialUpdateRequest,
+    ExecuteRequest,
+    ExecuteResponse,
+    Gns3ConnectRequest,
+    Gns3ConnectResponse,
+    Gns3CreateLinkRequest,
+    Gns3CreateNodeRequest,
+    Gns3DeleteLinkRequest,
+    Gns3DeleteNodeRequest,
+    Gns3ImportRequest,
+    Gns3NodeActionRequest,
+    Gns3NodeStatus,
+    Gns3Project,
+    Gns3UpdateNodeRequest,
+    OpenRouterKeyRequest,
+    TestConnectionRequest,
+    TestConnectionResponse,
+    TopologyRequest,
+    TopologyResponse,
+    UnlockRequest,
+)
+from .topology import TopologyStore
 from .vendors import supported_vendors
+
+# Lazy module getters so cold startup skips httpx, uvicorn, and gns3/xml.
+_HTTPX: Any = None
+_UVICORN: Any = None
+_GNS3_MOD: Any = None
+
+
+def _httpx() -> Any:
+    global _HTTPX
+    if _HTTPX is None:
+        import httpx as _mod
+
+        _HTTPX = _mod
+    return _HTTPX
+
+
+def _gns3() -> Any:
+    global _GNS3_MOD
+    if _GNS3_MOD is None:
+        from . import gns3 as _mod
+
+        _GNS3_MOD = _mod
+    return _GNS3_MOD
+
+
+def __getattr__(name: str) -> Any:
+    if name == "httpx":
+        return _httpx()
+    if name == "uvicorn":
+        global _UVICORN
+        if _UVICORN is None:
+            import uvicorn as _mod
+
+            _UVICORN = _mod
+        return _UVICORN
+    raise AttributeError(name)
 
 
 class _NoCreds:
@@ -66,8 +124,11 @@ _EXECUTOR: Executor = Executor(_TOPOLOGY, _NoCreds())  # type: ignore[arg-type]
 # OpenRouter API key, set at runtime by the Electron main process via
 # POST /config/openrouter-key (in-app key only; not read from the environment).
 _OPENROUTER_KEY: Optional[str] = None
+# Pooled OpenRouter HTTP client, lazily initialized on first chat request.
+_CHAT_CLIENT: Any = None
+_CHAT_ACTIVE: int = 0
 # Connected GNS3 controller, set by POST /gns3/connect.
-_GNS3: Optional[gns3_module.Gns3Client] = None
+_GNS3: Any = None
 
 
 def _require_creds() -> CredentialStore:
@@ -92,174 +153,6 @@ async def _control_auth(authorization: str = Header(default="")) -> None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="bad control token")
 
 
-# ---- request / response models -------------------------------------------
-
-
-class Batch(BaseModel):
-    device: str
-    mode: Literal["show", "config"] = "show"
-    commands: list[str] = Field(min_length=1)
-    # Per-batch override of the output line cap, for callers that parse the
-    # output (a truncated JSON document is useless). Capped server-side.
-    max_lines: Optional[int] = Field(default=None, ge=1, le=20000)
-
-
-class ExecuteRequest(BaseModel):
-    batches: list[Batch] = Field(min_length=1)
-
-
-class CommandResultPayload(BaseModel):
-    command: str
-    output: str
-    truncated: bool
-    duration_ms: int
-    sim_path: Optional[dict[str, Any]] = None
-
-
-class BatchResultPayload(BaseModel):
-    device: str
-    mode: Literal["show", "config"]
-    ok: bool
-    error: Optional[str] = None
-    results: list[CommandResultPayload] = []
-    sim_config: Optional[list[str]] = None
-
-
-class ExecuteResponse(BaseModel):
-    batches: list[BatchResultPayload]
-
-
-class TopologyRequest(BaseModel):
-    document: dict[str, Any]
-
-
-class TopologyResponse(BaseModel):
-    devices_indexed: int
-    warnings: list[TopologyWarning] = []
-
-
-class TestConnectionRequest(BaseModel):
-    device: str
-
-
-class TestConnectionResponse(BaseModel):
-    ok: bool
-    error: Optional[str] = None
-
-
-class UnlockRequest(BaseModel):
-    path: str
-    password: str
-    create_if_missing: bool = False
-
-
-class Gns3ConnectRequest(BaseModel):
-    url: str = Field(min_length=1)
-    username: Optional[str] = None
-    password: Optional[str] = None
-
-
-class Gns3Project(BaseModel):
-    project_id: str
-    name: str
-    status: str
-
-
-class Gns3ConnectResponse(BaseModel):
-    url: str
-    version: str
-    projects: list[Gns3Project]
-
-
-class Gns3ImportRequest(BaseModel):
-    project_id: str
-    # GNS3 template_id -> vendor the user picked earlier for that template.
-    vendor_overrides: dict[str, str] = {}
-
-
-class Gns3NodeStatus(BaseModel):
-    node_id: str
-    name: str
-    status: Optional[str] = None
-
-
-class Gns3NodeActionRequest(BaseModel):
-    project_id: str
-    # Omit node_ids to act on every node in the project.
-    node_ids: Optional[list[str]] = None
-    action: Literal["start", "stop", "reload"]
-
-
-class Gns3CreateNodeRequest(BaseModel):
-    project_id: str
-    template_id: str
-    # GNS3 scene coordinates (top-left of the node's symbol).
-    x: int
-    y: int
-    name: Optional[str] = None
-    vendor_overrides: dict[str, str] = {}
-
-
-class Gns3UpdateNodeRequest(BaseModel):
-    project_id: str
-    node_id: str
-    name: Optional[str] = None
-    x: Optional[int] = None
-    y: Optional[int] = None
-
-
-class Gns3DeleteNodeRequest(BaseModel):
-    project_id: str
-    node_id: str
-
-
-class Gns3LinkEnd(BaseModel):
-    node_id: str
-    adapter_number: int
-    port_number: int
-
-
-class Gns3CreateLinkRequest(BaseModel):
-    project_id: str
-    a: Gns3LinkEnd
-    b: Gns3LinkEnd
-
-
-class Gns3DeleteLinkRequest(BaseModel):
-    project_id: str
-    link_id: str
-
-
-class OpenRouterKeyRequest(BaseModel):
-    key: Optional[str] = None
-
-
-class CredentialMeta(BaseModel):
-    ref: str
-    username: str
-    has_enable_password: bool
-
-
-class CredentialListResponse(BaseModel):
-    refs: list[CredentialMeta]
-
-
-class CredentialCreateRequest(BaseModel):
-    ref: str = Field(min_length=1)
-    username: str = Field(min_length=1)
-    # May be empty: some lab images (Arista vEOS admin) log in with none.
-    password: str = ""
-    enable_password: Optional[str] = None
-
-
-class CredentialUpdateRequest(BaseModel):
-    # All optional: omitted = leave alone. `enable_password = ""` clears it.
-    username: Optional[str] = None
-    password: Optional[str] = None
-    enable_password: Optional[str] = None
-    clear_enable_password: bool = False
-
-
 # ---- app -----------------------------------------------------------------
 
 
@@ -280,15 +173,23 @@ def _warm_netmiko() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _GNS3
-    threading.Thread(target=_warm_netmiko, daemon=True).start()
+    global _GNS3, _CHAT_CLIENT
+    # Delay warming slightly so netmiko's import doesn't contend for the GIL
+    # while Electron runs initial /healthz, /config, and /topology handshakes.
+    warm_timer = threading.Timer(0.8, _warm_netmiko)
+    warm_timer.daemon = True
+    warm_timer.start()
     yield
-    if _GNS3 is not None:
-        client, _GNS3 = _GNS3, None
-        try:
-            await client.aclose()
-        except Exception:
-            pass
+    warm_timer.cancel()
+    _EXECUTOR.close()
+    for client_attr in ("_GNS3", "_CHAT_CLIENT"):
+        client = globals()[client_attr]
+        if client is not None:
+            globals()[client_attr] = None
+            try:
+                await client.aclose()
+            except Exception:
+                pass
 
 
 app = FastAPI(title="OpenNetOps backend", lifespan=lifespan)
@@ -373,52 +274,33 @@ def _rewire_executor() -> None:
         _EXECUTOR.set_creds(_CREDS)
 
 
-def _store_write(fn) -> None:
-    """Run a credential-store write, turning a disk failure into an HTTP
-    error (the in-memory store is only changed once the write succeeded)."""
+async def _store_write(fn) -> None:
+    """Run a credential-store write off the event loop, turning a disk failure
+    into an HTTP error (the in-memory store changes only once the write succeeds)."""
     try:
-        fn()
+        await asyncio.to_thread(fn)
     except CredentialStoreError as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.get(
-    "/creds",
-    dependencies=[Depends(_auth)],
-    response_model=CredentialListResponse,
-)
+@app.get("/creds", dependencies=[Depends(_auth)], response_model=CredentialListResponse)
 async def list_creds() -> CredentialListResponse:
-    store = _require_creds()
-    return CredentialListResponse(refs=_cred_metas(store))
+    return CredentialListResponse(refs=_cred_metas(_require_creds()))
 
 
-@app.post(
-    "/creds",
-    dependencies=[Depends(_auth)],
-    response_model=CredentialListResponse,
-)
+@app.post("/creds", dependencies=[Depends(_auth)], response_model=CredentialListResponse)
 async def create_cred(req: CredentialCreateRequest) -> CredentialListResponse:
     store = _require_creds()
     if req.ref in store.list_refs():
         raise HTTPException(status_code=409, detail=f"credential ref already exists: {req.ref}")
-    _store_write(
-        lambda: store.put(
-            req.ref,
-            Credential(
-                username=req.username,
-                password=req.password,
-                enable_password=req.enable_password or None,
-            ),
-        )
+    cred = Credential(
+        username=req.username, password=req.password, enable_password=req.enable_password or None
     )
+    await _store_write(lambda: store.put(req.ref, cred))
     return CredentialListResponse(refs=_cred_metas(store))
 
 
-@app.put(
-    "/creds/{ref}",
-    dependencies=[Depends(_auth)],
-    response_model=CredentialListResponse,
-)
+@app.put("/creds/{ref}", dependencies=[Depends(_auth)], response_model=CredentialListResponse)
 async def update_cred(ref: str, req: CredentialUpdateRequest) -> CredentialListResponse:
     store = _require_creds()
     try:
@@ -431,29 +313,21 @@ async def update_cred(ref: str, req: CredentialUpdateRequest) -> CredentialListR
         new_enable = req.enable_password or None
     else:
         new_enable = existing.enable_password
-    _store_write(
-        lambda: store.put(
-            ref,
-            Credential(
-                username=req.username if req.username is not None else existing.username,
-                password=req.password if req.password is not None else existing.password,
-                enable_password=new_enable,
-            ),
-        )
+    cred = Credential(
+        username=req.username if req.username is not None else existing.username,
+        password=req.password if req.password is not None else existing.password,
+        enable_password=new_enable,
     )
+    await _store_write(lambda: store.put(ref, cred))
     return CredentialListResponse(refs=_cred_metas(store))
 
 
-@app.delete(
-    "/creds/{ref}",
-    dependencies=[Depends(_auth)],
-    response_model=CredentialListResponse,
-)
+@app.delete("/creds/{ref}", dependencies=[Depends(_auth)], response_model=CredentialListResponse)
 async def delete_cred(ref: str) -> CredentialListResponse:
     store = _require_creds()
     if ref not in store.list_refs():
         raise HTTPException(status_code=404, detail=f"unknown credential ref: {ref}")
-    _store_write(lambda: store.delete(ref))
+    await _store_write(lambda: store.delete(ref))
     return CredentialListResponse(refs=_cred_metas(store))
 
 
@@ -528,14 +402,14 @@ async def test_connection(req: TestConnectionRequest) -> TestConnectionResponse:
 # ---- GNS3 ----------------------------------------------------------------
 
 
-def _require_gns3() -> gns3_module.Gns3Client:
+def _require_gns3() -> Any:
     if _GNS3 is None:
         raise HTTPException(status_code=409, detail="not connected to a GNS3 server")
     return _GNS3
 
 
-@app.exception_handler(gns3_module.Gns3Error)
-async def _gns3_error(_request: Request, e: gns3_module.Gns3Error) -> JSONResponse:
+@app.exception_handler(Gns3Error)
+async def _gns3_error(_request: Request, e: Gns3Error) -> JSONResponse:
     """A failed GNS3 call is the server's fault, not the caller's: 502."""
     return JSONResponse(status_code=502, content={"detail": str(e)})
 
@@ -554,9 +428,7 @@ def _project_list(raw: list[dict[str, Any]]) -> list[Gns3Project]:
 
 def _status_list(nodes: list[dict[str, Any]]) -> list[Gns3NodeStatus]:
     return [
-        Gns3NodeStatus(
-            node_id=n.get("node_id", ""), name=n.get("name", ""), status=gns3_module.node_status(n)
-        )
+        Gns3NodeStatus(node_id=n.get("node_id", ""), name=n.get("name", ""), status=node_status(n))
         for n in nodes
     ]
 
@@ -564,14 +436,14 @@ def _status_list(nodes: list[dict[str, Any]]) -> list[Gns3NodeStatus]:
 @app.post("/gns3/connect", dependencies=[Depends(_auth)], response_model=Gns3ConnectResponse)
 async def gns3_connect(req: Gns3ConnectRequest) -> Gns3ConnectResponse:
     global _GNS3
-    url = gns3_module.Gns3Server.normalize_url(req.url)
-    server = gns3_module.Gns3Server(
+    gns3 = _gns3()
+    url = gns3.Gns3Server.normalize_url(req.url)
+    server = gns3.Gns3Server(
         url=url, username=(req.username or "").strip() or None, password=req.password
     )
-    client = gns3_module.Gns3Client(server)
+    client = gns3.Gns3Client(server)
     try:
-        version = await client.version()
-        projects = await client.projects()
+        version, projects = await asyncio.gather(client.version(), client.projects())
     except Exception:
         await client.aclose()
         raise
@@ -594,78 +466,68 @@ async def gns3_disconnect() -> dict[str, bool]:
 
 @app.get("/gns3/projects", dependencies=[Depends(_auth)], response_model=list[Gns3Project])
 async def gns3_projects() -> list[Gns3Project]:
-    client = _require_gns3()
-    return _project_list(await client.projects())
+    return _project_list(await _require_gns3().projects())
 
 
 @app.post("/gns3/import", dependencies=[Depends(_auth)])
 async def gns3_import(req: Gns3ImportRequest) -> dict[str, Any]:
     """Open a GNS3 project and return it as an `.onops` document."""
-    client = _require_gns3()
-    return await gns3_module.fetch_document(
-        client, req.project_id, vendor_overrides=req.vendor_overrides
+    return await _gns3().fetch_document(
+        _require_gns3(), req.project_id, vendor_overrides=req.vendor_overrides
     )
 
 
 @app.post("/gns3/projects/{project_id}/close", dependencies=[Depends(_auth)])
 async def gns3_close_project(project_id: str) -> dict[str, bool]:
     """Close a project on the server (stops its nodes)."""
-    client = _require_gns3()
-    await client.close_project(project_id)
+    await _require_gns3().close_project(project_id)
     return {"ok": True}
 
 
-@app.get(
-    "/gns3/projects/{project_id}/status",
-    dependencies=[Depends(_auth)],
-    response_model=list[Gns3NodeStatus],
-)
+@app.get("/gns3/projects/{project_id}/status", dependencies=[Depends(_auth)], response_model=list[Gns3NodeStatus])
 async def gns3_status(project_id: str) -> list[Gns3NodeStatus]:
-    client = _require_gns3()
-    return _status_list(await client.nodes(project_id))
+    return _status_list(await _require_gns3().nodes(project_id))
 
 
-@app.post(
-    "/gns3/nodes/action", dependencies=[Depends(_auth)], response_model=list[Gns3NodeStatus]
-)
+@app.post("/gns3/nodes/action", dependencies=[Depends(_auth)], response_model=list[Gns3NodeStatus])
 async def gns3_node_action(req: Gns3NodeActionRequest) -> list[Gns3NodeStatus]:
     client = _require_gns3()
     if req.node_ids is None:
-        # Every node in the project (GNS3 has project-wide start, stop
-        # and reload endpoints).
         await client.project_action(req.project_id, req.action)
     else:
-        for node_id in req.node_ids:
-            await client.node_action(req.project_id, node_id, req.action)
+        # Cap VM starts more tightly than stops/reloads to avoid disk/CPU storms on lab hosts.
+        sem = asyncio.Semaphore(2 if req.action == "start" else 5)
+        async def _act(nid: str) -> None:
+            async with sem:
+                await client.node_action(req.project_id, nid, req.action)
+        await asyncio.gather(*(_act(nid) for nid in req.node_ids))
     return _status_list(await client.nodes(req.project_id))
 
 
 @app.get("/gns3/templates", dependencies=[Depends(_auth)])
 async def gns3_templates() -> list[dict[str, Any]]:
     """Templates a node can be created from, with the OS each would get."""
-    client = _require_gns3()
-    raw = await client.templates()
-    out = [gns3_module.template_summary(t) for t in raw]
+    gns3 = _gns3()
+    raw = await _require_gns3().templates(force=True)
+    out = [gns3.template_summary(t) for t in raw]
     return sorted(out, key=lambda t: (t["builtin"], t["name"].lower()))
 
 
 @app.post("/gns3/nodes/create", dependencies=[Depends(_auth)])
 async def gns3_create_node(req: Gns3CreateNodeRequest) -> dict[str, Any]:
     """Create a node from a template and return it as an `.onops` node."""
+    gns3 = _gns3()
     client = _require_gns3()
     node = await client.create_node_from_template(req.project_id, req.template_id, req.x, req.y)
     warning = None
     if req.name and req.name != node.get("name"):
         try:
             node = await client.update_node(req.project_id, node["node_id"], {"name": req.name})
-        except gns3_module.Gns3Error as e:
-            # The node exists either way; keep GNS3's name and say why.
+        except Gns3Error as e:
             warning = f"created as {node.get('name')!r}; renaming failed: {e}"
     templates = await client.templates()
     template = next((t for t in templates if t.get("template_id") == req.template_id), None)
-    entry = gns3_module.node_entry(
-        node, template, client.server, req.project_id, req.vendor_overrides
-    )
+    entry = gns3.node_entry(node, template, client.server, req.project_id, req.vendor_overrides)
     return {"node": entry, "warning": warning}
 
 
@@ -705,65 +567,74 @@ async def gns3_delete_link(req: Gns3DeleteLinkRequest) -> dict[str, bool]:
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 
+def _get_chat_client() -> Any:
+    global _CHAT_CLIENT, _CHAT_ACTIVE
+    hx = _httpx()
+    if _CHAT_CLIENT is None or type(_CHAT_CLIENT) is not hx.AsyncClient:
+        _CHAT_CLIENT = hx.AsyncClient(timeout=hx.Timeout(300.0, connect=30.0))
+        _CHAT_ACTIVE = 0
+    return _CHAT_CLIENT
+
+
 @app.post("/v1/chat/completions", dependencies=[Depends(_auth)])
 async def chat_completions(request: Request) -> StreamingResponse:
-    """LLM proxy so the renderer never holds the provider API key.
-
-    The renderer's pi-ai client points its OpenAI baseURL at this route and
-    sends the sidecar bearer token as its apiKey (validated by `_auth`). We
-    strip that, inject the real OPENROUTER_API_KEY from our own environment,
-    and stream the upstream response straight back.
-    """
+    """LLM proxy so the renderer never holds the provider API key."""
+    global _CHAT_CLIENT, _CHAT_ACTIVE
     api_key = _OPENROUTER_KEY
     if not api_key:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="OpenRouter API key not set — add it in Models settings.",
-        )
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "OpenRouter API key not set — add it in Models settings.")
 
     body = await request.body()
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://opennetops.local",
-        "X-Title": "OpenNetOps",
-    }
-
-    client = httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0))
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "HTTP-Referer": "https://opennetops.local", "X-Title": "OpenNetOps"}
+    hx = _httpx()
+    client = _get_chat_client()
+    _CHAT_ACTIVE += 1
     try:
-        upstream_req = client.build_request(
-            "POST", OPENROUTER_CHAT_URL, content=body, headers=headers
-        )
-        upstream = await client.send(upstream_req, stream=True)
-    except httpx.HTTPError as exc:
-        await client.aclose()
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Could not reach OpenRouter — check your network connection.",
-        ) from exc
+        req = client.build_request("POST", OPENROUTER_CHAT_URL, content=body, headers=headers)
+        upstream = await client.send(req, stream=True)
+    except BaseException as exc:
+        if _CHAT_CLIENT is client:
+            _CHAT_ACTIVE = max(0, _CHAT_ACTIVE - 1)
+        if isinstance(exc, hx.HTTPError):
+            if _CHAT_CLIENT is client and _CHAT_ACTIVE == 0:
+                _CHAT_CLIENT = None
+                await client.aclose()
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not reach OpenRouter — check your network connection.") from exc
+        raise
 
     async def relay():
+        global _CHAT_ACTIVE
         try:
             async for chunk in upstream.aiter_bytes():
                 yield chunk
         finally:
             await upstream.aclose()
-            await client.aclose()
+            if _CHAT_CLIENT is client:
+                _CHAT_ACTIVE = max(0, _CHAT_ACTIVE - 1)
 
-    return StreamingResponse(
-        relay(),
-        status_code=upstream.status_code,
-        media_type=upstream.headers.get("content-type", "application/json"),
-    )
+    return StreamingResponse(relay(), status_code=upstream.status_code, media_type=upstream.headers.get("content-type", "application/json"))
 
 
 @app.post("/execute", dependencies=[Depends(_auth)], response_model=ExecuteResponse)
 async def execute(req: ExecuteRequest) -> ExecuteResponse:
+    results = await _require_executor().execute([b.model_dump() for b in req.batches])
+    return ExecuteResponse(batches=[BatchResultPayload.model_validate(r) for r in results])
+
+
+@app.post("/execute/stream", dependencies=[Depends(_auth)])
+async def execute_stream(req: ExecuteRequest) -> StreamingResponse:
+    """Run all batches concurrently over a single HTTP stream, emitting one
+    NDJSON line `{"index": i, "batch": ...}` as each batch finishes."""
     executor = _require_executor()
-    results = await executor.execute([b.model_dump() for b in req.batches])
-    return ExecuteResponse(
-        batches=[BatchResultPayload.model_validate(dataclasses.asdict(r)) for r in results]
-    )
+    payloads = [b.model_dump() for b in req.batches]
+
+    async def events():
+        async for idx, result in executor.execute_stream(payloads):
+            line = json.dumps({"index": idx, "batch": BatchResultPayload.model_validate(result).model_dump()})
+            yield (line + "\n").encode("utf-8")
+        yield b'{"done":true}\n'
+
+    return StreamingResponse(events(), media_type="application/x-ndjson")
 
 
 # ---- launcher ------------------------------------------------------------
@@ -797,7 +668,7 @@ def run() -> None:
     sys.stdout.write(json.dumps(announce) + "\n")
     sys.stdout.flush()
 
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
+    __getattr__("uvicorn").run(app, host="127.0.0.1", port=port, log_level="info")
 
 
 if __name__ == "__main__":

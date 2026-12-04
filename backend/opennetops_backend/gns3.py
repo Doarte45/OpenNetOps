@@ -13,8 +13,10 @@ the node/link edits the canvas pushes for a GNS3-linked topology.
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import re
+import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any, Optional
@@ -22,12 +24,11 @@ from urllib.parse import quote, urlparse
 
 import httpx
 
-from .gns3_nodes import UNMANAGED_NODE_TYPES, detect_vendor, kind_for, node_status
+from . import gns3_nodes as _gn
+from .gns3_nodes import Gns3Error, detect_vendor, kind_for, node_status
 
 DEFAULT_TIMEOUT = httpx.Timeout(15.0, connect=5.0)
-
-class Gns3Error(Exception):
-    """A GNS3 request failed in a way worth showing to the user verbatim."""
+_TEMPLATES_TTL = 30.0
 
 
 @dataclass(frozen=True)
@@ -93,17 +94,12 @@ class Gns3Client:
         self, server: Gns3Server, transport: Optional[httpx.AsyncBaseTransport] = None
     ) -> None:
         self.server = server
-        auth = (
-            httpx.BasicAuth(server.username, server.password or "")
-            if server.username
-            else None
-        )
+        auth = httpx.BasicAuth(server.username, server.password or "") if server.username else None
         self._client = httpx.AsyncClient(
-            base_url=f"{server.url}/v2",
-            auth=auth,
-            timeout=DEFAULT_TIMEOUT,
-            transport=transport,
+            base_url=f"{server.url}/v2", auth=auth, timeout=DEFAULT_TIMEOUT, transport=transport
         )
+        self._templates_cache: Optional[list[dict[str, Any]]] = None
+        self._templates_at: float = 0.0
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -157,8 +153,12 @@ class Gns3Client:
     async def drawings(self, project_id: str) -> list[dict[str, Any]]:
         return await self._request("GET", f"/projects/{_seg(project_id)}/drawings")
 
-    async def templates(self) -> list[dict[str, Any]]:
-        return await self._request("GET", "/templates")
+    async def templates(self, *, force: bool = False) -> list[dict[str, Any]]:
+        if not force and self._templates_cache is not None and time.monotonic() - self._templates_at < _TEMPLATES_TTL:
+            return self._templates_cache
+        self._templates_cache = await self._request("GET", "/templates")
+        self._templates_at = time.monotonic()
+        return self._templates_cache
 
     async def node_action(self, project_id: str, node_id: str, action: str) -> Any:
         if action not in ("start", "stop", "reload"):
@@ -232,14 +232,21 @@ def _format_port_name(fmt: str, index: int, segment_size: int = 0) -> str:
         return f"eth{index}"
 
 
-def _interface_name(node: Optional[dict[str, Any]], end: dict[str, Any]) -> Optional[str]:
+def _interface_name(
+    node: Optional[dict[str, Any]],
+    end: dict[str, Any],
+    port_index: Optional[dict[tuple[int, int], str]] = None,
+) -> Optional[str]:
     adapter = end.get("adapter_number", 0) or 0
     port = end.get("port_number", 0) or 0
-    if node:
+    if port_index is not None:
+        hit = port_index.get((adapter, port))
+        if hit:
+            return hit
+    elif node:
         for p in node.get("ports") or []:
-            if p.get("adapter_number") == adapter and p.get("port_number") == port:
-                if p.get("name"):
-                    return p["name"]
+            if p.get("adapter_number") == adapter and p.get("port_number") == port and p.get("name"):
+                return p["name"]
     label = (end.get("label") or {}).get("text")
     if isinstance(label, str) and label.strip():
         return label.strip()
@@ -333,19 +340,15 @@ def _drawing_to_node(d: dict[str, Any]) -> Optional[dict[str, Any]]:
 def _ports(node: dict[str, Any]) -> list[dict[str, Any]]:
     """Every port the node has, in GNS3's order — the hard limit on how many
     links it can take (adapter counts can only change while it's stopped)."""
-    out = []
-    for p in node.get("ports") or []:
-        name = p.get("name") or p.get("short_name")
-        if not name:
-            continue
-        out.append(
-            {
-                "name": name,
-                "adapter_number": p.get("adapter_number", 0) or 0,
-                "port_number": p.get("port_number", 0) or 0,
-            }
-        )
-    return out
+    return [
+        {
+            "name": name,
+            "adapter_number": p.get("adapter_number", 0) or 0,
+            "port_number": p.get("port_number", 0) or 0,
+        }
+        for p in (node.get("ports") or [])
+        if (name := p.get("name") or p.get("short_name"))
+    ]
 
 
 def node_entry(
@@ -381,7 +384,7 @@ def node_entry(
         },
     }
     has_console = n.get("console_type") == "telnet" and n.get("console")
-    if node_type not in UNMANAGED_NODE_TYPES and has_console:
+    if node_type not in _gn.UNMANAGED_NODE_TYPES and has_console:
         entry["netops"] = {
             "vendor": vendor or "",
             "mgmt_ip": "",
@@ -442,24 +445,29 @@ def build_document(
         template = template_by_id.get(n.get("template_id"))
         out_nodes.append(node_entry(n, template, server, project_id, vendor_overrides))
 
+    port_indices = {
+        nid: {
+            (p.get("adapter_number"), p.get("port_number")): p["name"]
+            for p in (n.get("ports") or []) if p.get("name")
+        }
+        for nid, n in node_by_id.items()
+    }
     out_links: list[dict[str, Any]] = []
     for link in links:
         ends = link.get("nodes") or []
         if len(ends) != 2:
             continue
         a, b = ends
-        if a.get("node_id") not in node_by_id or b.get("node_id") not in node_by_id:
+        aid, bid = a.get("node_id"), b.get("node_id")
+        if aid not in node_by_id or bid not in node_by_id:
             continue
         entry = {
-            "link_id": link.get("link_id"),
-            "gns3_link_id": link.get("link_id"),
-            "source": a["node_id"],
-            "target": b["node_id"],
-            "source_port": a.get("port_number"),
-            "target_port": b.get("port_number"),
+            "link_id": link.get("link_id"), "gns3_link_id": link.get("link_id"),
+            "source": aid, "target": bid,
+            "source_port": a.get("port_number"), "target_port": b.get("port_number"),
         }
-        s_if = _interface_name(node_by_id.get(a["node_id"]), a)
-        t_if = _interface_name(node_by_id.get(b["node_id"]), b)
+        s_if = _interface_name(node_by_id.get(aid), a, port_indices.get(aid))
+        t_if = _interface_name(node_by_id.get(bid), b, port_indices.get(bid))
         if s_if:
             entry["source_interface"] = s_if
         if t_if:
@@ -469,11 +477,7 @@ def build_document(
     return {
         "name": project.get("name") or "GNS3 project",
         "version": "0.2.0",
-        "gns3": {
-            "server_url": server.url,
-            "project_id": project_id,
-            "project_name": project.get("name"),
-        },
+        "gns3": {"server_url": server.url, "project_id": project_id, "project_name": project.get("name")},
         "topology": {"nodes": out_nodes, "links": out_links},
     }
 
@@ -489,14 +493,8 @@ async def fetch_document(
     Opening matters: closed projects report neither port names nor run
     state, and nodes can't be started or reached until the project is open.
     """
-    if open_project:
-        project = await client.open_project(project_id)
-    else:
-        project = await client.project(project_id)
-    nodes = await client.nodes(project_id)
-    links = await client.links(project_id)
-    drawings = await client.drawings(project_id)
-    templates = await client.templates()
-    return build_document(
-        project, nodes, links, drawings, templates, client.server, vendor_overrides
+    project = await (client.open_project(project_id) if open_project else client.project(project_id))
+    nodes, links, drawings, templates = await asyncio.gather(
+        client.nodes(project_id), client.links(project_id), client.drawings(project_id), client.templates()
     )
+    return build_document(project, nodes, links, drawings, templates, client.server, vendor_overrides)

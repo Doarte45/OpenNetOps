@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { focusNodes } from "../editor/canvasBridge";
 import { useTopology } from "../editor/topologyStore";
 import { useCanvasHighlight } from "../editor/canvasHighlight";
@@ -6,11 +6,17 @@ import { describeEntity, resolveEntity, type EntityRef } from "./entityRefs";
 
 /** A chip for a device, link, interface or IP mentioned in the chat. Hovering
  *  highlights it on the canvas; clicking selects it — which opens it in the
- *  Inspector — pans to it only if it's off-screen, and pulses it. Resolved
- *  live, so a renamed or deleted target shows as faded. */
-export function EntityLink({ entity, children }: { entity: EntityRef; children?: ReactNode }) {
-  const nodes = useTopology((s) => s.nodes);
-  const links = useTopology((s) => s.links);
+ *  Inspector — pans to it only if it's off-screen, and pulses it. Subscribes
+ *  to `structureVersion` (not `nodes`/`links`) so 60fps canvas drags never
+ *  re-render transcript chips. */
+export const EntityLink = memo(function EntityLink({
+  entity,
+  children,
+}: {
+  entity: EntityRef;
+  children?: ReactNode;
+}) {
+  const structureVersion = useTopology((s) => s.structureVersion);
   const setSelection = useTopology((s) => s.setSelection);
   const setHovered = useCanvasHighlight((s) => s.setHovered);
   const pulseNodes = useCanvasHighlight((s) => s.pulseNodes);
@@ -20,7 +26,11 @@ export function EntityLink({ entity, children }: { entity: EntityRef; children?:
   useEffect(() => () => {
     if (hovering.current) setHovered([]);
   }, [setHovered]);
-  const target = useMemo(() => resolveEntity(entity, nodes, links), [entity, nodes, links]);
+  const target = useMemo(() => {
+    void structureVersion;
+    const { nodes, links } = useTopology.getState();
+    return resolveEntity(entity, nodes, links);
+  }, [entity, structureVersion]);
   const label = describeEntity(entity);
 
   return (
@@ -48,4 +58,4 @@ export function EntityLink({ entity, children }: { entity: EntityRef; children?:
       {children ?? label}
     </button>
   );
-}
+});

@@ -1,6 +1,6 @@
 // One Terminal session's screen: an xterm.js terminal wired to a session.
 // Stays mounted while its tab is hidden so the session keeps its scrollback.
-import { useEffect, useRef } from "react";
+import { memo, useEffect, useRef } from "react";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -50,7 +50,7 @@ const THEMES: Record<Theme, ITheme> = {
   },
 };
 
-export function TerminalView({ session, visible, onEnded }: Props) {
+export const TerminalView = memo(function TerminalView({ session, visible, onEnded }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -81,11 +81,18 @@ export function TerminalView({ session, visible, onEnded }: Props) {
     if (el.offsetParent !== null) fit.fit();
     session.resize?.(term.cols, term.rows);
     session.start({ write: (t) => term.write(t), ended: () => onEndedRef.current() });
+    let fitTimer: ReturnType<typeof setTimeout> | null = null;
     const resize = new ResizeObserver(() => {
-      if (el.offsetParent !== null) fit.fit();
+      if (el.offsetParent === null) return;
+      if (fitTimer !== null) clearTimeout(fitTimer);
+      fitTimer = setTimeout(() => {
+        fitTimer = null;
+        if (el.offsetParent !== null) fit.fit();
+      }, 40);
     });
     resize.observe(el);
     return () => {
+      if (fitTimer !== null) clearTimeout(fitTimer);
       resize.disconnect();
       data.dispose();
       sized.dispose();
@@ -112,4 +119,4 @@ export function TerminalView({ session, visible, onEnded }: Props) {
       <div ref={hostRef} className="terminal-host" />
     </div>
   );
-}
+});

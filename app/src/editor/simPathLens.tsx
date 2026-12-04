@@ -82,9 +82,15 @@ function fingerprint(nodes: OnopsNode[], links: OnopsLink[]): string {
 export function SimPathOverlay() {
   const path = useSimPath((s) => s.path);
   const clear = useSimPath((s) => s.clear);
-  const nodes = useTopology((s) => s.nodes);
-  const links = useTopology((s) => s.links);
-  const fp = useMemo(() => fingerprint(nodes, links), [nodes, links]);
+  // Only react to structural topology changes (not 60fps x/y node drags),
+  // and skip JSON.stringify fingerprinting altogether when no path is shown.
+  const structureVersion = useTopology((s) => s.structureVersion);
+  const fp = useMemo(() => {
+    void structureVersion;
+    if (!path) return "";
+    const { nodes, links } = useTopology.getState();
+    return fingerprint(nodes, links);
+  }, [path, structureVersion]);
   const shown = useRef<{ path: SimPath | null; fp: string }>({ path: null, fp: "" });
 
   useEffect(() => {

@@ -1,4 +1,16 @@
-import { contentText, type AssistantMessage, type Message, type Usage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Message, Usage } from "@earendil-works/pi-ai";
+
+function contentText(
+  content: string | readonly { type: string; text?: string }[],
+  separator = "\n",
+): string {
+  if (typeof content === "string") return content;
+  const parts: string[] = [];
+  for (const block of content) {
+    if (block.type === "text" && block.text !== undefined) parts.push(block.text);
+  }
+  return parts.join(separator);
+}
 
 /*
  * Token estimates and transcript serialization for compaction.

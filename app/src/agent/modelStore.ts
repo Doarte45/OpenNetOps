@@ -22,6 +22,8 @@ interface ModelState {
   /** OpenRouter's tool-capable models; empty until loaded (or if OpenRouter
    *  has never been reachable). */
   catalog: CatalogModel[];
+  /** O(1) lookup index for `useCatalogInfo`. */
+  catalogById: Record<string, CatalogModel>;
   /** Epoch ms of the catalog's last successful fetch; 0 if never. */
   catalogFetchedAt: number;
   catalogLoading: boolean;
@@ -42,6 +44,7 @@ export const useModels = create<ModelState>((set, get) => ({
   hasApiKey: false,
   hydrated: false,
   catalog: [],
+  catalogById: {},
   catalogFetchedAt: 0,
   catalogLoading: false,
 
@@ -72,7 +75,9 @@ export const useModels = create<ModelState>((set, get) => ({
     set({ catalogLoading: true });
     try {
       const snapshot = await window.api.models.catalog(force);
-      set({ catalog: snapshot.models, catalogFetchedAt: snapshot.fetchedAt });
+      const catalogById: Record<string, CatalogModel> = {};
+      for (const m of snapshot.models) catalogById[m.id] = m;
+      set({ catalog: snapshot.models, catalogById, catalogFetchedAt: snapshot.fetchedAt });
     } catch (e) {
       console.warn("[models] loadCatalog failed:", e);
     } finally {
@@ -121,5 +126,5 @@ export const useModels = create<ModelState>((set, get) => ({
 /** Catalog entry for `id`, or null if the catalog isn't loaded / lacks it.
  *  Returns the stored object, so it's a stable zustand selector result. */
 export function useCatalogInfo(id: string): CatalogModel | null {
-  return useModels((s) => s.catalog.find((m) => m.id === id) ?? null);
+  return useModels((s) => s.catalogById[id] ?? null);
 }

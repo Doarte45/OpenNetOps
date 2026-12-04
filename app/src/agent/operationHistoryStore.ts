@@ -62,7 +62,15 @@ export const useOperationHistory = create<OperationHistoryState>((set, get) => (
   async clearForPath(path) {
     const doomed = get().records.filter((r) => r.topologyPath === path);
     set((s) => ({ records: s.records.filter((r) => r.topologyPath !== path) }));
-    if (path === null) return; // ephemeral records never hit disk
+    if (path === null || doomed.length === 0) return; // ephemeral records never hit disk
+    if (window.api.operations.removeMany) {
+      try {
+        await window.api.operations.removeMany(doomed.map((r) => r.id));
+      } catch (e) {
+        console.warn("[operations] clearForPath removeMany failed:", e);
+      }
+      return;
+    }
     for (const r of doomed) {
       try {
         await window.api.operations.remove(r.id);
@@ -82,6 +90,15 @@ export const useOperationHistory = create<OperationHistoryState>((set, get) => (
         return next;
       }),
     }));
+    if (rebound.length === 0) return;
+    if (window.api.operations.saveMany) {
+      try {
+        await window.api.operations.saveMany(rebound);
+      } catch (e) {
+        console.warn("[operations] rebindEphemeralToPath saveMany failed:", e);
+      }
+      return;
+    }
     for (const r of rebound) {
       try {
         await window.api.operations.save(r);

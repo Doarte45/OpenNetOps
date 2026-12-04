@@ -99,6 +99,10 @@ class TelnetLine:
         except OSError as e:
             raise Unreachable(f"couldn't reach the console at {host}:{port}: {e}") from e
         self._sock.settimeout(None)
+        try:
+            self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
         self._filter = TelnetFilter()
 
     def read(self) -> bytes:
@@ -138,6 +142,8 @@ class TelnetFilter:
         self._verb: Optional[int] = None
 
     def feed(self, raw: bytes) -> tuple[bytes, bytes]:
+        if self._state == "data" and IAC not in raw:
+            return raw, b""
         data, reply = bytearray(), bytearray()
         for b in raw:
             if self._state == "data":

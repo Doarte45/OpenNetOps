@@ -58,7 +58,7 @@ def run_line(
     """Answer one typed line: (output, next prompt, next state, the new
     running configuration if this line committed one, session closed)."""
     st: State = {
-        "host": state.get("host") or world.network().states[device].hostname,
+        "host": state.get("host") or world.tree(device).value(("system", "host-name")) or "vyos",
         "config": bool(state.get("config")),
         "pending": list(state.get("pending") or []),
     }

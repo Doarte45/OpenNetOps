@@ -30,6 +30,8 @@ export interface Gns3State {
   act(action: Gns3NodeAction, nodeIds?: string[]): Promise<void>;
 }
 
+let refreshInFlightProject: string | null = null;
+
 export const useGns3 = create<Gns3State>((set, get) => ({
   client: null,
   link: null,
@@ -47,27 +49,39 @@ export const useGns3 = create<Gns3State>((set, get) => ({
   applyStatus(nodes) {
     const status: Record<string, string | null> = {};
     for (const n of nodes) status[n.node_id] = n.status;
-    // Keep the same object when nothing changed so polling doesn't
-    // re-render the canvas or rebuild the agent's topology view.
+    // Keep the same object (and skip set() completely) when nothing changed so
+    // 5s background polling never wakes Zustand subscribers unnecessarily.
     const prev = get().status;
     const same =
       Object.keys(prev).length === nodes.length &&
       nodes.every((n) => prev[n.node_id] === n.status);
-    set(same ? { error: null } : { status, error: null });
+    if (same) {
+      if (get().error !== null) set({ error: null });
+    } else {
+      set({ status, error: null });
+    }
   },
 
   async refresh() {
     const { client, link, live } = get();
     if (!client || !link || !live) return;
+    const projectId = link.project_id;
+    if (refreshInFlightProject === projectId) return;
+    refreshInFlightProject = projectId;
     try {
-      get().applyStatus(await client.gns3Status(link.project_id));
+      const nodes = await client.gns3Status(projectId);
+      if (get().link?.project_id !== projectId) return;
+      get().applyStatus(nodes);
     } catch (e) {
+      if (get().link?.project_id !== projectId) return;
       if (e instanceof SidecarError && e.status === 409) {
         // Sidecar lost the connection (e.g. it restarted).
         set({ connectedUrl: null, live: false });
       } else {
         set({ error: e instanceof SidecarError ? e.detail : String(e) });
       }
+    } finally {
+      if (refreshInFlightProject === projectId) refreshInFlightProject = null;
     }
   },
 
@@ -148,7 +162,10 @@ export function useGns3Sync(sidecar: SidecarClient | null, link: Gns3Link | null
   useEffect(() => {
     if (!sidecar || !link || connectedUrl !== link.server_url) return;
     void useGns3.getState().refresh();
-    const t = setInterval(() => void useGns3.getState().refresh(), POLL_MS);
+    const t = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      void useGns3.getState().refresh();
+    }, POLL_MS);
     return () => clearInterval(t);
   }, [sidecar, link, connectedUrl]);
 }

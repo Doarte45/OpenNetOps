@@ -227,12 +227,12 @@ def _ping(world: "World", device: str, cfg: VpcsConfig, dst: IPv4Address, count:
     if fwd.outcome == "host_unreachable" and fwd.at == device:
         return f"\nhost ({hop}) not reachable"
     lines = [""]
+    ttl = _reply_ttl(net, fwd.at, device, src) if fwd.outcome in ("reached", "no_route") else None
+    reporter = net.source_address(fwd.at, src) if fwd.outcome == "no_route" and ttl is not None else None
     for n in range(1, count + 1):
-        ttl = _reply_ttl(net, fwd.at, device, src) if fwd.outcome in ("reached", "no_route") else None
         if fwd.outcome == "reached" and ttl is not None:
             lines.append(f"84 bytes from {dst} icmp_seq={n} ttl={ttl} time={_rtt(2 * len(fwd.hops), n)} ms")
         elif fwd.outcome == "no_route" and ttl is not None:
-            reporter = net.source_address(fwd.at, src)
             lines.append(f"*{reporter} icmp_seq={n} ttl={ttl} time={_rtt(2 * len(fwd.hops), n)} ms "
                          "(ICMP type:3, code:0, Destination network unreachable)")
         else:

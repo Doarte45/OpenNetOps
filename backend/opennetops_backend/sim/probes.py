@@ -67,27 +67,29 @@ def ping(
     lines = [head]
     received = errors = 0
     rtts: list[float] = []
-    marker: Optional[str] = None
-    for seq in range(1, count + 1):
-        if fwd.outcome == "reached" and src_addr is not None:
-            back = _back(net, fwd.at, src, src_addr)
-            if back is not None:
-                hops = len(fwd.hops) + len(back.hops)
-                rtt = _rtt(hops, seq)
-                rtts.append(rtt)
-                ttl = 64 - max(len(back.hops) - 1, 0)
-                lines.append(f"{size + 8} bytes from {dst}: icmp_seq={seq} ttl={ttl} time={rtt} ms")
-                received += 1
-            continue
-        if fwd.outcome in ("no_route", "host_unreachable") and src_addr is not None:
-            # The Device that gave up reports it, if its message can get back.
-            reporter = net.source_address(fwd.at, src_addr) if fwd.at != src else src_addr
-            if reporter is not None and (fwd.at == src or _back(net, fwd.at, src, src_addr)):
-                kind = "Net" if fwd.outcome == "no_route" else "Host"
-                lines.append(f"From {reporter} icmp_seq={seq} Destination {kind} Unreachable")
-                errors += 1
-        if fwd.outcome == "left_simulation":
-            marker = LEFT_SIMULATION.format(fwd.outside)
+    marker: Optional[str] = LEFT_SIMULATION.format(fwd.outside) if fwd.outcome == "left_simulation" else None
+    # Network is static across all echo sequences — compute return path once.
+    back = _back(net, fwd.at, src, src_addr) if fwd.outcome == "reached" and src_addr is not None else None
+    unreach_reporter: Optional[IPv4Address] = None
+    unreach_kind = ""
+    if fwd.outcome in ("no_route", "host_unreachable") and src_addr is not None:
+        rep = net.source_address(fwd.at, src_addr) if fwd.at != src else src_addr
+        if rep is not None and (fwd.at == src or _back(net, fwd.at, src, src_addr)):
+            unreach_reporter = rep
+            unreach_kind = "Net" if fwd.outcome == "no_route" else "Host"
+
+    if back is not None:
+        hops = len(fwd.hops) + len(back.hops)
+        ttl = 64 - max(len(back.hops) - 1, 0)
+        for seq in range(1, count + 1):
+            rtt = _rtt(hops, seq)
+            rtts.append(rtt)
+            lines.append(f"{size + 8} bytes from {dst}: icmp_seq={seq} ttl={ttl} time={rtt} ms")
+        received = count
+    elif unreach_reporter is not None:
+        for seq in range(1, count + 1):
+            lines.append(f"From {unreach_reporter} icmp_seq={seq} Destination {unreach_kind} Unreachable")
+        errors = count
     lines.append("")
     lines.append(f"--- {dst} ping statistics ---")
     loss = round(100 * (count - received) / count)

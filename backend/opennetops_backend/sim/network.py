@@ -35,6 +35,9 @@ def _rank(r: Route) -> tuple[int, int]:
 class OspfView:
     routers: dict[str, OspfRouter]
     routes: dict[str, list["ospf_routes.OspfRoute"]]
+    spf: dict[tuple[str, str], tuple[dict[str, int], dict[str, set[tuple[str, Optional[IPv4Address]]]]]] = field(
+        default_factory=dict
+    )
 
 
 @dataclass
@@ -50,6 +53,10 @@ class Network:
     _segment: dict[Port, int] = field(default_factory=dict, init=False)
     _members: dict[int, list[Port]] = field(default_factory=dict, init=False)
     _rib: dict[str, list[Route]] = field(default_factory=dict, init=False)
+    _selected_rib: dict[str, list[Route]] = field(default_factory=dict, init=False)
+    _local_addrs: dict[str, frozenset[IPv4Address]] = field(default_factory=dict, init=False)
+    _peers_cache: dict[Port, list[Port]] = field(default_factory=dict, init=False)
+    _trace_cache: dict[tuple[str, IPv4Address], "Trace"] = field(default_factory=dict, init=False)
     _ospf: Optional["OspfView"] = field(default=None, init=False)
 
     def __post_init__(self) -> None:
@@ -86,7 +93,8 @@ class Network:
         """Every OSPF router's neighbours and routes, computed once."""
         if self._ospf is None:
             routers = build_routers(self)
-            self._ospf = OspfView(routers, ospf_routes.compute(self, routers))
+            routes, spf = ospf_routes.compute_with_spf(self, routers)
+            self._ospf = OspfView(routers, routes, spf)
         return self._ospf
 
     def linked(self, device: str, iface: str) -> bool:
@@ -97,19 +105,31 @@ class Network:
 
     def peers(self, device: str, iface: str) -> list[Port]:
         """The other ports on this interface's segment."""
-        seg = self._segment.get((device, iface))
+        key = (device, iface)
+        cached = self._peers_cache.get(key)
+        if cached is not None:
+            return cached
+        seg = self._segment.get(key)
         if seg is None:
-            return []
-        return [p for p in self._members[seg] if p != (device, iface) and p[0] not in self.bridges]
+            out: list[Port] = []
+        else:
+            out = [p for p in self._members[seg] if p != key and p[0] not in self.bridges]
+        self._peers_cache[key] = out
+        return out
 
-    def local_addresses(self, device: str) -> list[IPv4Address]:
+    def local_addresses(self, device: str) -> frozenset[IPv4Address]:
+        cached = self._local_addrs.get(device)
+        if cached is not None:
+            return cached
         state = self.states[device]
-        return [
+        addrs = frozenset(
             a.ip
             for i in state.interfaces.values()
             if self.oper_up(device, i)
             for a in i.addresses
-        ]
+        )
+        self._local_addrs[device] = addrs
+        return addrs
 
     # ---- routing --------------------------------------------------------
 
@@ -213,7 +233,17 @@ class Network:
 
     def lookup(self, device: str, dst: IPv4Address) -> Optional[Route]:
         """Longest-prefix match over the selected routes."""
-        return self._lpm([r for r in self.routes(device) if r.selected], dst)
+        sel = self._selected_rib.get(device)
+        if sel is None:
+            sel = sorted(
+                (r for r in self.routes(device) if r.selected),
+                key=lambda r: (-r.prefix.prefixlen, r.distance),
+            )
+            self._selected_rib[device] = sel
+        for r in sel:
+            if dst in r.prefix:
+                return r
+        return None
 
     @staticmethod
     def forwarding(route: Route) -> tuple[Optional[IPv4Address], Optional[str]]:
@@ -240,6 +270,15 @@ class Network:
 
     def trace(self, src: str, dst: IPv4Address) -> "Trace":
         """Follow `dst` from `src` through the routing tables."""
+        key = (src, dst)
+        cached = self._trace_cache.get(key)
+        if cached is not None:
+            return cached
+        res = self._trace_uncached(src, dst)
+        self._trace_cache[key] = res
+        return res
+
+    def _trace_uncached(self, src: str, dst: IPv4Address) -> "Trace":
         hops: list[Hop] = []
         cur = src
         for _ in range(MAX_HOPS):

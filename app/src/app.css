@@ -511,7 +511,7 @@ body, html, #root {
   pointer-events: auto;
 }
 .shape-node.selected {
-  filter: drop-shadow(0 0 0 var(--accent));
+  outline: none;
 }
 .shape-node.selected svg :is(rect, ellipse) {
   stroke: var(--accent) !important;
@@ -1924,8 +1924,7 @@ body { font-size: 13px; -webkit-font-smoothing: antialiased; letter-spacing: 0.0
   z-index: 6;
   display: flex;
   align-items: center;
-  background: var(--float-bg);
-  backdrop-filter: blur(10px);
+  background: var(--float-bg-solid);
   border: 1px solid var(--border-2);
   box-shadow: var(--shadow-float);
   user-select: none;
@@ -2913,7 +2912,6 @@ details[open] > summary .tool-chevron { transform: rotate(180deg); }
   max-height: calc(100% - 24px);
   overflow-y: auto;
   background: var(--float-bg-solid);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--border-2);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);

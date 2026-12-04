@@ -24,6 +24,7 @@
  */
 
 import { create } from "zustand";
+import { runPool } from "../lib/asyncPool";
 import {
   parseDocument,
   setGns3BaselineProvider,
@@ -381,35 +382,37 @@ async function reconcileOnce(): Promise<void> {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const linkById = new Map(links.map((l) => [l.id, l]));
 
-  // 1. Links removed or rewired on the canvas.
-  for (const [cid, sl] of [...shadowLinks]) {
+  // 1. Links removed or rewired on the canvas (concurrent, bounded).
+  const linksToDelete = [...shadowLinks].filter(([cid, sl]) => {
     const l = linkById.get(cid);
-    if (l && linkSig(l) === sl.sig) continue;
+    return (!l || linkSig(l) !== sl.sig) && attempt(`link-del:${cid}`, sl.gns3Id);
+  });
+  await runPool(linksToDelete, 5, async ([cid, sl]) => {
+    if (stale()) return;
     const key = `link-del:${cid}`;
-    if (!attempt(key, sl.gns3Id)) continue;
     try {
       await client.gns3DeleteLink(projectId, sl.gns3Id);
       if (stale()) return;
       failures.delete(key);
       shadowLinks.delete(cid);
-      if (l) useTopology.getState().patchLink(cid, { gns3_link_id: undefined });
+      if (linkById.get(cid)) useTopology.getState().patchLink(cid, { gns3_link_id: undefined });
     } catch (e) {
       if (stale()) return;
-      if (e instanceof SidecarError && /\(404\)/.test(e.detail)) {
-        shadowLinks.delete(cid);
-        continue;
-      }
+      if (e instanceof SidecarError && /\(404\)/.test(e.detail)) { shadowLinks.delete(cid); return; }
       failures.set(key, sl.gns3Id);
       report(`Couldn't remove a link in GNS3: ${errText(e)}`);
     }
-  }
+  });
+  if (stale()) return;
 
   // 2. Nodes removed from the canvas (GNS3 drops their links itself).
-  for (const [cid, sn] of [...shadowNodes]) {
+  const nodesToDelete = [...shadowNodes].filter(([cid, sn]) => {
     const n = nodeById.get(cid);
-    if (n && isGns3Managed(n)) continue;
+    return (!n || !isGns3Managed(n)) && attempt(`node-del:${cid}`, sn.gns3Id);
+  });
+  await runPool(nodesToDelete, 5, async ([cid, sn]) => {
+    if (stale()) return;
     const key = `node-del:${cid}`;
-    if (!attempt(key, sn.gns3Id)) continue;
     try {
       await client.gns3DeleteNode(projectId, sn.gns3Id);
       if (stale()) return;
@@ -418,7 +421,7 @@ async function reconcileOnce(): Promise<void> {
       if (!(e instanceof SidecarError && /\(404\)/.test(e.detail))) {
         failures.set(key, sn.gns3Id);
         report(`Couldn't delete ${sn.name} in GNS3: ${errText(e)}`);
-        continue;
+        return;
       }
     }
     failures.delete(key);
@@ -426,67 +429,50 @@ async function reconcileOnce(): Promise<void> {
     for (const [lid, sl] of [...shadowLinks]) {
       if (sl.a === cid || sl.b === cid) shadowLinks.delete(lid);
     }
-  }
+  });
+  if (stale()) return;
 
   // 3. New nodes (added, pasted, or brought back by undo).
   const overrides = vendorOverrides(loadTemplateDefaults());
+  const nodesToCreate: { n: OnopsNode; templateId: string; pos: { x: number; y: number }; key: string; sig: string }[] = [];
   for (const n of nodes) {
     if (!isGns3Managed(n) || shadowNodes.has(n.id)) continue;
     const key = `node-new:${n.id}`;
     const templateId = n.gns3?.template_id;
     if (!templateId) {
-      if (attempt(key, "no-template")) {
-        failures.set(key, "no-template");
-        report(`${n.name} can't be recreated in GNS3: its template is unknown.`);
-      }
+      if (attempt(key, "no-template")) { failures.set(key, "no-template"); report(`${n.name} can't be recreated in GNS3: its template is unknown.`); }
       continue;
     }
     const pos = gns3Position(n);
     const sig = `${templateId}|${n.name}`;
-    if (!attempt(key, sig)) continue;
+    if (attempt(key, sig)) nodesToCreate.push({ n, templateId, pos, key, sig });
+  }
+  await runPool(nodesToCreate, 1, async ({ n, templateId, pos, key, sig }) => {
+    if (stale()) return;
     try {
-      const res = await client.gns3CreateNode({
-        project_id: projectId,
-        template_id: templateId,
-        x: pos.x,
-        y: pos.y,
-        name: n.name,
-        vendor_overrides: overrides,
-      });
-      // The node now exists in the old project; the next sync of that
-      // project (if reopened) diffs against GNS3 again, so just stop.
+      const res = await client.gns3CreateNode({ project_id: projectId, template_id: templateId, x: pos.x, y: pos.y, name: n.name, vendor_overrides: overrides });
       if (stale()) return;
       failures.delete(key);
       const entry = res.node;
-      // Keep the canvas position; GNS3 gets corrected below once the
-      // symbol size is known.
       shadowNodes.set(n.id, {
-        gns3Id: entry.gns3.node_id,
-        name: entry.name,
-        x: pos.x,
-        y: pos.y,
-        meta: entry.gns3,
-        ...(entry.netops
-          ? { console: { console_host: entry.netops.console_host, console_port: entry.netops.console_port } }
-          : {}),
+        gns3Id: entry.gns3.node_id, name: entry.name, x: pos.x, y: pos.y, meta: entry.gns3,
+        ...(entry.netops ? { console: { console_host: entry.netops.console_host, console_port: entry.netops.console_port } } : {}),
       });
       patchCanvasNode(n.id, entry, n);
-      if (entry.name !== n.name) {
-        report(`GNS3 named the new node ${entry.name} (${n.name} was taken or not allowed).`);
-      }
+      if (entry.name !== n.name) report(`GNS3 named the new node ${entry.name} (${n.name} was taken or not allowed).`);
       if (res.warning && entry.name === n.name) report(res.warning);
     } catch (e) {
       if (stale()) return;
       failures.set(key, sig);
       report(`Couldn't create ${n.name} in GNS3: ${errText(e)}`);
     }
-  }
+  });
 
   // 4. Renames and moves; restore GNS3 data an undo may have rolled back.
   if (stale()) return;
   {
-    const current = useTopology.getState().nodes;
-    for (const n of current) {
+    const updates: { n: OnopsNode; sn: ShadowNode; body: { name?: string; x?: number; y?: number }; key: string; sig: string }[] = [];
+    for (const n of useTopology.getState().nodes) {
       const sn = shadowNodes.get(n.id);
       if (!sn || !isGns3Managed(n)) continue;
       if (n.gns3?.node_id !== sn.gns3Id) {
@@ -498,22 +484,19 @@ async function reconcileOnce(): Promise<void> {
       const pos = gns3Position({ ...n, gns3: { ...sn.meta } });
       const body: { name?: string; x?: number; y?: number } = {};
       if (n.name !== sn.name) body.name = n.name;
-      if (pos.x !== sn.x || pos.y !== sn.y) {
-        body.x = pos.x;
-        body.y = pos.y;
-      }
+      if (pos.x !== sn.x || pos.y !== sn.y) { body.x = pos.x; body.y = pos.y; }
       if (Object.keys(body).length === 0) continue;
       const key = `node-upd:${n.id}`;
       const sig = JSON.stringify(body);
-      if (!attempt(key, sig)) continue;
+      if (attempt(key, sig)) updates.push({ n, sn, body, key, sig });
+    }
+    await runPool(updates, 5, async ({ n, sn, body, key, sig }) => {
+      if (stale()) return;
       try {
         const res = await client.gns3UpdateNode({ project_id: projectId, node_id: sn.gns3Id, ...body });
         if (stale()) return;
         failures.delete(key);
-        if (body.x !== undefined) {
-          sn.x = body.x;
-          sn.y = body.y!;
-        }
+        if (body.x !== undefined) { sn.x = body.x; sn.y = body.y!; }
         if (body.name !== undefined) {
           const finalName = res.name ?? body.name;
           sn.name = finalName;
@@ -527,7 +510,7 @@ async function reconcileOnce(): Promise<void> {
         failures.set(key, sig);
         report(`Couldn't update ${n.name} in GNS3: ${errText(e)}`);
       }
-    }
+    });
   }
 
   // 5. New links between nodes that exist in GNS3.

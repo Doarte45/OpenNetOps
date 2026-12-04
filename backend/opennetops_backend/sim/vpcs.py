@@ -16,8 +16,12 @@ from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Interface
 from typing import TYPE_CHECKING, Optional
 
+from . import vpcs_help
+from .help import plain
 from .model import DeviceState, Iface, StaticRoute
 from .network import Network, Trace
+
+HELP = vpcs_help.HELP
 
 if TYPE_CHECKING:
     from . import World
@@ -321,6 +325,12 @@ def _run(world: "World", device: str, cfg: VpcsConfig, line: str, may_change: bo
     if not words:
         return cfg, "", True
     verb = words[0]
+    if words == ["?"] or verb == "help":
+        return cfg, vpcs_help.commands_list(), True
+    if words[-1] == "?" or words == ["ip"]:
+        text = vpcs_help.syntax(words[:-1] if words[-1] == "?" else words)
+        if text is not None:
+            return cfg, text, True
     if verb == "ip" and words[1:2] not in (["dhcp"], ["auto"]) and not re.search(r":", line):
         if not may_change:
             return cfg, SHOW_MODE_CHANGE.format(line), True
@@ -353,7 +363,7 @@ def _run(world: "World", device: str, cfg: VpcsConfig, line: str, may_change: bo
 
 
 def run_show(world: "World", device: str, line: str) -> str:
-    return _run(world, device, world.tree(device), line, may_change=False)[1]
+    return plain(_run(world, device, world.tree(device), line, may_change=False)[1])
 
 
 def run_config(world: "World", device: str, commands: list[str]) -> tuple[str, Optional[str], Optional[VpcsConfig]]:
@@ -364,6 +374,7 @@ def run_config(world: "World", device: str, commands: list[str]) -> tuple[str, O
     for cmd in commands:
         lines.append(f"{device}> {cmd}")
         cfg, out, supported = _run(world, device, cfg, cmd, may_change=True)
+        out = plain(out)
         if not supported:
             lines += [out, REJECTED]
             return "\n".join(lines), out, None

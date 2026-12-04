@@ -20,6 +20,9 @@ from .paths import path as probe_path
 FRONT_ENDS: dict[str, ModuleType] = {"vyos": vyos, "vpcs": vpcs}
 # Vendor → its command line for a Terminal session (see run_line).
 TERMINALS = {"vyos": vyos_terminal.run_line, "vpcs": vpcs.run_line}
+# Vendor → what its `?` key answers as you type, for Vendors where `?` asks
+# for help instead of being typed (see complete).
+HELP_KEYS = {"vyos": vyos_terminal.complete}
 
 # Nodes with no Device config that the Simulator treats as an unmanaged
 # switch: GNS3's built-in Ethernet switch and hub import this way.
@@ -161,3 +164,10 @@ def run_line(world: World, device: str, state: dict[str, Any], line: str) -> Lin
     out, prompt, nxt, committed, closed = TERMINALS[vendor](world, device, state, line)
     config = world.front_end(device).dump(committed) if committed is not None else None
     return LineResult(out, prompt, nxt, config, closed)
+
+
+def complete(world: World, device: str, state: dict[str, Any], line: str) -> str:
+    """What the help key (`?`) shows after `line`, the unfinished line of a
+    Terminal session in `state`; empty for a Vendor without one."""
+    fn = HELP_KEYS.get(world.vendor(device))
+    return fn(world, device, state, line) if fn else ""

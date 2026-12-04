@@ -128,6 +128,22 @@ def test_vpcs_applies_at_once(client: TestClient, topo: TopologyStore) -> None:
     assert s.send("quit")["closed"] is True
 
 
+def test_help_key(client: TestClient) -> None:
+    """VyOS's `?` key: the unfinished line is answered with what may follow
+    it, and the session is left as it was. VPCS types its `?`."""
+    s = Session(client, "R1")
+    assert s.send("")["help_key"] is True
+    assert Session(client, "PC1").send("")["help_key"] is False
+    s.send("configure")
+    r = client.post(
+        "/terminal/sim/line",
+        json={"device": "R1", "line": "set interfaces ", "state": s.state, "help": True},
+        headers=AUTH,
+    ).json()
+    assert r["output"].startswith("Possible completions:")
+    assert r["state"] == s.state and r["config"] is None
+
+
 # ---- live sessions over the WebSocket ---------------------------------------
 
 from opennetops_backend import terminal_ws  # noqa: E402

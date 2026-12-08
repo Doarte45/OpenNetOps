@@ -31,7 +31,7 @@ function fakeCodexApi(resumed = false) {
     onEvent: (cb: typeof onEvent) => ((onEvent = cb), () => {}),
     onToolCall: (cb: typeof onToolCall) => ((onToolCall = cb), () => {}),
     onClosed: () => () => {},
-    onThreadReset: (cb: typeof onThreadReset) => ((onThreadReset = cb), () => {}),
+    onReset: (cb: typeof onThreadReset) => ((onThreadReset = cb), () => {}),
   };
   const ev = (method: string, params: Record<string, unknown> = {}) =>
     onEvent("chat-1", method, { threadId: "th-1", turnId: "turn-1", ...params });

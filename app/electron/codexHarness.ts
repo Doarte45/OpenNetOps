@@ -27,47 +27,17 @@
 // code-mode `exec`, so turning it off makes the dynamic tools unreachable.
 // The thread's sandbox is read-only with no network.
 
-import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
+import type { WebContents } from "electron";
 import { idMapStore } from "./harnessStores";
 import { strAt, type Params } from "../src/lib/wire";
-import { clearModelCache, resolveModel } from "./codexCatalog";
-import { codexCliStatus, pathToStore, writeConfiguredPath, type CodexCliStatus } from "./codexCli";
-import { complete, completions, type CompleteRequest } from "./codexComplete";
+import { clearModelCache, codexCatalog, resolveModel } from "./codexCatalog";
+import { cliHarnessIpc, type CliSession } from "./cliHarnessIpc";
+import { CODEX_DEFAULTS } from "./modelSettings";
+import { codexCli } from "./codexCli";
+import { complete, completions } from "./codexComplete";
 import { workspaceDir } from "./codexIsolation";
 import { getServer, setServerHandlers, stopServer, type AppServer, type RpcId } from "./codexServer";
-import type { ThinkingLevel } from "../src/types/api";
-
-/** A renderer AgentTool, minus execute(): its JSON Schema comes from TypeBox. */
-export interface ToolSpec {
-  name: string;
-  description: string;
-  parameters: Params;
-}
-
-export interface SessionConfig {
-  /** A model slug from the catalog, or CODEX_DEFAULT_MODEL_ID for the
-   *  account's default model. */
-  model: string;
-  thinkingLevel: ThinkingLevel;
-}
-
-export interface StartRequest extends SessionConfig {
-  /** Chat session id. Codex picks its own thread ids, so main keeps the
-   *  chat → thread mapping (codex-threads.json). */
-  key: string;
-  systemPrompt: string;
-  tools: ToolSpec[];
-}
-
-/** One user message, already in app-server's UserInput shape. */
-export type UserContent = Array<
-  { type: "text"; text: string; text_elements: [] } | { type: "image"; url: string }
->;
-
-export interface ToolCallResult {
-  content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
-  isError?: boolean;
-}
+import type { CliSessionConfig, CliStartRequest, CliToolResult, CodexUserInput, ThinkingLevel } from "../src/types/api";
 
 /** Our levels → Codex reasoning efforts. The renderer only offers levels the
  *  model lists (reasoningSupport), so they pass through; "off" is "none". */
@@ -92,7 +62,7 @@ const DECLINE: Params = {
   "mcpServer/elicitation/request": { action: "decline", content: null, _meta: null },
 };
 
-class CodexSession {
+class CodexSession implements CliSession {
   private threadId: string | null;
   /** The app-server that has this thread loaded (started or resumed). */
   private loadedOn: AppServer | null = null;
@@ -104,19 +74,16 @@ class CodexSession {
   private everLoaded = false;
 
   constructor(
-    private readonly req: StartRequest,
+    private readonly req: CliStartRequest,
     private readonly sender: WebContents,
     threadId: string | null,
   ) {
     this.threadId = threadId;
   }
 
-  get key(): string {
-    return this.req.key;
-  }
-
-  get thread(): string | null {
-    return this.threadId;
+  async start(): Promise<{ resumed: boolean }> {
+    const { resumed } = await this.ensureThread();
+    return { resumed };
   }
 
   emit(channel: string, ...args: unknown[]): void {
@@ -154,7 +121,7 @@ class CodexSession {
         // reload mid-chat (after Codex restarted) tells the renderer, which
         // then replays the conversation into the new thread.
         console.warn(`[codex] resume of ${this.threadId} failed, starting a new thread:`, e);
-        if (this.everLoaded) this.emit("codex:threadReset");
+        if (this.everLoaded) this.emit("codex:reset");
       }
     }
     const started = await s.request<{ thread: { id: string } }>("thread/start", {
@@ -174,7 +141,7 @@ class CodexSession {
     return { server: s, threadId: this.threadId, resumed: false };
   }
 
-  async send(clientId: string, input: UserContent): Promise<void> {
+  async send(clientId: string, input: CodexUserInput): Promise<void> {
     const { server: s, threadId } = await this.ensureThread();
     if (this.activeTurnId) {
       await s.request("turn/steer", { threadId, input, clientUserMessageId: clientId, expectedTurnId: this.activeTurnId });
@@ -217,7 +184,7 @@ class CodexSession {
     });
   }
 
-  resolveTool(callId: string, result: ToolCallResult): void {
+  resolveTool(callId: string, result: CliToolResult): void {
     const pending = this.pendingTools.get(callId);
     if (!pending) return;
     this.pendingTools.delete(callId);
@@ -247,7 +214,7 @@ class CodexSession {
   }
 
   /** Model and effort are sent with each turn, so nothing restarts. */
-  configure(config: SessionConfig): void {
+  configure(config: CliSessionConfig): void {
     this.req.model = config.model;
     this.req.thinkingLevel = config.thinkingLevel;
   }
@@ -270,15 +237,6 @@ class CodexSession {
   }
 }
 
-const sessions = new Map<string, CodexSession>();
-
-setServerHandlers({
-  notification: onNotification,
-  request: onServerRequest,
-  exit: (error) => {
-    for (const session of sessions.values()) session.onServerExit(error);
-  },
-});
 const byThread = new Map<string, CodexSession>();
 
 function registerThread(threadId: string, s: CodexSession): void {
@@ -312,81 +270,7 @@ function onServerRequest(s: AppServer, id: RpcId, method: string, params: Params
   s.respondError(id, `OpenNetOps doesn't handle ${method}`);
 }
 
-export { codexCatalog } from "./codexCatalog";
-
 // ---------------- IPC ----------------
-
-export function registerCodexIpc(): void {
-  /** Set up the chat's session and load its thread, so the renderer knows
-   *  whether Codex still has the conversation before the first message. */
-  ipcMain.handle("codex:start", async (e, req: StartRequest): Promise<{ resumed: boolean }> => {
-    sessions.get(req.key)?.close();
-    const threadId = await threadIds.get(req.key);
-    const session = new CodexSession(req, e.sender, threadId);
-    sessions.set(req.key, session);
-    if (threadId) registerThread(threadId, session);
-    const { resumed } = await session.ensureThread();
-    return { resumed };
-  });
-
-  ipcMain.handle("codex:send", async (_e, key: string, clientId: string, input: UserContent) => {
-    const s = sessions.get(key);
-    if (!s) throw new Error(`no Codex thread ${key}`);
-    await s.send(clientId, input);
-  });
-
-  ipcMain.handle("codex:compact", async (_e, key: string) => {
-    const s = sessions.get(key);
-    if (!s) throw new Error(`no Codex thread ${key}`);
-    await s.compact();
-  });
-
-  ipcMain.handle("codex:cliStatus", (_e, force: unknown) => codexCliStatus(force === true));
-
-  /** Forget a picked executable and go back to auto-detection. A specific
-   *  path can only come from main's own file dialog (codex:pickCliPath). */
-  ipcMain.handle("codex:useAutoDetect", async (): Promise<CodexCliStatus> => {
-    await writeConfiguredPath(null);
-    restartServer();
-    return codexCliStatus(true);
-  });
-
-  ipcMain.handle("codex:pickCliPath", async (e): Promise<CodexCliStatus | null> => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    const opts: OpenDialogOptions = {
-      title: "Locate the Codex executable",
-      properties: ["openFile"],
-      filters:
-        process.platform === "win32"
-          ? [{ name: "Codex", extensions: ["exe", "cmd"] }]
-          : [{ name: "All files", extensions: ["*"] }],
-    };
-    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    if (result.canceled || !result.filePaths[0]) return null;
-    await writeConfiguredPath(pathToStore(result.filePaths[0]));
-    restartServer();
-    return codexCliStatus(true);
-  });
-
-  ipcMain.handle("codex:interrupt", async (_e, key: string) => {
-    await sessions.get(key)?.interrupt();
-  });
-
-  ipcMain.handle("codex:configure", (_e, key: string, config: SessionConfig) => {
-    sessions.get(key)?.configure(config);
-  });
-
-  ipcMain.handle("codex:close", (_e, key: string) => {
-    sessions.get(key)?.close();
-    sessions.delete(key);
-  });
-
-  ipcMain.handle("codex:toolResult", (_e, key: string, callId: string, result: ToolCallResult) => {
-    sessions.get(key)?.resolveTool(callId, result);
-  });
-
-  ipcMain.handle("codex:complete", (_e, req: CompleteRequest) => complete(req));
-}
 
 /** Drop the running app-server (a different executable was picked). */
 function restartServer(): void {
@@ -394,8 +278,28 @@ function restartServer(): void {
   stopServer();
 }
 
-export function stopAllCodexSessions(): void {
-  for (const s of sessions.values()) s.close();
-  sessions.clear();
-  stopServer();
-}
+export const codexHarness = cliHarnessIpc({
+  harness: "codex",
+  name: "Codex",
+  cli: codexCli,
+  locate: { title: "Locate the Codex executable", windowsFilter: { name: "Codex", extensions: ["exe", "cmd"] } },
+  catalog: codexCatalog,
+  settingsDefaults: CODEX_DEFAULTS,
+  async createSession(req, sender) {
+    const threadId = await threadIds.get(req.key);
+    const session = new CodexSession(req, sender, threadId);
+    if (threadId) registerThread(threadId, session);
+    return session;
+  },
+  complete,
+  onCliChanged: restartServer,
+  onStopAll: stopServer,
+});
+
+setServerHandlers({
+  notification: onNotification,
+  request: onServerRequest,
+  exit: (error) => {
+    for (const session of codexHarness.sessions.values()) session.onServerExit(error);
+  },
+});

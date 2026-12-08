@@ -2,9 +2,24 @@
 // CodexAgent, AntigravityAgent) implement the same way: listeners, the queue
 // of messages typed mid-run, held tool results, and ending a run.
 
-import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
+import type { TSchema } from "typebox";
+import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import { SequentialGate } from "./cliAgentShared";
+import type { ModelOption, ThinkingLevel } from "./models";
+import type { TopologyView } from "./topologyView";
+
+/** What every CLI harness agent is built from (agent.ts createAgent). */
+export interface CliAgentOptions {
+  /** Thread id. Claude Code uses it as its own session id; main maps it to
+   *  the Codex thread or agy session. */
+  key: string;
+  systemPrompt: string;
+  tools: AgentTool<TSchema>[];
+  getTopology: () => TopologyView;
+  model: ModelOption;
+  thinkingLevel: ThinkingLevel;
+}
 
 export abstract class CliAgentBase {
   abstract readonly state: { messages: AgentMessage[]; streamingMessage?: AgentMessage };

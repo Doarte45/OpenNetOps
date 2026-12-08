@@ -33,7 +33,7 @@ function fakeAgyApi(resumed = false) {
     onEvent: (cb: typeof onEvent) => ((onEvent = cb), () => {}),
     onToolCall: (cb: typeof onToolCall) => ((onToolCall = cb), () => {}),
     onClosed: () => () => {},
-    onSessionReset: (cb: typeof onSessionReset) => ((onSessionReset = cb), () => {}),
+    onReset: (cb: typeof onSessionReset) => ((onSessionReset = cb), () => {}),
   };
   const update = (u: Record<string, unknown>) => onEvent("chat-1", "update", u);
   return {

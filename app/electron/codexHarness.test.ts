@@ -14,7 +14,8 @@ vi.mock("electron", () => ({
 const { effortFor } = await import("./codexHarness");
 const { mcpDisableArg } = await import("./codexIsolation");
 const { toCatalogModel } = await import("./codexCatalog");
-const { olderThan, parseVersion } = await import("./codexCli");
+const { parseVersion } = await import("./codexCli");
+const { olderThan } = await import("./cliLocator");
 
 describe("codex catalog", () => {
   it("maps app-server models onto catalog entries", () => {

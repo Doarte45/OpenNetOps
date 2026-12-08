@@ -5,7 +5,7 @@ import { app, shell } from "electron";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { Params } from "../src/lib/wire";
-import { requireAgyCli } from "./antigravityCli";
+import { agyCli } from "./antigravityCli";
 import { bridge } from "./antigravityMcp";
 import { agyEnv, parseAuthUrl, prepareProfile } from "./antigravityProfile";
 import type { RpcId, RpcMessage } from "./antigravityTypes";
@@ -165,7 +165,7 @@ export async function getServer(): Promise<AcpServer> {
   if (server?.alive) return server;
   starting ??= (async () => {
     try {
-      const cli = await requireAgyCli();
+      const cli = await agyCli.require();
       await bridge.listen();
       const { paths: p, browser } = prepareProfile();
       const proc = spawn(

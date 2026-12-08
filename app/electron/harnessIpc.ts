@@ -1,6 +1,6 @@
 // Agent harnesses: Claude Code through the Claude Agent SDK, Codex through
 // `codex app-server`, Antigravity through `agy acp`, or pi-agent-core over
-// OpenRouter. Each chat thread is bound to one when it's created
+// OpenRouter. Each thread is bound to one when it's created
 // (ChatSessionRecord.harness); this module keeps the default harness for new
 // threads, the per-harness model settings, and the per-harness model catalog.
 //

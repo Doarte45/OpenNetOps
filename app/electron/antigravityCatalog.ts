@@ -2,7 +2,7 @@
 // options), as catalog entries for the model picker, and the mapping of our
 // model and thinking-level settings onto a session.
 
-import { agyCliStatus } from "./antigravityCli";
+import { agyCli } from "./antigravityCli";
 import { paths } from "./antigravityProfile";
 import { getServer, type AcpServer } from "./antigravityServer";
 import { AGY_DEFAULT_MODEL_ID, type SessionConfig } from "./antigravityTypes";
@@ -110,7 +110,7 @@ export async function loadCatalog(force: boolean): Promise<AgyCatalog> {
 
 /** Models the user's Antigravity login can use. */
 export async function antigravityCatalog(force: boolean): Promise<{ fetchedAt: number; models: CatalogModel[] }> {
-  const status = await agyCliStatus();
+  const status = await agyCli.status();
   if (status.state !== "ok") return { fetchedAt: 0, models: [] };
   try {
     const c = await loadCatalog(force);

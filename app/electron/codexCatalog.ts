@@ -1,7 +1,7 @@
 // The models a Codex login can use (app-server's model/list), as catalog
 // entries for the model picker, and the default-model placeholder.
 
-import { codexCliStatus } from "./codexCli";
+import { codexCli } from "./codexCli";
 import type { CatalogModel } from "../src/types/api";
 import { getServer } from "./codexServer";
 
@@ -65,7 +65,7 @@ export function toCatalogModel(m: CodexModel): CatalogModel {
 
 /** Models the user's Codex login can use, straight from app-server. */
 export async function codexCatalog(force: boolean): Promise<{ fetchedAt: number; models: CatalogModel[] }> {
-  const status = await codexCliStatus();
+  const status = await codexCli.status();
   if (status.state !== "ok") return { fetchedAt: 0, models: [] };
   try {
     const models = await listModels(force);

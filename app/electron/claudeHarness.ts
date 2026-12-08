@@ -25,7 +25,8 @@
 // (Bash, Read, Edit...) either, only the opennetops MCP tools.
 
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
-import { claudeCliStatus, pathToStore, requireClaudeCli, writeConfiguredPath, type CliStatus } from "./claudeCli";
+import type { CliStatus } from "../src/types/api";
+import { claudeCli } from "./claudeCli";
 import {
   createSdkMcpServer,
   getSessionInfo,
@@ -262,7 +263,7 @@ class ClaudeSession {
   }
 
   async send(uuid: string, content: UserContent): Promise<void> {
-    const cli = await requireClaudeCli();
+    const cli = await claudeCli.require();
     // The thread may have been closed while the CLI check ran; starting a
     // process now would leave it running with nothing tracking it.
     if (this.closed) throw new Error("The Claude thread was closed.");
@@ -358,7 +359,7 @@ function toCatalogModel(m: ModelInfo): CatalogModel {
 /** Models the user's Claude Code login can use, straight from the CLI. */
 export async function claudeCatalog(force: boolean): Promise<{ fetchedAt: number; models: CatalogModel[] }> {
   if (!force && modelCache) return modelCache;
-  const status = await claudeCliStatus();
+  const status = await claudeCli.status();
   if (status.state !== "ok") return { fetchedAt: 0, models: [] };
   const idle = new InputQueue();
   const q = query({ prompt: idle, options: { ...isolatedOptions(status.path), persistSession: false } });
@@ -388,7 +389,7 @@ export interface CompleteRequest {
 async function complete(
   req: CompleteRequest,
 ): Promise<{ text: string; usage: { input: number; output: number; cost: number } } | null> {
-  const status = await claudeCliStatus();
+  const status = await claudeCli.status();
   if (status.state !== "ok") return null;
   const q = query({
     prompt: req.user,
@@ -442,16 +443,16 @@ export function registerClaudeIpc(): void {
     await s.send(uuid, content);
   });
 
-  ipcMain.handle("claude:cliStatus", (_e, force: unknown) => claudeCliStatus(force === true));
+  ipcMain.handle("claude:cliStatus", (_e, force: unknown) => claudeCli.status(force === true));
 
   /** Forget a picked executable and go back to auto-detection. A specific
    *  path can only come from main's own file dialog (claude:pickCliPath):
    *  main runs whatever is stored, so the renderer must not be able to name
    *  an arbitrary file. */
   ipcMain.handle("claude:useAutoDetect", async (): Promise<CliStatus> => {
-    await writeConfiguredPath(null);
+    await claudeCli.writeConfiguredPath(null);
     modelCache = null;
-    return claudeCliStatus(true);
+    return claudeCli.status(true);
   });
 
   ipcMain.handle("claude:pickCliPath", async (e): Promise<CliStatus | null> => {
@@ -467,9 +468,9 @@ export function registerClaudeIpc(): void {
     };
     const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (result.canceled || !result.filePaths[0]) return null;
-    await writeConfiguredPath(pathToStore(result.filePaths[0]));
+    await claudeCli.writeConfiguredPath(claudeCli.pathToStore(result.filePaths[0]));
     modelCache = null;
-    return claudeCliStatus(true);
+    return claudeCli.status(true);
   });
 
   ipcMain.handle("claude:interrupt", async (_e, key: string) => {

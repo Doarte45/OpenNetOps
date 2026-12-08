@@ -6,7 +6,8 @@ import { join } from "node:path";
 const userData = mkdtempSync(join(tmpdir(), "onops-cli-"));
 vi.mock("electron", () => ({ app: { getPath: () => userData } }));
 
-const { claudeCliStatus, pathToStore, resolveNpmShim, writeConfiguredPath } = await import("./claudeCli");
+const { claudeCli, resolveNpmShim } = await import("./claudeCli");
+const { status: claudeCliStatus, pathToStore, writeConfiguredPath } = claudeCli;
 
 const exe = process.platform === "win32" ? "claude.exe" : "claude";
 

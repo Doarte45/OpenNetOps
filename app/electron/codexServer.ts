@@ -5,7 +5,7 @@ import { app } from "electron";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import type { Params } from "../src/lib/wire";
-import { requireCodexCli } from "./codexCli";
+import { codexCli } from "./codexCli";
 import { isolationArgs, workspaceDir } from "./codexIsolation";
 
 export type RpcId = number | string;
@@ -145,7 +145,7 @@ export async function getServer(): Promise<AppServer> {
   if (server?.alive) return server;
   starting ??= (async () => {
     try {
-      const cli = await requireCodexCli();
+      const cli = await codexCli.require();
       const args = ["app-server", ...(await isolationArgs(cli))];
       const proc = spawn(cli, args, {
         cwd: workspaceDir(),

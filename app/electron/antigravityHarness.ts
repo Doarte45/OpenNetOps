@@ -40,8 +40,9 @@ import { randomUUID } from "node:crypto";
 import { idMapStore } from "./harnessStores";
 import { at, objAt, strAt, type Params } from "../src/lib/wire";
 import { applyConfig, clearCatalogCache, noteCatalog, type NewSessionResult } from "./antigravityCatalog";
-import { agyCliStatus, writeConfiguredPath, type AgyCliStatus } from "./antigravityCli";
-import { complete, completions, type CompleteRequest } from "./antigravityComplete";
+import type { CliCompleteRequest, CliStatus } from "../src/types/api";
+import { agyCli } from "./antigravityCli";
+import { complete, completions } from "./antigravityComplete";
 import { bridge, type McpHost } from "./antigravityMcp";
 import { paths } from "./antigravityProfile";
 import { getServer, setServerHandlers, stopServer, type AcpServer } from "./antigravityServer";
@@ -381,17 +382,17 @@ export function registerAntigravityIpc(): void {
     await s.compact();
   });
 
-  ipcMain.handle("antigravity:cliStatus", (_e, force: unknown) => agyCliStatus(force === true));
+  ipcMain.handle("antigravity:cliStatus", (_e, force: unknown) => agyCli.status(force === true));
 
   /** Forget a picked executable and go back to auto-detection. A specific
    *  path can only come from main's own file dialog. */
-  ipcMain.handle("antigravity:useAutoDetect", async (): Promise<AgyCliStatus> => {
-    await writeConfiguredPath(null);
+  ipcMain.handle("antigravity:useAutoDetect", async (): Promise<CliStatus> => {
+    await agyCli.writeConfiguredPath(null);
     restartServer();
-    return agyCliStatus(true);
+    return agyCli.status(true);
   });
 
-  ipcMain.handle("antigravity:pickCliPath", async (e): Promise<AgyCliStatus | null> => {
+  ipcMain.handle("antigravity:pickCliPath", async (e): Promise<CliStatus | null> => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const opts: OpenDialogOptions = {
       title: "Locate the Antigravity CLI (agy)",
@@ -401,9 +402,9 @@ export function registerAntigravityIpc(): void {
     };
     const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (result.canceled || !result.filePaths[0]) return null;
-    await writeConfiguredPath(result.filePaths[0]);
+    await agyCli.writeConfiguredPath(agyCli.pathToStore(result.filePaths[0]));
     restartServer();
-    return agyCliStatus(true);
+    return agyCli.status(true);
   });
 
   ipcMain.handle("antigravity:interrupt", async (_e, key: string) => {
@@ -423,7 +424,7 @@ export function registerAntigravityIpc(): void {
     sessions.get(key)?.resolveTool(callId, result);
   });
 
-  ipcMain.handle("antigravity:complete", (_e, req: CompleteRequest) => complete(req));
+  ipcMain.handle("antigravity:complete", (_e, req: CliCompleteRequest) => complete(req));
 }
 
 /** Drop the running agy process (a different executable was picked). */

@@ -31,8 +31,9 @@ import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContent
 import { idMapStore } from "./harnessStores";
 import { strAt, type Params } from "../src/lib/wire";
 import { clearModelCache, resolveModel } from "./codexCatalog";
-import { codexCliStatus, pathToStore, writeConfiguredPath, type CliStatus } from "./codexCli";
-import { complete, completions, type CompleteRequest } from "./codexComplete";
+import type { CliCompleteRequest, CliStatus } from "../src/types/api";
+import { codexCli } from "./codexCli";
+import { complete, completions } from "./codexComplete";
 import { workspaceDir } from "./codexIsolation";
 import { getServer, setServerHandlers, stopServer, type AppServer, type RpcId } from "./codexServer";
 import type { ThinkingLevel } from "../src/types/api";
@@ -341,14 +342,14 @@ export function registerCodexIpc(): void {
     await s.compact();
   });
 
-  ipcMain.handle("codex:cliStatus", (_e, force: unknown) => codexCliStatus(force === true));
+  ipcMain.handle("codex:cliStatus", (_e, force: unknown) => codexCli.status(force === true));
 
   /** Forget a picked executable and go back to auto-detection. A specific
    *  path can only come from main's own file dialog (codex:pickCliPath). */
   ipcMain.handle("codex:useAutoDetect", async (): Promise<CliStatus> => {
-    await writeConfiguredPath(null);
+    await codexCli.writeConfiguredPath(null);
     restartServer();
-    return codexCliStatus(true);
+    return codexCli.status(true);
   });
 
   ipcMain.handle("codex:pickCliPath", async (e): Promise<CliStatus | null> => {
@@ -363,9 +364,9 @@ export function registerCodexIpc(): void {
     };
     const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (result.canceled || !result.filePaths[0]) return null;
-    await writeConfiguredPath(pathToStore(result.filePaths[0]));
+    await codexCli.writeConfiguredPath(codexCli.pathToStore(result.filePaths[0]));
     restartServer();
-    return codexCliStatus(true);
+    return codexCli.status(true);
   });
 
   ipcMain.handle("codex:interrupt", async (_e, key: string) => {
@@ -385,7 +386,7 @@ export function registerCodexIpc(): void {
     sessions.get(key)?.resolveTool(callId, result);
   });
 
-  ipcMain.handle("codex:complete", (_e, req: CompleteRequest) => complete(req));
+  ipcMain.handle("codex:complete", (_e, req: CliCompleteRequest) => complete(req));
 }
 
 /** Drop the running app-server (a different executable was picked). */

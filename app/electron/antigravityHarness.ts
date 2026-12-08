@@ -35,28 +35,32 @@
 // The permission handler below is a second layer: it allows only our MCP
 // tools as well.
 
-import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
+import type { WebContents } from "electron";
 import { randomUUID } from "node:crypto";
 import { idMapStore } from "./harnessStores";
 import { at, objAt, strAt, type Params } from "../src/lib/wire";
-import { applyConfig, clearCatalogCache, noteCatalog, type NewSessionResult } from "./antigravityCatalog";
-import type { CliCompleteRequest, CliStatus } from "../src/types/api";
+import type {
+  AntigravityUserContent as UserContent,
+  CliSessionConfig,
+  CliStartRequest,
+  CliToolResult,
+  CliToolSpec,
+} from "../src/types/api";
+import {
+  antigravityCatalog,
+  applyConfig,
+  clearCatalogCache,
+  noteCatalog,
+  type NewSessionResult,
+} from "./antigravityCatalog";
 import { agyCli } from "./antigravityCli";
 import { complete, completions } from "./antigravityComplete";
 import { bridge, type McpHost } from "./antigravityMcp";
 import { paths } from "./antigravityProfile";
 import { getServer, setServerHandlers, stopServer, type AcpServer } from "./antigravityServer";
-import {
-  TOOL_PREFIX,
-  type RpcId,
-  type SessionConfig,
-  type StartRequest,
-  type ToolCallResult,
-  type ToolSpec,
-  type UserContent,
-} from "./antigravityTypes";
-
-export { antigravityCatalog } from "./antigravityCatalog";
+import { TOOL_PREFIX, type RpcId } from "./antigravityTypes";
+import { cliHarnessIpc, type CliSession } from "./cliHarnessIpc";
+import { ANTIGRAVITY_DEFAULTS } from "./modelSettings";
 
 // ---------------- chat → session mapping ----------------
 
@@ -84,10 +88,10 @@ export function cleanArgs(args: unknown): Params {
 }
 
 interface PendingTool {
-  resolve(result: ToolCallResult): void;
+  resolve(result: CliToolResult): void;
 }
 
-class AgySession implements McpHost {
+class AgySession implements McpHost, CliSession {
   private sessionId: string | null;
   /** The agy process that has this session loaded (created or resumed). */
   private loadedOn: AcpServer | null = null;
@@ -104,15 +108,16 @@ class AgySession implements McpHost {
   private permitted = new Map<string, string[]>();
 
   constructor(
-    private readonly req: StartRequest,
+    private readonly req: CliStartRequest,
     private readonly sender: WebContents,
     sessionId: string | null,
   ) {
     this.sessionId = sessionId;
   }
 
-  get key(): string {
-    return this.req.key;
+  async start(): Promise<{ resumed: boolean }> {
+    const { resumed } = await this.ensureSession();
+    return { resumed };
   }
 
   emit(channel: string, ...args: unknown[]): void {
@@ -120,22 +125,22 @@ class AgySession implements McpHost {
   }
 
   // McpHost
-  tools(): ToolSpec[] {
+  tools(): CliToolSpec[] {
     return this.req.tools;
   }
 
-  callTool(name: string, args: Params): Promise<ToolCallResult> {
+  callTool(name: string, args: Params): Promise<CliToolResult> {
     if (this.closed) return Promise.resolve({ content: [{ type: "text", text: "The thread was closed." }], isError: true });
     const queue = this.permitted.get(TOOL_PREFIX + name);
     const toolCallId = queue?.shift() ?? `mcp-${randomUUID()}`;
     const callId = randomUUID();
-    return new Promise<ToolCallResult>((resolve) => {
+    return new Promise<CliToolResult>((resolve) => {
       this.pendingTools.set(callId, { resolve });
       this.emit("antigravity:toolCall", { callId, toolCallId, name, args: cleanArgs(args) });
     });
   }
 
-  resolveTool(callId: string, result: ToolCallResult): void {
+  resolveTool(callId: string, result: CliToolResult): void {
     const pending = this.pendingTools.get(callId);
     if (!pending) return;
     this.pendingTools.delete(callId);
@@ -273,7 +278,7 @@ class AgySession implements McpHost {
   }
 
   /** Model and level are applied before the next turn. */
-  configure(config: SessionConfig): void {
+  configure(config: CliSessionConfig): void {
     this.req.model = config.model;
     this.req.thinkingLevel = config.thinkingLevel;
   }
@@ -303,16 +308,7 @@ class AgySession implements McpHost {
   }
 }
 
-const sessions = new Map<string, AgySession>();
 const bySessionId = new Map<string, AgySession>();
-
-setServerHandlers({
-  notification: onNotification,
-  request: onServerRequest,
-  exit: (error) => {
-    for (const session of sessions.values()) session.onServerExit(error);
-  },
-});
 
 function registerSession(sessionId: string, s: AgySession): void {
   bySessionId.set(sessionId, s);
@@ -358,84 +354,32 @@ function onServerRequest(s: AcpServer, id: RpcId, method: string, params: Params
 
 // ---------------- IPC ----------------
 
-export function registerAntigravityIpc(): void {
-  /** Set up the chat's session and load it, so the renderer knows whether
-   *  agy still has the conversation before the first message. */
-  ipcMain.handle("antigravity:start", async (e, req: StartRequest): Promise<{ resumed: boolean }> => {
-    sessions.get(req.key)?.close();
-    const sessionId = await sessionIds.get(req.key);
-    const session = new AgySession(req, e.sender, sessionId);
-    sessions.set(req.key, session);
-    const { resumed } = await session.ensureSession();
-    return { resumed };
-  });
-
-  ipcMain.handle("antigravity:send", async (_e, key: string, content: UserContent) => {
-    const s = sessions.get(key);
-    if (!s) throw new Error(`no Antigravity thread ${key}`);
-    await s.send(content);
-  });
-
-  ipcMain.handle("antigravity:compact", async (_e, key: string) => {
-    const s = sessions.get(key);
-    if (!s) throw new Error(`no Antigravity thread ${key}`);
-    await s.compact();
-  });
-
-  ipcMain.handle("antigravity:cliStatus", (_e, force: unknown) => agyCli.status(force === true));
-
-  /** Forget a picked executable and go back to auto-detection. A specific
-   *  path can only come from main's own file dialog. */
-  ipcMain.handle("antigravity:useAutoDetect", async (): Promise<CliStatus> => {
-    await agyCli.writeConfiguredPath(null);
-    restartServer();
-    return agyCli.status(true);
-  });
-
-  ipcMain.handle("antigravity:pickCliPath", async (e): Promise<CliStatus | null> => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    const opts: OpenDialogOptions = {
-      title: "Locate the Antigravity CLI (agy)",
-      properties: ["openFile"],
-      filters:
-        process.platform === "win32" ? [{ name: "agy", extensions: ["exe"] }] : [{ name: "All files", extensions: ["*"] }],
-    };
-    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    if (result.canceled || !result.filePaths[0]) return null;
-    await agyCli.writeConfiguredPath(agyCli.pathToStore(result.filePaths[0]));
-    restartServer();
-    return agyCli.status(true);
-  });
-
-  ipcMain.handle("antigravity:interrupt", async (_e, key: string) => {
-    await sessions.get(key)?.interrupt();
-  });
-
-  ipcMain.handle("antigravity:configure", (_e, key: string, config: SessionConfig) => {
-    sessions.get(key)?.configure(config);
-  });
-
-  ipcMain.handle("antigravity:close", (_e, key: string) => {
-    sessions.get(key)?.close();
-    sessions.delete(key);
-  });
-
-  ipcMain.handle("antigravity:toolResult", (_e, key: string, callId: string, result: ToolCallResult) => {
-    sessions.get(key)?.resolveTool(callId, result);
-  });
-
-  ipcMain.handle("antigravity:complete", (_e, req: CliCompleteRequest) => complete(req));
-}
-
 /** Drop the running agy process (a different executable was picked). */
 function restartServer(): void {
   clearCatalogCache();
   stopServer();
 }
 
-export function stopAllAntigravitySessions(): void {
-  for (const s of sessions.values()) s.close();
-  sessions.clear();
-  stopServer();
-  bridge.stop();
-}
+export const antigravityHarness = cliHarnessIpc({
+  harness: "antigravity",
+  name: "Antigravity",
+  cli: agyCli,
+  locate: { title: "Locate the Antigravity CLI (agy)", windowsFilter: { name: "agy", extensions: ["exe"] } },
+  catalog: antigravityCatalog,
+  settingsDefaults: ANTIGRAVITY_DEFAULTS,
+  createSession: async (req, sender) => new AgySession(req, sender, await sessionIds.get(req.key)),
+  complete,
+  onCliChanged: restartServer,
+  onStopAll() {
+    stopServer();
+    bridge.stop();
+  },
+});
+
+setServerHandlers({
+  notification: onNotification,
+  request: onServerRequest,
+  exit: (error) => {
+    for (const session of antigravityHarness.sessions.values()) session.onServerExit(error);
+  },
+});

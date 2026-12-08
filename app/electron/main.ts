@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createCatalogGetter } from "./catalogService";
 import { registerHistoryStores } from "./historyStores";
 import { appendLog, initLogFile } from "./logFile";
-import { registerHarnessIpc, stopAllHarnessSessions } from "./harnessIpc";
+import { registerHarnessIpc, stopAllHarnessSessions } from "./harnessRegistry";
 import type { SidecarInfo } from "../src/types/api";
 import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPaths";
 import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
@@ -476,9 +476,9 @@ const historyStores = registerHistoryStores(ipcMain, app.getPath("userData"), as
 
 // ---------------- settings and agent harnesses ----------------
 //
-// Per-harness model settings (settings.json for pi/OpenRouter), the default
-// harness and the harness IPC live in harnessIpc.ts; validation and migration
-// of settings live in modelSettings.ts.
+// Per-harness model settings and the default harness: harnessSettings.ts.
+// Each harness's IPC: harnessRegistry.ts. Validation and migration of
+// settings: modelSettings.ts.
 
 // ---------------- OpenRouter API key: encrypted secret + sidecar push ----------------
 //

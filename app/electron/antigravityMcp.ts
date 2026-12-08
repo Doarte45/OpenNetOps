@@ -6,14 +6,15 @@ import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Params } from "../src/lib/wire";
-import { MCP_SERVER, type RpcMessage, type ToolCallResult, type ToolSpec } from "./antigravityTypes";
+import type { CliToolResult, CliToolSpec } from "../src/types/api";
+import { MCP_SERVER, type RpcMessage } from "./antigravityTypes";
 
 /** MCP protocol versions this endpoint answers with. */
 const MCP_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
 export interface McpHost {
-  tools(): ToolSpec[];
-  callTool(name: string, args: Params): Promise<ToolCallResult>;
+  tools(): CliToolSpec[];
+  callTool(name: string, args: Params): Promise<CliToolResult>;
 }
 
 /** Handle one MCP JSON-RPC message. Null for notifications (no response). */

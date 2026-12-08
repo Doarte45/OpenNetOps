@@ -1,24 +1,16 @@
-// Agent harnesses: Claude Code through the Claude Agent SDK, Codex through
-// `codex app-server`, Antigravity through `agy acp`, or pi-agent-core over
-// OpenRouter. Each thread is bound to one when it's created
-// (ChatSessionRecord.harness); this module keeps the default harness for new
-// threads, the per-harness model settings, and the per-harness model catalog.
+// Per-harness model settings and the default harness for new threads. Each
+// harness keeps its own model picks: OpenRouter ids and a CLI's model ids
+// don't mean anything to another harness.
 //
 // Every file here is a JsonStore (jsonStore.ts) under userData, so racing IPC
 // calls are serialized and writes are atomic.
 
 import type { IpcMain } from "electron";
 import { join } from "node:path";
-import { antigravityCatalog, registerAntigravityIpc, stopAllAntigravitySessions } from "./antigravityHarness";
-import { claudeCatalog, registerClaudeIpc, stopAllClaudeSessions } from "./claudeHarness";
-import { codexCatalog, registerCodexIpc, stopAllCodexSessions } from "./codexHarness";
 import { JsonStore } from "./jsonStore";
-import type { CatalogModel, ModelSettings } from "../src/types/api";
-import { isAgentHarness as isHarness, type AgentHarness as Harness } from "../src/types/harness";
+import type { ModelSettings } from "../src/types/api";
+import { isAgentHarness, type AgentHarness } from "../src/types/harness";
 import {
-  ANTIGRAVITY_DEFAULTS,
-  CLAUDE_DEFAULTS,
-  CODEX_DEFAULTS,
   isThinkingLevel,
   normalizeSettings,
   parseModelOption,
@@ -28,39 +20,26 @@ import {
 } from "./modelSettings";
 
 /** Calls that don't name a harness (older renderers) get pi/OpenRouter. */
-function harnessArg(v: unknown): Harness {
-  return isHarness(v) ? v : "pi";
+export function harnessArg(v: unknown): AgentHarness {
+  return isAgentHarness(v) ? v : "pi";
 }
 
-const DEFAULTS: Record<Harness, SettingsDefaults | undefined> = {
-  claude: CLAUDE_DEFAULTS,
-  codex: CODEX_DEFAULTS,
-  antigravity: ANTIGRAVITY_DEFAULTS,
-  pi: undefined,
-};
-
-interface CatalogSnapshot {
-  fetchedAt: number;
-  models: CatalogModel[];
-}
-
-/** Settings, default-harness and harness IPC. `piCatalog` serves the
- *  OpenRouter catalog that main.ts owns. */
-export function registerHarnessIpc(
+/** Settings and default-harness IPC. `defaultsFor` gives a harness's
+ *  settings for a fresh install (none for pi). */
+export function registerHarnessSettingsIpc(
   ipcMain: IpcMain,
   userDataDir: string,
-  piCatalog: (force: boolean) => Promise<CatalogSnapshot>,
+  defaultsFor: (h: AgentHarness) => SettingsDefaults | undefined,
 ): void {
-  // Each harness keeps its own model picks: OpenRouter ids and Claude Code
-  // aliases don't mean anything to the other one. pi keeps settings.json.
-  const settingsStores = new Map<Harness, JsonStore<ModelSettings>>();
-  const settingsStore = (h: Harness): JsonStore<ModelSettings> => {
+  // pi keeps settings.json; the others settings-<harness>.json.
+  const settingsStores = new Map<AgentHarness, JsonStore<ModelSettings>>();
+  const settingsStore = (h: AgentHarness): JsonStore<ModelSettings> => {
     let store = settingsStores.get(h);
     if (!store) {
       const file = h === "pi" ? "settings.json" : `settings-${h}.json`;
       store = new JsonStore<ModelSettings>(join(userDataDir, file), {
-        fallback: () => normalizeSettings(null, DEFAULTS[h]),
-        parse: (raw) => normalizeSettings(raw, DEFAULTS[h]),
+        fallback: () => normalizeSettings(null, defaultsFor(h)),
+        parse: (raw) => normalizeSettings(raw, defaultsFor(h)),
         onCorrupt: (e) => console.warn(`[main] failed to parse ${file}; using defaults:`, e),
         indent: 2,
       });
@@ -102,41 +81,23 @@ export function registerHarnessIpc(
   // Default harness for new threads. OPENNETOPS_HARNESS seeds it on a fresh
   // install; after that it follows the last harness the user picked.
   const env = process.env.OPENNETOPS_HARNESS;
-  const seed: Harness = isHarness(env) ? env : "claude";
-  const defaultHarnessStore = new JsonStore<{ default: Harness }>(join(userDataDir, "harness.json"), {
+  const seed: AgentHarness = isAgentHarness(env) ? env : "claude";
+  const defaultHarnessStore = new JsonStore<{ default: AgentHarness }>(join(userDataDir, "harness.json"), {
     fallback: () => ({ default: seed }),
     parse: (raw) => {
       const d = raw && typeof raw === "object" ? (raw as { default?: unknown }).default : undefined;
-      return { default: isHarness(d) ? d : seed };
+      return { default: isAgentHarness(d) ? d : seed };
     },
     onCorrupt: (e) => console.warn("[main] failed to read harness.json:", e),
     indent: 2,
   });
 
-  ipcMain.handle("harness:getDefault", async (): Promise<Harness> => {
+  ipcMain.handle("harness:getDefault", async (): Promise<AgentHarness> => {
     return (await defaultHarnessStore.read()).default;
   });
 
   ipcMain.handle("harness:setDefault", async (_e, harness: unknown): Promise<void> => {
-    if (!isHarness(harness)) throw new Error("harness:setDefault requires claude|codex|antigravity|pi");
+    if (!isAgentHarness(harness)) throw new Error("harness:setDefault requires claude|codex|antigravity|pi");
     await defaultHarnessStore.write({ default: harness });
   });
-
-  ipcMain.handle("models:catalog", async (_e, force: unknown, harness: unknown) => {
-    const h = harnessArg(harness);
-    if (h === "claude") return claudeCatalog(force === true);
-    if (h === "codex") return codexCatalog(force === true);
-    if (h === "antigravity") return antigravityCatalog(force === true);
-    return piCatalog(force === true);
-  });
-
-  registerClaudeIpc();
-  registerCodexIpc();
-  registerAntigravityIpc();
-}
-
-export function stopAllHarnessSessions(): void {
-  stopAllClaudeSessions();
-  stopAllCodexSessions();
-  stopAllAntigravitySessions();
 }

@@ -24,9 +24,10 @@
 // per request). OpenNetOps sessions get none of that, and no built-in tools
 // (Bash, Read, Edit...) either, only the opennetops MCP tools.
 
-import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
-import type { CliStatus } from "../src/types/api";
+import { app, type WebContents } from "electron";
 import { claudeCli } from "./claudeCli";
+import { cliHarnessIpc, type CliSession } from "./cliHarnessIpc";
+import { CLAUDE_DEFAULTS } from "./modelSettings";
 import {
   createSdkMcpServer,
   getSessionInfo,
@@ -41,49 +42,22 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type { CatalogModel } from "../src/types/api";
-import type { ThinkingLevel } from "../src/types/api";
+import type {
+  CatalogModel,
+  ClaudeUserContent,
+  CliCompleteRequest,
+  CliCompletion,
+  CliSessionConfig,
+  CliStartRequest,
+  CliToolResult,
+  ThinkingLevel,
+} from "../src/types/api";
 
 const MCP_SERVER = "opennetops";
 
-/** A renderer AgentTool, minus execute(): its JSON Schema comes from TypeBox. */
-export interface ToolSpec {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-}
-
-export interface SessionConfig {
-  model: string;
-  thinkingLevel: ThinkingLevel;
-}
-
-export interface StartRequest extends SessionConfig {
-  /** Chat session id (a UUID). Doubles as the Claude Code session id, so a
-   *  chat resumes its Claude transcript across app restarts. */
-  key: string;
-  systemPrompt: string;
-  tools: ToolSpec[];
-}
-
-/** Anthropic content blocks for one user message (text + base64 images). */
-export type UserContent = Array<
-  | { type: "text"; text: string }
-  | {
-      type: "image";
-      source: {
-        type: "base64";
-        media_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
-        data: string;
-      };
-    }
->;
-
-export interface ToolCallResult {
-  [key: string]: unknown;
-  content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
-  isError?: boolean;
-}
+/** What an MCP tool handler returns: the SDK's CallToolResult wants an index
+ *  signature. */
+type ToolCallResult = CliToolResult & { [key: string]: unknown };
 
 /** Folder Claude Code runs in. Sessions are stored per cwd, and nothing in
  *  it is ever read: OpenNetOps gives the agent no file tools. */
@@ -163,7 +137,7 @@ class InputQueue implements AsyncIterable<SDKUserMessage> {
   }
 }
 
-class ClaudeSession {
+class ClaudeSession implements CliSession {
   private q: Query | null = null;
   private input: InputQueue | null = null;
   private pendingTools = new Map<string, (r: ToolCallResult) => void>();
@@ -173,15 +147,17 @@ class ClaudeSession {
   private closed = false;
 
   constructor(
-    private readonly req: StartRequest,
+    private readonly req: CliStartRequest,
     private readonly sender: WebContents,
-    resumable: boolean,
+    /** The thread has a Claude Code transcript from an earlier run. */
+    private readonly resumable: boolean,
   ) {
     this.hasTranscript = resumable;
   }
 
-  get key(): string {
-    return this.req.key;
+  /** Nothing to load: the CLI starts on the first send(). */
+  async start(): Promise<{ resumed: boolean }> {
+    return { resumed: this.resumable };
   }
 
   private emit(channel: string, ...args: unknown[]): void {
@@ -262,7 +238,7 @@ class ClaudeSession {
     this.pendingTools.clear();
   }
 
-  async send(uuid: string, content: UserContent): Promise<void> {
+  async send(uuid: string, content: ClaudeUserContent): Promise<void> {
     const cli = await claudeCli.require();
     // The thread may have been closed while the CLI check ran; starting a
     // process now would leave it running with nothing tracking it.
@@ -283,7 +259,7 @@ class ClaudeSession {
 
   /** Model and thinking are fixed per CLI process here, so a change restarts
    *  it; the next send() resumes the same transcript under the new config. */
-  configure(config: SessionConfig): void {
+  configure(config: CliSessionConfig): void {
     if (config.model === this.req.model && config.thinkingLevel === this.req.thinkingLevel) return;
     this.req.model = config.model;
     this.req.thinkingLevel = config.thinkingLevel;
@@ -305,8 +281,6 @@ class ClaudeSession {
     this.failPendingTools("The thread was closed.");
   }
 }
-
-const sessions = new Map<string, ClaudeSession>();
 
 async function transcriptExists(key: string): Promise<boolean> {
   try {
@@ -381,14 +355,7 @@ export async function claudeCatalog(force: boolean): Promise<{ fetchedAt: number
 
 // ---------------- one-shot completions (titles, summaries) ----------------
 
-export interface CompleteRequest {
-  system: string;
-  user: string;
-}
-
-async function complete(
-  req: CompleteRequest,
-): Promise<{ text: string; usage: { input: number; output: number; cost: number } } | null> {
+async function complete(req: CliCompleteRequest): Promise<CliCompletion | null> {
   const status = await claudeCli.status();
   if (status.state !== "ok") return null;
   const q = query({
@@ -429,71 +396,18 @@ async function complete(
 
 // ---------------- IPC ----------------
 
-export function registerClaudeIpc(): void {
-  ipcMain.handle("claude:start", async (e, req: StartRequest): Promise<{ resumed: boolean }> => {
-    sessions.get(req.key)?.close();
-    const resumed = await transcriptExists(req.key);
-    sessions.set(req.key, new ClaudeSession(req, e.sender, resumed));
-    return { resumed };
-  });
-
-  ipcMain.handle("claude:send", async (_e, key: string, uuid: string, content: UserContent) => {
-    const s = sessions.get(key);
-    if (!s) throw new Error(`no Claude thread ${key}`);
-    await s.send(uuid, content);
-  });
-
-  ipcMain.handle("claude:cliStatus", (_e, force: unknown) => claudeCli.status(force === true));
-
-  /** Forget a picked executable and go back to auto-detection. A specific
-   *  path can only come from main's own file dialog (claude:pickCliPath):
-   *  main runs whatever is stored, so the renderer must not be able to name
-   *  an arbitrary file. */
-  ipcMain.handle("claude:useAutoDetect", async (): Promise<CliStatus> => {
-    await claudeCli.writeConfiguredPath(null);
-    modelCache = null;
-    return claudeCli.status(true);
-  });
-
-  ipcMain.handle("claude:pickCliPath", async (e): Promise<CliStatus | null> => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    const opts: OpenDialogOptions = {
-      title: "Locate the Claude Code executable",
-      properties: ["openFile"],
-      filters:
-        process.platform === "win32"
-          ? // claude.cmd is npm's shim; it's stored as the binary it launches.
-            [{ name: "Claude Code", extensions: ["exe", "cmd"] }]
-          : [{ name: "All files", extensions: ["*"] }],
-    };
-    const result = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    if (result.canceled || !result.filePaths[0]) return null;
-    await claudeCli.writeConfiguredPath(claudeCli.pathToStore(result.filePaths[0]));
-    modelCache = null;
-    return claudeCli.status(true);
-  });
-
-  ipcMain.handle("claude:interrupt", async (_e, key: string) => {
-    await sessions.get(key)?.interrupt();
-  });
-
-  ipcMain.handle("claude:configure", (_e, key: string, config: SessionConfig) => {
-    sessions.get(key)?.configure(config);
-  });
-
-  ipcMain.handle("claude:close", (_e, key: string) => {
-    sessions.get(key)?.close();
-    sessions.delete(key);
-  });
-
-  ipcMain.handle("claude:toolResult", (_e, key: string, callId: string, result: ToolCallResult) => {
-    sessions.get(key)?.resolveTool(callId, result);
-  });
-
-  ipcMain.handle("claude:complete", (_e, req: CompleteRequest) => complete(req));
-}
-
-export function stopAllClaudeSessions(): void {
-  for (const s of sessions.values()) s.close();
-  sessions.clear();
-}
+export const claudeHarness = cliHarnessIpc({
+  harness: "claude",
+  name: "Claude",
+  cli: claudeCli,
+  locate: {
+    title: "Locate the Claude Code executable",
+    // claude.cmd is npm's shim; it's stored as the binary it launches.
+    windowsFilter: { name: "Claude Code", extensions: ["exe", "cmd"] },
+  },
+  catalog: claudeCatalog,
+  settingsDefaults: CLAUDE_DEFAULTS,
+  createSession: async (req, sender) => new ClaudeSession(req, sender, await transcriptExists(req.key)),
+  complete,
+  onCliChanged: () => (modelCache = null),
+});

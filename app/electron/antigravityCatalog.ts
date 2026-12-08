@@ -5,7 +5,8 @@
 import { agyCli } from "./antigravityCli";
 import { paths } from "./antigravityProfile";
 import { getServer, type AcpServer } from "./antigravityServer";
-import { AGY_DEFAULT_MODEL_ID, type SessionConfig } from "./antigravityTypes";
+import type { CliSessionConfig as SessionConfig } from "../src/types/api";
+import { AGY_DEFAULT_MODEL_ID } from "./antigravityTypes";
 import type { CatalogModel } from "../src/types/api";
 import type { ThinkingLevel } from "../src/types/api";
 

@@ -1,4 +1,7 @@
+import type { AgentHarness } from "./harness";
 import type { ThemePreference } from "./theme";
+
+export type { AgentHarness };
 
 export interface SidecarInfo {
   port: number;
@@ -127,9 +130,6 @@ export interface OperationRecord {
   error?: string;
 }
 
-/** Claude Code via the Claude Agent SDK, Codex via `codex app-server`,
- *  Antigravity via `agy acp`, or pi-agent-core over OpenRouter. */
-export type AgentHarness = "claude" | "codex" | "antigravity" | "pi";
 
 // Shapes every CLI harness (Claude Code, Codex, Antigravity) shares between
 // the renderer and its main half (electron/*Harness.ts).

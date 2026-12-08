@@ -14,6 +14,7 @@ import { claudeCatalog, registerClaudeIpc, stopAllClaudeSessions } from "./claud
 import { codexCatalog, registerCodexIpc, stopAllCodexSessions } from "./codexHarness";
 import { JsonStore } from "./jsonStore";
 import type { CatalogModel, ModelSettings } from "../src/types/api";
+import { isAgentHarness as isHarness, type AgentHarness as Harness } from "../src/types/harness";
 import {
   ANTIGRAVITY_DEFAULTS,
   CLAUDE_DEFAULTS,
@@ -25,12 +26,6 @@ import {
   THINKING_LEVELS,
   type SettingsDefaults,
 } from "./modelSettings";
-
-export type Harness = "claude" | "codex" | "antigravity" | "pi";
-
-export function isHarness(v: unknown): v is Harness {
-  return v === "claude" || v === "codex" || v === "antigravity" || v === "pi";
-}
 
 /** Calls that don't name a harness (older renderers) get pi/OpenRouter. */
 function harnessArg(v: unknown): Harness {

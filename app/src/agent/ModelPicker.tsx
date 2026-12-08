@@ -13,6 +13,7 @@ import {
   type ModelOption,
   type PickerRow,
 } from "./models";
+import { HARNESSES } from "./harnessRegistry";
 import { useModels } from "./modelStore";
 
 interface Props {
@@ -47,8 +48,7 @@ export function ModelPicker({ variant, onClose }: Props) {
   const loadCatalog = useModels((s) => s.loadCatalog);
   const toggleFavorite = useModels((s) => s.toggleFavorite);
   const harness = useModels((s) => s.harness);
-  const source =
-    harness === "claude" ? "Claude Code" : harness === "codex" ? "Codex" : harness === "antigravity" ? "Antigravity" : "OpenRouter";
+  const source = HARNESSES[harness].label;
 
   const [query, setQuery] = useState("");
   const [legacyOpen, setLegacyOpen] = useState(false);

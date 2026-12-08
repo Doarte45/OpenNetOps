@@ -3,95 +3,16 @@
 // the per-harness usage shown in the stats.
 
 import { useEffect } from "react";
-import type { AgentHarness, CliStatus } from "../types/api";
-import { useAntigravityCli } from "./antigravityCliStore";
+import { AGENT_HARNESSES, CLI_HARNESSES, type AgentHarness, type CliHarness } from "../types/harness";
 import { useChatSessions } from "./chatSessionStore";
-import { claudeBilledCost } from "./claudeStream";
-import { useClaudeCli } from "./claudeCliStore";
-import { useCodexCli } from "./codexCliStore";
+import { useCliStatus } from "./cliStatusStore";
+import { HARNESSES } from "./harnessRegistry";
 import { HarnessMark } from "./HarnessMark";
 import { sessionUsage, type SessionUsage } from "./sessionUsage";
 import { IconChevronDown } from "../ui/icons";
 
-const HARNESSES: { id: AgentHarness; label: string; hint: string }[] = [
-  { id: "claude", label: "Claude Code", hint: "your Claude login" },
-  { id: "codex", label: "Codex", hint: "your ChatGPT login" },
-  { id: "antigravity", label: "Antigravity", hint: "your Google login" },
-  { id: "pi", label: "OpenRouter", hint: "pi agent · API key" },
-];
-
-/** The harnesses that run the user's own CLI install, and how to get one. */
-type CliHarness = Exclude<AgentHarness, "pi">;
-const CLI_INFO: Record<
-  CliHarness,
-  {
-    store: typeof useClaudeCli | typeof useCodexCli | typeof useAntigravityCli;
-    name: string;
-    threads: string;
-    setupUrl: string;
-    signIn: string;
-    update: string;
-    /** What the CLI status's `outdated` flag means: older than the tested
-     *  version, or any other version (Antigravity's isolation depends on
-     *  behaviour verified on one version only). */
-    versionCheck: "older" | "exact";
-    /** A vendor note shown under the install hint. */
-    vendorNote?: string;
-  }
-> = {
-  claude: {
-    store: useClaudeCli,
-    name: "Claude Code",
-    threads: "Claude threads",
-    setupUrl: "https://code.claude.com/docs/en/setup",
-    signIn: "claude",
-    update: "claude update",
-    versionCheck: "older",
-    vendorNote:
-      "Claude Code is a product of Anthropic. OpenNetOps is not affiliated with or endorsed by Anthropic.",
-  },
-  codex: {
-    store: useCodexCli,
-    name: "Codex",
-    threads: "Codex threads",
-    setupUrl: "https://developers.openai.com/codex/cli",
-    signIn: "codex login",
-    update: "npm i -g @openai/codex@latest",
-    versionCheck: "older",
-  },
-  antigravity: {
-    store: useAntigravityCli,
-    name: "Antigravity CLI",
-    threads: "Antigravity threads",
-    setupUrl: "https://antigravity.google/docs/cli",
-    signIn: "agy",
-    update: "agy update",
-    versionCheck: "exact",
-  },
-};
-
-export function harnessLabel(harness: AgentHarness): string {
-  return HARNESSES.find((h) => h.id === harness)!.label;
-}
-
 export function cliName(harness: CliHarness): string {
-  return CLI_INFO[harness].name;
-}
-
-/** Every CLI harness's install status (null until checked) and whether a
- *  check is running. */
-function useCliStatuses() {
-  const status: Record<CliHarness, CliStatus | null> = {
-    claude: useClaudeCli((s) => s.status),
-    codex: useCodexCli((s) => s.status),
-    antigravity: useAntigravityCli((s) => s.status),
-  };
-  const checking: Record<CliHarness, boolean> = {
-    claude: useClaudeCli((s) => s.checking),
-    codex: useCodexCli((s) => s.checking),
-    antigravity: useAntigravityCli((s) => s.checking),
-  };
-  return { status, checking };
+  return HARNESSES[harness].cli.name;
 }
 
 /** Whether the thread's CLI harness can't run (its install is missing or
@@ -99,37 +20,36 @@ function useCliStatuses() {
  *  harness menu is, so a missing CLI shows up before the user types. */
 export function useCliBlocked(harness: AgentHarness, menuOpen: boolean): boolean {
   useEffect(() => {
-    if (harness === "claude" || menuOpen) void useClaudeCli.getState().refresh();
-    if (harness === "codex" || menuOpen) void useCodexCli.getState().refresh();
-    if (harness === "antigravity" || menuOpen) void useAntigravityCli.getState().refresh();
+    for (const h of CLI_HARNESSES) if (harness === h || menuOpen) void useCliStatus.getState().refresh(h);
   }, [harness, menuOpen]);
-  const { status } = useCliStatuses();
+  const status = useCliStatus((s) => s.status);
   const cli = harness === "pi" ? null : status[harness];
   return cli !== null && cli.state !== "ok";
 }
 
 /** The thread's token use and spend for the stats, and whether to show the
- *  spend. Claude threads count only turns billed to an API key (on a Claude
- *  plan there's no spend; see claudeBilledCost); Codex and Antigravity report
- *  no prices, since the plan covers usage. */
+ *  spend. A harness that can bill per turn counts only billed turns (Claude
+ *  Code on a Claude plan has no spend; see claudeBilledCost); the others
+ *  report no prices, since the plan covers usage. */
 export function harnessUsage(
   harness: AgentHarness,
   messages: unknown[],
   carried: SessionUsage | undefined,
 ): { usage: SessionUsage; showCost: boolean } {
   const piUsage = sessionUsage(messages, carried);
-  const usage = harness === "claude" ? { ...piUsage, cost: claudeBilledCost(messages) } : piUsage;
-  return { usage, showCost: harness === "pi" || (harness === "claude" && usage.cost > 0) };
+  if (harness === "pi") return { usage: piUsage, showCost: true };
+  const billed = HARNESSES[harness].billedCost;
+  const usage = billed ? { ...piUsage, cost: billed(messages) } : piUsage;
+  return { usage, showCost: !!billed && usage.cost > 0 };
 }
 
 /** A card above the composer when the thread's CLI is missing, broken or
  *  outdated. */
 export function CliBanner({ harness }: { harness: AgentHarness }) {
-  const { status, checking: checkingBy } = useCliStatuses();
+  const cli = useCliStatus((s) => (harness === "pi" ? null : s.status[harness]));
+  const checking = useCliStatus((s) => harness !== "pi" && s.checking[harness]);
   if (harness === "pi") return null;
-  const info = CLI_INFO[harness];
-  const cli = status[harness];
-  const checking = checkingBy[harness];
+  const info = HARNESSES[harness].cli;
   if (!cli) return null;
   if (cli.state === "ok") {
     if (!cli.outdated) return null;
@@ -152,7 +72,7 @@ export function CliBanner({ harness }: { harness: AgentHarness }) {
       </div>
     );
   }
-  const store = info.store.getState();
+  const store = useCliStatus.getState();
   return (
     <div className="cli-banner" role="alert">
       <div className="cli-banner-title">
@@ -180,14 +100,14 @@ export function CliBanner({ harness }: { harness: AgentHarness }) {
         )}
       </div>
       <div className="cli-banner-actions">
-        <button className="cli-banner-btn" onClick={() => void store.refresh()} disabled={checking}>
+        <button className="cli-banner-btn" onClick={() => void store.refresh(harness)} disabled={checking}>
           {checking ? "Checking…" : "Recheck"}
         </button>
-        <button className="cli-banner-btn" onClick={() => void store.locate()} disabled={checking}>
+        <button className="cli-banner-btn" onClick={() => void store.locate(harness)} disabled={checking}>
           Locate…
         </button>
         {cli.state === "invalid" && cli.source === "configured" && (
-          <button className="cli-banner-btn" onClick={() => void store.useAutoDetect()} disabled={checking}>
+          <button className="cli-banner-btn" onClick={() => void store.useAutoDetect(harness)} disabled={checking}>
             Auto-detect
           </button>
         )}
@@ -204,7 +124,7 @@ export function HarnessChip(props: {
   open: boolean;
   onToggle(): void;
 }) {
-  const label = harnessLabel(props.harness);
+  const label = HARNESSES[props.harness].label;
   return (
     <button
       className={`composer-chip harness${props.open ? " open" : ""}`}
@@ -226,27 +146,27 @@ export function HarnessChip(props: {
 /** The harness menu: picks the active thread's harness. */
 export function HarnessMenu({ harness, onClose }: { harness: AgentHarness; onClose(): void }) {
   const activeSessionId = useChatSessions((s) => s.activeSessionId);
-  const { status } = useCliStatuses();
-  const hint = (h: (typeof HARNESSES)[number]) => {
-    const st = h.id === "pi" ? null : status[h.id];
-    return st && st.state !== "ok" ? "not found" : st?.state === "ok" ? `v${st.version}` : h.hint;
+  const status = useCliStatus((s) => s.status);
+  const hint = (h: AgentHarness) => {
+    const st = h === "pi" ? null : status[h];
+    return st && st.state !== "ok" ? "not found" : st?.state === "ok" ? `v${st.version}` : HARNESSES[h].hint;
   };
   return (
     <div className="composer-popover reasoning" role="menu">
-      {HARNESSES.map((h) => (
+      {AGENT_HARNESSES.map((h) => (
         <button
-          key={h.id}
-          className={`chip-menu-item${h.id === harness ? " selected" : ""}`}
+          key={h}
+          className={`chip-menu-item${h === harness ? " selected" : ""}`}
           onClick={() => {
-            if (activeSessionId) useChatSessions.getState().setHarness(activeSessionId, h.id);
+            if (activeSessionId) useChatSessions.getState().setHarness(activeSessionId, h);
             onClose();
           }}
           role="menuitemradio"
-          aria-checked={h.id === harness}
+          aria-checked={h === harness}
         >
           <span className="harness-menu-name">
-            <HarnessMark harness={h.id} labelled={false} />
-            {h.label}
+            <HarnessMark harness={h} labelled={false} />
+            {HARNESSES[h].label}
           </span>
           <span className="chip-menu-hint">{hint(h)}</span>
         </button>

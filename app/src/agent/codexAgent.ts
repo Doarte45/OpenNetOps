@@ -39,7 +39,7 @@ import {
   uuid,
 } from "./cliAgentShared";
 import type { ModelOption, ThinkingLevel } from "./models";
-import { CliAgentBase } from "./cliAgentBase";
+import { CliAgentBase, type CliAgentOptions } from "./cliAgentBase";
 import { formatTopology, type TopologyView } from "./topologyView";
 
 const DEFAULT_CONTEXT_WINDOW = 256_000;
@@ -47,16 +47,6 @@ const DEFAULT_CONTEXT_WINDOW = 256_000;
 const DRAIN_TIMEOUT_MS = 5_000;
 
 type Synced<T> = T & { codexSynced?: true };
-
-interface CodexAgentOptions {
-  /** Chat session id; main maps it to a Codex thread. */
-  key: string;
-  systemPrompt: string;
-  tools: AgentTool<TSchema>[];
-  getTopology: () => TopologyView;
-  model: ModelOption;
-  thinkingLevel: ThinkingLevel;
-}
 
 interface Run {
   resolve(): void;
@@ -90,7 +80,7 @@ export class CodexAgent extends CliAgentBase {
     thinkingLevel: ThinkingLevel;
   };
 
-  private readonly opts: CodexAgentOptions;
+  private readonly opts: CliAgentOptions;
   private offIpc: Array<() => void> = [];
   private started: Promise<void> | null = null;
   private run: Run | null = null;
@@ -107,7 +97,7 @@ export class CodexAgent extends CliAgentBase {
   private turnError: string | null = null;
   private configured: { model: string; thinkingLevel: ThinkingLevel };
 
-  constructor(opts: CodexAgentOptions) {
+  constructor(opts: CliAgentOptions) {
     super();
     this.opts = opts;
     this.configured = { model: opts.model.id, thinkingLevel: opts.thinkingLevel };

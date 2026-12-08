@@ -5,7 +5,7 @@
  * the audit record all happen there, not in the harness.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAgent, isClaudeAgent } from "./agent";
+import { createAgent, harnessOfAgent } from "./agent";
 import { createOperationRunner, DECLINED_UNLOCK_TEXT, type OperationRunnerPorts } from "./operationRunner";
 import { deriveStatus, type OperationRecord } from "./operationHistoryStore";
 import { findQuickAction, runQuickAction } from "./quickActions";
@@ -137,7 +137,7 @@ describe("Claude harness and the Operation runner", () => {
 
   it("runs Claude's run_commands through the runner: Vault, Approval, sidecar, audit record", async () => {
     const { agent, ports, execute, records } = setup();
-    expect(isClaudeAgent(agent)).toBe(true);
+    expect(harnessOfAgent(agent)).toBe("claude");
     const done = agent.prompt(user("configure R1") as never);
     await flush();
     fake.runCommands("t1", { batches: [{ device: "R1", mode: "config", commands: ["set system host-name x"] }] });

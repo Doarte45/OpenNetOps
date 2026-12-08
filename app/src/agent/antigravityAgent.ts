@@ -39,7 +39,7 @@ import {
   STOPPED_RESULT,
 } from "./cliAgentShared";
 import type { ModelOption, ThinkingLevel } from "./models";
-import { CliAgentBase } from "./cliAgentBase";
+import { CliAgentBase, type CliAgentOptions } from "./cliAgentBase";
 import { formatTopology, type TopologyView } from "./topologyView";
 
 const DEFAULT_CONTEXT_WINDOW = 1_048_576;
@@ -50,16 +50,6 @@ const DRAIN_TIMEOUT_MS = 5_000;
 export const TOOL_PREFIX = "mcp_opennetops_";
 
 type Synced<T> = T & { agySynced?: true };
-
-interface AntigravityAgentOptions {
-  /** Chat session id; main maps it to an agy session. */
-  key: string;
-  systemPrompt: string;
-  tools: AgentTool<TSchema>[];
-  getTopology: () => TopologyView;
-  model: ModelOption;
-  thinkingLevel: ThinkingLevel;
-}
 
 interface Run {
   resolve(): void;
@@ -101,7 +91,7 @@ export class AntigravityAgent extends CliAgentBase {
     thinkingLevel: ThinkingLevel;
   };
 
-  private readonly opts: AntigravityAgentOptions;
+  private readonly opts: CliAgentOptions;
   private offIpc: Array<() => void> = [];
   private started: Promise<void> | null = null;
   private run: Run | null = null;
@@ -116,7 +106,7 @@ export class AntigravityAgent extends CliAgentBase {
   private usageTarget: AssistantMessage | null = null;
   private configured: { model: string; thinkingLevel: ThinkingLevel };
 
-  constructor(opts: AntigravityAgentOptions) {
+  constructor(opts: CliAgentOptions) {
     super();
     this.opts = opts;
     this.configured = { model: opts.model.id, thinkingLevel: opts.thinkingLevel };

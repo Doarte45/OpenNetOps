@@ -8,42 +8,23 @@ import { buildTools, isRejected, type ApprovalHandler, type TopologyView } from 
 import type { OperationRunner } from "./operationRunner";
 import type { AgentHarness, CatalogModel } from "../types/api";
 import { buildModel, DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
-import { ClaudeAgent } from "./claudeAgent";
-import { CodexAgent } from "./codexAgent";
-import { AntigravityAgent } from "./antigravityAgent";
+import { HARNESSES, type CliAgent } from "./harnessRegistry";
+import { isCliHarness } from "../types/harness";
 
-/** Any harness's agent. ClaudeAgent, CodexAgent and AntigravityAgent mirror
- *  the parts of pi's Agent the UI uses, so most code can treat them alike;
- *  narrow on `harness` where they differ (model config, compaction). */
-export type ChatAgent = Agent | ClaudeAgent | CodexAgent | AntigravityAgent;
-
-export function isClaudeAgent(agent: ChatAgent): agent is ClaudeAgent {
-  return (agent as { harness?: unknown }).harness === "claude";
-}
-
-export function isCodexAgent(agent: ChatAgent): agent is CodexAgent {
-  return (agent as { harness?: unknown }).harness === "codex";
-}
-
-export function isAntigravityAgent(agent: ChatAgent): agent is AntigravityAgent {
-  return (agent as { harness?: unknown }).harness === "antigravity";
-}
-
-/** An agent driving an external CLI (Claude Code, Codex, Antigravity): it
- *  keeps its own transcript, compacts natively, and holds a session main must
- *  close. */
-export function isCliAgent(agent: ChatAgent): agent is ClaudeAgent | CodexAgent | AntigravityAgent {
-  return isClaudeAgent(agent) || isCodexAgent(agent) || isAntigravityAgent(agent);
-}
+/** Any harness's agent. The CLI harness agents mirror the parts of pi's Agent
+ *  the UI uses, so most code can treat them alike; narrow with isCliAgent
+ *  where they differ (model config, compaction). */
+export type ChatAgent = Agent | CliAgent;
 
 export function harnessOfAgent(agent: ChatAgent): AgentHarness {
-  return isClaudeAgent(agent)
-    ? "claude"
-    : isCodexAgent(agent)
-      ? "codex"
-      : isAntigravityAgent(agent)
-        ? "antigravity"
-        : "pi";
+  const harness = (agent as { harness?: unknown }).harness;
+  return isCliHarness(harness) ? harness : "pi";
+}
+
+/** An agent driving an external CLI (see harnessRegistry.ts): it keeps its
+ *  own transcript, compacts natively, and holds a session main must close. */
+export function isCliAgent(agent: ChatAgent): agent is CliAgent {
+  return harnessOfAgent(agent) !== "pi";
 }
 
 const SYSTEM_PROMPT = `You are an assistant for network engineers, working
@@ -184,9 +165,8 @@ names, when the image labels them). Keep its shape: give every node a
 triangle and a ring stays a ring. Include unlabelled devices drawn in the
 image (e.g. switches between a router and a PC) with a sensible name.`;
 
-/** Added under the CLI harnesses (Claude Code, Codex, Antigravity), which
- *  put the canvas state into the conversation itself (see claudeAgent.ts,
- *  codexAgent.ts, antigravityAgent.ts). */
+/** Added under every CLI harness, whose agent puts the canvas state into the
+ *  conversation itself (see formatTopology's callers). */
 const CLI_CONTEXT_PROMPT = `
 
 ## Canvas context
@@ -214,8 +194,8 @@ const streamFn: StreamFn = (model, context, options) =>
 interface CreateAgentOptions {
   /** Harness the thread runs on. Defaults to "pi". */
   harness?: AgentHarness;
-  /** Chat session id. The Claude harness uses it as the Claude Code session
-   *  id, so the chat resumes its transcript across restarts. */
+  /** Thread id. A CLI harness keys its session on it, so the thread resumes
+   *  its transcript across restarts. */
   sessionId?: string;
   sidecar: SidecarClient;
   getTopology: () => TopologyView;
@@ -240,28 +220,8 @@ export function createAgent(opts: CreateAgentOptions & { harness?: "pi" }): Agen
 export function createAgent(opts: CreateAgentOptions): ChatAgent;
 export function createAgent(opts: CreateAgentOptions): ChatAgent {
   const tools = toolsFor(opts);
-  if (opts.harness === "claude") {
-    return new ClaudeAgent({
-      key: opts.sessionId ?? crypto.randomUUID(),
-      systemPrompt: SYSTEM_PROMPT + CLI_CONTEXT_PROMPT,
-      tools,
-      getTopology: opts.getTopology,
-      model: opts.model ?? DEFAULT_MODEL,
-      thinkingLevel: opts.thinkingLevel ?? "off",
-    });
-  }
-  if (opts.harness === "codex") {
-    return new CodexAgent({
-      key: opts.sessionId ?? crypto.randomUUID(),
-      systemPrompt: SYSTEM_PROMPT + CLI_CONTEXT_PROMPT,
-      tools,
-      getTopology: opts.getTopology,
-      model: opts.model ?? DEFAULT_MODEL,
-      thinkingLevel: opts.thinkingLevel ?? "off",
-    });
-  }
-  if (opts.harness === "antigravity") {
-    return new AntigravityAgent({
+  if (opts.harness && opts.harness !== "pi") {
+    return HARNESSES[opts.harness].createAgent({
       key: opts.sessionId ?? crypto.randomUUID(),
       systemPrompt: SYSTEM_PROMPT + CLI_CONTEXT_PROMPT,
       tools,

@@ -13,6 +13,7 @@ import type {
   UserMessage,
 } from "@earendil-works/pi-ai";
 import type { CliToolResult } from "../types/api";
+import type { SyncedFlag } from "../types/harness";
 import { isRejected } from "./tools";
 
 /** Caps on what's replayed to the model from outside its own transcript. */
@@ -114,7 +115,7 @@ export async function runAgentTool(opts: {
   name: string;
   args: unknown;
   signal: AbortSignal;
-  synced: "claudeSynced" | "codexSynced" | "agySynced";
+  synced: SyncedFlag;
 }): Promise<{ result: CliToolResult; msg: ToolResultMessage; rejected: boolean }> {
   const { tool, toolCallId, name } = opts;
   let result: CliToolResult;

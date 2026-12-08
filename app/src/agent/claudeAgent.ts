@@ -34,7 +34,7 @@ import {
   uuid,
 } from "./cliAgentShared";
 import type { ModelOption, ThinkingLevel } from "./models";
-import { CliAgentBase } from "./cliAgentBase";
+import { CliAgentBase, type CliAgentOptions } from "./cliAgentBase";
 import { formatTopology, type TopologyView } from "./topologyView";
 
 const DEFAULT_CONTEXT_WINDOW = 200_000;
@@ -42,16 +42,6 @@ const DEFAULT_CONTEXT_WINDOW = 200_000;
 const DRAIN_TIMEOUT_MS = 5_000;
 
 type Synced<T> = T & { claudeSynced?: true };
-
-interface ClaudeAgentOptions {
-  /** Chat session id; also the Claude Code session id. */
-  key: string;
-  systemPrompt: string;
-  tools: AgentTool<TSchema>[];
-  getTopology: () => TopologyView;
-  model: ModelOption;
-  thinkingLevel: ThinkingLevel;
-}
 
 interface Run {
   resolve(): void;
@@ -74,7 +64,7 @@ export class ClaudeAgent extends CliAgentBase {
     thinkingLevel: ThinkingLevel;
   };
 
-  private readonly opts: ClaudeAgentOptions;
+  private readonly opts: CliAgentOptions;
   private offIpc: Array<() => void> = [];
   private started: Promise<boolean> | null = null;
   private run: Run | null = null;
@@ -101,7 +91,7 @@ export class ClaudeAgent extends CliAgentBase {
    *  when unknown (see bookSessionCost). */
   private costTotal: number | null | undefined;
 
-  constructor(opts: ClaudeAgentOptions) {
+  constructor(opts: CliAgentOptions) {
     super();
     this.opts = opts;
     this.configured = { model: opts.model.id, thinkingLevel: opts.thinkingLevel };

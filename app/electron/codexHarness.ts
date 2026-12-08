@@ -127,7 +127,7 @@ class CodexSession {
    *  `resumed` is false when a new thread had to be started. */
   async ensureThread(): Promise<{ server: AppServer; threadId: string; resumed: boolean }> {
     const s = await getServer();
-    if (this.closed) throw new Error("The Codex session was closed.");
+    if (this.closed) throw new Error("The Codex thread was closed.");
     if (this.loadedOn === s && this.threadId) return { server: s, threadId: this.threadId, resumed: true };
     this.loading ??= this.load(s).finally(() => (this.loading = null));
     return this.loading;
@@ -261,7 +261,7 @@ class CodexSession {
 
   close(): void {
     this.closed = true;
-    this.failPendingTools("The session was closed.");
+    this.failPendingTools("The thread was closed.");
     if (this.threadId && this.loadedOn?.alive) {
       void this.loadedOn.request("thread/unsubscribe", { threadId: this.threadId }).catch(() => {});
     }
@@ -301,7 +301,7 @@ function onServerRequest(s: AppServer, id: RpcId, method: string, params: Params
   const session = threadId ? byThread.get(threadId) : undefined;
   if (method === "item/tool/call") {
     if (session) session.onToolCall(s, id, params);
-    else s.respond(id, { success: false, contentItems: [{ type: "inputText", text: "No OpenNetOps chat is attached to this thread." }] });
+    else s.respond(id, { success: false, contentItems: [{ type: "inputText", text: "No OpenNetOps thread is attached to this Codex thread." }] });
     return;
   }
   if (method in DECLINE) {
@@ -331,13 +331,13 @@ export function registerCodexIpc(): void {
 
   ipcMain.handle("codex:send", async (_e, key: string, clientId: string, input: UserContent) => {
     const s = sessions.get(key);
-    if (!s) throw new Error(`no Codex session ${key}`);
+    if (!s) throw new Error(`no Codex thread ${key}`);
     await s.send(clientId, input);
   });
 
   ipcMain.handle("codex:compact", async (_e, key: string) => {
     const s = sessions.get(key);
-    if (!s) throw new Error(`no Codex session ${key}`);
+    if (!s) throw new Error(`no Codex thread ${key}`);
     await s.compact();
   });
 

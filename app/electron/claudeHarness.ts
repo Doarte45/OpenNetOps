@@ -235,7 +235,7 @@ class ClaudeSession {
         this.q = null;
         this.input = null;
       }
-      this.failPendingTools("The session ended before the tool finished.");
+      this.failPendingTools("The thread ended before the tool finished.");
     }
   }
 
@@ -265,7 +265,7 @@ class ClaudeSession {
     const cli = await requireClaudeCli();
     // The thread may have been closed while the CLI check ran; starting a
     // process now would leave it running with nothing tracking it.
-    if (this.closed) throw new Error("The Claude session was closed.");
+    if (this.closed) throw new Error("The Claude thread was closed.");
     this.ensureRunning(cli);
     this.input!.push({
       type: "user",
@@ -301,7 +301,7 @@ class ClaudeSession {
     this.input?.close();
     this.input = null;
     q?.close();
-    this.failPendingTools("The session was closed.");
+    this.failPendingTools("The thread was closed.");
   }
 }
 
@@ -438,7 +438,7 @@ export function registerClaudeIpc(): void {
 
   ipcMain.handle("claude:send", async (_e, key: string, uuid: string, content: UserContent) => {
     const s = sessions.get(key);
-    if (!s) throw new Error(`no Claude session ${key}`);
+    if (!s) throw new Error(`no Claude thread ${key}`);
     await s.send(uuid, content);
   });
 

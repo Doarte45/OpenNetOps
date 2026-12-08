@@ -373,7 +373,7 @@ export const ChatPanel = memo(function ChatPanel({
       setStartedAt(Date.now());
       try {
         await agent.compactNative();
-        setNotice(`${cliName(agent.harness)} compacted its context. The chat history here is unchanged.`);
+        setNotice(`${cliName(agent.harness)} compacted its context. The thread history here is unchanged.`);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {

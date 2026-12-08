@@ -187,7 +187,7 @@ image (e.g. switches between a router and a PC) with a sensible name.`;
 /** Added under the CLI harnesses (Claude Code, Codex, Antigravity), which
  *  put the canvas state into the conversation itself (see claudeAgent.ts,
  *  codexAgent.ts, antigravityAgent.ts). */
-const CLAUDE_CONTEXT_PROMPT = `
+const CLI_CONTEXT_PROMPT = `
 
 ## Canvas context
 
@@ -243,7 +243,7 @@ export function createAgent(opts: CreateAgentOptions): ChatAgent {
   if (opts.harness === "claude") {
     return new ClaudeAgent({
       key: opts.sessionId ?? crypto.randomUUID(),
-      systemPrompt: SYSTEM_PROMPT + CLAUDE_CONTEXT_PROMPT,
+      systemPrompt: SYSTEM_PROMPT + CLI_CONTEXT_PROMPT,
       tools,
       getTopology: opts.getTopology,
       model: opts.model ?? DEFAULT_MODEL,
@@ -253,7 +253,7 @@ export function createAgent(opts: CreateAgentOptions): ChatAgent {
   if (opts.harness === "codex") {
     return new CodexAgent({
       key: opts.sessionId ?? crypto.randomUUID(),
-      systemPrompt: SYSTEM_PROMPT + CLAUDE_CONTEXT_PROMPT,
+      systemPrompt: SYSTEM_PROMPT + CLI_CONTEXT_PROMPT,
       tools,
       getTopology: opts.getTopology,
       model: opts.model ?? DEFAULT_MODEL,
@@ -263,7 +263,7 @@ export function createAgent(opts: CreateAgentOptions): ChatAgent {
   if (opts.harness === "antigravity") {
     return new AntigravityAgent({
       key: opts.sessionId ?? crypto.randomUUID(),
-      systemPrompt: SYSTEM_PROMPT + CLAUDE_CONTEXT_PROMPT,
+      systemPrompt: SYSTEM_PROMPT + CLI_CONTEXT_PROMPT,
       tools,
       getTopology: opts.getTopology,
       model: opts.model ?? DEFAULT_MODEL,

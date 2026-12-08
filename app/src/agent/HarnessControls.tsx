@@ -3,7 +3,7 @@
 // the per-harness usage shown in the stats.
 
 import { useEffect } from "react";
-import type { AgentHarness, ClaudeCliStatus } from "../types/api";
+import type { AgentHarness, CliStatus } from "../types/api";
 import { useAntigravityCli } from "./antigravityCliStore";
 import { useChatSessions } from "./chatSessionStore";
 import { claudeBilledCost } from "./claudeStream";
@@ -81,7 +81,7 @@ export function cliName(harness: CliHarness): string {
 /** Every CLI harness's install status (null until checked) and whether a
  *  check is running. */
 function useCliStatuses() {
-  const status: Record<CliHarness, ClaudeCliStatus | null> = {
+  const status: Record<CliHarness, CliStatus | null> = {
     claude: useClaudeCli((s) => s.status),
     codex: useCodexCli((s) => s.status),
     antigravity: useAntigravityCli((s) => s.status),

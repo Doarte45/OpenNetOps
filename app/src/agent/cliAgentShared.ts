@@ -12,7 +12,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@earendil-works/pi-ai";
-import type { ClaudeToolResult } from "../types/api";
+import type { CliToolResult } from "../types/api";
 import { isRejected } from "./tools";
 
 /** Caps on what's replayed to the model from outside its own transcript. */
@@ -79,7 +79,7 @@ export function strings(v: unknown): string[] {
 }
 
 /** What a tool call gets back when the user stopped the agent first. */
-export const STOPPED_RESULT: ClaudeToolResult = {
+export const STOPPED_RESULT: CliToolResult = {
   content: [{ type: "text", text: "Stopped by the user." }],
   isError: true,
 };
@@ -115,9 +115,9 @@ export async function runAgentTool(opts: {
   args: unknown;
   signal: AbortSignal;
   synced: "claudeSynced" | "codexSynced" | "agySynced";
-}): Promise<{ result: ClaudeToolResult; msg: ToolResultMessage; rejected: boolean }> {
+}): Promise<{ result: CliToolResult; msg: ToolResultMessage; rejected: boolean }> {
   const { tool, toolCallId, name } = opts;
-  let result: ClaudeToolResult;
+  let result: CliToolResult;
   let details: JsonValue | undefined = null;
   try {
     if (!tool) throw new Error(`unknown tool: ${name}`);

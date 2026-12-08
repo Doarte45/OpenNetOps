@@ -25,7 +25,7 @@
 // (Bash, Read, Edit...) either, only the opennetops MCP tools.
 
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContents } from "electron";
-import { claudeCliStatus, pathToStore, requireClaudeCli, writeConfiguredPath, type ClaudeCliStatus } from "./claudeCli";
+import { claudeCliStatus, pathToStore, requireClaudeCli, writeConfiguredPath, type CliStatus } from "./claudeCli";
 import {
   createSdkMcpServer,
   getSessionInfo,
@@ -448,13 +448,13 @@ export function registerClaudeIpc(): void {
    *  path can only come from main's own file dialog (claude:pickCliPath):
    *  main runs whatever is stored, so the renderer must not be able to name
    *  an arbitrary file. */
-  ipcMain.handle("claude:useAutoDetect", async (): Promise<ClaudeCliStatus> => {
+  ipcMain.handle("claude:useAutoDetect", async (): Promise<CliStatus> => {
     await writeConfiguredPath(null);
     modelCache = null;
     return claudeCliStatus(true);
   });
 
-  ipcMain.handle("claude:pickCliPath", async (e): Promise<ClaudeCliStatus | null> => {
+  ipcMain.handle("claude:pickCliPath", async (e): Promise<CliStatus | null> => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const opts: OpenDialogOptions = {
       title: "Locate the Claude Code executable",

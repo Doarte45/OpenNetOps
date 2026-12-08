@@ -132,7 +132,7 @@ export class AntigravityAgent extends CliAgentBase {
       api.onEvent((key, kind, payload) => key === opts.key && this.onEvent(kind, (payload ?? {}) as Params)),
       api.onToolCall((key, call) => key === opts.key && void this.onToolCall(call)),
       api.onClosed((key, error) => key === opts.key && this.onClosed(error)),
-      api.onSessionReset((key) => key === opts.key && this.forgetSynced()),
+      api.onReset((key) => key === opts.key && this.forgetSynced()),
     );
   }
 

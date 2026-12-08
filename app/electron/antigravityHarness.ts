@@ -182,7 +182,7 @@ class AgySession implements McpHost {
         // conversation into the new session.
         console.warn(`[antigravity] resume of ${this.sessionId} failed, starting a new session:`, e);
         unregisterSession(this.sessionId, this);
-        if (this.everLoaded) this.emit("antigravity:sessionReset");
+        if (this.everLoaded) this.emit("antigravity:reset");
       }
     }
     const r = await s.request<NewSessionResult>("session/new", common);

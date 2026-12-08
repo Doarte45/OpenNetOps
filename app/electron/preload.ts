@@ -1,11 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type {
-  AntigravityToolCall,
-  Api,
-  ClaudeToolCall,
-  CodexToolCall,
-  SidecarInfo,
-} from "../src/types/api";
+import type { Api, CliHarnessApi, SidecarInfo } from "../src/types/api";
 
 const invoke = ipcRenderer.invoke.bind(ipcRenderer);
 
@@ -18,61 +12,37 @@ function on<A extends unknown[]>(channel: string) {
   };
 }
 
+/** One CLI harness's IPC: every channel is "<harness>:<name>", served by
+ *  electron/cliHarnessIpc.ts. Api narrows the send/event/tool-call shapes. */
+function cliHarnessApi(h: string): CliHarnessApi<never[], never[], never> {
+  return {
+    start: (req) => invoke(`${h}:start`, req),
+    send: (key, ...args) => invoke(`${h}:send`, key, ...args),
+    compact: (key) => invoke(`${h}:compact`, key),
+    interrupt: (key) => invoke(`${h}:interrupt`, key),
+    configure: (key, config) => invoke(`${h}:configure`, key, config),
+    close: (key) => invoke(`${h}:close`, key),
+    toolResult: (key, callId, result) => invoke(`${h}:toolResult`, key, callId, result),
+    complete: (req) => invoke(`${h}:complete`, req),
+    cliStatus: (force) => invoke(`${h}:cliStatus`, force),
+    useAutoDetect: () => invoke(`${h}:useAutoDetect`),
+    pickCliPath: () => invoke(`${h}:pickCliPath`),
+    onEvent: on<[key: string, ...args: never[]]>(`${h}:event`),
+    onToolCall: on<[key: string, call: never]>(`${h}:toolCall`),
+    onClosed: on<[key: string, error: string | null]>(`${h}:closed`),
+    onReset: on<[key: string]>(`${h}:reset`),
+  };
+}
+
 // Signatures and docs live on Api (src/types/api.d.ts).
 const api: Api = {
   harness: {
     getDefault: () => invoke("harness:getDefault"),
     setDefault: (h) => invoke("harness:setDefault", h),
   },
-  claude: {
-    start: (req) => invoke("claude:start", req),
-    send: (key, uuid, content) => invoke("claude:send", key, uuid, content),
-    interrupt: (key) => invoke("claude:interrupt", key),
-    configure: (key, config) => invoke("claude:configure", key, config),
-    close: (key) => invoke("claude:close", key),
-    toolResult: (key, callId, result) => invoke("claude:toolResult", key, callId, result),
-    complete: (req) => invoke("claude:complete", req),
-    cliStatus: (force) => invoke("claude:cliStatus", force),
-    useAutoDetect: () => invoke("claude:useAutoDetect"),
-    pickCliPath: () => invoke("claude:pickCliPath"),
-    onEvent: on<[key: string, message: unknown]>("claude:event"),
-    onToolCall: on<[key: string, call: ClaudeToolCall]>("claude:toolCall"),
-    onClosed: on<[key: string, error: string | null]>("claude:closed"),
-  },
-  codex: {
-    start: (req) => invoke("codex:start", req),
-    send: (key, clientId, input) => invoke("codex:send", key, clientId, input),
-    compact: (key) => invoke("codex:compact", key),
-    interrupt: (key) => invoke("codex:interrupt", key),
-    configure: (key, config) => invoke("codex:configure", key, config),
-    close: (key) => invoke("codex:close", key),
-    toolResult: (key, callId, result) => invoke("codex:toolResult", key, callId, result),
-    complete: (req) => invoke("codex:complete", req),
-    cliStatus: (force) => invoke("codex:cliStatus", force),
-    useAutoDetect: () => invoke("codex:useAutoDetect"),
-    pickCliPath: () => invoke("codex:pickCliPath"),
-    onEvent: on<[key: string, method: string, params: unknown]>("codex:event"),
-    onToolCall: on<[key: string, call: CodexToolCall]>("codex:toolCall"),
-    onClosed: on<[key: string, error: string | null]>("codex:closed"),
-    onThreadReset: on<[key: string]>("codex:threadReset"),
-  },
-  antigravity: {
-    start: (req) => invoke("antigravity:start", req),
-    send: (key, content) => invoke("antigravity:send", key, content),
-    compact: (key) => invoke("antigravity:compact", key),
-    interrupt: (key) => invoke("antigravity:interrupt", key),
-    configure: (key, config) => invoke("antigravity:configure", key, config),
-    close: (key) => invoke("antigravity:close", key),
-    toolResult: (key, callId, result) => invoke("antigravity:toolResult", key, callId, result),
-    complete: (req) => invoke("antigravity:complete", req),
-    cliStatus: (force) => invoke("antigravity:cliStatus", force),
-    useAutoDetect: () => invoke("antigravity:useAutoDetect"),
-    pickCliPath: () => invoke("antigravity:pickCliPath"),
-    onEvent: on<[key: string, kind: string, payload: unknown]>("antigravity:event"),
-    onToolCall: on<[key: string, call: AntigravityToolCall]>("antigravity:toolCall"),
-    onClosed: on<[key: string, error: string | null]>("antigravity:closed"),
-    onSessionReset: on<[key: string]>("antigravity:sessionReset"),
-  },
+  claude: cliHarnessApi("claude"),
+  codex: cliHarnessApi("codex"),
+  antigravity: cliHarnessApi("antigravity"),
   getSidecar: () => invoke("sidecar:info"),
   openTopologyFile: () => invoke("dialog:openTopology"),
   saveTopology: (doc, defaultName) => invoke("topology:save", doc, defaultName),

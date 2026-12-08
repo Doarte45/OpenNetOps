@@ -31,7 +31,7 @@ import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions, type WebContent
 import { idMapStore } from "./harnessStores";
 import { strAt, type Params } from "../src/lib/wire";
 import { clearModelCache, resolveModel } from "./codexCatalog";
-import { codexCliStatus, pathToStore, writeConfiguredPath, type CodexCliStatus } from "./codexCli";
+import { codexCliStatus, pathToStore, writeConfiguredPath, type CliStatus } from "./codexCli";
 import { complete, completions, type CompleteRequest } from "./codexComplete";
 import { workspaceDir } from "./codexIsolation";
 import { getServer, setServerHandlers, stopServer, type AppServer, type RpcId } from "./codexServer";
@@ -154,7 +154,7 @@ class CodexSession {
         // reload mid-chat (after Codex restarted) tells the renderer, which
         // then replays the conversation into the new thread.
         console.warn(`[codex] resume of ${this.threadId} failed, starting a new thread:`, e);
-        if (this.everLoaded) this.emit("codex:threadReset");
+        if (this.everLoaded) this.emit("codex:reset");
       }
     }
     const started = await s.request<{ thread: { id: string } }>("thread/start", {
@@ -345,13 +345,13 @@ export function registerCodexIpc(): void {
 
   /** Forget a picked executable and go back to auto-detection. A specific
    *  path can only come from main's own file dialog (codex:pickCliPath). */
-  ipcMain.handle("codex:useAutoDetect", async (): Promise<CodexCliStatus> => {
+  ipcMain.handle("codex:useAutoDetect", async (): Promise<CliStatus> => {
     await writeConfiguredPath(null);
     restartServer();
     return codexCliStatus(true);
   });
 
-  ipcMain.handle("codex:pickCliPath", async (e): Promise<CodexCliStatus | null> => {
+  ipcMain.handle("codex:pickCliPath", async (e): Promise<CliStatus | null> => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const opts: OpenDialogOptions = {
       title: "Locate the Codex executable",

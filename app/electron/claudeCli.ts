@@ -29,7 +29,7 @@ export const TESTED_CLAUDE_CODE_VERSION = "2.1.317";
 
 export const CLAUDE_CODE_INSTALL_URL = "https://code.claude.com/docs/en/setup";
 
-export type ClaudeCliStatus =
+export type CliStatus =
   | {
       state: "ok";
       path: string;
@@ -215,11 +215,11 @@ function runVersion(path: string): Promise<string> {
   });
 }
 
-let cached: ClaudeCliStatus | null = null;
+let cached: CliStatus | null = null;
 
 /** Find and check the Claude Code executable. Cached until `force` or a new
  *  configured path; a missing/broken result is rechecked on each call. */
-export async function claudeCliStatus(force = false): Promise<ClaudeCliStatus> {
+export async function claudeCliStatus(force = false): Promise<CliStatus> {
   if (!force && cached?.state === "ok") return cached;
   const configured = await configuredPath.read();
   const candidates: Array<{ path: string; source: Source }> = [];

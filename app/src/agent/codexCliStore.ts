@@ -1,12 +1,12 @@
 import { create } from "zustand";
-import type { CodexCliStatus } from "../types/api";
+import type { CliStatus } from "../types/api";
 import { useModels } from "./modelStore";
 
 /** Whether the user's Codex install was found. Codex threads can't run
  *  without one; OpenNetOps doesn't ship the CLI. Mirrors claudeCliStore. */
 interface CodexCliState {
   /** Null until the first check finishes. */
-  status: CodexCliStatus | null;
+  status: CliStatus | null;
   checking: boolean;
   /** Check again (skips main's cache). */
   refresh(): Promise<void>;
@@ -17,7 +17,7 @@ interface CodexCliState {
 }
 
 export const useCodexCli = create<CodexCliState>((set, get) => {
-  async function run(fn: () => Promise<CodexCliStatus | null>): Promise<void> {
+  async function run(fn: () => Promise<CliStatus | null>): Promise<void> {
     if (get().checking) return;
     set({ checking: true });
     try {

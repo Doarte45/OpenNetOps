@@ -123,7 +123,7 @@ export class CodexAgent extends CliAgentBase {
       api.onEvent((key, method, params) => key === opts.key && this.onEvent(method, (params ?? {}) as Params)),
       api.onToolCall((key, call) => key === opts.key && void this.onToolCall(call)),
       api.onClosed((key, error) => key === opts.key && this.onClosed(error)),
-      api.onThreadReset((key) => key === opts.key && this.onThreadReset()),
+      api.onReset((key) => key === opts.key && this.onThreadReset()),
     );
   }
 

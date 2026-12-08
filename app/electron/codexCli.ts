@@ -27,7 +27,7 @@ export const CODEX_INSTALL_URL = "https://developers.openai.com/codex/cli";
 
 type Source = "configured" | "path" | "default";
 
-export type CodexCliStatus =
+export type CliStatus =
   | { state: "ok"; path: string; version: string; source: Source; outdated: boolean }
   | { state: "missing"; searched: string[] }
   | { state: "invalid"; path: string; source: Source; error: string };
@@ -132,11 +132,11 @@ function runVersion(path: string): Promise<string> {
   });
 }
 
-let cached: CodexCliStatus | null = null;
+let cached: CliStatus | null = null;
 
 /** Find and check the Codex executable. Cached until `force` or a new
  *  configured path; a missing/broken result is rechecked on each call. */
-export async function codexCliStatus(force = false): Promise<CodexCliStatus> {
+export async function codexCliStatus(force = false): Promise<CliStatus> {
   if (!force && cached?.state === "ok") return cached;
   const configured = await configuredPath.read();
   const candidates: Array<{ path: string; source: Source }> = [];

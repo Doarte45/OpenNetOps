@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AntigravityCliStatus } from "../types/api";
+import type { CliStatus } from "../types/api";
 import { useModels } from "./modelStore";
 
 /** Whether the user's Antigravity CLI (agy) install was found. Antigravity
@@ -7,7 +7,7 @@ import { useModels } from "./modelStore";
  *  claudeCliStore. */
 interface AntigravityCliState {
   /** Null until the first check finishes. */
-  status: AntigravityCliStatus | null;
+  status: CliStatus | null;
   checking: boolean;
   /** Check again (skips main's cache). */
   refresh(): Promise<void>;
@@ -18,7 +18,7 @@ interface AntigravityCliState {
 }
 
 export const useAntigravityCli = create<AntigravityCliState>((set, get) => {
-  async function run(fn: () => Promise<AntigravityCliStatus | null>): Promise<void> {
+  async function run(fn: () => Promise<CliStatus | null>): Promise<void> {
     if (get().checking) return;
     set({ checking: true });
     try {

@@ -1,12 +1,12 @@
 import { create } from "zustand";
-import type { ClaudeCliStatus } from "../types/api";
+import type { CliStatus } from "../types/api";
 import { useModels } from "./modelStore";
 
 /** Whether the user's Claude Code install was found. Claude threads can't
  *  run without one; OpenNetOps doesn't ship the CLI. */
 interface ClaudeCliState {
   /** Null until the first check finishes. */
-  status: ClaudeCliStatus | null;
+  status: CliStatus | null;
   checking: boolean;
   /** Check again (skips main's cache). */
   refresh(): Promise<void>;
@@ -17,7 +17,7 @@ interface ClaudeCliState {
 }
 
 export const useClaudeCli = create<ClaudeCliState>((set, get) => {
-  async function run(fn: () => Promise<ClaudeCliStatus | null>): Promise<void> {
+  async function run(fn: () => Promise<CliStatus | null>): Promise<void> {
     if (get().checking) return;
     set({ checking: true });
     try {

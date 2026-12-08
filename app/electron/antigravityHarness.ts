@@ -124,7 +124,7 @@ class AgySession implements McpHost {
   }
 
   callTool(name: string, args: Params): Promise<ToolCallResult> {
-    if (this.closed) return Promise.resolve({ content: [{ type: "text", text: "The session was closed." }], isError: true });
+    if (this.closed) return Promise.resolve({ content: [{ type: "text", text: "The thread was closed." }], isError: true });
     const queue = this.permitted.get(TOOL_PREFIX + name);
     const toolCallId = queue?.shift() ?? `mcp-${randomUUID()}`;
     const callId = randomUUID();
@@ -152,7 +152,7 @@ class AgySession implements McpHost {
    *  `resumed` is false when a new session had to be created. */
   async ensureSession(): Promise<{ server: AcpServer; sessionId: string; resumed: boolean }> {
     const s = await getServer();
-    if (this.closed) throw new Error("The Antigravity session was closed.");
+    if (this.closed) throw new Error("The Antigravity thread was closed.");
     if (this.loadedOn === s && this.sessionId) return { server: s, sessionId: this.sessionId, resumed: true };
     this.loading ??= this.load(s).finally(() => (this.loading = null));
     return this.loading;
@@ -286,7 +286,7 @@ class AgySession implements McpHost {
 
   close(): void {
     this.closed = true;
-    this.failPendingTools("The session was closed.");
+    this.failPendingTools("The thread was closed.");
     if (this.sessionId && this.loadedOn?.alive) {
       if (this.prompting) {
         try {
@@ -371,13 +371,13 @@ export function registerAntigravityIpc(): void {
 
   ipcMain.handle("antigravity:send", async (_e, key: string, content: UserContent) => {
     const s = sessions.get(key);
-    if (!s) throw new Error(`no Antigravity session ${key}`);
+    if (!s) throw new Error(`no Antigravity thread ${key}`);
     await s.send(content);
   });
 
   ipcMain.handle("antigravity:compact", async (_e, key: string) => {
     const s = sessions.get(key);
-    if (!s) throw new Error(`no Antigravity session ${key}`);
+    if (!s) throw new Error(`no Antigravity thread ${key}`);
     await s.compact();
   });
 

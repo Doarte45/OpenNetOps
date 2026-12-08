@@ -56,20 +56,35 @@ export function workspaceDir(): string {
   return dir;
 }
 
-/** Names of the MCP servers the user's Codex config would start. */
+/** Names of the MCP servers the user's Codex config would start. Throws
+ *  when that can't be read: without the list, none of them could be switched
+ *  off, and they would hand the model tools outside OpenNetOps' approvals. */
 function configuredMcpServers(cli: string): Promise<string[]> {
-  return new Promise((resolve) => {
+  const unreadable = (why: string) =>
+    new Error(
+      `OpenNetOps couldn't read Codex's MCP server list (${why}), so it can't switch those servers off for its threads. ` +
+        "Check that `codex mcp list --json` works, then try again.",
+    );
+  return new Promise((resolve, reject) => {
     execFile(cli, ["mcp", "list", "--json"], { timeout: 15_000, windowsHide: true }, (err, stdout) => {
       if (err) {
         console.warn("[codex] mcp list failed:", err.message);
-        return resolve([]);
+        return reject(unreadable("`codex mcp list` failed"));
       }
+      let list: unknown;
       try {
-        const list = JSON.parse(stdout) as Array<{ name?: unknown }>;
-        resolve(list.flatMap((s) => (typeof s.name === "string" ? [s.name] : [])));
+        list = JSON.parse(stdout);
       } catch {
-        resolve([]);
+        return reject(unreadable("its output wasn't JSON"));
       }
+      if (!Array.isArray(list)) return reject(unreadable("its output wasn't a list"));
+      const names: string[] = [];
+      for (const s of list as unknown[]) {
+        const name = typeof s === "object" && s !== null ? (s as { name?: unknown }).name : undefined;
+        if (typeof name !== "string") return reject(unreadable("a server had no name"));
+        names.push(name);
+      }
+      resolve(names);
     });
   });
 }

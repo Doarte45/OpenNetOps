@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { TSchema } from "typebox";
 import { loose } from "./looseMessage";
 import { ClaudeAgent } from "./claudeAgent";
@@ -197,6 +197,67 @@ describe("ClaudeAgent", () => {
     await second;
     expect(loose(agent.state.messages.at(-1)).usage.cost.total).toBeCloseTo(0.01);
     expect(claudeBilledCost(agent.state.messages)).toBeCloseTo(0.01);
+  });
+
+  describe("spend across app restarts", () => {
+    /** One prompt → reply → result; `total` is Claude Code's session total. */
+    async function turn(agent: ClaudeAgent, keySource: string, total: number) {
+      const done = agent.prompt(user("hi"));
+      await flush();
+      fake.init(keySource);
+      fake.textMessage(`t${fake.sent.length}`, "Hello.");
+      fake.result([fake.sent.at(-1)!.uuid], total);
+      await done;
+      return loose(agent.state.messages.at(-1));
+    }
+    /** The Thread reopened after a restart: a new agent on the saved
+     *  messages, resuming the Claude Code transcript. */
+    function reopen(messages: AgentMessage[]) {
+      fake.api.start.mockResolvedValue({ resumed: true });
+      const agent = makeAgent();
+      agent.state.messages = JSON.parse(JSON.stringify(messages));
+      return agent;
+    }
+
+    it("doesn't book plan-era spend when a reopened Thread switches to an API key", async () => {
+      const first = makeAgent();
+      await turn(first, "none", 0.02);
+      // The resumed CLI continues the total its transcript saved.
+      const agent = reopen(first.state.messages);
+      expect((await turn(agent, "ANTHROPIC_API_KEY", 0.03)).usage.cost.total).toBeCloseTo(0.01);
+      expect(claudeBilledCost(agent.state.messages)).toBeCloseTo(0.01);
+    });
+
+    it("books the new turn when the resumed session's total starts over", async () => {
+      const first = makeAgent();
+      await turn(first, "ANTHROPIC_API_KEY", 0.05);
+      // A transcript without a saved total: the CLI counts from zero again.
+      const agent = reopen(first.state.messages);
+      expect((await turn(agent, "ANTHROPIC_API_KEY", 0.01)).usage.cost.total).toBeCloseTo(0.01);
+      expect(claudeBilledCost(agent.state.messages)).toBeCloseTo(0.06);
+    });
+
+    it("books only the new turn when the resumed total carries on", async () => {
+      const first = makeAgent();
+      await turn(first, "ANTHROPIC_API_KEY", 0.05);
+      const agent = reopen(first.state.messages);
+      expect((await turn(agent, "ANTHROPIC_API_KEY", 0.07)).usage.cost.total).toBeCloseTo(0.02);
+      expect(claudeBilledCost(agent.state.messages)).toBeCloseTo(0.07);
+    });
+
+    it("books nothing it can't place on a Thread saved before session totals were kept", async () => {
+      const first = makeAgent();
+      await turn(first, "none", 0.4);
+      // As saved by an older build: an unflagged estimate, no session total.
+      const reply = first.state.messages.at(-1) as AssistantMessage & { claudeCostTotal?: number };
+      delete reply.claudeCostTotal;
+      reply.usage.cost.total = 0.4;
+      const agent = reopen(first.state.messages);
+      // 0.41 may hold plan-era spend; nothing is booked until a known total.
+      expect((await turn(agent, "ANTHROPIC_API_KEY", 0.41)).usage.cost.total).toBe(0);
+      expect((await turn(agent, "ANTHROPIC_API_KEY", 0.43)).usage.cost.total).toBeCloseTo(0.02);
+      expect(claudeBilledCost(agent.state.messages)).toBeCloseTo(0.02);
+    });
   });
 
   it("doesn't count spend on Claude messages saved before billing was tracked", () => {

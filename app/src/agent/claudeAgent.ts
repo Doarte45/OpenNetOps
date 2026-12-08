@@ -24,7 +24,7 @@ import { objAt, strAt, type Params } from "../lib/wire";
 import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { ClaudeToolCall, ClaudeUserContent } from "../types/api";
-import { bookSessionCost, claimToolCallId, ClaudeStream } from "./claudeStream";
+import { bookSessionCost, claimToolCallId, ClaudeStream, lastSessionCostTotal } from "./claudeStream";
 import {
   describeMessages,
   isQuickAction,
@@ -96,9 +96,10 @@ export class ClaudeAgent extends CliAgentBase {
   /** Where Claude Code's credential comes from, from the init frame of each
    *  turn: "none" for a claude.ai plan login, else an API key source. */
   private apiKeySource: string | null = null;
-  /** Part of Claude Code's running cost total that fell on unbilled (plan)
-   *  turns, so a later switch to an API key doesn't book it. */
-  private unbilledCost = 0;
+  /** Claude Code's session cost total as of the last result: each reply
+   *  books only the rise over it. Undefined until the session starts; null
+   *  when unknown (see bookSessionCost). */
+  private costTotal: number | null | undefined;
 
   constructor(opts: ClaudeAgentOptions) {
     super();
@@ -130,6 +131,7 @@ export class ClaudeAgent extends CliAgentBase {
     if (this.run) throw new Error("The agent is already running.");
     await this.draining;
     const resumed = await this.ensureStarted();
+    if (this.costTotal === undefined) this.costTotal = resumed ? lastSessionCostTotal(this.state.messages) : 0;
     const user = message as UserMessage;
     return new Promise<void>((resolve, reject) => {
       this.run = { resolve, reject, pending: new Set() };
@@ -356,7 +358,7 @@ export class ClaudeAgent extends CliAgentBase {
     // Only an API key is billed per token; on a Claude plan the figure is
     // Claude Code's notional estimate, not money spent.
     const billed = !!this.apiKeySource && this.apiKeySource !== "none";
-    this.unbilledCost = bookSessionCost(this.state.messages, m.total_cost_usd, billed, this.unbilledCost);
+    this.costTotal = bookSessionCost(this.state.messages, m.total_cost_usd, billed, this.costTotal ?? null);
     const windows = Object.values((m.modelUsage ?? {}) as Record<string, { contextWindow?: number }>);
     const window = windows.find((u) => typeof u.contextWindow === "number")?.contextWindow;
     if (window) this.state.model = { ...this.state.model, contextWindow: window };

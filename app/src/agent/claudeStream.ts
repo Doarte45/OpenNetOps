@@ -27,24 +27,46 @@ export function claudeBilledCost(messages: unknown[]): number {
   return total;
 }
 
-/** Book Claude Code's session cost to the last reply. total_cost_usd is a
- *  running total for the session, so only the part not already on the
- *  transcript (or set aside as `unbilled`) is new. On a plan (`billed`
- *  false) it's set aside instead. Returns the new unbilled total. */
-export function bookSessionCost(messages: AgentMessage[], totalCost: unknown, billed: boolean, unbilled: number): number {
-  const booked = messages.reduce((sum, msg) => {
-    const a = msg as AssistantMessage & { claudeSynced?: true };
-    return a.role === "assistant" && a.claudeSynced ? sum + (a.usage?.cost?.total ?? 0) : sum;
-  }, 0);
+/** Claude Code's session total as of this reply's result, saved on the
+ *  Thread so a reopened Thread knows what is already accounted for. */
+type CostStamped<T> = T & { claudeCostTotal?: number };
+
+/** The session total stamped on the latest reply, if any reply has one. */
+export function lastSessionCostTotal(messages: AgentMessage[]): number | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const t = (messages[i] as CostStamped<AgentMessage>).claudeCostTotal;
+    if (typeof t === "number") return t;
+  }
+  return null;
+}
+
+/** Book Claude Code's session cost to the last reply. total_cost_usd is the
+ *  session's running total, plan turns' estimates included, and a resumed
+ *  session continues the total its transcript saved (or starts over at zero
+ *  when it saved none). So a reply's spend is the rise over `prevTotal`, the
+ *  total last seen; a drop means the count started over. `prevTotal` null
+ *  means unknown (a Thread saved before totals were stamped): nothing is
+ *  booked, as the rise could be plan-era spend. On a plan (`billed` false)
+ *  nothing is booked either. Returns the total to compare the next result to. */
+export function bookSessionCost(
+  messages: AgentMessage[],
+  totalCost: unknown,
+  billed: boolean,
+  prevTotal: number | null,
+): number | null {
   const last = [...messages].reverse().find((x) => (x as AssistantMessage).role === "assistant") as
-    | AssistantMessage
+    | CostStamped<ClaudeBilled<AssistantMessage>>
     | undefined;
-  if (!last || typeof totalCost !== "number") return unbilled;
-  const delta = Math.max(0, totalCost - booked - unbilled);
-  if (!billed) return unbilled + delta;
-  last.usage.cost.total += delta;
-  (last as ClaudeBilled<AssistantMessage>).claudeBilled = true;
-  return unbilled;
+  // Crash and startup-error results may carry a zeroed total; skip them.
+  if (!last || typeof totalCost !== "number" || !(totalCost > 0)) return prevTotal;
+  last.claudeCostTotal = totalCost;
+  if (prevTotal === null) return totalCost;
+  const delta = totalCost >= prevTotal ? totalCost - prevTotal : totalCost;
+  if (billed && delta > 0) {
+    last.usage.cost.total += delta;
+    last.claudeBilled = true;
+  }
+  return totalCost;
 }
 
 /** The subset of a tool_use block we track while it streams in. */

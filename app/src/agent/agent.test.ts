@@ -6,7 +6,7 @@ import {
   type ToolCall,
 } from "@earendil-works/pi-ai";
 import type { SidecarClient } from "../lib/sidecar";
-import { createAgent } from "./agent";
+import { createPiAgent } from "./agent";
 import type { ApprovalDecision } from "./tools";
 import { fakeRunner } from "./fakeRunner";
 
@@ -72,7 +72,7 @@ const configCall: ToolCall = {
 const listCall: ToolCall = { type: "toolCall", id: "c2", name: "list_devices", arguments: {} };
 
 function agentWith(decision: ApprovalDecision, replies: AssistantMessage[]) {
-  const agent = createAgent({
+  const agent = createPiAgent({
     sidecar: { chatBaseUrl: "http://localhost/v1", authToken: "t" } as SidecarClient,
     getTopology: () => ({
       devices: [{ name: "sim1", vendor: "vyos", mgmt_ip: "", tags: [], simulated: true }],

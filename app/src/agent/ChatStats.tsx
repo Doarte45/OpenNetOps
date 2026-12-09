@@ -7,12 +7,14 @@ const CONTEXT_SHOW_FRACTION = 0.5;
 interface Props {
   usage: SessionUsage;
   context: ContextUse;
+  /** False for a Claude Code thread on a Claude plan: nothing is billed. */
+  showCost?: boolean;
 }
 
 /** Quiet readout in the chat header: estimated spend, plus a context ring
  *  once the window is half full. Full numbers are in the tooltip. */
-export function ChatStats({ usage, context }: Props) {
-  const spent = usage.input + usage.output > 0;
+export function ChatStats({ usage, context, showCost = true }: Props) {
+  const spent = showCost && usage.input + usage.output > 0;
   if (!spent && context.tokens === 0) return null;
   // Quiet until the window is filling up; the numbers stay on hover.
   const shown = context.fraction >= CONTEXT_SHOW_FRACTION;

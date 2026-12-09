@@ -1,12 +1,14 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { Agent, AgentEvent } from "@earendil-works/pi-agent-core";
+import type { AgentEvent } from "@earendil-works/pi-agent-core";
+import { isCliAgent, type ChatAgent } from "./agent";
+import { CliBanner, cliName, HarnessChip, harnessUsage, HarnessMenu, useCliBlocked } from "./HarnessControls";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import { conversationOf, withSystemOf } from "./transcript";
 import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
 import { ChatStats } from "./ChatStats";
-import { useChatSessions } from "./chatSessionStore";
+import { harnessOf, useChatSessions } from "./chatSessionStore";
 import { compactConversation, contextUse, needsCompaction } from "./compaction";
 import { filterCommands, LEVEL_LABEL, type SlashCommand } from "./chatCommands";
 import { useComposerBridge } from "./composerBridge";
@@ -15,12 +17,9 @@ import {
   buildUserMessage,
   filesFrom,
   imageSrc,
-  isAcceptedImage,
   isImageBlock,
-  MAX_ATTACHMENTS,
-  MAX_FILE_BYTES,
-  prepareImage,
 } from "./imageAttachments";
+import { useAttachments } from "./useAttachments";
 import { ModelPicker } from "./ModelPicker";
 import {
   effectiveThinkingLevel,
@@ -31,7 +30,6 @@ import {
   type ThinkingLevel,
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
-import { sessionUsage } from "./sessionUsage";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 import { runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
 import { IconArrowUp, IconBrain, IconChevronDown, IconPaperclip, IconSparkle, IconStop } from "../ui/icons";
@@ -52,7 +50,7 @@ const SUGGESTIONS = [
 ];
 
 interface Props {
-  agent: Agent;
+  agent: ChatAgent;
   /** For side calls that don't go through the agent (compaction). */
   sidecar: SidecarClient;
   pendingApproval: { request: ApprovalRequest; resolve(d: ApprovalDecision): void } | null;
@@ -83,10 +81,6 @@ function queuedLabel(m: UserMessage): string {
   return [text, imageNote].filter(Boolean).join(" · ");
 }
 
-interface Attachment {
-  id: number;
-  image: ImageContent;
-}
 const isFileDrag = (e: React.DragEvent): boolean => e.dataTransfer.types.includes("Files");
 
 export const ChatPanel = memo(function ChatPanel({
@@ -147,7 +141,7 @@ export const ChatPanel = memo(function ChatPanel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [submenu, setSubmenu] = useState<null | "reasoning">(null);
   // Popover opened from the model / reasoning chips under the composer.
-  const [picker, setPicker] = useState<null | "model" | "reasoning">(null);
+  const [picker, setPicker] = useState<null | "harness" | "model" | "reasoning">(null);
   const barRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // A draft handed over from elsewhere (e.g. the State panel's "Ask the
@@ -166,15 +160,12 @@ export const ChatPanel = memo(function ChatPanel({
     });
   }, [draft]);
 
-  // Images attached to the next message. `preparing` counts images still
-  // being downscaled, so Send waits for them.
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [preparing, setPreparing] = useState(0);
-  const [attachNotice, setAttachNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [lightbox, setLightbox] = useState<ImageContent | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const nextAttachmentId = useRef(0);
+
+  const harness = useChatSessions((s) => harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)));
+  const cliBlocked = useCliBlocked(harness, picker === "harness");
 
   const carriedUsage = useChatSessions(
     (s) => s.sessions.find((c) => c.id === s.activeSessionId)?.carriedUsage,
@@ -196,9 +187,12 @@ export const ChatPanel = memo(function ChatPanel({
   // Attached images can't go to a model that doesn't read them (pi would
   // swap them for a placeholder), so Send is blocked until the user removes
   // them or picks a vision model.
+  const tray = useAttachments({ id: selectedModel.id, ...activeModel });
+  const { attachments, preparing } = tray;
   const imagesBlocked = attachments.length > 0 && !activeModel.vision;
   // While running, sending queues the message instead (see send()).
   const canSend =
+    !cliBlocked &&
     !compacting &&
     preparing === 0 &&
     !imagesBlocked &&
@@ -307,11 +301,6 @@ export const ChatPanel = memo(function ChatPanel({
     return () => document.removeEventListener("mousedown", onMouseDown);
   }, [picker]);
 
-  // A notice like "X can't read images" is stale once the model changes.
-  useEffect(() => {
-    setAttachNotice(null);
-  }, [selectedModel.id]);
-
   useEffect(() => {
     if (!lightbox) return;
     function onKeyDown(e: KeyboardEvent) {
@@ -337,49 +326,6 @@ export const ChatPanel = memo(function ChatPanel({
     closeMenu();
   }
 
-  /** Validate, downscale and queue images from the picker, a paste or a drop. */
-  async function addFiles(files: File[]) {
-    if (files.length === 0) return;
-    setAttachNotice(null);
-    if (!activeModel.vision) {
-      setAttachNotice(
-        `${activeModel.name} can't read images. Pick a vision model from the model chip (/model).`,
-      );
-      return;
-    }
-    const problems: string[] = [];
-    const accepted = files.filter(isAcceptedImage);
-    if (accepted.length < files.length) {
-      problems.push("Only PNG, JPEG, WebP and GIF images can be attached.");
-    }
-    const small = accepted.filter((f) => f.size <= MAX_FILE_BYTES);
-    if (small.length < accepted.length) {
-      problems.push(`Images must be under ${MAX_FILE_BYTES / (1024 * 1024)} MB.`);
-    }
-    const room = Math.max(0, MAX_ATTACHMENTS - attachments.length - preparing);
-    const batch = small.slice(0, room);
-    if (batch.length < small.length) {
-      problems.push(`Up to ${MAX_ATTACHMENTS} images per message.`);
-    }
-    if (batch.length > 0) {
-      setPreparing((n) => n + batch.length);
-      const results = await Promise.allSettled(batch.map(prepareImage));
-      setPreparing((n) => n - batch.length);
-      const ready: Attachment[] = [];
-      for (const r of results) {
-        if (r.status === "fulfilled") ready.push({ id: nextAttachmentId.current++, image: r.value });
-      }
-      if (ready.length < batch.length) problems.push("Some images couldn't be read.");
-      setAttachments((a) => [...a, ...ready].slice(0, MAX_ATTACHMENTS));
-    }
-    if (problems.length > 0) setAttachNotice(problems.join(" "));
-  }
-
-  function removeAttachment(id: number) {
-    setAttachments((a) => a.filter((x) => x.id !== id));
-    setAttachNotice(null);
-  }
-
   function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
     // Office apps put a picture of the copied text on the clipboard too; only
     // treat a paste as an attachment when there's no text to paste instead.
@@ -387,7 +333,7 @@ export const ChatPanel = memo(function ChatPanel({
     const files = filesFrom(e.clipboardData.items);
     if (files.length === 0) return;
     e.preventDefault();
-    void addFiles(files);
+    void tray.add(files);
   }
 
   function onDragOver(e: React.DragEvent) {
@@ -410,12 +356,33 @@ export const ChatPanel = memo(function ChatPanel({
     if (!isFileDrag(e)) return;
     e.preventDefault();
     setDragging(false);
-    void addFiles(filesFrom(e.dataTransfer.files));
+    void tray.add(filesFrom(e.dataTransfer.files));
   }
 
   /** Summarize older messages into one, freeing context. Returns false if
    *  it was aborted with Stop. */
   async function compact(auto: boolean): Promise<boolean> {
+    // Under Claude Code the model's context is its own transcript, which it
+    // compacts itself when needed; /compact asks it to do so now.
+    if (isCliAgent(agent)) {
+      if (auto) return true;
+      setCompacting(true);
+      setError(null);
+      setNotice(null);
+      setStatus({ phase: "compacting" });
+      setStartedAt(Date.now());
+      try {
+        await agent.compactNative();
+        setNotice(`${cliName(agent.harness)} compacted its context. The thread history here is unchanged.`);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setCompacting(false);
+        setStatus(null);
+        setStartedAt(null);
+      }
+      return true;
+    }
     return (await compactTranscript(auto ? "auto" : "manual")) !== "stopped";
   }
 
@@ -427,6 +394,8 @@ export const ChatPanel = memo(function ChatPanel({
     mode: "manual" | "auto" | "overflow",
     source?: unknown[],
   ): Promise<RecoveryCompaction> {
+    // A CLI harness compacts its own transcript; there's nothing to do here.
+    if (isCliAgent(agent)) return "unchanged";
     const auto = mode !== "manual";
     const sessionId = useChatSessions.getState().activeSessionId;
     const before = agent.state.messages as unknown[];
@@ -481,15 +450,10 @@ export const ChatPanel = memo(function ChatPanel({
 
   /** Queue a message while the agent is running. */
   function queueMessage(text: string) {
-    const message = buildUserMessage(
-      text,
-      attachments.map((a) => a.image),
-    );
+    const message = buildUserMessage(text, tray.take());
     agent.steer(message);
     setQueued([...queuedRef.current, message]);
     setInput("");
-    setAttachments([]);
-    setAttachNotice(null);
     closeMenu();
   }
 
@@ -504,12 +468,7 @@ export const ChatPanel = memo(function ChatPanel({
     const texts = blocks.flatMap((c) => (c.type === "text" && c.text ? [c.text] : []));
     const images = blocks.filter(isImageBlock);
     setInput((current) => [...texts, current.trim()].filter(Boolean).join("\n\n"));
-    setAttachments((a) =>
-      [...images.map((image) => ({ id: nextAttachmentId.current++, image })), ...a].slice(
-        0,
-        MAX_ATTACHMENTS,
-      ),
-    );
+    tray.restore(images);
   }
 
   async function send() {
@@ -523,10 +482,8 @@ export const ChatPanel = memo(function ChatPanel({
     // model's window. Leaves the composer untouched if the user hits Stop.
     const use = contextUse(agent.state.messages as unknown[], agent.state.model.contextWindow);
     if (needsCompaction(use) && !(await compact(true))) return;
-    const images = attachments.map((a) => a.image);
+    const images = tray.take();
     setInput("");
-    setAttachments([]);
-    setAttachNotice(null);
     closeMenu();
     setRunning(true);
     runningRef.current = true;
@@ -679,6 +636,7 @@ export const ChatPanel = memo(function ChatPanel({
     void messagesTick;
     return conversationOf(agent.state.messages ?? []) as StoredMessage[];
   }, [agent, _transcriptTick, messagesTick]);
+  const harnessLocked = messages.length > 0 || running || compacting;
   if (liveFrom.current.agent !== agent) {
     liveFrom.current = { agent, index: messages.length, streamed: new Set() };
   } else if (messages.length < liveFrom.current.index) {
@@ -690,7 +648,7 @@ export const ChatPanel = memo(function ChatPanel({
   const streamingCallKey = streamingCallIdsKey(streamingMessage);
   const toolResults = useMemo(() => buildToolResults(messages, streamingCallKey), [messages, streamingCallKey]);
   const contextWindow = agent.state.model.contextWindow;
-  const usage = useMemo(() => sessionUsage(messages, carriedUsage), [messages, carriedUsage]);
+  const { usage, showCost } = useMemo(() => harnessUsage(harness, messages, carriedUsage), [harness, messages, carriedUsage]);
   const context = useMemo(() => contextUse(messages, contextWindow), [messages, contextWindow]);
 
   useEffect(() => {
@@ -707,7 +665,7 @@ export const ChatPanel = memo(function ChatPanel({
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
-      <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} context={context} />} />
+      <ChatSessionList topologyPath={topologyPath} stats={<ChatStats usage={usage} context={context} showCost={showCost} />} />
       <div ref={transcriptRef} className="transcript" onScroll={onTranscriptScroll}>
         {messages.length === 0 && !streamingMessage && (
           <div className="chat-empty">
@@ -770,6 +728,7 @@ export const ChatPanel = memo(function ChatPanel({
         )}
         {notice && <div className="msg notice enter">{notice}</div>}
       </div>
+      <CliBanner harness={harness} />
       {queued.length > 0 && (
         <div className="composer-queue">
           <div className="composer-queue-head">
@@ -788,7 +747,7 @@ export const ChatPanel = memo(function ChatPanel({
           ))}
         </div>
       )}
-      {(attachments.length > 0 || preparing > 0 || attachNotice) && (
+      {(attachments.length > 0 || preparing > 0 || tray.notice) && (
         <div className="composer-attachments">
           {(attachments.length > 0 || preparing > 0) && (
             <div className="attachment-thumbs">
@@ -801,7 +760,7 @@ export const ChatPanel = memo(function ChatPanel({
                   />
                   <button
                     className="attachment-remove"
-                    onClick={() => removeAttachment(a.id)}
+                    onClick={() => tray.remove(a.id)}
                     title="Remove image"
                     aria-label="Remove image"
                   >
@@ -823,7 +782,7 @@ export const ChatPanel = memo(function ChatPanel({
               {activeModel.name} can't read images. Remove them or pick a vision model.
             </div>
           )}
-          {attachNotice && <div className="composer-notice">{attachNotice}</div>}
+          {tray.notice && <div className="composer-notice">{tray.notice}</div>}
         </div>
       )}
       <div className="composer">
@@ -885,6 +844,8 @@ export const ChatPanel = memo(function ChatPanel({
           disabled={compacting}
         />
       <div className="composer-bar" ref={barRef}>
+        <HarnessChip harness={harness} locked={harnessLocked} open={picker === "harness"}
+          onToggle={() => setPicker((p) => (p === "harness" ? null : "harness"))} />
         <button
           className={`composer-chip${picker === "model" ? " open" : ""}`}
           onClick={() => setPicker((p) => (p === "model" ? null : "model"))}
@@ -946,11 +907,12 @@ export const ChatPanel = memo(function ChatPanel({
           multiple
           hidden
           onChange={(e) => {
-            if (e.target.files) void addFiles(filesFrom(e.target.files));
+            if (e.target.files) void tray.add(filesFrom(e.target.files));
             // Reset so picking the same file again still fires onChange.
             e.target.value = "";
           }}
         />
+        {picker === "harness" && !harnessLocked && <HarnessMenu harness={harness} onClose={closePicker} />}
         {picker === "model" && (
           <div className="composer-popover">
             <ModelPicker variant="popover" onClose={closePicker} />

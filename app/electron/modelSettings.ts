@@ -36,6 +36,62 @@ export const DEFAULT_FAVORITES: ModelOptionRecord[] = [
   { id: "~z-ai/glm-latest", name: "GLM Latest", reasoning: true, vision: false },
 ];
 
+/** Defaults under the Claude Code harness. These are Claude Code's model
+ *  aliases, which always resolve to the newest model in each family. */
+export const CLAUDE_DEFAULT_MODEL: ModelOptionRecord = {
+  id: "sonnet",
+  name: "Sonnet",
+  reasoning: true,
+  vision: true,
+};
+
+export const CLAUDE_DEFAULT_FAVORITES: ModelOptionRecord[] = [
+  { id: "opus", name: "Opus", reasoning: true, vision: true },
+  CLAUDE_DEFAULT_MODEL,
+  { id: "haiku", name: "Haiku", reasoning: true, vision: true },
+];
+
+/** Defaults under the Codex harness. Which models a Codex login can use
+ *  depends on the account, so the default is a placeholder that codexHarness
+ *  resolves to the account's own default model on each turn. Keep the id in
+ *  sync with CODEX_DEFAULT_MODEL_ID in codexHarness.ts. */
+export const CODEX_DEFAULT_MODEL: ModelOptionRecord = {
+  id: "codex-default",
+  name: "Codex default",
+  reasoning: true,
+  vision: true,
+};
+
+/** Defaults under the Antigravity harness. The models depend on the Google
+ *  account's plan, so the default is a placeholder that antigravityHarness
+ *  resolves to agy's own default model before each turn. Keep the id in sync
+ *  with AGY_DEFAULT_MODEL_ID in antigravityHarness.ts. */
+export const ANTIGRAVITY_DEFAULT_MODEL: ModelOptionRecord = {
+  id: "antigravity-default",
+  name: "Antigravity default",
+  reasoning: true,
+  vision: true,
+};
+
+export interface SettingsDefaults {
+  model: ModelOptionRecord;
+  favorites: ModelOptionRecord[];
+}
+
+const OPENROUTER_DEFAULTS: SettingsDefaults = { model: DEFAULT_MODEL, favorites: DEFAULT_FAVORITES };
+export const CLAUDE_DEFAULTS: SettingsDefaults = {
+  model: CLAUDE_DEFAULT_MODEL,
+  favorites: CLAUDE_DEFAULT_FAVORITES,
+};
+export const CODEX_DEFAULTS: SettingsDefaults = {
+  model: CODEX_DEFAULT_MODEL,
+  favorites: [],
+};
+export const ANTIGRAVITY_DEFAULTS: SettingsDefaults = {
+  model: ANTIGRAVITY_DEFAULT_MODEL,
+  favorites: [],
+};
+
 /** Validate a persisted model record, dropping any extra fields (legacy
  *  records carried a `builtin` flag). Records saved before `vision` existed
  *  default to false; the catalog overrides it once loaded. */
@@ -72,14 +128,18 @@ export function isThinkingLevel(v: unknown): v is ThinkingLevel {
  *  old premade models, all of which supported reasoning and most of which
  *  accepted images; the renderer swaps in the catalog's display name (and
  *  real capabilities) once it loads. Retired aliases (RETIRED_ALIASES) are
- *  replaced in the selected model and the favorites. */
-export function normalizeSettings(raw: unknown): ModelSettings {
+ *  replaced in the selected model and the favorites. `defaults` picks the
+ *  harness's seed model and favorites (OpenRouter's when left out). */
+export function normalizeSettings(
+  raw: unknown,
+  defaults: SettingsDefaults = OPENROUTER_DEFAULTS,
+): ModelSettings {
   const s = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const legacyCustoms = parseModelOptions(s.customModels);
 
   const favoriteModels = Array.isArray(s.favoriteModels)
     ? parseModelOptions(s.favoriteModels)
-    : parseModelOptions([...DEFAULT_FAVORITES, ...legacyCustoms]);
+    : parseModelOptions([...defaults.favorites, ...legacyCustoms]);
 
   let selectedModel = parseModelOption(s.selectedModel);
   if (!selectedModel && typeof s.selectedModelId === "string" && s.selectedModelId.trim()) {
@@ -89,7 +149,7 @@ export function normalizeSettings(raw: unknown): ModelSettings {
   }
 
   return {
-    selectedModel: selectedModel ? replaceRetired(selectedModel) : DEFAULT_MODEL,
+    selectedModel: selectedModel ? replaceRetired(selectedModel) : defaults.model,
     // Replaced in place, keeping the list's order; a replacement that's
     // already a favorite isn't added twice.
     favoriteModels: parseModelOptions(favoriteModels.map(replaceRetired)),

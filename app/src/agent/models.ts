@@ -225,12 +225,14 @@ const VISION_TERMS = new Set(["vision", "image", "images"]);
 /** Rows for the model picker, filtered by `query` (every whitespace-separated
  *  term must appear in the id or display name, except VISION_TERMS, which
  *  keep only models that accept images). Favorites keep their starred order;
- *  the rest of the catalog follows, newest first. */
+ *  the rest of the catalog follows, newest first, with models flagged
+ *  `legacy` (only Claude Code's catalog has them) listed separately.
+ *  Catalogs without listing dates keep their own order. */
 export function searchModels(
   query: string,
   favorites: ModelOption[],
   catalog: CatalogModel[],
-): { favorites: PickerRow[]; others: PickerRow[] } {
+): { favorites: PickerRow[]; others: PickerRow[]; legacy: PickerRow[] } {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const nameTerms = terms.filter((t) => !VISION_TERMS.has(t));
   const visionOnly = nameTerms.length < terms.length;
@@ -245,10 +247,18 @@ export function searchModels(
   const favoriteRows = favorites
     .map((option) => ({ option, info: byId.get(option.id) ?? null }))
     .filter(matches);
-  const otherRows = catalog
+  const rest = catalog
     .filter((m) => !favoriteIds.has(m.id))
     .map((m) => ({ option: optionFromCatalog(m), info: m }))
     .filter(matches)
-    .sort((a, b) => b.info.created - a.info.created || a.info.name.localeCompare(b.info.name));
-  return { favorites: favoriteRows, others: otherRows };
+    .sort((a, b) =>
+      !a.info.created && !b.info.created
+        ? 0
+        : b.info.created - a.info.created || a.info.name.localeCompare(b.info.name),
+    );
+  return {
+    favorites: favoriteRows,
+    others: rest.filter((r) => !r.info.legacy),
+    legacy: rest.filter((r) => r.info.legacy),
+  };
 }

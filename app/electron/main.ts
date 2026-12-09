@@ -5,11 +5,11 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { registerCatalogIpc } from "./catalogService";
+import { createCatalogGetter } from "./catalogService";
 import { registerHistoryStores } from "./historyStores";
 import { appendLog, initLogFile } from "./logFile";
-import { isThinkingLevel, normalizeSettings, THINKING_LEVELS, parseModelOption, parseModelOptions } from "./modelSettings";
-import type { ModelSettings, SidecarInfo } from "../src/types/api";
+import { registerHarnessIpc, stopAllHarnessSessions } from "./harnessRegistry";
+import type { SidecarInfo } from "../src/types/api";
 import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPaths";
 import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
 import { gns3PasswordAfterConnect } from "./gns3Profile";
@@ -323,6 +323,12 @@ function createWindow(): void {
   } else {
     mainWindow.loadFile(join(MAIN_DIR, "..", "renderer", "index.html"));
   }
+  // Links opened from the UI (target="_blank") go to the system browser,
+  // never a new app window. (Replaces web-contents-created's deny-all.)
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
 
   // The renderer reports whether the open topology has unsaved changes
   // (topology:setDirty). Asking here with a native dialog, rather than
@@ -468,52 +474,11 @@ ipcMain.handle("app:openLogs", async (): Promise<void> => {
 
 const historyStores = registerHistoryStores(ipcMain, app.getPath("userData"), assertApprovedBinding);
 
-// ---------------- settings: app-wide preferences ----------------
+// ---------------- settings and agent harnesses ----------------
 //
-// Non-secret preferences (currently just LLM model selection) live in a single
-// JSON file under userData, separate from the encrypted credential store. Same
-// atomic-write + tolerant-read approach as chats.json. Validation and the
-// migration from the old premade/custom shape live in modelSettings.ts.
-
-const settingsStore = new JsonStore<ModelSettings>(join(app.getPath("userData"), "settings.json"), {
-  fallback: () => normalizeSettings(null),
-  parse: normalizeSettings,
-  onCorrupt: (e) => console.warn("[main] failed to parse settings.json; using defaults:", e),
-  indent: 2,
-});
-
-ipcMain.handle("settings:get", async (): Promise<ModelSettings> => {
-  return settingsStore.read();
-});
-
-ipcMain.handle("settings:setSelectedModel", async (_e, model: unknown): Promise<void> => {
-  const parsed = parseModelOption(model);
-  if (!parsed) throw new Error("settings:setSelectedModel requires {id,name,reasoning}");
-  await settingsStore.update((settings) => {
-    settings.selectedModel = parsed;
-    return settings;
-  });
-});
-
-ipcMain.handle("settings:setFavoriteModels", async (_e, models: unknown): Promise<void> => {
-  if (!Array.isArray(models) || models.some((m) => !parseModelOption(m))) {
-    throw new Error("settings:setFavoriteModels requires an array of {id,name,reasoning}");
-  }
-  await settingsStore.update((settings) => {
-    settings.favoriteModels = parseModelOptions(models);
-    return settings;
-  });
-});
-
-ipcMain.handle("settings:setThinkingLevel", async (_e, level: unknown): Promise<void> => {
-  if (!isThinkingLevel(level)) {
-    throw new Error(`settings:setThinkingLevel requires one of ${THINKING_LEVELS.join("|")}`);
-  }
-  await settingsStore.update((settings) => {
-    settings.thinkingLevel = level;
-    return settings;
-  });
-});
+// Per-harness model settings and the default harness: harnessSettings.ts.
+// Each harness's IPC: harnessRegistry.ts. Validation and migration of
+// settings: modelSettings.ts.
 
 // ---------------- OpenRouter API key: encrypted secret + sidecar push ----------------
 //
@@ -726,7 +691,7 @@ ipcMain.handle("gns3:forget", async (): Promise<void> => {
 });
 
 // ---------------- models: OpenRouter catalog ----------------
-registerCatalogIpc(ipcMain, app.getPath("userData"));
+registerHarnessIpc(ipcMain, app.getPath("userData"), createCatalogGetter(app.getPath("userData")));
 
 registerVaultIpc({
   ipcMain,
@@ -789,4 +754,5 @@ app.on("will-quit", () => {
     respawnTimer = null;
   }
   stopSidecar();
+  stopAllHarnessSessions();
 });

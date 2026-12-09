@@ -20,6 +20,9 @@ extraResources:
     to: backend
   - from: ../samples/Setup.onops
     to: samples/Setup.onops
+  # Copyright and terms of bundled third-party code (the Agent SDK in main).
+  - from: ../THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
 
 win:
   icon: build/icon.png

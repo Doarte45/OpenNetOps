@@ -11,6 +11,13 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Choose the agent harness per Thread: the built-in agent, or your own
+  Claude Code, Codex or Antigravity install with its own sign-in. The agent
+  still only gets OpenNetOps' tools, and every `config` Batch still needs
+  your Approval. Claude Code on a Claude plan shows no spend.
+
 ## [0.1.0-alpha.1]
 
 First public alpha.

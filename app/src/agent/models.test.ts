@@ -77,6 +77,35 @@ describe("searchModels", () => {
   });
 });
 
+describe("searchModels legacy models", () => {
+  // Claude Code's catalog: no listing dates, aliases first, then pinned ids.
+  const claude = [
+    cat("opus", "Opus 5.5", 0),
+    cat("fable", "Fable 5.1", 0),
+    cat("sonnet", "Sonnet 5.5", 0),
+    cat("claude-opus-5", "Opus 5", 0, { legacy: true }),
+    cat("claude-opus-4-8", "Opus 4.8", 0, { legacy: true }),
+  ];
+  const fav = [{ id: "claude-opus-4-8", name: "Opus 4.8", reasoning: true, vision: true }];
+
+  it("keeps the catalog's own order and lists legacy models separately", () => {
+    const r = searchModels("", [], claude);
+    expect(r.others.map((x) => x.option.id)).toEqual(["opus", "fable", "sonnet"]);
+    expect(r.legacy.map((x) => x.option.id)).toEqual(["claude-opus-5", "claude-opus-4-8"]);
+  });
+
+  it("keeps a starred legacy model in favorites only", () => {
+    const r = searchModels("opus", fav, claude);
+    expect(r.favorites.map((x) => x.option.id)).toEqual(["claude-opus-4-8"]);
+    expect(r.others.map((x) => x.option.id)).toEqual(["opus"]);
+    expect(r.legacy.map((x) => x.option.id)).toEqual(["claude-opus-5"]);
+  });
+
+  it("has no legacy section for OpenRouter's catalog", () => {
+    expect(searchModels("", [], catalog).legacy).toEqual([]);
+  });
+});
+
 describe("searchModels vision filter", () => {
   const glm = cat("z-ai/glm-5.1", "Z.ai: GLM 5.1", 150, { vision: false });
   const withGlm = [...catalog, glm];

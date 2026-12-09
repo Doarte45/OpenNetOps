@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { IconChevronRight } from "../ui/icons";
 import {
   formatPrice,
   formatTokens,
@@ -12,6 +13,7 @@ import {
   type ModelOption,
   type PickerRow,
 } from "./models";
+import { HARNESSES } from "./harnessRegistry";
 import { useModels } from "./modelStore";
 
 interface Props {
@@ -45,8 +47,11 @@ export function ModelPicker({ variant, onClose }: Props) {
   const catalogLoading = useModels((s) => s.catalogLoading);
   const loadCatalog = useModels((s) => s.loadCatalog);
   const toggleFavorite = useModels((s) => s.toggleFavorite);
+  const harness = useModels((s) => s.harness);
+  const source = HARNESSES[harness].label;
 
   const [query, setQuery] = useState("");
+  const [legacyOpen, setLegacyOpen] = useState(false);
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -54,7 +59,13 @@ export function ModelPicker({ variant, onClose }: Props) {
     () => searchModels(query, favorites, catalog),
     [query, favorites, catalog],
   );
-  const rows = useMemo(() => [...results.favorites, ...results.others], [results]);
+  // Legacy models stay folded away unless opened, or a search matches them.
+  const searching = query.trim() !== "";
+  const showLegacy = results.legacy.length > 0 && (legacyOpen || searching);
+  const rows = useMemo(
+    () => [...results.favorites, ...results.others, ...(showLegacy ? results.legacy : [])],
+    [results, showLegacy],
+  );
   const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
 
   // Refresh a stale catalog whenever the picker opens (main serves it from
@@ -180,14 +191,34 @@ export function ModelPicker({ variant, onClose }: Props) {
         {results.favorites.map((row, i) => renderRow(row, i))}
         {results.others.length > 0 && (
           <div className="model-picker-group">
-            {query.trim() ? "Results" : "All models · newest first"}
+            {searching ? "Results" : harness !== "pi" ? "Latest models" : "All models · newest first"}
           </div>
         )}
         {results.others.map((row, i) => renderRow(row, results.favorites.length + i))}
+        {results.legacy.length > 0 && (
+          <button
+            className="model-picker-group model-legacy-toggle"
+            aria-expanded={showLegacy}
+            disabled={searching}
+            // Keep focus (and keyboard nav) in the search box.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setLegacyOpen((o) => !o)}
+          >
+            <span className={`model-legacy-chevron${showLegacy ? " open" : ""}`} aria-hidden="true">
+              <IconChevronRight size={10} />
+            </span>
+            <span>Legacy models</span>
+            <span className="model-legacy-count">{results.legacy.length}</span>
+          </button>
+        )}
+        {showLegacy &&
+          results.legacy.map((row, i) =>
+            renderRow(row, results.favorites.length + results.others.length + i),
+          )}
         {rows.length === 0 && (
           <div className="model-picker-empty">
             {catalogLoading
-              ? "Loading models from OpenRouter…"
+              ? `Loading models from ${source}…`
               : query.trim()
                 ? `No models match "${query.trim()}"`
                 : "No models yet."}
@@ -198,7 +229,7 @@ export function ModelPicker({ variant, onClose }: Props) {
         <div className="model-picker-footer">
           <span>
             {catalogMissing
-              ? "Couldn't reach OpenRouter — only favorites are listed."
+              ? `Couldn't reach ${source} — only favorites are listed.`
               : catalogLoading
                 ? "Refreshing…"
                 : `${catalog.length} models · updated ${new Date(catalogFetchedAt).toLocaleString()}`}

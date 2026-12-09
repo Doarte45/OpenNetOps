@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import autoAnimate from "@formkit/auto-animate";
-import { useChatSessions, type ChatSession } from "./chatSessionStore";
+import { harnessOf, useChatSessions, type ChatSession } from "./chatSessionStore";
+import { HarnessMark } from "./HarnessMark";
 import { IconCheck, IconChevronRight, IconFolder } from "../ui/icons";
 import { confirmDialog } from "../ui/notify";
 import { useStoredState } from "../ui/useStoredState";
@@ -58,6 +59,7 @@ function ThreadRow({
   const rename = useChatSessions((s) => s.rename);
   const [draft, setDraft] = useState<string | null>(null);
   const settled = isSettled(session);
+  const harness = harnessOf(session);
 
   function commitRename() {
     if (draft !== null) rename(session.id, draft);
@@ -94,6 +96,7 @@ function ThreadRow({
         )}
         {showTopology && <span className="thread-topo">{topologyLabel(session.topologyPath)}</span>}
       </span>
+      <HarnessMark harness={harness} />
       {phase ? (
         <span className={`thread-phase ${phase}`}>{PHASE_LABEL[phase]}</span>
       ) : (

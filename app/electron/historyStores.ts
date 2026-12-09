@@ -13,6 +13,7 @@ import type { IpcMain } from "electron";
 import type { ChatSessionRecord } from "../src/types/api";
 import { collectImageRefs, dehydrateMessages, inflateMessages, refForImage } from "./chatImages";
 import { JsonStore } from "./jsonStore";
+import { isAgentHarness } from "../src/types/harness";
 import { isOperationRecord } from "./operationRecord";
 import { MAX_CHAT_SESSIONS_PER_TOPOLOGY, MAX_OPERATIONS_PER_TOPOLOGY, pruneByTopologyPath } from "./pruneStore";
 
@@ -170,7 +171,8 @@ function isChatSession(v: unknown): v is ChatSessionRecord {
     (s.titleGenerated === undefined || typeof s.titleGenerated === "boolean") &&
     (s.carriedUsage === undefined || isUsageTotals(s.carriedUsage)) &&
     (s.status === undefined || s.status === "open" || s.status === "settled") &&
-    (s.settledAt === undefined || typeof s.settledAt === "number")
+    (s.settledAt === undefined || typeof s.settledAt === "number") &&
+    (s.harness === undefined || isAgentHarness(s.harness))
   );
 }
 

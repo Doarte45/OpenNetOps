@@ -13,13 +13,34 @@ updates:
       actions:
         patterns: ["*"]
 
+  # app/ and tools/quality/ get separate entries because each holds a
+  # deliberate major-version pin that must not apply to the other.
   - package-ecosystem: npm
-    directories: [/app, /tools/quality]
+    directory: /app
     schedule:
       interval: weekly
     groups:
-      npm-minor:
+      app-minor:
         update-types: [minor, patch]
+    ignore:
+      # @types/node tracks the Node bundled with Electron (Node 24 in
+      # Electron 45). Lift this when Electron moves to a newer Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /tools/quality
+    schedule:
+      interval: weekly
+    groups:
+      quality-minor:
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint and dependency-cruiser need the TypeScript 6
+      # compiler API, which TypeScript 7 no longer ships. Lift this once
+      # they support TypeScript 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: uv
     directory: /backend

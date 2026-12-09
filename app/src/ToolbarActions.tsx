@@ -1,9 +1,11 @@
-// The right-hand end of the title bar: the Vault lock, the theme toggle and
-// the terminal, side and agent panel toggles.
+// The right-hand end of the title bar: the Vault lock, the theme toggle,
+// Settings and the terminal, side and agent panel toggles.
 import { MOD } from "./editor/shortcuts";
+import { openSettings } from "./lib/settingsDialog";
 import { useTerminalDock } from "./lib/terminalDock";
+import { useSettingsAttention } from "./settings/readiness";
 import { ThemeToggle } from "./theme/ThemeToggle";
-import { IconLock, IconPanelBottom, IconPanelLeft, IconPanelRight, IconUnlock } from "./ui/icons";
+import { IconLock, IconPanelBottom, IconPanelLeft, IconPanelRight, IconSettings, IconUnlock } from "./ui/icons";
 
 export interface ToolbarActionsProps {
   vaultUnlocked: boolean;
@@ -22,6 +24,7 @@ export interface ToolbarActionsProps {
 export function ToolbarActions(p: ToolbarActionsProps) {
   const terminalOpen = useTerminalDock((s) => s.open);
   const toggleTerminal = useTerminalDock((s) => s.toggle);
+  const settingsAttention = useSettingsAttention();
   return (
     <div className="toolbar-right">
       <button
@@ -38,6 +41,15 @@ export function ToolbarActions(p: ToolbarActionsProps) {
       </button>
       <span className="toolbar-divider" />
       <ThemeToggle />
+      <button
+        className="toolbar-icon-btn"
+        title={`Settings (${MOD}+,)${settingsAttention ? " — an agent needs attention" : ""}`}
+        aria-label="Settings"
+        onClick={() => openSettings()}
+      >
+        <IconSettings />
+        {settingsAttention && <span className="settings-gear-dot" />}
+      </button>
       <button
         className={`toolbar-icon-btn${terminalOpen ? " active" : ""}`}
         title={`${terminalOpen ? "Hide" : "Show"} terminal (${MOD}+J)`}

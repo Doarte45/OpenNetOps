@@ -39,6 +39,8 @@ export interface CliSpec {
   parseVersion(out: string): string | null;
   /** Whether a working install should carry the `outdated` warning. */
   outdated(version: string): boolean;
+  /** The version OpenNetOps was tested with, shown next to the found one. */
+  testedVersion: string;
 }
 
 export interface CliLocator {
@@ -134,7 +136,14 @@ export function cliLocator(spec: CliSpec): CliLocator {
     }
     try {
       const version = await runVersion(runnable, spec.parseVersion);
-      cached = { state: "ok", path: runnable, version, source: found.source, outdated: spec.outdated(version) };
+      cached = {
+        state: "ok",
+        path: runnable,
+        version,
+        tested: spec.testedVersion,
+        source: found.source,
+        outdated: spec.outdated(version),
+      };
     } catch (e) {
       cached = { state: "invalid", path: runnable, source: found.source, error: runError(e) };
     }

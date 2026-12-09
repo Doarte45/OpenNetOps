@@ -11,6 +11,16 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+### Added
+
+- A Settings dialog (gear in the title bar, or Ctrl+,). Its Agents section
+  sets the harness new Threads start on and shows each harness's state: where
+  its CLI was found and which version, against the tested one; a login test
+  (Claude Code and Codex) or sign-in (Antigravity); and the last error a run
+  hit in this session. The OpenRouter API key and models moved here from the
+  Models dialog. When no harness can run, Settings opens by itself once, and
+  the gear keeps a dot until one can.
+
 ## [0.2.0-alpha.1] - 2026-12-09
 
 First public alpha.

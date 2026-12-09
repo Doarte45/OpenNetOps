@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { Api, SidecarInfo } from "../src/types/api";
+import type { Api, CliHarnessApi, SidecarInfo } from "../src/types/api";
 
 const invoke = ipcRenderer.invoke.bind(ipcRenderer);
 
@@ -12,8 +12,37 @@ function on<A extends unknown[]>(channel: string) {
   };
 }
 
+/** One CLI harness's IPC: every channel is "<harness>:<name>", served by
+ *  electron/cliHarnessIpc.ts. Api narrows the send/event/tool-call shapes. */
+function cliHarnessApi(h: string): CliHarnessApi<never[], never[], never> {
+  return {
+    start: (req) => invoke(`${h}:start`, req),
+    send: (key, ...args) => invoke(`${h}:send`, key, ...args),
+    compact: (key) => invoke(`${h}:compact`, key),
+    interrupt: (key) => invoke(`${h}:interrupt`, key),
+    configure: (key, config) => invoke(`${h}:configure`, key, config),
+    close: (key) => invoke(`${h}:close`, key),
+    toolResult: (key, callId, result) => invoke(`${h}:toolResult`, key, callId, result),
+    complete: (req) => invoke(`${h}:complete`, req),
+    cliStatus: (force) => invoke(`${h}:cliStatus`, force),
+    useAutoDetect: () => invoke(`${h}:useAutoDetect`),
+    pickCliPath: () => invoke(`${h}:pickCliPath`),
+    onEvent: on<[key: string, ...args: never[]]>(`${h}:event`),
+    onToolCall: on<[key: string, call: never]>(`${h}:toolCall`),
+    onClosed: on<[key: string, error: string | null]>(`${h}:closed`),
+    onReset: on<[key: string]>(`${h}:reset`),
+  };
+}
+
 // Signatures and docs live on Api (src/types/api.d.ts).
 const api: Api = {
+  harness: {
+    getDefault: () => invoke("harness:getDefault"),
+    setDefault: (h) => invoke("harness:setDefault", h),
+  },
+  claude: cliHarnessApi("claude"),
+  codex: cliHarnessApi("codex"),
+  antigravity: cliHarnessApi("antigravity"),
   getSidecar: () => invoke("sidecar:info"),
   openTopologyFile: () => invoke("dialog:openTopology"),
   saveTopology: (doc, defaultName) => invoke("topology:save", doc, defaultName),
@@ -45,10 +74,10 @@ const api: Api = {
     rebindPath: (oldPath, newPath) => invoke("operations:rebindPath", oldPath, newPath),
   },
   settings: {
-    get: () => invoke("settings:get"),
-    setSelectedModel: (model) => invoke("settings:setSelectedModel", model),
-    setFavoriteModels: (models) => invoke("settings:setFavoriteModels", models),
-    setThinkingLevel: (level) => invoke("settings:setThinkingLevel", level),
+    get: (harness) => invoke("settings:get", harness),
+    setSelectedModel: (model, harness) => invoke("settings:setSelectedModel", model, harness),
+    setFavoriteModels: (models, harness) => invoke("settings:setFavoriteModels", models, harness),
+    setThinkingLevel: (level, harness) => invoke("settings:setThinkingLevel", level, harness),
     getApiKeyStatus: () => invoke("settings:getApiKeyStatus"),
     setApiKey: (key) => invoke("settings:setApiKey", key),
     clearApiKey: () => invoke("settings:clearApiKey"),
@@ -59,7 +88,7 @@ const api: Api = {
     forget: () => invoke("gns3:forget"),
   },
   models: {
-    catalog: (force) => invoke("models:catalog", force),
+    catalog: (force, harness) => invoke("models:catalog", force, harness),
   },
   setTopologyDirty: (dirty) => ipcRenderer.send("topology:setDirty", dirty),
   onTopologyOpened: on<[path: string]>("topology:opened"),

@@ -1,4 +1,5 @@
 import type { SidecarClient } from "../lib/sidecar";
+import { isCliHarness, type AgentHarness } from "../types/harness";
 import type { SessionUsage } from "./sessionUsage";
 
 export interface CompletionRequest {
@@ -7,6 +8,8 @@ export interface CompletionRequest {
   user: string;
   maxTokens: number;
   temperature?: number;
+  /** Harness of the thread the call is for. Defaults to "pi". */
+  harness?: AgentHarness;
   /** OpenRouter's `reasoning` object, sent as given (e.g. `{ effort: "none" }`).
    *  Left out of the body when undefined. */
   reasoning?: { effort: string };
@@ -35,6 +38,19 @@ export async function sidecarComplete(
   label: string,
   signal?: AbortSignal,
 ): Promise<CompletionResult | null> {
+  // CLI harness threads don't need an OpenRouter key: main runs the call
+  // through the user's own CLI login instead (a small model, no tools;
+  // `req.model` is ignored).
+  if (isCliHarness(req.harness)) {
+    try {
+      const result = await window.api[req.harness].complete({ system: req.system, user: req.user });
+      // The CLI's usage isn't a prompt_tokens report.
+      return signal?.aborted || !result ? null : { ...result, reportedPromptTokens: null };
+    } catch (e) {
+      console.warn(`[${label}] ${req.harness} completion failed:`, e);
+      return null;
+    }
+  }
   try {
     const res = await fetch(`${sidecar.chatBaseUrl}/chat/completions`, {
       method: "POST",

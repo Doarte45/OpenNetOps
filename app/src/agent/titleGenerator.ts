@@ -1,3 +1,4 @@
+import type { AgentHarness } from "../types/api";
 import type { SidecarClient } from "../lib/sidecar";
 import { DEFAULT_MODEL_ID } from "./models";
 import { sidecarComplete } from "./sidecarComplete";
@@ -71,13 +72,14 @@ function stripWrappingQuotes(s: string): string {
 export async function generateChatTitle(
   sidecar: SidecarClient,
   messages: unknown[],
+  harness: AgentHarness = "pi",
 ): Promise<string | null> {
   const transcript = buildTranscript(messages);
   if (!transcript) return null;
 
   const result = await sidecarComplete(
     sidecar,
-    { model: TITLE_MODEL, system: SYSTEM_PROMPT, user: transcript, maxTokens: 20, temperature: 0.3 },
+    { model: TITLE_MODEL, system: SYSTEM_PROMPT, user: transcript, maxTokens: 20, temperature: 0.3, harness },
     "titleGenerator",
   );
   if (!result) return null;

@@ -1,4 +1,7 @@
+import type { AgentHarness } from "./harness";
 import type { ThemePreference } from "./theme";
+
+export type { AgentHarness };
 
 export interface SidecarInfo {
   port: number;
@@ -54,6 +57,10 @@ export interface CatalogModel {
   /** Prompt-cache read/write prices; null without prompt caching. */
   cacheReadPrice: number | null;
   cacheWritePrice: number | null;
+  /** An older, pinned version kept for compatibility (Claude Code lists
+   *  these alongside the aliases for the newest of each family). The picker
+   *  tucks them under "Legacy models". */
+  legacy?: boolean;
 }
 
 export interface CatalogSnapshot {
@@ -80,6 +87,9 @@ export interface ChatSessionRecord {
   status?: "open" | "settled";
   /** Epoch ms the thread was last settled. */
   settledAt?: number;
+  /** Agent harness the thread runs on, fixed once it has messages. Missing
+   *  means "pi" (threads saved before harnesses existed). */
+  harness?: AgentHarness;
 }
 
 /** One per-command result inside an operation batch. Mirrors the sidecar's
@@ -120,6 +130,113 @@ export interface OperationRecord {
   error?: string;
 }
 
+
+// Shapes every CLI harness (Claude Code, Codex, Antigravity) shares between
+// the renderer and its main half (electron/*Harness.ts).
+
+/** A renderer AgentTool, minus execute(): its JSON Schema comes from TypeBox. */
+export interface CliToolSpec {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface CliSessionConfig {
+  /** A model id from the harness's catalog. */
+  model: string;
+  thinkingLevel: ThinkingLevel;
+}
+
+export interface CliStartRequest extends CliSessionConfig {
+  /** Thread id. Claude Code uses it as its own session id; Codex and agy pick
+   *  their own ids, which main maps to this one. */
+  key: string;
+  systemPrompt: string;
+  tools: CliToolSpec[];
+}
+
+export interface CliToolResult {
+  content: Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
+  isError?: boolean;
+}
+
+/** A one-shot completion (Thread titles, summaries) run through the CLI. */
+export interface CliCompleteRequest {
+  system: string;
+  user: string;
+}
+
+export interface CliCompletion {
+  text: string;
+  usage: { input: number; output: number; cost: number };
+}
+
+/** Where a CLI path came from: picked by the user, found on PATH, or found in
+ *  an installer's default location. */
+export type CliSource = "configured" | "path" | "default";
+
+/** The user's install of a harness's CLI, as found by electron/cliLocator.ts. */
+export type CliStatus =
+  | {
+      state: "ok";
+      path: string;
+      version: string;
+      source: CliSource;
+      /** Not the version the harness was tested with (older, or for
+       *  Antigravity any other version). */
+      outdated: boolean;
+    }
+  | { state: "missing"; searched: string[] }
+  | { state: "invalid"; path: string; source: CliSource; error: string };
+
+/** Anthropic content blocks for one user message (text + base64 images). */
+export type ClaudeUserContent = Array<
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      source: {
+        type: "base64";
+        media_type: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+        data: string;
+      };
+    }
+>;
+
+export interface ClaudeToolCall {
+  callId: string;
+  name: string;
+  args: unknown;
+}
+
+/** One user message in app-server's UserInput shape. */
+export type CodexUserInput = Array<
+  { type: "text"; text: string; text_elements: [] } | { type: "image"; url: string }
+>;
+
+export interface CodexToolCall {
+  /** Opaque id main uses to route the result back. */
+  callId: string;
+  /** Codex's own id for the call; also on the dynamicToolCall item. */
+  toolCallId: string;
+  name: string;
+  args: unknown;
+}
+
+/** One user message as ACP content blocks. */
+export type AntigravityUserContent = Array<
+  { type: "text"; text: string } | { type: "image"; mimeType: string; data: string }
+>;
+
+export interface AntigravityToolCall {
+  /** Opaque id main uses to route the result back. */
+  callId: string;
+  /** agy's id for the call; also on its tool_call update. */
+  toolCallId: string;
+  /** The OpenNetOps tool name (without agy's mcp_opennetops_ prefix). */
+  name: string;
+  args: unknown;
+}
+
 export interface Gns3Project {
   project_id: string;
   name: string;
@@ -134,7 +251,55 @@ export interface Gns3ConnectResult {
 
 export type VaultUnlockResult = { ok: true; refs: string[] } | { ok: false; error: string };
 
+/** The IPC surface of one CLI harness (preload's cliHarnessApi). `Send` is
+ *  what send() takes after the thread key, `Event` what onEvent's callback
+ *  gets after it, `Call` a tool call main forwards to the renderer. */
+export interface CliHarnessApi<Send extends unknown[], Event extends unknown[], Call> {
+  /** Set up thread `req.key`; `resumed` says whether the CLI still has its
+   *  conversation. */
+  start(req: CliStartRequest): Promise<{ resumed: boolean }>;
+  send(key: string, ...args: Send): Promise<void>;
+  /** Have the CLI compact the thread's context. */
+  compact(key: string): Promise<void>;
+  interrupt(key: string): Promise<void>;
+  configure(key: string, config: CliSessionConfig): Promise<void>;
+  close(key: string): Promise<void>;
+  toolResult(key: string, callId: string, result: CliToolResult): Promise<void>;
+  complete(req: CliCompleteRequest): Promise<CliCompletion | null>;
+  /** Find and check the CLI executable (`force` skips the cache). */
+  cliStatus(force?: boolean): Promise<CliStatus>;
+  /** Forget a picked executable and auto-detect again. (A specific path can
+   *  only be chosen through pickCliPath's dialog.) */
+  useAutoDetect(): Promise<CliStatus>;
+  /** File dialog to locate the executable; null if cancelled. */
+  pickCliPath(): Promise<CliStatus | null>;
+  onEvent(cb: (key: string, ...args: Event) => void): () => void;
+  onToolCall(cb: (key: string, call: Call) => void): () => void;
+  /** The CLI process serving thread `key` exited; `error` is null on a
+   *  clean exit. */
+  onClosed(cb: (key: string, error: string | null) => void): () => void;
+  /** The thread's CLI conversation couldn't be resumed and a new one was
+   *  started. */
+  onReset(cb: (key: string) => void): () => void;
+}
+
 export interface Api {
+  /** Default harness for new threads (each thread keeps its own). */
+  harness: {
+    getDefault(): Promise<AgentHarness>;
+    setDefault(harness: AgentHarness): Promise<void>;
+  };
+  /** Claude Code. No compact (Claude compacts on a "/compact" message) and no
+   *  reset (the thread id is the Claude Code session id). */
+  claude: Omit<
+    CliHarnessApi<[uuid: string, content: ClaudeUserContent], [message: unknown], ClaudeToolCall>,
+    "compact" | "onReset"
+  >;
+  /** Codex. onEvent gets raw app-server notifications for the thread. */
+  codex: CliHarnessApi<[clientId: string, input: CodexUserInput], [method: string, params: unknown], CodexToolCall>;
+  /** Antigravity. onEvent gets "update" (an ACP session/update), "end" (the
+   *  turn ended: { stopReason, usage }) or "error" ({ message }). */
+  antigravity: CliHarnessApi<[content: AntigravityUserContent], [kind: string, payload: unknown], AntigravityToolCall>;
   getSidecar(): Promise<SidecarInfo>;
   openTopologyFile(): Promise<OpenedFile | null>;
   saveTopology(doc: unknown, defaultName?: string): Promise<string | null>;
@@ -175,10 +340,11 @@ export interface Api {
     rebindPath(oldPath: string | null, newPath: string): Promise<void>;
   };
   settings: {
-    get(): Promise<ModelSettings>;
-    setSelectedModel(model: ModelOptionRecord): Promise<void>;
-    setFavoriteModels(models: ModelOptionRecord[]): Promise<void>;
-    setThinkingLevel(level: ThinkingLevel): Promise<void>;
+    /** Model settings are kept per harness. */
+    get(harness: AgentHarness): Promise<ModelSettings>;
+    setSelectedModel(model: ModelOptionRecord, harness: AgentHarness): Promise<void>;
+    setFavoriteModels(models: ModelOptionRecord[], harness: AgentHarness): Promise<void>;
+    setThinkingLevel(level: ThinkingLevel, harness: AgentHarness): Promise<void>;
     /** Whether an OpenRouter key is configured. The key itself is never
      *  returned to the renderer. */
     getApiKeyStatus(): Promise<{ hasKey: boolean }>;
@@ -186,10 +352,11 @@ export interface Api {
     clearApiKey(): Promise<void>;
   };
   models: {
-    /** OpenRouter's tool-capable models. Cached for 10 minutes unless `force`;
-     *  falls back to the last copy saved on disk when OpenRouter is
-     *  unreachable (empty `models` if there has never been one). */
-    catalog(force?: boolean): Promise<CatalogSnapshot>;
+    /** Models for `harness`. pi: OpenRouter's tool-capable models, cached for
+     *  10 minutes unless `force`, falling back to the last copy saved on disk
+     *  (empty if there has never been one). claude: the models the user's
+     *  Claude Code login offers. */
+    catalog(force: boolean, harness: AgentHarness): Promise<CatalogSnapshot>;
   };
   gns3: {
     /** The last GNS3 server connected to (never includes the password). */

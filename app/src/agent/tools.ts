@@ -21,13 +21,13 @@ import {
 import { nextInterfaceName } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import type { OperationRunner } from "./operationRunner";
+import { formatTopology, type TopologyView } from "./topologyView";
 import { useGns3 } from "../gns3/gns3Store";
 import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
 import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
 import { runStateCheck, useStateCheck } from "../stateCheck/stateCheckStore";
 import { snapshotDigest } from "../stateCheck/digest";
-import type { TopologyView } from "./topologyView";
 import { canSimulate, simulationRefusal } from "../lib/simulation";
 import {
   positionSchema,
@@ -485,34 +485,13 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: listDevicesParams,
     execute: async () => {
       const topo = opts.getTopology();
-      const lines: string[] = [];
-      if (topo.devices.length === 0) {
-        lines.push("(no topology loaded)");
-      } else {
-        lines.push("Devices:");
-        for (const d of topo.devices) {
-          const tag = d.tags.length ? ` [${d.tags.join(", ")}]` : "";
-          const via =
-            d.transport === "console" ? ", via console" : d.mgmt_ip ? `, ${d.mgmt_ip}` : "";
-          const run = d.gns3_status ? `, GNS3 node ${d.gns3_status.replace("_", " ")}` : "";
-          const how = d.simulated ? ", simulated" : via;
-          lines.push(`- ${d.name} (${d.vendor}${how}${run})${tag}`);
-        }
-      }
-      if (topo.links.length > 0) {
-        lines.push("");
-        lines.push("Links:");
-        for (const l of topo.links) {
-          const a = l.source_interface ? `${l.source}:${l.source_interface}` : l.source;
-          const b = l.target_interface ? `${l.target}:${l.target_interface}` : l.target;
-          lines.push(`- ${a} ↔ ${b}`);
-        }
-      }
+      const status = useRuntimeStatus.getState();
+      for (const name of topo.selected_devices) status.setStatus(name, "referenced");
+      const extra: string[] = [];
       const store = opts.getStore();
       if (store.gns3Link) {
         const { live } = gns3Target(store);
-        lines.push("");
-        lines.push(
+        extra.push(
           `This topology is the GNS3 project "${store.gns3Link.project_name ?? store.gns3Link.project_id}"` +
             (live ? "; edits are made there too." : " (GNS3 server not connected right now)."),
         );
@@ -522,11 +501,11 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             const used = store.links.filter((l) => l.source === n.id || l.target === n.id).length;
             return `${n.name} ${used}/${n.gns3!.ports!.length}`;
           });
-        if (portLines.length) lines.push(`Ports in use: ${portLines.join(", ")}`);
+        if (portLines.length) extra.push(`Ports in use: ${portLines.join(", ")}`);
         if (live) {
           try {
             const templates = await getGns3Templates();
-            lines.push(
+            extra.push(
               "GNS3 templates for add_nodes: " +
                 templates
                   .map((t) => `${t.name} (${t.vendor ?? (t.builtin ? "built-in" : "unknown OS")}, ${t.kind})`)
@@ -537,15 +516,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
           }
         }
       }
-      if (topo.selected_devices.length > 0) {
-        lines.push("");
-        lines.push(`Selected on canvas: ${topo.selected_devices.join(", ")}`);
-        const status = useRuntimeStatus.getState();
-        for (const name of topo.selected_devices) {
-          status.setStatus(name, "referenced");
-        }
-      }
-      return textResult(lines.join("\n"), topo);
+      return textResult(formatTopology(topo, extra), topo);
     },
   };
 

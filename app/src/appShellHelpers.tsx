@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, type ReactNode } from "react";
 import type { TopologyView } from "./agent/tools";
+import { messageText } from "./agent/transcript";
 import { ActivityBar, type SideView } from "./editor/ActivityBar";
 import { useTopology } from "./editor/topologyStore";
 import { useIssueCount } from "./editor/validationHooks";
@@ -31,14 +32,24 @@ export const OperationHistoryPanel = lazy(() =>
   import("./editor/OperationHistoryPanel").then((m) => ({ default: m.OperationHistoryPanel })),
 );
 
-type CreateAgentFn = typeof import("./agent/agent").createAgent;
-let cachedCreateAgent: CreateAgentFn | null = null;
-export function getCachedCreateAgent(): CreateAgentFn | null {
-  return cachedCreateAgent;
+type AgentModule = typeof import("./agent/agent");
+let cachedAgentModule: AgentModule | null = null;
+export function getCachedAgentModule(): AgentModule | null {
+  return cachedAgentModule;
 }
-export function loadCreateAgent(): Promise<CreateAgentFn> {
-  if (cachedCreateAgent) return Promise.resolve(cachedCreateAgent);
-  return import("./agent/agent").then((m) => (cachedCreateAgent = m.createAgent));
+export function loadAgentModule(): Promise<AgentModule> {
+  if (cachedAgentModule) return Promise.resolve(cachedAgentModule);
+  return import("./agent/agent").then((m) => (cachedAgentModule = m));
+}
+
+/** Most recent user-authored text message in an agent transcript, used to
+ *  label operation-history records. Returns a generic fallback if none. */
+export function latestUserText(messages: unknown[]): string {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const text = messageText(messages[i], "user");
+    if (text) return text.length > 120 ? `${text.slice(0, 120)}…` : text;
+  }
+  return "Agent run_commands";
 }
 
 /** Independent Suspense + ErrorBoundary per lazy modal so loading one modal

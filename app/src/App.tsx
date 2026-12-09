@@ -1,17 +1,18 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Agent } from "@earendil-works/pi-agent-core";
 import { SidecarClient } from "./lib/sidecar";
-import { useChatSessions, type ChatSession } from "./agent/chatSessionStore";
+import type { ChatAgent } from "./agent/agent";
+import { useAgentModelSync } from "./agent/useAgentModelSync";
+import { harnessOf, useChatSessions, type ChatSession } from "./agent/chatSessionStore";
 import { ThreadInbox } from "./agent/ThreadInbox";
 import { threadDevices, useThreadActivity } from "./agent/threads";
 import { useCatalogInfo, useModels } from "./agent/modelStore";
-import { buildModel, effectiveThinkingLevel, reasoningSupport } from "./agent/models";
+import { effectiveThinkingLevel, reasoningSupport } from "./agent/models";
 import type { ApprovalDecision, ApprovalRequest } from "./agent/tools";
 import {
-  AppActivityBar, buildTopologyView, ChatPanel, CommandPalette, CredentialManagerModal, getCachedCreateAgent,
-  Gns3Modal, HelpOverlay, LazyModal, loadCreateAgent, ModelManagerModal, OperationHistoryPanel, StatePanel,
-  UnlockModal, ValidationPanel,
+  AppActivityBar, buildTopologyView, ChatPanel, CommandPalette, CredentialManagerModal, getCachedAgentModule,
+  Gns3Modal, HelpOverlay, latestUserText, LazyModal, loadAgentModule, ModelManagerModal, OperationHistoryPanel,
+  StatePanel, UnlockModal, ValidationPanel,
 } from "./appShellHelpers";
 import { NodePalette } from "./editor/NodePalette";
 import { Canvas } from "./editor/Canvas";
@@ -71,16 +72,6 @@ interface PendingUnlock {
   settle(ok: boolean): void;
 }
 
-/** Most recent user-authored text message in an agent transcript, used to
- *  label operation-history records. Returns a generic fallback if none. */
-function latestUserText(messages: unknown[]): string {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const text = messageText(messages[i], "user");
-    if (text) return text.length > 120 ? `${text.slice(0, 120)}…` : text;
-  }
-  return "Agent run_commands";
-}
-
 /** Width of the floating inspector (matches .inspector-float in styles/11-design-details.css). */
 const INSPECTOR_WIDTH = 296;
 
@@ -103,7 +94,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [vendors, setVendors] = useState<string[]>([]);
-  const [agent, setAgent] = useState<Agent | null>(null);
+  const [agent, setAgent] = useState<ChatAgent | null>(null);
   const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
   const [pendingUnlock, setPendingUnlock] = useState<PendingUnlock | null>(null);
   // Bumped after each canvas quick action so ChatPanel re-renders against
@@ -393,7 +384,9 @@ export function App() {
   // hydrated. If a topology is already open with no chats, start one. ----
   useEffect(() => {
     if (!chatHydrated) return;
-    if (activeSessionId) return;
+    // An id with no session behind it counts as none: the panel would show a
+    // thread that the list, the harness chip and persistence can't see.
+    if (activeSessionId && useChatSessions.getState().sessions.some((s) => s.id === activeSessionId)) return;
     if (tFilePath) {
       // Prefer the most recently used chat for this file; otherwise create one.
       const candidate = useChatSessions
@@ -420,7 +413,9 @@ export function App() {
   // Which chat each agent was built for. For one commit after a chat switch,
   // activeSessionId is already the new chat while `agent` is still the old
   // one; anything that writes a transcript must check they belong together.
-  const agentSessionRef = useRef(new WeakMap<Agent, string>());
+  const agentSessionRef = useRef(new WeakMap<ChatAgent, string>());
+  // The thread's harness picks the agent and its model settings.
+  const activeHarness = useChatSessions((s) => harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)));
 
   useEffect(() => {
     if (!sidecar || !runner || !activeSessionId) {
@@ -428,12 +423,16 @@ export function App() {
       return;
     }
     let cancelled = false;
-    let built: Agent | null = null;
+    let built: ChatAgent | null = null;
+    let mod: ReturnType<typeof getCachedAgentModule> = null;
     const sessionId = activeSessionId;
     const seed = useChatSessions.getState().sessions.find((s) => s.id === sessionId)?.messages ?? [];
-    const install = (create: ReturnType<typeof getCachedCreateAgent> & {}) => {
+    const install = (m: NonNullable<ReturnType<typeof getCachedAgentModule>>) => {
       if (cancelled) return;
-      const next = create({
+      mod = m;
+      const next: ChatAgent = m.createAgent({
+        harness: activeHarness,
+        sessionId,
         sidecar,
         runner,
         getTopology: buildTopologyView,
@@ -454,33 +453,26 @@ export function App() {
       agentSessionRef.current.set(next, sessionId);
       setAgent(next);
     };
-    const cached = getCachedCreateAgent();
+    const cached = getCachedAgentModule();
     if (cached) {
       install(cached);
     } else {
       setAgent(null);
-      void loadCreateAgent().then(install);
+      void loadAgentModule().then(install);
     }
     return () => {
       cancelled = true;
-      built?.abort();
+      if (built) {
+        if (mod?.isCliAgent(built)) built.dispose();
+        else built.abort();
+      }
       cancelApprovals();
     };
-  }, [sidecar, runner, activeSessionId, requestApproval, cancelApprovals]);
+  }, [sidecar, runner, activeSessionId, activeHarness, requestApproval, cancelApprovals]);
 
   // ---- apply model + reasoning changes to the live agent in place ----
-  // AgentState.model and .thinkingLevel are mutable and consulted for the next
-  // turn, so swapping them mid-conversation just changes what subsequent
-  // prompts use — analogous to seeding agent.state.messages by assignment.
-  useEffect(() => {
-    if (!agent || !sidecar) return;
-    (agent.state as { model: unknown }).model = buildModel(
-      selectedModel,
-      selectedInfo,
-      sidecar.chatBaseUrl,
-    );
-    (agent.state as { thinkingLevel: unknown }).thinkingLevel = effectiveLevel;
-  }, [agent, sidecar, selectedModel, selectedInfo, effectiveLevel]);
+  const chatBaseUrl = sidecar?.chatBaseUrl ?? null;
+  useAgentModelSync({ agent, chatBaseUrl, activeHarness, selectedModel, selectedInfo, effectiveLevel });
 
   // ---- title generation: dedup in-flight requests across renders ----
   const titleInFlightRef = useRef<Set<string>>(new Set());
@@ -504,8 +496,9 @@ export function App() {
       if (titleInFlightRef.current.has(sessionId)) return;
       titleInFlightRef.current.add(sessionId);
       try {
+        const session = useChatSessions.getState().sessions.find((s) => s.id === sessionId);
         const { generateChatTitle } = await import("./agent/titleGenerator");
-        const title = await generateChatTitle(sc, messagesSnapshot);
+        const title = await generateChatTitle(sc, messagesSnapshot, harnessOf(session));
         await markTitleGenerated(sessionId, title ?? undefined);
       } catch (e) {
         console.warn("[title] generation failed:", e);

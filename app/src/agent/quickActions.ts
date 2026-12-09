@@ -1,4 +1,4 @@
-import type { Agent } from "@earendil-works/pi-agent-core";
+import type { ChatAgent } from "./agent";
 import type { Batch, Mode } from "../lib/sidecar";
 import type { OperationRunner } from "./operationRunner";
 
@@ -136,7 +136,7 @@ export interface QuickActionHooks {
  * or `canStart` backed out, and nothing ran).
  */
 export async function runQuickAction(
-  agent: Agent,
+  agent: ChatAgent,
   runner: OperationRunner,
   action: QuickAction,
   deviceName: string,

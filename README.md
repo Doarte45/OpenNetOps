@@ -152,4 +152,9 @@ as described in [SECURITY.md](SECURITY.md). Everyone taking part agrees to the
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The app bundles some third-party code under its own terms,
+such as Anthropic's Claude Agent SDK; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Claude Code is a product of Anthropic. OpenNetOps is not affiliated with or
+endorsed by Anthropic.

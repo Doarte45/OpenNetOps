@@ -22,6 +22,7 @@
     "dist:linux": "npm run build:sidecar && electron-vite build && electron-builder --linux"
   },
   "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.317",
     "@dagrejs/dagre": "3.1.3",
     "@earendil-works/pi-agent-core": "^1.7.0",
     "@earendil-works/pi-ai": "^1.7.0",
@@ -36,6 +37,7 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "typebox": "^1.4.7",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

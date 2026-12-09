@@ -16,7 +16,7 @@ export interface CatalogSnapshot {
   models: CatalogModel[];
 }
 
-export function registerCatalogIpc(ipcMain: IpcMain, userData: string): void {
+export function createCatalogGetter(userData: string): (force: boolean) => Promise<CatalogSnapshot> {
   let cache: CatalogSnapshot | null = null;
   let refreshInFlight: Promise<CatalogSnapshot | null> | null = null;
 
@@ -55,7 +55,7 @@ export function registerCatalogIpc(ipcMain: IpcMain, userData: string): void {
     return refreshInFlight;
   }
 
-  async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
+  return async function getCatalog(force: boolean): Promise<CatalogSnapshot> {
     if (!force) {
       cache ??= await store.read();
       if (cache && cache.models.length > 0) {
@@ -67,8 +67,11 @@ export function registerCatalogIpc(ipcMain: IpcMain, userData: string): void {
     if (fresh) return fresh;
     cache = cache ?? (await store.read());
     return cache ?? { fetchedAt: 0, models: [] };
-  }
+  };
+}
 
+export function registerCatalogIpc(ipcMain: IpcMain, userData: string): void {
+  const getCatalog = createCatalogGetter(userData);
   ipcMain.handle("models:catalog", (_e, force: unknown): Promise<CatalogSnapshot> => {
     return getCatalog(force === true);
   });

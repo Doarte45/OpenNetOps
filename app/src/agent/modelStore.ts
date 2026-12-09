@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CatalogModel } from "../types/api";
+import type { AgentHarness, CatalogModel } from "../types/api";
 import { DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
 
 /** Renderer-side model selection state. Hydrated from settings.json (via the
@@ -7,7 +7,10 @@ import { DEFAULT_MODEL, type ModelOption, type ThinkingLevel } from "./models";
  *  hydrate/persist pattern used by chatSessionStore. The OpenRouter catalog
  *  is loaded alongside it but never persisted from here (main caches it). */
 interface ModelState {
-  /** Currently selected model (global, app-wide). */
+  /** Harness whose settings and catalog are loaded: the active thread's.
+   *  Each harness has its own selection, favorites and reasoning level. */
+  harness: AgentHarness;
+  /** Currently selected model for `harness`. */
   selectedModel: ModelOption;
   /** Starred models, pinned to the top of the picker. */
   favoriteModels: ModelOption[];
@@ -18,6 +21,11 @@ interface ModelState {
   hasApiKey: boolean;
   /** True once hydrate() has finished reading settings.json. */
   hydrated: boolean;
+  /** Harness whose settings selectedModel / favoriteModels / thinkingLevel
+   *  hold. Lags `harness` while a switch is loading (null until the first
+   *  load); writes are ignored and the agent isn't reconfigured until they
+   *  match, so one harness's model never leaks into the other's. */
+  settingsFor: AgentHarness | null;
 
   /** OpenRouter's tool-capable models; empty until loaded (or if OpenRouter
    *  has never been reachable). */
@@ -29,6 +37,8 @@ interface ModelState {
   catalogLoading: boolean;
 
   hydrate(): Promise<void>;
+  /** Switch to another harness's settings and catalog (no-op if current). */
+  setHarness(harness: AgentHarness): Promise<void>;
   loadCatalog(force?: boolean): Promise<void>;
   select(model: ModelOption): void;
   toggleFavorite(model: ModelOption): void;
@@ -38,11 +48,13 @@ interface ModelState {
 }
 
 export const useModels = create<ModelState>((set, get) => ({
+  harness: "pi",
   selectedModel: DEFAULT_MODEL,
   favoriteModels: [],
   thinkingLevel: "off",
   hasApiKey: false,
   hydrated: false,
+  settingsFor: null,
   catalog: [],
   catalogById: {},
   catalogFetchedAt: 0,
@@ -52,17 +64,21 @@ export const useModels = create<ModelState>((set, get) => ({
     // Fetch the catalog in the background; the picker and the agent's model
     // limits pick it up whenever it lands.
     void get().loadCatalog();
+    const harness = get().harness;
     try {
       const [settings, apiKeyStatus] = await Promise.all([
-        window.api.settings.get(),
+        window.api.settings.get(harness),
         window.api.settings.getApiKeyStatus(),
       ]);
+      // The active thread may have switched harness meanwhile.
+      if (get().harness !== harness) return;
       set({
         selectedModel: settings.selectedModel ?? DEFAULT_MODEL,
         favoriteModels: settings.favoriteModels ?? [],
         thinkingLevel: settings.thinkingLevel ?? "off",
         hasApiKey: apiKeyStatus.hasKey,
         hydrated: true,
+        settingsFor: harness,
       });
     } catch (e) {
       console.warn("[models] hydrate failed:", e);
@@ -70,11 +86,19 @@ export const useModels = create<ModelState>((set, get) => ({
     }
   },
 
+  async setHarness(harness) {
+    if (get().harness === harness) return;
+    set({ harness, catalog: [], catalogFetchedAt: 0, catalogLoading: false });
+    await get().hydrate();
+  },
+
   async loadCatalog(force = false) {
     if (get().catalogLoading) return;
+    const harness = get().harness;
     set({ catalogLoading: true });
     try {
-      const snapshot = await window.api.models.catalog(force);
+      const snapshot = await window.api.models.catalog(force, harness);
+      if (get().harness !== harness) return;
       const catalogById: Record<string, CatalogModel> = {};
       for (const m of snapshot.models) catalogById[m.id] = m;
       set({ catalog: snapshot.models, catalogById, catalogFetchedAt: snapshot.fetchedAt });
@@ -86,29 +110,32 @@ export const useModels = create<ModelState>((set, get) => ({
   },
 
   select(model) {
+    if (get().settingsFor !== get().harness) return;
     if (get().selectedModel.id === model.id) return;
     set({ selectedModel: model });
     void window.api.settings
-      .setSelectedModel(model)
+      .setSelectedModel(model, get().harness)
       .catch((e) => console.warn("[models] setSelectedModel failed:", e));
   },
 
   toggleFavorite(model) {
+    if (get().settingsFor !== get().harness) return;
     const { favoriteModels } = get();
     const next = favoriteModels.some((m) => m.id === model.id)
       ? favoriteModels.filter((m) => m.id !== model.id)
       : [...favoriteModels, model];
     set({ favoriteModels: next });
     void window.api.settings
-      .setFavoriteModels(next)
+      .setFavoriteModels(next, get().harness)
       .catch((e) => console.warn("[models] setFavoriteModels failed:", e));
   },
 
   setThinkingLevel(level) {
+    if (get().settingsFor !== get().harness) return;
     if (get().thinkingLevel === level) return;
     set({ thinkingLevel: level });
     void window.api.settings
-      .setThinkingLevel(level)
+      .setThinkingLevel(level, get().harness)
       .catch((e) => console.warn("[models] setThinkingLevel failed:", e));
   },
 

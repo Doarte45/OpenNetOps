@@ -74,6 +74,8 @@ export function cliHarnessIpc<S extends CliSession>(
   spec: CliHarnessSpec<S>,
 ): CliHarnessBackend & { sessions: Map<string, S> } {
   const sessions = new Map<string, S>();
+  /** Starts still waiting on createSession, by thread key. */
+  const starting = new Map<string, symbol>();
   const h = spec.harness;
 
   function session(key: string): S {
@@ -89,8 +91,26 @@ export function cliHarnessIpc<S extends CliSession>(
 
   function register(): void {
     ipcMain.handle(`${h}:start`, async (e, req: CliStartRequest): Promise<{ resumed: boolean }> => {
+      // createSession can take a while (it may spawn a CLI). A later start
+      // or close for the same thread replaces this one's token meanwhile;
+      // then this session is already stale and must not be stored, or its
+      // process would outlive the thread.
+      const token = Symbol(req.key);
+      starting.set(req.key, token);
       sessions.get(req.key)?.close();
-      const s = await spec.createSession(req, e.sender);
+      sessions.delete(req.key);
+      let s: S;
+      try {
+        s = await spec.createSession(req, e.sender);
+      } catch (err) {
+        if (starting.get(req.key) === token) starting.delete(req.key);
+        throw err;
+      }
+      if (starting.get(req.key) !== token) {
+        s.close();
+        throw new Error(`${spec.name} thread ${req.key} was restarted or closed while it was starting`);
+      }
+      starting.delete(req.key);
       sessions.set(req.key, s);
       return s.start();
     });
@@ -138,6 +158,7 @@ export function cliHarnessIpc<S extends CliSession>(
     });
 
     ipcMain.handle(`${h}:close`, (_e, key: string) => {
+      starting.delete(key);
       sessions.get(key)?.close();
       sessions.delete(key);
     });
@@ -156,6 +177,7 @@ export function cliHarnessIpc<S extends CliSession>(
     settingsDefaults: spec.settingsDefaults,
     register,
     stopAll() {
+      starting.clear();
       for (const s of sessions.values()) s.close();
       sessions.clear();
       spec.onStopAll?.();

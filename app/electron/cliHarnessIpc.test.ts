@@ -36,6 +36,9 @@ const cli = {
   writeConfiguredPath: vi.fn(async () => {}),
   pathToStore: (p: string) => `${p}.resolved`,
 };
+/** Set by a test to hold createSession open, as a slow CLI spawn would. */
+let gate: Promise<void> | null = null;
+const created: FakeSession[] = [];
 const onCliChanged = vi.fn();
 const onStopAll = vi.fn();
 const backend = cliHarnessIpc<FakeSession>({
@@ -45,7 +48,12 @@ const backend = cliHarnessIpc<FakeSession>({
   locate: { title: "Locate the tool", windowsFilter: { name: "Tool", extensions: ["exe"] } },
   catalog: async () => ({ fetchedAt: 0, models: [] }),
   settingsDefaults: { model: { id: "m", name: "M", reasoning: false, vision: false }, favorites: [] },
-  createSession: async (req) => new FakeSession(req.key),
+  createSession: async (req) => {
+    const s = new FakeSession(req.key);
+    created.push(s);
+    if (gate) await gate;
+    return s;
+  },
   complete: async () => null,
   onCliChanged,
   onStopAll,
@@ -78,6 +86,33 @@ describe("cliHarnessIpc", () => {
     await call("codex:close", "old");
     expect(second.closed).toBe(true);
     expect(backend.sessions.has("old")).toBe(false);
+  });
+
+  it("closes a session whose start was overtaken by a later start", async () => {
+    let open!: () => void;
+    gate = new Promise((r) => (open = r));
+    const first = start("race");
+    const second = start("race");
+    gate = null;
+    open();
+    await expect(first).rejects.toThrow("restarted or closed while it was starting");
+    await expect(second).resolves.toEqual({ resumed: false });
+    const [a, b] = created.slice(-2);
+    expect(a.closed).toBe(true);
+    expect(backend.sessions.get("race")).toBe(b);
+    expect(b.closed).toBe(false);
+  });
+
+  it("closes a session whose thread was closed while it was starting", async () => {
+    let open!: () => void;
+    gate = new Promise((r) => (open = r));
+    const pending = start("gone");
+    gate = null;
+    await call("codex:close", "gone");
+    open();
+    await expect(pending).rejects.toThrow("restarted or closed while it was starting");
+    expect(created.at(-1)!.closed).toBe(true);
+    expect(backend.sessions.has("gone")).toBe(false);
   });
 
   it("names the harness when the thread has no session", async () => {

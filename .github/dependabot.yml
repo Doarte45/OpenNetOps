@@ -1,0 +1,74 @@
+# Weekly dependency updates, grouped so each ecosystem opens at most one pull
+# request for minor and patch bumps; major bumps come one per dependency.
+# A 7-day cooldown skips releases that get re-patched within days and gives
+# compromised releases time to be caught. Security updates ignore the
+# cooldown and arrive grouped, one PR per ecosystem.
+# Workflow actions are pinned to commit SHAs; Dependabot updates the SHA and
+# the version comment together. Updates go through CI; the Claude review skips
+# them (Dependabot runs can't read repo secrets).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+      actions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # app/ and tools/quality/ get separate entries because each holds a
+  # deliberate major-version pin that must not apply to the other.
+  - package-ecosystem: npm
+    directory: /app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      app-minor:
+        update-types: [minor, patch]
+      app-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # @types/node tracks the Node bundled with Electron (Node 24 in
+      # Electron 45). Lift this when Electron moves to a newer Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /tools/quality
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      quality-minor:
+        update-types: [minor, patch]
+      quality-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # typescript-eslint and dependency-cruiser need the TypeScript 6
+      # compiler API, which TypeScript 7 no longer ships. Lift this once
+      # they support TypeScript 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      python-minor:
+        update-types: [minor, patch]
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]

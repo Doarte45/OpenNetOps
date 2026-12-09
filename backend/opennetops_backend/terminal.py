@@ -26,6 +26,9 @@ class SimLineRequest(BaseModel):
     device: str
     line: str = Field(default="", max_length=4096)
     state: dict[str, Any] = Field(default_factory=dict)
+    # The line is unfinished and the user pressed the help key (`?`): answer
+    # what may follow it, and leave the session as it was.
+    help: bool = False
 
 
 class SimLineResponse(BaseModel):
@@ -34,6 +37,8 @@ class SimLineResponse(BaseModel):
     state: dict[str, Any]
     config: Optional[list[str]] = None
     closed: bool = False
+    # The `?` key asks for help as you type (VyOS) rather than typing a `?`.
+    help_key: bool = False
 
 
 def install(
@@ -67,11 +72,23 @@ def install(
         from . import sim
 
         world = topology.sim_world()
+        if req.help:
+            return SimLineResponse(
+                output=sim.complete(world, device.name, req.state, req.line),
+                prompt="",
+                state=req.state,
+                help_key=True,
+            )
         out = sim.run_line(world, device.name, req.state, req.line)
         if out.config is not None:
             topology.set_sim_config(device.name, out.config)
         return SimLineResponse(
-            output=out.output, prompt=out.prompt, state=out.state, config=out.config, closed=out.closed
+            output=out.output,
+            prompt=out.prompt,
+            state=out.state,
+            config=out.config,
+            closed=out.closed,
+            help_key=device.vendor in sim.HELP_KEYS,
         )
 
     app.include_router(router, dependencies=[auth])

@@ -29,7 +29,6 @@ import { links } from "../links";
             shot: "approval-path",
             alt: "The failed path from PC1 to PC4 on the canvas, with the reply lost at Branch2 for lack of a route",
           }}
-          kicker="Approval"
           title="Nothing changes without your yes"
           alt="The agent's finding, its proposed config Batch for Branch2, and the Approval card with Reject and Approve & Run"
         >
@@ -51,7 +50,6 @@ import { links } from "../links";
             shot: "editor-palette",
             alt: "The device palette: routers, switches, firewalls, computers and servers",
           }}
-          kicker="Topology editor"
           title="Draw the network, or let the agent draw it"
           alt="A Topology on the canvas with a router selected and its inspector open"
         >
@@ -70,7 +68,6 @@ import { links } from "../links";
             shot: "gns3-node",
             alt: "A started VyOS Node in the inspector, with Reload and Stop and the template its OS was detected from",
           }}
-          kicker="GNS3"
           title="Open a live GNS3 project"
           alt="A GNS3 project on the canvas, in sync with the server, with stopped Nodes dimmed"
         >
@@ -84,7 +81,6 @@ import { links } from "../links";
         <Feature
           flip
           shot="terminal"
-          kicker="Terminal"
           title="Your own command line, one click away"
           alt="A Terminal session on Branch2 showing its routing table"
         >
@@ -94,8 +90,8 @@ import { links } from "../links";
           </p>
         </Feature>
         <p class="try">
-          Want to try it without a lab? The <a href={links.samples}>example Topology</a> is three simulated VyOS
-          routers with one deliberate fault for the agent to find.
+          No lab? The <a href={links.samples}>example Topology</a> is three simulated VyOS routers with one deliberate
+          fault for the agent to find.
         </p>
       </div>
     </section>

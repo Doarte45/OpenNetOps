@@ -3,6 +3,7 @@
 // browsers refuse to render as an image.
 import icon from "../../../app/build/icon.png";
 import { links } from "../links";
+import { version } from "../version";
 import ThemeToggle from "./ThemeToggle.astro";
 ---
 
@@ -11,7 +12,7 @@ import ThemeToggle from "./ThemeToggle.astro";
     <a class="brand" href={import.meta.env.BASE_URL}>
       <img src={icon.src} alt="" width="22" height="22" />
       <span>OpenNetOps</span>
-      <span class="badge">alpha</span>
+      <span class="label">v{version}</span>
     </a>
     <nav class="topnav" aria-label="Sections">
       <a href="#how">How it works</a>

@@ -15,17 +15,15 @@ interface Props {
   shot: string;
   alt: string;
   title: string;
-  kicker: string;
   flip?: boolean;
   extra?: Extra;
 }
-const { shot, alt, title, kicker, flip = false, extra } = Astro.props;
+const { shot, alt, title, flip = false, extra } = Astro.props;
 const mode = extra?.mode;
 ---
 
 <article class:list={["feature", { flip }]}>
   <div class="feature-text">
-    <p class="eyebrow">{kicker}</p>
     <h3>{title}</h3>
     <slot />
   </div>

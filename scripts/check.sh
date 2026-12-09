@@ -142,7 +142,11 @@ SITE_INPUTS_RE='^(site/|app/src/theme/|app/src/assets/symbols/|app/build/icon\.p
 site_changed() {
   local base
   base="$(git -C "$ROOT" merge-base HEAD origin/main 2>/dev/null)" || return 0
-  { git -C "$ROOT" diff --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard; } | grep -qE "$SITE_INPUTS_RE"
+  # Collect first: piping into grep -q makes git die of SIGPIPE, and pipefail
+  # would read that as "no match".
+  local files
+  files="$(git -C "$ROOT" diff --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard)"
+  grep -qE "$SITE_INPUTS_RE" <<<"$files"
 }
 site_check() {
   if ! site_changed; then echo "NOTE: site/ and its app inputs are unchanged, so the site build was skipped"; return 0; fi

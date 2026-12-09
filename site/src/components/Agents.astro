@@ -9,21 +9,21 @@ const harnesses = [
 ---
 
 <section class="section" id="agents">
-  <div class="wrap">
+  <div class="wrap wide">
     <h2>Bring your own agent</h2>
     <p class="section-lede">
       Pick the harness per Thread. Whichever you choose, the agent only gets OpenNetOps' tools, and every
       <code>config</code> Batch still needs your Approval.
     </p>
-    <ul class="cards">
+    <dl class="rows spec">
       {
         harnesses.map((h) => (
-          <li class="card">
-            <h3>{h.name}</h3>
-            <p>{h.text}</p>
-          </li>
+          <div>
+            <dt>{h.name}</dt>
+            <dd>{h.text}</dd>
+          </div>
         ))
       }
-    </ul>
+    </dl>
   </div>
 </section>

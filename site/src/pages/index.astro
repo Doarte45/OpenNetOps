@@ -1,0 +1,107 @@
+---
+import Base from "../layouts/Base.astro";
+import Header from "../components/Header.astro";
+import Hero from "../components/Hero.astro";
+import HowItWorks from "../components/HowItWorks.astro";
+import Feature from "../components/Feature.astro";
+import Agents from "../components/Agents.astro";
+import Alpha from "../components/Alpha.astro";
+import Footer from "../components/Footer.astro";
+import { links } from "../links";
+---
+
+<Base
+  title="OpenNetOps"
+  description="A desktop workbench where you and an AI agent design a network Topology and operate its Devices, with every change approved and audited."
+>
+  <Header />
+  <main>
+    <Hero />
+    <HowItWorks />
+
+    <section class="section" id="features">
+      <div class="wrap wide">
+        <h2>What you can do today</h2>
+        <Feature
+          shot="approval"
+          extra={{
+            mode: "pair",
+            shot: "approval-path",
+            alt: "The failed path from PC1 to PC4 on the canvas, with the reply lost at Branch2 for lack of a route",
+          }}
+          kicker="Approval"
+          title="Nothing changes without your yes"
+          alt="The agent's finding, its proposed config Batch for Branch2, and the Approval card with Reject and Approve & Run"
+        >
+          <p>
+            The agent investigates with <code>show</code> Batches on its own. When it wants to change a Device, it
+            stops and shows you the exact commands, per Device. Approve, reject, or tell it why not.
+          </p>
+          <p>
+            Every Operation lands in the Topology's audit log with the decision, status, duration and full output.
+          </p>
+        </Feature>
+        <Feature
+          flip
+          shot="editor"
+          extra={{
+            mode: "inset",
+            side: "left",
+            width: "30%",
+            shot: "editor-palette",
+            alt: "The device palette: routers, switches, firewalls, computers and servers",
+          }}
+          kicker="Topology editor"
+          title="Draw the network, or let the agent draw it"
+          alt="A Topology on the canvas with a router selected and its inspector open"
+        >
+          <p>
+            Drag Devices from the palette, link them with interface names filled in, and set each Device's OS,
+            address and credential in the inspector. Annotations, undo/redo, copy/paste and automatic layout
+            included.
+          </p>
+          <p>Topologies save as plain <code>.onops</code> files with no secrets in them, so they diff and share.</p>
+        </Feature>
+        <Feature
+          shot="gns3"
+          extra={{
+            mode: "inset",
+            width: "42%",
+            shot: "gns3-node",
+            alt: "A started VyOS Node in the inspector, with Reload and Stop and the template its OS was detected from",
+          }}
+          kicker="GNS3"
+          title="Open a live GNS3 project"
+          alt="A GNS3 project on the canvas, in sync with the server, with stopped Nodes dimmed"
+        >
+          <p>
+            Connect to a GNS3 server and open any project with its real positions, interfaces and drawings. Each
+            Device's OS is detected from its template and image, and Devices are reached over their GNS3 console,
+            so no management IPs are needed.
+          </p>
+          <p>Start, stop and edit Nodes from OpenNetOps; changes go both ways.</p>
+        </Feature>
+        <Feature
+          flip
+          shot="terminal"
+          kicker="Terminal"
+          title="Your own command line, one click away"
+          alt="A Terminal session on Branch2 showing its routing table"
+        >
+          <p>
+            Open a Terminal session on any Device in the dock under the canvas, over SSH, a GNS3 console or the
+            Simulator. Its transcript is audited when it closes.
+          </p>
+        </Feature>
+        <p class="try">
+          Want to try it without a lab? The <a href={links.samples}>example Topology</a> is three simulated VyOS
+          routers with one deliberate fault for the agent to find.
+        </p>
+      </div>
+    </section>
+
+    <Agents />
+    <Alpha />
+  </main>
+  <Footer />
+</Base>

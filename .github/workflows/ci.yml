@@ -84,6 +84,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             app/package-lock.json
+            site/package-lock.json
             tools/quality/package-lock.json
 
       - name: Install uv
@@ -93,6 +94,12 @@ jobs:
       - name: App install
         if: env.APP == 'true'
         working-directory: app
+        run: npm ci
+
+      # The checkout is shallow, so check.sh can't tell whether site/ changed
+      # and always builds the site.
+      - name: Site install
+        working-directory: site
         run: npm ci
 
       - name: scripts/check.sh

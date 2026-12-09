@@ -1,0 +1,45 @@
+---
+// One feature row: text beside a close crop of the UI it's about. `extra`
+// adds a second crop, either beside the first ("pair") or overlapping its
+// corner ("inset", `width` of the main shot, on `side`). Rows alternate sides.
+import Shot from "./Shot.astro";
+
+interface Extra {
+  shot: string;
+  alt: string;
+  mode: "pair" | "inset";
+  width?: string;
+  side?: "left" | "right";
+}
+interface Props {
+  shot: string;
+  alt: string;
+  title: string;
+  kicker: string;
+  flip?: boolean;
+  extra?: Extra;
+}
+const { shot, alt, title, kicker, flip = false, extra } = Astro.props;
+const mode = extra?.mode;
+---
+
+<article class:list={["feature", { flip }]}>
+  <div class="feature-text">
+    <p class="eyebrow">{kicker}</p>
+    <h3>{title}</h3>
+    <slot />
+  </div>
+  <div class:list={["feature-shot", mode && `has-${mode}`]}>
+    <Shot name={shot} alt={alt} sizes={mode === "pair" ? "(max-width: 860px) 50vw, 340px" : undefined} />
+    {
+      extra && (
+        <div
+          class:list={[extra.mode, extra.side === "left" && "left"]}
+          style={extra.width ? `width: ${extra.width}` : undefined}
+        >
+          <Shot name={extra.shot} alt={extra.alt} sizes="(max-width: 860px) 50vw, 340px" />
+        </div>
+      )
+    }
+  </div>
+</article>

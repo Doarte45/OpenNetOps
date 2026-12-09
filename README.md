@@ -63,6 +63,7 @@ scripts/check.sh   # everything CI runs; git hooks run it too
 | `app/`     | Electron + React app                                      |
 | `backend/` | Python sidecar: device executor, Vault, Simulator, LLM proxy |
 | `samples/` | The example Topology                                      |
+| `site/`    | The project site (Astro, GitHub Pages)                    |
 | `docs/`    | Alpha notes and decision records                          |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the checks and pull requests, and

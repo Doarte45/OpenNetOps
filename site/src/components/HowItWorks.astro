@@ -1,0 +1,56 @@
+---
+// The README's architecture line, drawn with the app's own device symbols.
+// The PNG, not icon.svg: that file has "--" inside an XML comment, which
+// browsers refuse to render as an image.
+import icon from "../../../app/build/icon.png";
+import server from "../../../app/src/assets/symbols/server.svg";
+import router from "../../../app/src/assets/symbols/router.svg";
+import sw from "../../../app/src/assets/symbols/ethernet_switch.svg";
+---
+
+<section class="section" id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="section-lede">
+      The agent doesn't write scripts. It calls OpenNetOps' tools with structured Batches, one Device and one mode
+      at a time, and everything it does goes through the same Operation runner as your own clicks.
+    </p>
+
+    <ol class="flow">
+      <li class="flow-node">
+        <img src={icon.src} alt="" width="48" height="48" />
+        <h3>The app</h3>
+        <p>You and the agent share one Topology. Ask in a Thread; the agent lists Devices and proposes Batches.</p>
+      </li>
+      <li class="flow-gate approval-gate" aria-label="Approval">
+        <span class="gate-line"></span>
+        <span class="gate-chip">config → Approval</span>
+        <span class="gate-line"></span>
+      </li>
+      <li class="flow-node">
+        <img src={server.src} alt="" width="48" height="48" />
+        <h3>Local sidecar</h3>
+        <p>A Python helper on your machine runs Batches in parallel and holds credentials from the Vault.</p>
+      </li>
+      <li class="flow-gate" aria-hidden="true">
+        <span class="gate-line"></span>
+        <span class="gate-chip mono">SSH · console · sim</span>
+        <span class="gate-line"></span>
+      </li>
+      <li class="flow-node">
+        <span class="flow-icons">
+          <img src={router.src} alt="" width="48" height="48" />
+          <img src={sw.src} alt="" width="48" height="48" />
+        </span>
+        <h3>Your Devices</h3>
+        <p>Real gear over SSH, GNS3 Nodes over their telnet console, or Simulated devices with no lab at all.</p>
+      </li>
+    </ol>
+
+    <ul class="facts">
+      <li><strong>show</strong> Batches run straight away; <strong>config</strong> Batches wait for your yes.</li>
+      <li>Every Operation is recorded with who asked, what was approved and the full output.</li>
+      <li>LLM traffic goes through the sidecar, so your provider key never reaches the UI.</li>
+    </ul>
+  </div>
+</section>

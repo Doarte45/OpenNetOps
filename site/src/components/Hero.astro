@@ -1,0 +1,28 @@
+---
+import { links } from "../links";
+import Shot from "./Shot.astro";
+---
+
+<section class="hero">
+  <div class="wrap hero-text">
+    <p class="eyebrow">Open source · Windows &amp; Linux</p>
+    <h1>Operate your network with an agent that asks first.</h1>
+    <p class="lede">
+      OpenNetOps is a desktop workbench where you and an AI agent design a network Topology and operate its
+      Devices: over SSH, through a GNS3 server, or on a built-in Simulator. The agent reads freely, and every
+      change waits for your Approval.
+    </p>
+    <div class="actions">
+      <a class="btn btn-primary" href={links.download}>Download the alpha</a>
+      <a class="btn" href={links.repo}>View on GitHub</a>
+    </div>
+  </div>
+  <div class="wrap wide">
+    <Shot
+      name="hero"
+      eager
+      sizes="(max-width: 1200px) 100vw, 1160px"
+      alt="OpenNetOps with a three-site Topology on the canvas and the agent chat beside it"
+    />
+  </div>
+</section>

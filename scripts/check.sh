@@ -21,6 +21,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$ROOT/app"
 BACKEND="$ROOT/backend"
+SITE="$ROOT/site"
 
 MODE=full
 for arg in "$@"; do
@@ -133,6 +134,22 @@ secrets() {
 
 app_deps()      { need_app_modules && cd "$APP" && node "$ROOT/tools/quality/deps.mjs"; }
 size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
+# The project site (site/) builds only in full mode, and only when it or what
+# it takes from app/ (theme tokens, symbols, icon) differs from origin/main, so
+# app-only work doesn't pay for it. Without origin/main (a shallow CI checkout)
+# it always builds.
+SITE_INPUTS_RE='^(site/|app/src/theme/|app/src/assets/symbols/|app/build/icon\.png)'
+site_changed() {
+  local base
+  base="$(git -C "$ROOT" merge-base HEAD origin/main 2>/dev/null)" || return 0
+  { git -C "$ROOT" diff --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard; } | grep -qE "$SITE_INPUTS_RE"
+}
+site_check() {
+  if ! site_changed; then echo "NOTE: site/ and its app inputs are unchanged, so the site build was skipped"; return 0; fi
+  [[ -d "$SITE/node_modules" ]] || { echo "site/node_modules missing: run 'npm ci' in site/"; return 1; }
+  cd "$SITE" && npm run --silent check && npm run --silent build
+}
+
 py_lock()       { need_uv && uv lock --check --directory "$BACKEND" --quiet || { echo "backend/uv.lock is out of date with backend/pyproject.toml: run 'uv lock' in backend/ and commit it."; return 1; }; }
 py_ruff()       { uvpy ruff check --no-cache --quiet .; }
 py_test()       { uvpy python -m pytest -q -p no:cacheprovider; }
@@ -154,6 +171,7 @@ if [[ $MODE == full ]]; then
   step "app: import boundaries" app_deps
   step "app: vitest" app_test
   step "backend: pytest" py_test
+  step "site: astro check + build" site_check
 fi
 
 echo

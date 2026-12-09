@@ -1,0 +1,29 @@
+---
+// Harnesses: the built-in agent or the user's own CLI agent, chosen per Thread.
+const harnesses = [
+  { name: "Built-in agent", text: "Any tool-capable model on OpenRouter, with your own key, stored encrypted." },
+  { name: "Claude Code", text: "Your own install and sign-in. On a Claude plan, a Thread shows no spend." },
+  { name: "Codex", text: "Your own Codex install and sign-in." },
+  { name: "Antigravity", text: "Your own Antigravity install and sign-in." },
+];
+---
+
+<section class="section" id="agents">
+  <div class="wrap">
+    <h2>Bring your own agent</h2>
+    <p class="section-lede">
+      Pick the harness per Thread. Whichever you choose, the agent only gets OpenNetOps' tools, and every
+      <code>config</code> Batch still needs your Approval.
+    </p>
+    <ul class="cards">
+      {
+        harnesses.map((h) => (
+          <li class="card">
+            <h3>{h.name}</h3>
+            <p>{h.text}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>

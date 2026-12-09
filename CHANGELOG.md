@@ -6,8 +6,7 @@ Notable changes for people using OpenNetOps. The format follows
 break things).
 
 Add your change under **Unreleased** in the same pull request. To release,
-rename that heading to the new version and date, add a fresh empty
-Unreleased section, and push the tag: the release notes are that version's
+see [RELEASING.md](RELEASING.md): the release notes are that version's
 section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]

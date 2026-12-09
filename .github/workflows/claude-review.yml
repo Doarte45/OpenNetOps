@@ -1,0 +1,93 @@
+# Claude reviews every pull request: when it opens, when new commits are
+# pushed, and when a draft is marked ready. It posts inline comments on the
+# diff plus one summary comment. It reads the code and the PR only; it never
+# pushes, approves or merges. ci.yml still decides pass/fail.
+#
+# Setup (once): install the Claude GitHub App on this repo and add a
+# CLAUDE_CODE_OAUTH_TOKEN secret (`claude setup-token`) or an
+# ANTHROPIC_API_KEY secret. `/install-github-app` in Claude Code does both.
+#
+# Fork and Dependabot PRs don't get repo secrets, so they are skipped. The action refuses to
+# run when this file differs from the copy on main, so a PR that edits this
+# workflow isn't reviewed until the edit lands.
+# Actions are pinned to commit SHAs (tag in the trailing comment), matching
+# ci.yml.
+name: claude-review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# A newer push supersedes a review still in progress.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write # exchanged for the Claude GitHub App's token
+      actions: read # lets Claude see this PR's CI results
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request. Read AGENTS.md first: it holds the
+            repo's rules. Domain terms (Topology, Device, Vault, ...) are
+            defined in GLOSSARY.md; flag code or docs that use them wrongly.
+
+            CI (scripts/check.sh) already runs types, tests, ESLint, file-size
+            budgets, import boundaries and the secret scan, so don't repeat
+            what those tools catch. Spend the review on what they can't see:
+
+            1. Bugs: wrong logic, unhandled errors and edge cases, races,
+               resource leaks, behaviour that no longer matches its callers.
+            2. Security: credential or Vault handling, command or path
+               injection, anything that runs input sent to or read from a
+               Device, unsafe IPC between the Electron app and the backend.
+            3. Design: code in the wrong layer, duplicated logic that belongs
+               in src/lib or src/types, a ratchet baseline raised
+               (eslint-suppressions.json, .size-budget.json,
+               dependency-cruiser-known-violations.json) without the PR
+               saying why.
+            4. Tests: behaviour changed without a test covering it.
+            5. The PR description: does the change do what it says?
+            6. CHANGELOG.md: a change users will notice needs an entry under
+               Unreleased; flag one that's missing. Internal-only changes
+               (refactors, CI, tests) don't need one.
+
+            Put each specific finding on its line as an inline comment, and
+            say how sure you are when you're not. Skip style nits and praise.
+            If you reviewed an earlier push of this PR, don't repeat
+            findings that still stand; comment on what the new commits
+            changed. End with one top-level comment (gh pr comment) that
+            gives a verdict (looks good / has issues / has blocking issues)
+            and lists the findings, most severe first.
+          # --setting-sources user: skip the repo's .claude hooks. The Stop hook
+          # runs check.sh, which can't pass here without the app installed.
+          claude_args: |
+            --setting-sources user
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr checks:*)"

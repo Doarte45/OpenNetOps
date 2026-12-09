@@ -7,11 +7,11 @@
     "app/src/agent/ChatPanel.tsx": 955,
     "app/src/agent/agent.e2e.test.ts": 535,
     "app/src/agent/tools.ts": 938,
-    "app/src/editor/Canvas.tsx": 1289,
+    "app/src/editor/Canvas.tsx": 1282,
     "app/src/editor/Inspector.tsx": 715,
     "app/src/editor/topologyStore.ts": 979,
-    "app/src/gns3/gns3Sync.ts": 1078,
+    "app/src/gns3/gns3Sync.ts": 1041,
     "app/src/stateCheck/checks.ts": 631,
-    "backend/opennetops_backend/main.py": 675
+    "backend/opennetops_backend/main.py": 674
   }
 }

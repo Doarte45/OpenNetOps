@@ -425,7 +425,7 @@ def test_api_reload_all_nodes(monkeypatch):
     r = c.post("/gns3/nodes/action", headers=AUTH, json={"project_id": "P", "action": "reload"})
     assert r.status_code == 200
     assert "POST /v2/projects/P/nodes/reload" in calls
-    assert r.json() == [{"node_id": "n1", "name": "R1", "status": "started"}]
+    assert r.json() == {"nodes": [{"node_id": "n1", "name": "R1", "status": "started"}], "failures": []}
 
 
 @pytest.mark.parametrize(

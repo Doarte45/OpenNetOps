@@ -92,6 +92,12 @@ export interface Gns3NodeStatus {
 
 export type Gns3NodeAction = "start" | "stop" | "reload";
 
+/** Every node's status after an action, and the nodes it failed on. */
+export interface Gns3NodeActionResult {
+  nodes: Gns3NodeStatus[];
+  failures: { node_id: string; error: string }[];
+}
+
 /** A GNS3 template, with the OS and canvas kind a node made from it gets. */
 export interface Gns3Template {
   template_id: string;
@@ -320,7 +326,7 @@ export class SidecarClient {
     projectId: string,
     action: Gns3NodeAction,
     nodeIds?: string[],
-  ): Promise<Gns3NodeStatus[]> {
+  ): Promise<Gns3NodeActionResult> {
     return this.req("/gns3/nodes/action", {
       project_id: projectId,
       action,

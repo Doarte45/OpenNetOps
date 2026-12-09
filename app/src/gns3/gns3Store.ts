@@ -101,7 +101,6 @@ export const useGns3 = create<Gns3State>((set, get) => ({
       }
     } catch (e) {
       const detail = e instanceof SidecarError ? e.detail : e instanceof Error ? e.message : String(e);
-      set({ error: detail });
       reportGns3Issue(`Couldn't ${action} GNS3 nodes: ${detail}`);
     } finally {
       set((s) => {
@@ -158,28 +157,45 @@ export function selectionPowerTargets(
 
 const VERB: Record<Gns3NodeAction, string> = { start: "Start", stop: "Stop", reload: "Reload" };
 
-/** Run a power action on GNS3 nodes. Stopping or reloading the whole project,
- *  or more than one node, asks first: unsaved running config is lost.
- *  `onGo` runs once the action is going ahead (after any confirmation). */
-export async function runGns3Power(
-  action: Gns3NodeAction,
-  nodeIds: string[],
-  scope: "all" | "selection" = "selection",
-  onGo?: () => void,
-): Promise<void> {
+const nodeCount = (n: number) => `${n} GNS3 node${n === 1 ? "" : "s"}`;
+
+function confirmPower(action: Gns3NodeAction, title: string, prefix = ""): Promise<boolean> {
+  return confirmDialog({
+    title,
+    message: `${prefix}Running config that hasn't been saved on the device is lost.`,
+    confirmLabel: VERB[action],
+    danger: true,
+  });
+}
+
+/** Run a power action on the given GNS3 nodes. Stopping or reloading more
+ *  than one asks first: unsaved running config is lost. */
+export async function runGns3Power(action: Gns3NodeAction, nodeIds: string[]): Promise<void> {
   if (nodeIds.length === 0) return;
-  if (action !== "start" && (scope === "all" || nodeIds.length > 1)) {
-    const count = `${nodeIds.length} GNS3 node${nodeIds.length === 1 ? "" : "s"}`;
-    const ok = await confirmDialog({
-      title: scope === "all" ? `${VERB[action]} all running GNS3 nodes?` : `${VERB[action]} ${count}?`,
-      message: `${scope === "all" ? `This affects ${count}. ` : ""}Running config that hasn't been saved on the device is lost.`,
-      confirmLabel: VERB[action],
-      danger: true,
-    });
+  if (action !== "start" && nodeIds.length > 1) {
+    if (!(await confirmPower(action, `${VERB[action]} ${nodeCount(nodeIds.length)}?`))) return;
+  }
+  await useGns3.getState().act(action, nodeIds);
+}
+
+/** Start every stopped or paused node, or stop every running one (asking
+ *  first). `onGo` runs once the action is going ahead. */
+export async function runGns3PowerAll(action: "start" | "stop", onGo?: () => void): Promise<void> {
+  const pick = () => {
+    const t = projectPowerTargets();
+    return action === "start" ? t.start : t.running;
+  };
+  const before = pick().length;
+  if (before === 0) return;
+  if (action === "stop") {
+    const ok = await confirmPower("stop", "Stop all running GNS3 nodes?", `This affects ${nodeCount(before)}. `);
     if (!ok) return;
   }
+  // Re-read: polling may have changed node states while the dialog was open.
+  const ids = pick();
+  if (ids.length === 0) return;
   onGo?.();
-  await useGns3.getState().act(action, nodeIds);
+  await useGns3.getState().act(action, ids);
 }
 
 /** A command palette entry; matches editor/CommandPalette's Command. */
@@ -201,14 +217,14 @@ export function gns3PowerCommands(): PaletteCommand[] {
       group: "GNS3",
       title: "Start all GNS3 nodes",
       disabled: t.start.length === 0,
-      run: () => void runGns3Power("start", projectPowerTargets().start, "all"),
+      run: () => void runGns3PowerAll("start"),
     },
     {
       id: "gns3.stopAll",
       group: "GNS3",
       title: "Stop all GNS3 nodes",
       disabled: t.running.length === 0,
-      run: () => void runGns3Power("stop", projectPowerTargets().running, "all"),
+      run: () => void runGns3PowerAll("stop"),
     },
   ];
 }

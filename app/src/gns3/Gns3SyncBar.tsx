@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useTopology } from "../editor/topologyStore";
 import type { Gns3NodeAction } from "../lib/sidecar";
-import { gns3PowerTargets, runGns3Power, useGns3 } from "./gns3Store";
+import { gns3PowerTargets, runGns3PowerAll, useGns3 } from "./gns3Store";
 import { refreshFromGns3, useGns3SyncUi } from "./gns3Sync";
 
 export function Gns3SyncBar() {
@@ -25,8 +25,7 @@ export function Gns3SyncBar() {
 
   async function power(action: "start" | "stop") {
     try {
-      const ids = action === "start" ? targets.start : targets.running;
-      await runGns3Power(action, ids, "all", () => setPowering(action));
+      await runGns3PowerAll(action, () => setPowering(action));
     } finally {
       setPowering(null);
     }

@@ -7,6 +7,7 @@ import {
   gns3PowerTargets,
   projectPowerTargets,
   runGns3Power,
+  runGns3PowerAll,
   selectionPowerTargets,
   useGns3,
 } from "./gns3Store";
@@ -65,7 +66,7 @@ describe("selectionPowerTargets", () => {
 describe("runGns3Power", () => {
   it("starts without asking and reports each node that failed by name", async () => {
     const c = connect(client(["r2"]));
-    await runGns3Power("start", ["r1", "r2"], "all");
+    await runGns3PowerAll("start");
     expect(confirmDialog).not.toHaveBeenCalled();
     expect(c.gns3NodeAction).toHaveBeenCalledWith("P", "start", ["r1", "r2"]);
     expect(useGns3SyncUi.getState().issues.map((i) => i.message)).toEqual(["Couldn't start R2: no image"]);
@@ -83,10 +84,20 @@ describe("runGns3Power", () => {
     const c = connect();
     vi.mocked(confirmDialog).mockResolvedValue(false);
     const onGo = vi.fn();
-    await runGns3Power("stop", ["r3"], "all", onGo);
+    await runGns3PowerAll("stop", onGo);
     expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ title: "Stop all running GNS3 nodes?" }));
     expect(c.gns3NodeAction).not.toHaveBeenCalled();
     expect(onGo).not.toHaveBeenCalled();
+  });
+
+  it("stops the nodes running once confirmed, not the ones running when asked", async () => {
+    const c = connect();
+    vi.mocked(confirmDialog).mockImplementation(async () => {
+      useGns3.setState({ status: { ...STATUS, r1: "started" } }); // a poll lands meanwhile
+      return true;
+    });
+    await runGns3PowerAll("stop");
+    expect(c.gns3NodeAction).toHaveBeenCalledWith("P", "stop", ["r1", "r3"]);
   });
 
   it("asks before reloading several selected nodes", async () => {

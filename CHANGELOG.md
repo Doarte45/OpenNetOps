@@ -11,6 +11,21 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Start or stop a whole GNS3 project at once: Start all and Stop all in the
+  GNS3 bar above the canvas and in the command palette. Nodes start two at a
+  time so the lab host isn't overloaded.
+- Right-click a selection to start, stop or reload just those GNS3 Nodes.
+  Stopping or reloading more than one asks first.
+- A GNS3 Node that fails to start, stop or reload is now named in the GNS3
+  bar, with the server's reason.
+
+### Fixed
+
+- The canvas right-click menu now opens on a group selected by dragging a box
+  around it.
+
 ## [0.2.0-alpha.1] - 2026-12-09
 
 First public alpha.

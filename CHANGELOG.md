@@ -11,19 +11,16 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.1] - 2026-12-09
+
+First public alpha.
+
 ### Added
 
 - Choose the agent harness per Thread: the built-in agent, or your own
   Claude Code, Codex or Antigravity install with its own sign-in. The agent
   still only gets OpenNetOps' tools, and every `config` Batch still needs
   your Approval. Claude Code on a Claude plan shows no spend.
-
-## [0.1.0-alpha.1]
-
-First public alpha.
-
-### Added
-
 - Topology editor: palette, Links with interface auto-naming, inspector,
   annotations, undo/redo, copy/paste, automatic layout, a light theme, and
   `.gns3` import.

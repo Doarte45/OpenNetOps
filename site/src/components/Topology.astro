@@ -1,0 +1,76 @@
+---
+// A small live Topology for the hero, drawn like the app's canvas: the app's
+// device icons, port labels on each Link, and a ping path whose dashes flow
+// from PC1 to PC4 the way the Simulator draws one (app/src/editor/simPath.css).
+import { symbol } from "../symbols";
+
+const router = symbol("router");
+const sw = symbol("switch");
+const pc = symbol("computer");
+
+type Node = { id: string; x: number; y: number; icon: { dark: string; light: string } };
+const nodes: Node[] = [
+  { id: "HQ", x: 230, y: 56, icon: router },
+  { id: "Branch1", x: 80, y: 186, icon: router },
+  { id: "Switch1", x: 230, y: 186, icon: sw },
+  { id: "Branch2", x: 380, y: 186, icon: router },
+  { id: "PC3", x: 80, y: 316, icon: pc },
+  { id: "PC1", x: 186, y: 316, icon: pc },
+  { id: "PC2", x: 274, y: 316, icon: pc },
+  { id: "PC4", x: 380, y: 316, icon: pc },
+];
+const at = Object.fromEntries(nodes.map((n) => [n.id, n]));
+
+// [a, b, port on a, port on b]
+const links: [string, string, string, string][] = [
+  ["HQ", "Branch1", "eth0", "eth0"],
+  ["HQ", "Switch1", "eth1", "e0"],
+  ["HQ", "Branch2", "eth2", "eth0"],
+  ["Branch1", "PC3", "eth1", "eth0"],
+  ["Switch1", "PC1", "e1", "eth0"],
+  ["Switch1", "PC2", "e2", "eth0"],
+  ["Branch2", "PC4", "eth1", "eth0"],
+];
+// A port label sits a fixed way along the Link from its own Device: further
+// when the Link leaves downward, to clear the Device's name.
+const port = (from: Node, to: Node) => {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  const d = dy > 0 ? 58 : 46;
+  const vertical = dx === 0;
+  return { x: from.x + (dx / len) * d + (vertical ? 6 : 0), y: from.y + (dy / len) * d, vertical };
+};
+
+const route = (ids: string[]) => ids.map((id) => `${at[id].x},${at[id].y}`).join(" ");
+const R = 22;
+---
+
+<svg class="topo" viewBox="0 0 460 360" role="img" aria-label="A Topology: HQ linked to Branch1, Switch1 and Branch2, with a ping from PC1 to PC4 flowing through HQ">
+  <g class="topo-links">
+    {links.map(([a, b]) => <line x1={at[a].x} y1={at[a].y} x2={at[b].x} y2={at[b].y} />)}
+  </g>
+  <polyline class="topo-path forward" points={route(["PC1", "Switch1", "HQ", "Branch2", "PC4"])} />
+  <g class="topo-ports">
+    {
+      links.flatMap(([a, b, pa, pb]) => {
+        const p = port(at[a], at[b]);
+        const q = port(at[b], at[a]);
+        return [
+          <text x={p.x} y={p.y} class:list={{ v: p.vertical }}>{pa}</text>,
+          <text x={q.x} y={q.y} class:list={{ v: q.vertical }}>{pb}</text>,
+        ];
+      })
+    }
+  </g>
+  <rect class="topo-ring" x={at.Branch2.x - 31} y={at.Branch2.y - 31} width="62" height="62" rx="12" />
+  {
+    nodes.map((n) => (
+      <g class="topo-node">
+        <image class="on-dark" href={n.icon.dark} x={n.x - R} y={n.y - R} width={R * 2} height={R * 2} />
+        <image class="on-light" href={n.icon.light} x={n.x - R} y={n.y - R} width={R * 2} height={R * 2} />
+        <text x={n.x} y={n.y + R + 15}>{n.id}</text>
+      </g>
+    ))
+  }
+</svg>

@@ -1,10 +1,12 @@
 ---
 import { links } from "../links";
 import Shot from "./Shot.astro";
+import Topology from "./Topology.astro";
 ---
 
 <section class="hero">
   <div class="wrap wide">
+    <div class="hero-top">
     <div class="hero-text">
       <h1>Operate your network with an agent that asks first.</h1>
       <p class="lede">
@@ -17,6 +19,8 @@ import Shot from "./Shot.astro";
         <a class="btn" href={links.repo}>View on GitHub</a>
       </div>
       <p class="label hero-meta">Windows and Linux · open source, MIT</p>
+    </div>
+    <Topology />
     </div>
     <div class="hero-shot">
       <Shot

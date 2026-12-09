@@ -138,7 +138,7 @@ size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
 # it takes from app/ (theme tokens, symbols, icon) differs from origin/main, so
 # app-only work doesn't pay for it. Without origin/main (a shallow CI checkout)
 # it always builds.
-SITE_INPUTS_RE='^(site/|app/src/theme/|app/src/assets/symbols/|app/build/icon\.png)'
+SITE_INPUTS_RE='^(site/|app/src/theme/|app/src/assets/symbols/|app/src/editor/symbols\.ts|app/build/icon\.png)'
 site_changed() {
   local base
   base="$(git -C "$ROOT" merge-base HEAD origin/main 2>/dev/null)" || return 0

@@ -122,6 +122,7 @@ p {
   gap: 8px;
   color: var(--text);
   font-weight: 600;
+  white-space: nowrap;
 }
 .brand:hover {
   color: var(--text);
@@ -243,6 +244,15 @@ a:focus-visible {
   display: none;
 }
 :root[data-theme="light"] .shot .shot-light {
+  display: block;
+}
+
+/* Art drawn twice, once per theme (the device icons). */
+:root .on-light,
+:root[data-theme="light"] .on-dark {
+  display: none;
+}
+:root[data-theme="light"] .on-light {
   display: block;
 }
 

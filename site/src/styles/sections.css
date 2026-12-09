@@ -11,9 +11,18 @@
   background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1.4px);
   background-size: 22px 22px;
 }
+.hero-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+  align-items: center;
+  gap: 48px;
+  margin-bottom: 56px;
+}
 .hero-text {
   max-width: 720px;
-  margin-bottom: 56px;
+}
+.hero-text h1 {
+  font-size: clamp(2.125rem, 3.9vw, 3.25rem);
 }
 .lede {
   max-width: 620px;
@@ -31,6 +40,74 @@
 .hero-shot .shot {
   border-bottom: 0;
   border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* The hero's live Topology (Topology.astro). */
+.topo {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.topo-links line {
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.topo-path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 9 6;
+  animation: topo-flow 0.9s linear infinite;
+}
+.topo-path.forward {
+  stroke: var(--accent);
+}
+.topo-ports text.v {
+  text-anchor: start;
+}
+@keyframes topo-flow {
+  to {
+    stroke-dashoffset: -15;
+  }
+}
+.topo-ports text {
+  fill: var(--text-faint);
+  font: 9.5px var(--font-mono);
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke;
+  stroke: var(--canvas-bg);
+  stroke-width: 4px;
+}
+.topo-ring {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+  opacity: 0.8;
+}
+.topo-node text {
+  fill: var(--text);
+  font: 600 11px var(--font);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--canvas-bg);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: reduce) {
+  .topo-path {
+    animation: none;
+  }
+}
+@media (max-width: 1000px) {
+  .hero-top {
+    grid-template-columns: 1fr;
+  }
+  .topo {
+    display: none;
+  }
 }
 
 /* ---- Sections ---- */

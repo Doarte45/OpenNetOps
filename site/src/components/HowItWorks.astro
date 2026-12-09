@@ -2,8 +2,10 @@
 // The README's architecture line, drawn like the canvas: the app's own
 // device symbols joined by Links with interface-style labels.
 import icon from "../../../app/build/icon.png";
-import server from "../../../app/src/assets/symbols/server.svg";
-import router from "../../../app/src/assets/symbols/router.svg";
+import { symbol } from "../symbols";
+
+const server = symbol("server");
+const router = symbol("router");
 ---
 
 <section class="section" id="how">
@@ -25,7 +27,8 @@ import router from "../../../app/src/assets/symbols/router.svg";
       </li>
       <li class="flow-step">
         <div class="flow-row">
-          <img src={server.src} alt="" width="48" height="48" />
+          <img class="on-dark" src={server.dark} alt="" width="48" height="48" />
+          <img class="on-light" src={server.light} alt="" width="48" height="48" />
           <span class="flow-link"><span class="label">ssh · console · sim</span></span>
         </div>
         <h3>Local sidecar</h3>
@@ -33,7 +36,8 @@ import router from "../../../app/src/assets/symbols/router.svg";
       </li>
       <li class="flow-step">
         <div class="flow-row">
-          <img src={router.src} alt="" width="48" height="48" />
+          <img class="on-dark" src={router.dark} alt="" width="48" height="48" />
+          <img class="on-light" src={router.light} alt="" width="48" height="48" />
         </div>
         <h3>Your Devices</h3>
         <p>Real gear over SSH, GNS3 Nodes over their telnet console, or Simulated devices with no lab at all.</p>

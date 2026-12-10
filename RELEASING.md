@@ -98,6 +98,39 @@ To build installers from `main` (or any branch) without releasing, run the
 `release` workflow by hand from the Actions tab. The builds are attached to
 the run as artifacts and nothing is published.
 
+### Building locally
+
+```sh
+cd app   # PyInstaller comes with the backend's `uv sync --all-extras`
+npm run dist        # Windows: freeze sidecar + build app + installers
+npm run dist:app    # Windows: same, reusing the last sidecar build
+npm run dist:linux  # Linux: freeze sidecar + AppImage + .deb
+```
+
+Each build has to run on its own OS, since the sidecar is frozen natively.
+Output goes to `app/dist/`: on Windows an NSIS per-user installer
+(`OpenNetOps-Setup-<version>.exe`) and a portable exe; on Linux an AppImage
+and a `.deb`. The version comes from `app/package.json`. Builds are unsigned
+(see `docs/ALPHA.md` for what testers will see).
+
+In a packaged build the sidecar is a PyInstaller one-folder executable, so
+users don't need Python (see `backend/README.md`). electron-builder copies
+`backend/dist/opennetops-backend/` to `<resources>/backend`, and `main.ts`
+runs it from there when `app.isPackaged`; in dev it runs
+`python -m opennetops_backend.main` from `backend/.venv`. Packaged builds log
+main-process and sidecar output to `<userData>/logs/main.log`
+(**Help → Open logs folder**).
+
+The app icon is `app/build/icon.svg`. After editing it, run `npm run icon` in
+`app/` to regenerate `icon.png`, which electron-builder turns into the `.ico`.
+
+### Turning updates off
+
+Start the app with `OPENNETOPS_DISABLE_UPDATES=1` (for example on a managed
+or air-gapped machine) and it never contacts GitHub. The portable `.exe`
+updates to the new version's file name in the same folder and deletes the
+old one, so a shortcut or pin to the old file has to be made again.
+
 ## Fixing an old release
 
 Not needed yet. When a fix has to ship for an old version while `main` has

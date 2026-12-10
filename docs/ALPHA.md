@@ -29,9 +29,13 @@ the local helper that talks to your devices.
 
 ## First run
 
-1. **Add an OpenRouter API key.** Click the model chip in the chat panel, then
-   paste your key (`sk-or-v1-…`). You pay OpenRouter directly for usage. The
-   key is stored encrypted on your machine.
+1. **Pick an agent.** Open **Settings** (the gear in the title bar, or
+   **Ctrl+,**) and go to **Agents**. Either paste an OpenRouter API key
+   (`sk-or-v1-…`) for the built-in agent (you pay OpenRouter directly, and
+   the key is stored encrypted on your machine), or use your own Claude Code,
+   Codex or Antigravity install, signed in as you. OpenNetOps doesn't include
+   or sell model access: those agents run on your own plan, with its limits
+   and billing. Settings opens by itself on first run if no agent is ready.
 2. **Try the example.** Go to **File → Open example topology**. When asked to
    unlock credentials, skip it: the example is a small simulated network
    (three VyOS routers and four PCs), so nothing touches a real network.
@@ -40,9 +44,10 @@ the local helper that talks to your devices.
    - "Compare the routing tables on HQ, Branch1 and Branch2"
    - "Can PC1 reach PC4? If not, find out why and fix it" (it can't; the fix
      shows the approval step)
-3. **Real devices (optional).** Use **File → Manage credentials…** to create an
-   encrypted credential file, then set each node's vendor, management IP and
-   credential in the inspector.
+3. **Real devices (optional).** Use **File → Open from GNS3 server…** to open
+   a GNS3 project, or set each Node's vendor and management IP in the
+   inspector. Create the encrypted credential file and add credentials in
+   **Settings → Vault**, then pick a credential for each Device.
 
 ## Please know
 
@@ -50,8 +55,9 @@ the local helper that talks to your devices.
   approval before any config change, but read each approval before you accept
   it, and use lab gear while testing.
 - Windows and Linux (x64) only for now; no macOS build yet.
-- No auto-update: install new builds over the old one. Your chats, settings
-  and API key are kept.
+- The app checks GitHub for updates and offers them; nothing downloads until
+  you click **Update**. Your chats, settings and API key are kept. You can
+  turn the check off in Help.
 
 ## Reporting problems
 

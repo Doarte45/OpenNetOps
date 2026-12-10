@@ -114,7 +114,7 @@ export const useChatSessions = create<ChatSessionState>((set, get) => {
       // Load from disk once. React StrictMode runs mount effects twice in dev,
       // and a second load landing after App created the startup "New chat"
       // used to replace the list, leaving the active id pointing at nothing
-      // (the harness chip then showed OpenRouter and couldn't be changed).
+      // (the composer then showed OpenRouter and couldn't be changed).
       if (get().hydrated) return Promise.resolve();
       hydrating ??= (async () => {
         try {

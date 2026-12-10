@@ -1,5 +1,5 @@
 /* Agent harnesses (Claude Code, Codex, Antigravity): harness tags, the
-   harness chip and menu, the legacy-models group and the CLI banner. Loaded
+   legacy-models group and the CLI banner. Loaded
    after app.css (main.tsx), so the composer-chip rules here win. */
 
 /* Messages keep their full height and the transcript scrolls. Without this,
@@ -7,7 +7,7 @@
    transcript overflows, since their flex min-height resolves to 0. */
 .transcript > * { flex-shrink: 0; }
 
-/* Harness tag (thread list, composer chip, harness menu). Quiet like the
+/* Harness tag (thread list, model picker). Quiet like the
    rest of the row; Claude Code gets a faint warm tint to tell them apart. */
 .harness-mark {
   flex-shrink: 0;
@@ -31,7 +31,6 @@
 .thread-row.settled .harness-mark { opacity: 0.6; }
 .thread-row:hover .harness-mark,
 .thread-row.active .harness-mark { opacity: 1; }
-.composer-chip.harness { padding: 0 6px; flex-shrink: 0; }
 /* In a narrow column the chips shrink; only their labels may give way
    (ellipsis), never the icons and chevrons. */
 .composer-chip > svg { flex-shrink: 0; }
@@ -39,16 +38,6 @@
    showed nothing: lift a step, and brighten the harness tag with it. */
 .composer-bar .composer-chip:hover:not(:disabled),
 .composer-bar .composer-chip.open { background: var(--surface-3); color: var(--text); }
-.composer-chip.harness:hover:not(:disabled) .harness-mark,
-.composer-chip.harness.open .harness-mark { color: var(--text); border-color: var(--text-faint); }
-.composer-chip.harness:hover:not(:disabled) .harness-mark.claude,
-.composer-chip.harness.open .harness-mark.claude { color: #f0bca4; border-color: rgba(217, 119, 87, 0.6); background: rgba(217, 119, 87, 0.14); }
-.composer-chip.harness:hover:not(:disabled) .harness-mark.codex,
-.composer-chip.harness.open .harness-mark.codex { color: #b9ecdf; border-color: rgba(86, 190, 163, 0.6); background: rgba(86, 190, 163, 0.14); }
-.composer-chip.harness:hover:not(:disabled) .harness-mark.antigravity,
-.composer-chip.harness.open .harness-mark.antigravity { color: #c6d6fa; border-color: rgba(96, 140, 232, 0.6); background: rgba(96, 140, 232, 0.14); }
-.composer-chip.harness:disabled { opacity: 0.6; cursor: default; }
-.harness-menu-name { display: inline-flex; align-items: center; gap: 8px; }
 
 /* Folded "Legacy models" group (Claude Code's pinned older versions): a
    group header like Favorites / Latest models, with a disclosure chevron. */

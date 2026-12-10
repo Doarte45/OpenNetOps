@@ -291,6 +291,35 @@ export interface CliHarnessApi<Send extends unknown[], Event extends unknown[], 
   onReset(cb: (key: string) => void): () => void;
 }
 
+/** How this copy of the app was installed (electron/appUpdater.ts). */
+export type InstallFormat = "nsis" | "portable" | "appimage" | "deb";
+
+/** The app update, as main's updater sees it. "ready": downloaded, waiting for
+ *  the restart. "installing": quitting to install ("deb" first asks for the
+ *  user's password). "failed": the download or install failed; retry or get
+ *  it from the release page. */
+export type AppUpdateStatus =
+  | { state: "none" }
+  | { state: "available"; version: string }
+  | { state: "downloading"; version: string; percent: number }
+  | { state: "ready"; version: string }
+  | { state: "installing"; version: string }
+  | { state: "failed"; version: string; message: string };
+
+export interface AppUpdateSettings {
+  /** False in dev runs, on unsupported platforms and when
+   *  OPENNETOPS_DISABLE_UPDATES=1: no checks and no update UI. */
+  enabled: boolean;
+  /** Check at startup and every few hours. */
+  auto: boolean;
+  format: InstallFormat | null;
+}
+
+export type UpdateCheckOutcome =
+  | { outcome: "current" }
+  | { outcome: "available"; version: string }
+  | { outcome: "error"; message: string };
+
 export interface Api {
   /** Default harness for new threads (each thread keeps its own). */
   harness: {
@@ -326,6 +355,23 @@ export interface Api {
   appInfo(): Promise<{ version: string; logsDir: string; dataDir: string }>;
   openLogsFolder(): Promise<void>;
   openDataFolder(): Promise<void>;
+  /** App updates from GitHub Releases (electron/appUpdater.ts). */
+  update: {
+    settings(): Promise<AppUpdateSettings>;
+    setAuto(auto: boolean): Promise<void>;
+    status(): Promise<AppUpdateStatus>;
+    /** Check now, whatever the auto setting. */
+    check(): Promise<UpdateCheckOutcome>;
+    /** Download the available version; progress arrives through onStatus. */
+    download(): Promise<void>;
+    cancelDownload(): Promise<void>;
+    /** Quit and install the downloaded update ("ready"). Main asks first if
+     *  the topology has unsaved changes; false if the user kept them. */
+    install(): Promise<boolean>;
+    /** Open the release page of the version on offer. */
+    openRelease(): Promise<void>;
+    onStatus(cb: (status: AppUpdateStatus) => void): () => void;
+  };
   theme: {
     /** The saved theme choice; the main process applies it to the whole app. */
     getPreference(): Promise<ThemePreference>;

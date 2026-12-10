@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { Api, CliHarnessApi, SidecarInfo } from "../src/types/api";
+import type { Api, AppUpdateStatus, CliHarnessApi, SidecarInfo } from "../src/types/api";
 
 const invoke = ipcRenderer.invoke.bind(ipcRenderer);
 
@@ -54,6 +54,17 @@ const api: Api = {
   appInfo: () => invoke("app:info"),
   openLogsFolder: () => invoke("app:openLogs"),
   openDataFolder: () => invoke("app:openData"),
+  update: {
+    settings: () => invoke("update:settings"),
+    setAuto: (auto) => invoke("update:setAuto", auto),
+    status: () => invoke("update:status"),
+    check: () => invoke("update:check"),
+    download: () => invoke("update:download"),
+    cancelDownload: () => invoke("update:cancelDownload"),
+    install: () => invoke("update:install"),
+    openRelease: () => invoke("update:openRelease"),
+    onStatus: on<[status: AppUpdateStatus]>("update:status"),
+  },
   theme: {
     getPreference: () => invoke("theme:getPreference"),
     setPreference: (theme) => invoke("theme:setPreference", theme),

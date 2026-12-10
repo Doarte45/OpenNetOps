@@ -57,5 +57,11 @@ linux:
       arch: x64
   artifactName: ${productName}-${version}-${arch}.${ext}
 
-# Releases are uploaded by .github/workflows/release.yml, not electron-builder.
-publish: null
+# Where the app looks for updates (electron/appUpdater.ts): electron-builder
+# writes it into resources/app-update.yml and writes latest.yml /
+# latest-linux.yml next to the builds. It never uploads (the dist scripts pass
+# --publish never); .github/workflows/release.yml publishes the release.
+publish:
+  provider: github
+  owner: Doarte45
+  repo: OpenNetOps

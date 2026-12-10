@@ -28,6 +28,20 @@ rather stay anonymous.
 
 OpenNetOps is in alpha. Fixes go into the latest release only.
 
+## App updates
+
+Installed copies update themselves from this repository's GitHub Releases
+(`app/electron/appUpdater.ts`). A downloaded update is checked against the
+sha512 in the `latest*.yml` file of the same release, which catches a
+corrupted or swapped download but not a malicious release: the builds are not
+code-signed, so whoever can publish a release here can ship code to every
+install. Releases are published by hand from a draft, by the workflow's
+publish job, which runs no project code and uses pinned Actions. Signing the
+Windows builds (and having the updater check the signature) is planned before
+1.0.
+
+To turn updates off, see "Updates" in the README.
+
 ## In scope
 
 These are especially worth reporting:
@@ -41,6 +55,7 @@ These are especially worth reporting:
   from data returned by a device or GNS3 server
 - the agent breaking out of its tools, for example through prompt injection
   in device output
+- the app installing an update that isn't the published release's build
 
 ## Out of scope
 

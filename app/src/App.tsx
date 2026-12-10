@@ -59,6 +59,8 @@ import { IconDocument, IconPlus } from "./ui/icons";
 import { CommandSearch, ToolbarActions } from "./ToolbarActions";
 import { openPiSettings, openSettings } from "./lib/settingsDialog";
 import { SettingsHost } from "./settings/SettingsHost";
+import { updateCommands } from "./updates/updateCommands";
+import { helpMenuItems } from "./helpMenu";
 import { cycleThemePreference } from "./theme/theme";
 import { useStoredState } from "./ui/useStoredState";
 
@@ -964,12 +966,7 @@ export function App() {
     { id: "file.open", group: "File", title: "Open topology…", shortcut: `${MOD}+O`, run: () => void onOpen() },
     { id: "file.openExample", group: "File", title: "Open example topology", run: () => void onOpenExample() },
     { id: "file.openGns3", group: "File", title: "Open from GNS3 server…", run: onOpenGns3 },
-    {
-      id: "file.refreshGns3",
-      group: "File",
-      title: "Refresh from GNS3",
-      run: () => void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))),
-    },
+    { id: "file.refreshGns3", group: "File", title: "Refresh from GNS3", run: () => void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))) },
     ...gns3PowerCommands(),
     { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, disabled: !(tDirty || !tFilePath), run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
@@ -1003,6 +1000,7 @@ export function App() {
     { id: "app.settings", group: "File", title: "Settings…", shortcut: `${MOD}+,`, run: () => openSettings() },
     { id: "help.shortcuts", group: "Help", title: "Keyboard shortcuts", shortcut: "?", run: () => setHelpOpen(true) },
     { id: "help.logs", group: "Help", title: "Open logs folder", run: () => void window.api.openLogsFolder() },
+    ...updateCommands(),
   ];
 
   const menuItems = (groups: string[]): MenuItem[] =>
@@ -1028,11 +1026,10 @@ export function App() {
           <MenuButton label="View" items={menuItems(["View", "Canvas"])} />
           <MenuButton
             label="Help"
-            items={[
-              { label: "Keyboard shortcuts", shortcut: "?", run: () => { setPaletteOpen(false); setHelpOpen(true); } },
-              { label: "Command palette", shortcut: `${MOD}+K`, run: () => { setHelpOpen(false); setPaletteOpen(true); } },
-              { label: "Open logs folder", separator: true, run: () => void window.api.openLogsFolder() },
-            ]}
+            items={helpMenuItems({
+              shortcuts: () => { setPaletteOpen(false); setHelpOpen(true); },
+              palette: () => { setHelpOpen(false); setPaletteOpen(true); },
+            })}
           />
           <div className="doc-crumb" title={tFilePath ?? "Not saved yet"}>
             <IconDocument size={13} className="doc-crumb-icon" />

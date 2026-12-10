@@ -39,6 +39,7 @@ const api: Api = {
   harness: {
     getDefault: () => invoke("harness:getDefault"),
     setDefault: (h) => invoke("harness:setDefault", h),
+    auth: (h) => invoke("harness:auth", h),
   },
   claude: cliHarnessApi("claude"),
   codex: cliHarnessApi("codex"),
@@ -52,6 +53,7 @@ const api: Api = {
   openTopologyPath: (path) => invoke("topology:openPath", path),
   appInfo: () => invoke("app:info"),
   openLogsFolder: () => invoke("app:openLogs"),
+  openDataFolder: () => invoke("app:openData"),
   theme: {
     getPreference: () => invoke("theme:getPreference"),
     setPreference: (theme) => invoke("theme:setPreference", theme),

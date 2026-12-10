@@ -322,10 +322,31 @@
 .toolbar-right .toolbar-btn,
 .toolbar-right .cred-lock { white-space: nowrap; flex-shrink: 0; }
 
-/* Narrow windows: the search box gives up width before anything collides. */
-.command-search { width: clamp(180px, 26vw, 300px); }
-@media (max-width: 1100px) {
-  .command-search { width: auto; }
+/* Narrow windows: the search box shrinks first, then drops its shortcut
+   hint, then becomes an icon button. Its grid track (07-design-chrome.css)
+   sizes the slot; the slot's width drives these steps. */
+.command-search-slot {
+  container-type: inline-size;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.command-search { width: 100%; min-width: 0; }
+.command-search-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.command-search .kbd { flex-shrink: 0; }
+@container (max-width: 190px) {
+  .command-search .kbd { display: none; }
+}
+@container (max-width: 110px) {
+  .command-search { width: 32px; padding: 0; justify-content: center; }
   .command-search-label { display: none; }
+}
+/* The doc name ellipsizes rather than crowd the search box out. */
+.doc-crumb-name { max-width: min(320px, 20vw); }
+/* Very narrow windows: the Vault chip keeps only its lock icon. */
+@media (max-width: 860px) {
+  .toolbar-btn.cred-lock.locked,
+  .toolbar-btn.cred-lock.unlocked { padding: 0 7px; }
+  .cred-lock-label { display: none; }
 }
 

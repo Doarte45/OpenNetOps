@@ -144,4 +144,5 @@ export const claudeCli = cliLocator({
   defaultLocations,
   parseVersion,
   outdated: (version) => olderThan(version, TESTED_CLAUDE_CODE_VERSION),
+  testedVersion: TESTED_CLAUDE_CODE_VERSION,
 });

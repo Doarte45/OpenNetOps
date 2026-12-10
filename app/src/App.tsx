@@ -11,7 +11,7 @@ import { effectiveThinkingLevel, reasoningSupport } from "./agent/models";
 import type { ApprovalDecision, ApprovalRequest } from "./agent/tools";
 import {
   AppActivityBar, buildTopologyView, ChatPanel, CommandPalette, CredentialManagerModal, getCachedAgentModule,
-  Gns3Modal, HelpOverlay, latestUserText, LazyModal, loadAgentModule, ModelManagerModal, OperationHistoryPanel,
+  Gns3Modal, HelpOverlay, latestUserText, LazyModal, loadAgentModule, OperationHistoryPanel,
   StatePanel, UnlockModal, ValidationPanel,
 } from "./appShellHelpers";
 import { NodePalette } from "./editor/NodePalette";
@@ -55,8 +55,10 @@ import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
 import { conversationOf, messageText, withSystemOf } from "./agent/transcript";
-import { IconDocument, IconPlus, IconSearch } from "./ui/icons";
-import { ToolbarActions } from "./ToolbarActions";
+import { IconDocument, IconPlus } from "./ui/icons";
+import { CommandSearch, ToolbarActions } from "./ToolbarActions";
+import { openPiSettings, openSettings } from "./lib/settingsDialog";
+import { SettingsHost } from "./settings/SettingsHost";
 import { cycleThemePreference } from "./theme/theme";
 import { useStoredState } from "./ui/useStoredState";
 
@@ -90,7 +92,6 @@ export function App() {
   }, [credsUnlocked, credentialRefs]);
   const [credentialManagerOpen, setCredentialManagerOpen] = useState(false);
   const [gns3ModalOpen, setGns3ModalOpen] = useState(false);
-  const [modelManagerOpen, setModelManagerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [vendors, setVendors] = useState<string[]>([]);
@@ -754,9 +755,8 @@ export function App() {
       notifyError(`Failed to parse topology JSON: ${e}`);
     }
   }
-  function onOpenGns3() {
-    setGns3ModalOpen(true);
-  }
+  const onOpenGns3 = () => setGns3ModalOpen(true);
+  const onVaultClick = () => void (credsUnlocked ? openCredentialManager() : requestUnlock());
   /** Import a project from the connected GNS3 server onto the canvas. Like
    *  the example topology it starts unsaved; Save writes an .onops that
    *  stays linked to the GNS3 project. */
@@ -891,7 +891,6 @@ export function App() {
   );
   const openExampleCb = useCallback(() => void fileActionsRef.current.onOpenExample(), []);
   const openFileCb = useCallback(() => void fileActionsRef.current.onOpen(), []);
-  const openModelManager = useCallback(() => setModelManagerOpen(true), []);
   const quickActionCtxRef = useRef({ agent, runner, updateSessionMessages, persistSession });
   quickActionCtxRef.current = { agent, runner, updateSessionMessages, persistSession };
   const handleQuickAction = useCallback((deviceName: string, actionId: string) => {
@@ -1001,7 +1000,7 @@ export function App() {
     { id: "canvas.fit", group: "Canvas", title: "Fit view", run: () => fitView() },
     { id: "canvas.relayout", group: "Canvas", title: "Relayout topology", run: () => useTopology.getState().relayout() },
     { id: "creds.manage", group: "Credentials", title: "Manage credentials…", run: () => void openCredentialManager() },
-    { id: "models.manage", group: "Models", title: "Manage models…", run: () => setModelManagerOpen(true) },
+    { id: "app.settings", group: "File", title: "Settings…", shortcut: `${MOD}+,`, run: () => openSettings() },
     { id: "help.shortcuts", group: "Help", title: "Keyboard shortcuts", shortcut: "?", run: () => setHelpOpen(true) },
     { id: "help.logs", group: "Help", title: "Open logs folder", run: () => void window.api.openLogsFolder() },
   ];
@@ -1045,19 +1044,11 @@ export function App() {
             {tDirty && <span className="doc-title-dirty" title="Unsaved changes" />}
           </div>
         </div>
-        <button
-          className="command-search"
-          title={`Search commands (${MOD}+K)`}
-          onClick={() => { setHelpOpen(false); setPaletteOpen(true); }}
-        >
-          <IconSearch size={13} />
-          <span className="command-search-label">Search commands</span>
-          <span className="kbd">{MOD}+K</span>
-        </button>
+        <CommandSearch onOpen={() => { setHelpOpen(false); setPaletteOpen(true); }} />
         <ToolbarActions
           vaultUnlocked={credsUnlocked}
           credentialCount={credentialRefs.length}
-          onVaultClick={() => void (credsUnlocked ? openCredentialManager() : requestUnlock())}
+          onVaultClick={onVaultClick}
           panelOpen={panelOpen}
           onTogglePanel={togglePanel}
           agentPanelOpen={agentPanelOpen}
@@ -1089,7 +1080,7 @@ export function App() {
           />
         </LazyModal>
       )}
-      {modelManagerOpen && <LazyModal name="Models"><ModelManagerModal onClose={() => setModelManagerOpen(false)} /></LazyModal>}
+      <SettingsHost actions={{ openThread: (s) => void onOpenThread(s), openGns3: onOpenGns3, openVault: onVaultClick }} />
       {sidecar && pendingUnlock && (
         <LazyModal name="Vault unlock">
           <UnlockModal
@@ -1215,7 +1206,7 @@ export function App() {
                 pendingApproval={pendingApproval}
                 topologyPath={tFilePath}
                 transcriptTick={transcriptTick}
-                onManageModels={openModelManager}
+                onManageModels={openPiSettings}
                 onStop={onChatStop}
                 onCompactingChange={setCompacting}
               />

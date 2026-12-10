@@ -1,9 +1,31 @@
-// The right-hand end of the title bar: the Vault lock, the theme toggle and
-// the terminal, side and agent panel toggles.
+// The title bar's centre and right-hand end: the command search box, then the
+// Vault lock, the theme toggle, Settings and the terminal, side and agent
+// panel toggles.
 import { MOD } from "./editor/shortcuts";
+import { openSettings } from "./lib/settingsDialog";
 import { useTerminalDock } from "./lib/terminalDock";
+import { useSettingsAttention } from "./settings/readiness";
 import { ThemeToggle } from "./theme/ThemeToggle";
-import { IconLock, IconPanelBottom, IconPanelLeft, IconPanelRight, IconUnlock } from "./ui/icons";
+import { IconLock, IconPanelBottom, IconPanelLeft, IconPanelRight, IconSearch, IconSettings, IconUnlock } from "./ui/icons";
+
+/** Opens the command palette. Its slot sizes it; it narrows, drops the
+ *  shortcut hint, then shrinks to an icon as the window does. */
+export function CommandSearch({ onOpen }: { onOpen(): void }) {
+  return (
+    <div className="command-search-slot">
+      <button
+        className="command-search"
+        title={`Search commands (${MOD}+K)`}
+        aria-label="Search commands"
+        onClick={onOpen}
+      >
+        <IconSearch size={13} />
+        <span className="command-search-label">Search commands</span>
+        <span className="kbd">{MOD}+K</span>
+      </button>
+    </div>
+  );
+}
 
 export interface ToolbarActionsProps {
   vaultUnlocked: boolean;
@@ -22,6 +44,7 @@ export interface ToolbarActionsProps {
 export function ToolbarActions(p: ToolbarActionsProps) {
   const terminalOpen = useTerminalDock((s) => s.open);
   const toggleTerminal = useTerminalDock((s) => s.toggle);
+  const settingsAttention = useSettingsAttention();
   return (
     <div className="toolbar-right">
       <button
@@ -31,13 +54,23 @@ export function ToolbarActions(p: ToolbarActionsProps) {
             ? `Credential vault unlocked — ${p.credentialCount} credential${p.credentialCount === 1 ? "" : "s"} available to the agent`
             : "Credential vault locked — unlock it so the agent can reach real (SSH) devices"
         }
+        aria-label={p.vaultUnlocked ? "Credentials unlocked" : "Credentials locked"}
         onClick={p.onVaultClick}
       >
         {p.vaultUnlocked ? <IconUnlock size={14} /> : <IconLock size={14} />}
-        <span>{p.vaultUnlocked ? "Credentials unlocked" : "Credentials locked"}</span>
+        <span className="cred-lock-label">{p.vaultUnlocked ? "Credentials unlocked" : "Credentials locked"}</span>
       </button>
       <span className="toolbar-divider" />
       <ThemeToggle />
+      <button
+        className="toolbar-icon-btn"
+        title={`Settings (${MOD}+,)${settingsAttention ? " — an agent needs attention" : ""}`}
+        aria-label="Settings"
+        onClick={() => openSettings()}
+      >
+        <IconSettings />
+        {settingsAttention && <span className="settings-gear-dot" />}
+      </button>
       <button
         className={`toolbar-icon-btn${terminalOpen ? " active" : ""}`}
         title={`${terminalOpen ? "Hide" : "Show"} terminal (${MOD}+J)`}

@@ -13,6 +13,18 @@ section followed by `docs/ALPHA.md`.
 
 ### Added
 
+- A Settings dialog (gear in the title bar, or Ctrl+,). Its Agents section
+  sets the harness new Threads start on and shows each harness's state: where
+  its CLI was found and which version, against the tested one; a login test
+  (Claude Code and Codex) or sign-in (Antigravity); and the last error a run
+  hit in this session. The OpenRouter API key and models moved here from the
+  Models dialog. When no harness can run, Settings opens by itself once, and
+  the gear keeps a dot until one can.
+- Settings sections for GNS3 (the saved server, user and remembered
+  password: connect to save, or forget them), the Vault (its file, and
+  unlocking or managing credentials), Appearance (theme and interface labels)
+  and About (version, data and logs folders, license). The banner a Thread
+  shows for a missing or outdated CLI links to its card in Settings.
 - Start or stop a whole GNS3 project at once: Start all and Stop all in the
   GNS3 bar above the canvas and in the command palette. Nodes start two at a
   time so the lab host isn't overloaded.
@@ -23,8 +35,15 @@ section followed by `docs/ALPHA.md`.
 
 ### Fixed
 
+- Title bar items no longer overlap at narrow widths: the search box
+  narrows, then drops its shortcut hint, then becomes an icon, and the
+  Vault chip shows only its lock icon in very narrow windows.
 - The canvas right-click menu now opens on a group selected by dragging a box
   around it.
+
+### Changed
+
+- The window has a minimum size of 800×560.
 
 ## [0.2.0-alpha.1] - 2026-12-09
 

@@ -64,7 +64,7 @@ export class ClaudeAgent extends CliAgentBase {
     thinkingLevel: ThinkingLevel;
   };
 
-  private readonly opts: CliAgentOptions;
+  protected readonly opts: CliAgentOptions;
   private offIpc: Array<() => void> = [];
   private started: Promise<boolean> | null = null;
   private run: Run | null = null;

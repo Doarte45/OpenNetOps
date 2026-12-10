@@ -148,3 +148,10 @@ export const IconMonitor = (p: IconProps) => (
     <path d="M5.5 13.75h5M8 11v2.75" />
   </Icon>
 );
+export const IconSettings = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" />
+    <circle cx="10" cy="4.5" r="1.5" />
+    <circle cx="6" cy="11.5" r="1.5" />
+  </Icon>
+);

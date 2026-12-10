@@ -31,6 +31,7 @@ function locator(defaults: string[] = []) {
     defaultLocations: () => defaults,
     parseVersion: (out) => /tool (\d+\.\d+\.\d+)/.exec(out)?.[1] ?? null,
     outdated: (v) => olderThan(v, "1.2.0"),
+    testedVersion: "1.2.0",
   });
 }
 
@@ -70,7 +71,7 @@ describe("cliLocator", () => {
     process.env.PATH = dir;
     const l = locator();
     await l.writeConfiguredPath(null);
-    expect(await l.status(true)).toEqual({ state: "ok", path: join(dir, exe), version: "1.1.0", source: "path", outdated: true });
+    expect(await l.status(true)).toEqual({ state: "ok", path: join(dir, exe), version: "1.1.0", tested: "1.2.0", source: "path", outdated: true });
     expect(await l.require()).toBe(join(dir, exe));
   });
 

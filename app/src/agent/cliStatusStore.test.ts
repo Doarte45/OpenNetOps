@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CliStatus } from "../types/api";
 
-const ok = (version: string): CliStatus => ({ state: "ok", path: "/bin/x", version, source: "path", outdated: false });
+const ok = (version: string): CliStatus => ({ state: "ok", path: "/bin/x", version, tested: "1.0.0", source: "path", outdated: false });
 const missing: CliStatus = { state: "missing", searched: ["/bin/x"] };
 
 function cliApi() {

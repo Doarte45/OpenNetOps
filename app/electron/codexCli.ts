@@ -78,4 +78,5 @@ export const codexCli = cliLocator({
   defaultLocations,
   parseVersion,
   outdated: (version) => olderThan(version, TESTED_CODEX_VERSION),
+  testedVersion: TESTED_CODEX_VERSION,
 });

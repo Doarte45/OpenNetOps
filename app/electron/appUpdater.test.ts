@@ -201,6 +201,25 @@ describe("installing", () => {
     expect(c.status()).toEqual({ state: "failed", version: "0.3.0", message: "pkexec: dismissed" });
   });
 
+  it("fails when quitAndInstall throws", async () => {
+    const c = await ready();
+    c.install(() => true);
+    fake.quitAndInstall.mockImplementationOnce(() => {
+      throw new Error("spawn EACCES");
+    });
+    vi.advanceTimersByTime(0);
+    expect(c.status()).toEqual({ state: "failed", version: "0.3.0", message: "spawn EACCES" });
+  });
+
+  it("fails if the app is still running long after the install started", async () => {
+    const c = await ready();
+    c.install(() => true);
+    vi.advanceTimersByTime(0);
+    expect(c.status().state).toBe("installing");
+    vi.advanceTimersByTime(15_000);
+    expect(c.status()).toEqual({ state: "failed", version: "0.3.0", message: "the installer didn't start." });
+  });
+
   it("ignores errors outside an install (they come back as rejections)", async () => {
     const c = await ready();
     fake.emit("error", new Error("late"));

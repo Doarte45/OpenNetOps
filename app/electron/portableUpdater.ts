@@ -4,14 +4,18 @@
 // never downloads. When the user asks for the update, this downloads the new
 // portable .exe next to the running one and checks it against the sha512 in
 // that release's latest-portable.yml (written by .github/workflows/release.yml).
-// The new .exe keeps its versioned name; the old one is deleted.
+// The new .exe keeps its versioned name and the old one is deleted, so a
+// shortcut or pin to the old file stops working (README, "Updates").
 // Installing leaves a small script behind and quits: the script waits for the
 // old .exe to exit, deletes it and starts the new one.
 
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, writeFileSync } from "node:fs";
 import { rename, rm, stat } from "node:fs/promises";
-import { EventEmitter, once } from "node:events";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { basename, dirname, join } from "node:path";
 import type { UpdateCheckResult } from "electron-updater";
 import type { Updater } from "./updaterTypes";
@@ -135,23 +139,27 @@ export class PortableUpdater extends EventEmitter implements Updater {
         if (!res.ok || !res.body) throw new Error(`${meta.path}: HTTP ${res.status}`);
         const total = Number(res.headers.get("content-length")) || 0;
         let transferred = 0;
+        const emitProgress = (percent: number) => this.emit("download-progress", { percent });
         const hash = createHash("sha512");
-        const out = createWriteStream(partial);
-        try {
-          for await (const chunk of res.body) {
-            if (token?.cancelled) throw new Error("cancelled");
-            hash.update(chunk);
-            transferred += chunk.length;
-            if (total) this.emit("download-progress", { percent: (transferred / total) * 100 });
-            if (!out.write(chunk)) await once(out, "drain");
-          }
-        } finally {
-          await new Promise<void>((resolve) => out.end(() => resolve()));
-        }
+        // pipeline() turns a write error (disk full, read-only or locked
+        // folder) into a rejection; a bare stream would throw it uncaught.
+        await pipeline(
+          Readable.fromWeb(res.body as WebReadableStream<Uint8Array>),
+          async function* (this: void, source: AsyncIterable<Uint8Array>) {
+            for await (const chunk of source) {
+              if (token?.cancelled) throw new Error("cancelled");
+              hash.update(chunk);
+              transferred += chunk.length;
+              if (total) emitProgress((transferred / total) * 100);
+              yield chunk;
+            }
+          },
+          createWriteStream(partial),
+        );
         if (hash.digest("base64") !== meta.sha512) throw new Error(`${meta.path}: sha512 mismatch`);
         await rename(partial, target);
       } catch (e) {
-        await rm(partial, { force: true });
+        await rm(partial, { force: true }).catch(() => {}); // don't hide the real error
         throw e;
       }
     }
@@ -169,7 +177,12 @@ export class PortableUpdater extends EventEmitter implements Updater {
       this.emit("error", new Error(`could not write the update script: ${String(e)}`));
       return;
     }
-    this.deps.runDetached("cmd.exe", ["/d", "/c", script]);
+    try {
+      this.deps.runDetached("cmd.exe", ["/d", "/c", script]);
+    } catch (e) {
+      this.emit("error", new Error(`could not start the update script: ${String(e)}`));
+      return;
+    }
     this.deps.quit();
   }
 }

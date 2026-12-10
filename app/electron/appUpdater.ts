@@ -35,6 +35,8 @@ const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 /** Lets the renderer paint "installing" (the .deb password hint) before a
  *  synchronous install freezes main. */
 const INSTALL_DELAY_MS = 300;
+/** How long after starting the install the app should have quit. */
+const INSTALL_TIMEOUT_MS = 15_000;
 
 /** How this copy of the app was installed, or null if it can't be updated. */
 export function installFormat(platform: NodeJS.Platform, env: NodeJS.ProcessEnv): InstallFormat | null {
@@ -76,7 +78,7 @@ export interface UpdateController {
 export function createUpdateController(
   updater: Updater,
   publish: (status: AppUpdateStatus) => void,
-  opts: { newToken(): CancelToken; installDelayMs?: number },
+  opts: { newToken(): CancelToken; installDelayMs?: number; installTimeoutMs?: number },
 ): UpdateController {
   let status: AppUpdateStatus = { state: "none" };
   let token: CancelToken | null = null;
@@ -141,10 +143,24 @@ export function createUpdateController(
     },
     install(confirmQuit) {
       if (status.state !== "ready" || !confirmQuit()) return false;
-      set({ state: "installing", version: status.version });
-      // Silent: the NSIS installer reuses the install folder without its
-      // wizard. Then start the updated app.
-      setTimeout(() => updater.quitAndInstall(true, true), opts.installDelayMs ?? INSTALL_DELAY_MS);
+      const v = status.version;
+      set({ state: "installing", version: v });
+      const fail = (message: string) => {
+        if (status.state === "installing") set({ state: "failed", version: v, message });
+      };
+      setTimeout(() => {
+        try {
+          // Silent: the NSIS installer reuses the install folder without its
+          // wizard. Then start the updated app.
+          updater.quitAndInstall(true, true);
+        } catch (e) {
+          fail(failureMessage(e));
+          return;
+        }
+        // Still running long after: the install didn't start (and said
+        // nothing), so don't leave the notice on "Installing…" forever.
+        setTimeout(() => fail("the installer didn't start."), opts.installTimeoutMs ?? INSTALL_TIMEOUT_MS).unref?.();
+      }, opts.installDelayMs ?? INSTALL_DELAY_MS);
       return true;
     },
     releaseUrl() {
@@ -169,7 +185,10 @@ function newUpdater(format: InstallFormat): Updater {
         fetch: (url) => net.fetch(url),
         tempDir: tmpdir(),
         runDetached: (command, args) =>
-          spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true }).unref(),
+          spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true })
+            // Without a listener a failed spawn is an uncaught exception in main.
+            .on("error", (e) => console.error(`[updater] could not start ${command}: ${e.message}`))
+            .unref(),
         quit: () => app.quit(),
       });
   }

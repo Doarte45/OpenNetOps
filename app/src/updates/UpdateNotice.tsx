@@ -1,6 +1,9 @@
 // The update notice in NotificationHost's toast stack: offers a newer version,
-// shows the download, then restarts into it as soon as nothing blocks that
-// (updateGate.ts). Closing it hides that version until the next launch.
+// shows the download, then tries once to restart into it. If something blocks
+// that (updateGate.ts), "Restart to update" stays disabled with the reason and
+// the user restarts once it clears: never on its own later, so the app doesn't
+// restart the moment an agent turn ends. Closing the notice hides that version
+// until the next launch.
 import { useEffect, useRef, useState } from "react";
 import { IconClose } from "../ui/icons";
 import { restartToUpdate, useUpdateBlocker } from "./updateGate";

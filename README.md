@@ -119,6 +119,10 @@ every 6 hours, and offer it in the app; nothing downloads until you click
 for example on a managed or air-gapped machine, start the app with
 `OPENNETOPS_DISABLE_UPDATES=1`: it then never contacts GitHub.
 
+The portable `.exe` updates to the new version's file name
+(`OpenNetOps-<version>-portable.exe`) in the same folder and deletes the old
+one, so a shortcut or pin to the old file has to be made again.
+
 ## Building a release
 
 ```sh

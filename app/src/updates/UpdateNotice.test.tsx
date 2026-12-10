@@ -74,7 +74,7 @@ describe("UpdateNotice", () => {
     expect(confirmDialog).not.toHaveBeenCalled();
   });
 
-  it("waits for a running operation, then lets the user restart", async () => {
+  it("waits for a running operation, then lets the user restart (not by itself)", async () => {
     useRuntimeStatus.setState({ byName: { R1: "running" } });
     await show({ state: "ready", version: "0.3.0" });
     expect(update.install).not.toHaveBeenCalled();
@@ -82,6 +82,7 @@ describe("UpdateNotice", () => {
     expect(button("Restart to update").disabled).toBe(true);
     await act(async () => useRuntimeStatus.setState({ byName: { R1: "success" } }));
     expect(button("Restart to update").disabled).toBe(false);
+    expect(update.install).not.toHaveBeenCalled();
     await act(async () => click(button("Restart to update")));
     expect(update.install).toHaveBeenCalledOnce();
   });

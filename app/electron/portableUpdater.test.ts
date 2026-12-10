@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -106,11 +106,35 @@ describe("PortableUpdater", () => {
     expect(readdirSync(dir)).toEqual(["OpenNetOps-0.2.0-portable.exe"]);
   });
 
+  it("rejects, rather than crashing main, when the file can't be written", async () => {
+    // A directory where the download goes: EISDIR on every platform, like a
+    // read-only or locked folder would fail.
+    mkdirSync(join(dir, "OpenNetOps-0.3.0-portable.exe.download"));
+    const updater = new PortableUpdater(checker, deps);
+    await updater.checkForUpdates();
+    await expect(updater.downloadUpdate()).rejects.toThrow();
+    expect(existsSync(join(dir, "OpenNetOps-0.3.0-portable.exe"))).toBe(false);
+  });
+
   it("stops and cleans up when cancelled", async () => {
     const updater = new PortableUpdater(checker, deps);
     await updater.checkForUpdates();
     await expect(updater.downloadUpdate({ cancelled: true })).rejects.toThrow("cancelled");
     expect(readdirSync(dir)).toEqual(["OpenNetOps-0.2.0-portable.exe"]);
+  });
+
+  it("doesn't quit when the swap script can't be started", async () => {
+    const updater = new PortableUpdater(checker, deps);
+    const errors = vi.fn();
+    updater.on("error", errors);
+    await updater.checkForUpdates();
+    await updater.downloadUpdate();
+    runDetached.mockImplementationOnce(() => {
+      throw new Error("ENOENT cmd.exe");
+    });
+    updater.quitAndInstall();
+    expect(errors).toHaveBeenCalledOnce();
+    expect(deps.quit).not.toHaveBeenCalled();
   });
 
   it("installs by leaving the swap script running and quitting", async () => {

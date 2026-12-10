@@ -79,8 +79,12 @@ a baseline needs a maintainer's agreement, so explain why in the PR.
   ("Add Junos interface parsing", not "added stuff").
 - Describe how you tested it. For device-facing changes, name the vendor and
   OS version you tried it on.
-- If the change alters what the user sees, a screenshot helps, and add a
-  line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+- If the change alters what the user sees, a screenshot helps.
+- If users will notice the change, add a line under **Unreleased** in
+  [CHANGELOG.md](CHANGELOG.md). The `changelog` check fails a PR that changes
+  app or backend code without one; for a change users won't notice (a
+  refactor, tests, tooling), a maintainer adds the `no-changelog` label
+  instead.
 - PRs are squash-merged into `main` once CI passes. How `main` becomes a
   release is in [RELEASING.md](RELEASING.md).
 

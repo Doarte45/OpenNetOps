@@ -12,4 +12,4 @@
 
 - [ ] One change per PR, with tests added or updated
 - [ ] `scripts/check.sh` passes (CI runs it too); no baseline was raised
-- [ ] Docs and `CHANGELOG.md` (Unreleased) updated if users will notice the change
+- [ ] Docs and `CHANGELOG.md` (Unreleased) updated if users will notice the change, or the `no-changelog` label if they won't

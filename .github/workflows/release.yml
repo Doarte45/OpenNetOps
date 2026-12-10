@@ -1,5 +1,7 @@
 # Builds the Windows installers and the Linux packages (AppImage + .deb) and
-# attaches them to a GitHub Release.
+# attaches them to a GitHub Release, with latest.yml, latest-linux.yml and
+# latest-portable.yml: the installed app reads those to find and verify
+# updates (app/electron/appUpdater.ts).
 # Trigger: push a tag like v0.1.0-alpha.1 (or run manually for a test build,
 # which uploads the builds as workflow artifacts instead).
 #
@@ -68,6 +70,7 @@ jobs:
           path: |
             app/dist/*.exe
             app/dist/*.blockmap
+            app/dist/latest.yml
 
   linux:
     runs-on: ubuntu-latest
@@ -116,6 +119,7 @@ jobs:
           path: |
             app/dist/*.AppImage
             app/dist/*.deb
+            app/dist/latest-linux.yml
 
   publish:
     if: startsWith(github.ref, 'refs/tags/')
@@ -156,9 +160,31 @@ jobs:
           fi
           { echo "## What's new"; cat changes.md; echo; cat docs/ALPHA.md; } > release-notes.md
 
-      - name: Publish release
+      # The portable .exe isn't in electron-builder's latest.yml, so its own
+      # file gives the app the hash to check a downloaded update against
+      # (app/electron/portableUpdater.ts).
+      - name: Portable update info
+        env:
+          TAG: ${{ github.ref_name }}
+        working-directory: app/dist
+        run: |
+          version="${TAG#v}"
+          exe="OpenNetOps-${version}-portable.exe"
+          test -f "$exe" || { echo "::error::no $exe in the build"; exit 1; }
+          {
+            echo "version: ${version}"
+            echo "path: ${exe}"
+            echo "sha512: $(openssl dgst -sha512 -binary "$exe" | base64 -w0)"
+            echo "size: $(stat -c %s "$exe")"
+          } > latest-portable.yml
+          cat latest-portable.yml
+
+      # A draft: installed copies don't see it until a maintainer has tried
+      # the builds and clicks Publish (RELEASING.md).
+      - name: Create draft release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          draft: true
           prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: release-notes.md
           files: |
@@ -166,3 +192,7 @@ jobs:
             app/dist/OpenNetOps-*-portable.exe
             app/dist/OpenNetOps-*.AppImage
             app/dist/OpenNetOps-*.deb
+            app/dist/OpenNetOps-Setup-*.exe.blockmap
+            app/dist/latest.yml
+            app/dist/latest-linux.yml
+            app/dist/latest-portable.yml

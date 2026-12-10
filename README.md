@@ -110,6 +110,19 @@ dev, it still runs `python -m opennetops_backend.main` from `backend/.venv`.
 Packaged builds also log main-process and sidecar output to
 `<userData>/logs/main.log` (**Help → Open logs folder**).
 
+### Updates
+
+Packaged builds check GitHub Releases for a newer version at startup and
+every 6 hours, and offer it in the app; nothing downloads until you click
+**Update**. Turn the automatic check off in **Help** (the `?` overlay), where
+**Check for updates** also checks on demand. To turn updates off entirely,
+for example on a managed or air-gapped machine, start the app with
+`OPENNETOPS_DISABLE_UPDATES=1`: it then never contacts GitHub.
+
+The portable `.exe` updates to the new version's file name
+(`OpenNetOps-<version>-portable.exe`) in the same folder and deletes the old
+one, so a shortcut or pin to the old file has to be made again.
+
 ## Building a release
 
 ```sh
@@ -127,8 +140,9 @@ and a `.deb`. The version comes from
 will see).
 
 To publish, push a tag such as `v0.1.0-alpha.1`. `.github/workflows/release.yml`
-runs `scripts/check.sh`, builds on Windows and Linux, and creates a GitHub prerelease
-with the installers attached. Its notes are that version's section of
+runs `scripts/check.sh`, builds on Windows and Linux, and creates a draft GitHub
+release with the installers attached; publishing the draft offers it to every
+install (see `RELEASING.md`). Its notes are that version's section of
 `CHANGELOG.md` followed by `docs/ALPHA.md`, so move **Unreleased** to the new
 version before tagging.
 

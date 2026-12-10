@@ -64,7 +64,8 @@ export default defineConfig({
       // packaged app still needs no node_modules. Only its JS is: the Claude
       // Code binary it can also install is never shipped; main runs the
       // user's own install.
-      externalizeDeps: { exclude: ["@anthropic-ai/claude-agent-sdk", "zod"] },
+      // electron-updater (electron/appUpdater.ts) is bundled for the same reason.
+      externalizeDeps: { exclude: ["@anthropic-ai/claude-agent-sdk", "zod", "electron-updater"] },
       outDir: "out/main",
       lib: { entry: resolve(__dirname, "electron/main.ts"), formats: ["es"] },
       rolldownOptions: { output: { entryFileNames: "main.js", banner: agentSdkBanner() } },

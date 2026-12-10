@@ -18,7 +18,8 @@ import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
 import { JsonStore, renameWithRetry } from "./jsonStore";
 import { parseSidecarAnnounce } from "./sidecarAnnounce";
 import { ApprovedVaultPaths, registerVaultIpc, vaultPathStore } from "./vaultPaths";
-import { createMainWindow, initWindowTheme } from "./window";
+import { createMainWindow, initWindowTheme, lockDownNavigation } from "./window";
+import { registerAppUpdater } from "./appUpdater";
 
 // Not named __dirname: electron-vite injects its own __dirname shim into the
 // ESM main bundle, and a second declaration is a SyntaxError at startup.
@@ -336,21 +337,25 @@ function createWindow(): void {
   // round-tripping to the renderer, means a hung renderer can't make the
   // window impossible to close.
   mainWindow.on("close", (e) => {
-    if (!documentDirty || !mainWindow) return;
-    const choice = dialog.showMessageBoxSync(mainWindow, {
-      type: "warning",
-      buttons: ["Discard changes", "Cancel"],
-      defaultId: 1,
-      cancelId: 1,
-      message: "This topology has unsaved changes.",
-      detail: "Close without saving them?",
-    });
-    if (choice === 1) e.preventDefault();
-    else documentDirty = false;
+    if (!confirmDiscardChanges()) e.preventDefault();
   });
 }
 
 let documentDirty = false;
+/** False if the user keeps unsaved topology changes instead of closing. */
+function confirmDiscardChanges(): boolean {
+  if (!documentDirty || !mainWindow) return true;
+  const choice = dialog.showMessageBoxSync(mainWindow, {
+    type: "warning",
+    buttons: ["Discard changes", "Cancel"],
+    defaultId: 1,
+    cancelId: 1,
+    message: "This topology has unsaved changes.",
+    detail: "Close without saving them?",
+  });
+  documentDirty = choice === 1;
+  return !documentDirty;
+}
 ipcMain.on("topology:setDirty", (_e, dirty: unknown) => {
   documentDirty = dirty === true;
 });
@@ -461,6 +466,8 @@ ipcMain.handle(
 );
 
 registerAppInfoIpc(ipcMain, LOGS_DIR);
+
+registerAppUpdater({ ipcMain, userDataDir: app.getPath("userData"), broadcast, confirmQuit: confirmDiscardChanges });
 
 // ---------------- chats and operations: persisted history ----------------
 
@@ -718,20 +725,7 @@ app.whenReady().then(async () => {
   });
 });
 
-// Nothing in the app opens windows or navigates; a link that tries to (say,
-// one in model output) must not load a remote page in a window that carries
-// the preload API.
-app.on("web-contents-created", (_e, contents) => {
-  contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  contents.on("will-navigate", (event, url) => {
-    const devUrl = app.isPackaged ? undefined : process.env["ELECTRON_RENDERER_URL"];
-    const sameApp = devUrl
-      ? url.startsWith(new URL(devUrl).origin)
-      : url === contents.getURL();
-    if (!sameApp) event.preventDefault();
-  });
-  contents.on("will-attach-webview", (event) => event.preventDefault());
-});
+lockDownNavigation();
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

@@ -18,14 +18,15 @@ die() { echo "release.sh: $*" >&2; exit 1; }
 [[ $# -eq 1 ]] || die "usage: scripts/release.sh <version>  (e.g. 0.1.0-alpha.2)"
 VERSION="${1#v}"
 
-# SemVer with an optional alpha/beta/rc pre-release, which also maps to PEP 440.
-[[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-(alpha|beta|rc)\.([0-9]+))?$ ]] \
-  || die "'$VERSION' is not X.Y.Z or X.Y.Z-(alpha|beta|rc).N"
+# SemVer with an optional alpha/beta pre-release, which also maps to PEP 440.
+# No -rc.N: the app updater never moves an rc build on to the next stable
+# release (see RELEASING.md).
+[[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-(alpha|beta)\.([0-9]+))?$ ]] \
+  || die "'$VERSION' is not X.Y.Z or X.Y.Z-(alpha|beta).N"
 PY_VERSION="${BASH_REMATCH[1]}"
 case "${BASH_REMATCH[3]}" in
   alpha) PY_VERSION+="a${BASH_REMATCH[4]}" ;;
   beta)  PY_VERSION+="b${BASH_REMATCH[4]}" ;;
-  rc)    PY_VERSION+="rc${BASH_REMATCH[4]}" ;;
 esac
 
 [[ -z "$(git -C "$ROOT" status --porcelain)" ]] || die "working tree is not clean"
@@ -56,7 +57,9 @@ cat <<NEXT
 Next:
   1. Review CHANGELOG.md, then commit on a branch and open a PR titled "Release v$VERSION".
   2. Squash-merge it once CI passes.
-  3. Tag the merge commit and push the tag (this publishes the release):
+  3. Tag the merge commit and push the tag (this builds a draft release):
        git switch main && git pull
        git tag -a v$VERSION -m "v$VERSION" && git push origin v$VERSION
+  4. Smoke-test the draft's builds, then publish it on GitHub. Publishing is
+     what offers the update to every install.
 NEXT

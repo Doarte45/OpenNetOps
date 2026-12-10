@@ -16,7 +16,7 @@ export interface HarnessInfo {
   label: string;
   /** Harness menu hint while the CLI's status isn't known. */
   hint: string;
-  /** Short tag for the thread list and the harness chip, and its tooltip. */
+  /** Short tag for the thread list and the model picker, and its tooltip. */
   mark: string;
   markTitle: string;
 }

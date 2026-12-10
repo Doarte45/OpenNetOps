@@ -1,0 +1,135 @@
+/* The composer's agent popover: harness rail | model list | reasoning.
+   Portalled to <body> and right-aligned to the composer box, so it can be
+   wider than the chat panel and grow left over the canvas; below ~560px the
+   reasoning column moves under the list. */
+
+.composer-popover.agent-picker {
+  position: fixed; /* right, bottom and width come from the composer box */
+  left: auto;
+  container-type: inline-size;
+  font-size: 13px;
+  color: var(--text);
+}
+.agent-picker-body {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 170px;
+  height: min(440px, 60vh);
+}
+.agent-picker .model-picker.popover { max-height: none; height: 100%; }
+.agent-models { min-width: 0; min-height: 0; border-right: 1px solid var(--border); }
+
+/* rail ------------------------------------------------------------------ */
+.agent-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.agent-rail-tab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.agent-rail-tab:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.agent-rail-tab.selected { background: var(--surface-3); color: var(--text); }
+.agent-rail-tab:disabled { opacity: 0.35; cursor: not-allowed; }
+.agent-rail-star { font-size: 14px; color: var(--warn); }
+.agent-rail-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+/* rows that mix harnesses (Favorites) carry their tag; rows on another
+   harness of a locked thread can't be picked */
+.agent-picker .model-row > .harness-mark { min-width: 24px; }
+.model-row.disabled { opacity: 0.45; cursor: not-allowed; }
+
+.agent-cli-problem {
+  padding: 16px 14px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.agent-cli-problem p { margin: 0 0 10px; }
+
+/* reasoning ------------------------------------------------------------- */
+.agent-reasoning {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.agent-reasoning-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 8px 8px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.agent-reasoning-model {
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-reasoning .chip-menu-item:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.agent-reasoning-empty {
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* stacked: reasoning becomes a strip of levels under the list */
+@container (max-width: 560px) {
+  .agent-picker-body {
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .agent-rail { grid-row: 1 / span 2; }
+  .agent-models { border-right: 0; border-bottom: 1px solid var(--border); }
+  .agent-reasoning { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .agent-reasoning-head { border-bottom: 0; margin: 0; padding: 4px 6px; }
+  .agent-reasoning-model { display: none; }
+  .agent-reasoning .chip-menu-item { padding: 4px 8px; gap: 6px; }
+  .agent-reasoning .chip-menu-note { border-top: 0; padding: 4px 6px; }
+}
+
+/* chip ------------------------------------------------------------------ */
+/* Tinted like the thread's harness tag (harness.css), so the chip still says
+   which harness runs the thread without carrying the tag itself. OpenRouter
+   stays untinted on purpose: it is the built-in pi agent, not an external
+   CLI harness. */
+.composer-bar .agent-chip { border: 1px solid var(--border-2); height: 24px; color: var(--text-dim); }
+.composer-bar .agent-chip.claude { color: #d9a48c; border-color: rgba(217, 119, 87, 0.32); background: rgba(217, 119, 87, 0.07); }
+.composer-bar .agent-chip.codex { color: #93d2c2; border-color: rgba(86, 190, 163, 0.32); background: rgba(86, 190, 163, 0.07); }
+.composer-bar .agent-chip.antigravity { color: #9fb8f0; border-color: rgba(96, 140, 232, 0.32); background: rgba(96, 140, 232, 0.07); }
+.composer-bar .agent-chip:hover:not(:disabled),
+.composer-bar .agent-chip.open { color: var(--text); border-color: var(--text-faint); }
+.composer-bar .agent-chip.claude:hover:not(:disabled),
+.composer-bar .agent-chip.claude.open { color: #f0bca4; border-color: rgba(217, 119, 87, 0.6); background: rgba(217, 119, 87, 0.14); }
+.composer-bar .agent-chip.codex:hover:not(:disabled),
+.composer-bar .agent-chip.codex.open { color: #b9ecdf; border-color: rgba(86, 190, 163, 0.6); background: rgba(86, 190, 163, 0.14); }
+.composer-bar .agent-chip.antigravity:hover:not(:disabled),
+.composer-bar .agent-chip.antigravity.open { color: #c6d6fa; border-color: rgba(96, 140, 232, 0.6); background: rgba(96, 140, 232, 0.14); }

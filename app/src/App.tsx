@@ -388,7 +388,7 @@ export function App() {
   useEffect(() => {
     if (!chatHydrated) return;
     // An id with no session behind it counts as none: the panel would show a
-    // thread that the list, the harness chip and persistence can't see.
+    // thread that the list, the model chip and persistence can't see.
     if (activeSessionId && useChatSessions.getState().sessions.some((s) => s.id === activeSessionId)) return;
     if (tFilePath) {
       // Prefer the most recently used chat for this file; otherwise create one.

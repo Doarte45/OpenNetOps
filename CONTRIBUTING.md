@@ -83,8 +83,9 @@ a baseline needs a maintainer's agreement, so explain why in the PR.
 - If users will notice the change, add a line under **Unreleased** in
   [CHANGELOG.md](CHANGELOG.md). The `changelog` check fails a PR that changes
   app or backend code without one; for a change users won't notice (a
-  refactor, tests, tooling), a maintainer adds the `no-changelog` label
-  instead.
+  refactor, tests, tooling), the author (you or your agent) adds the
+  `no-changelog` label instead; the Claude review still flags a missing entry
+  for a change users will notice, label or not.
 - PRs are squash-merged into `main` once CI passes. How `main` becomes a
   release is in [RELEASING.md](RELEASING.md).
 

@@ -11,6 +11,7 @@
 // in the OS temp folder.
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,6 +45,16 @@ async function fetchJson(url) {
   return res.json();
 }
 
+function portInUse(port) {
+  return new Promise((ok) => {
+    const sock = connect({ port, host: "127.0.0.1" });
+    sock.setTimeout(2000);
+    sock.on("connect", () => (sock.destroy(), ok(true)));
+    sock.on("error", () => ok(false));
+    sock.on("timeout", () => (sock.destroy(), ok(false)));
+  });
+}
+
 // Xvfb picks a free display and writes its number to fd 3.
 function startXvfb() {
   return new Promise((ok, fail) => {
@@ -51,8 +62,22 @@ function startXvfb() {
       stdio: ["ignore", "ignore", "ignore", "pipe"],
       detached: true,
     });
-    x.on("error", () => fail(new Error("Xvfb not found; install xvfb")));
-    x.stdio[3].on("data", (d) => ok({ pid: x.pid, display: `:${String(d).trim()}` }));
+    const timer = setTimeout(() => {
+      x.kill("SIGKILL");
+      fail(new Error("Xvfb didn't report a display within 10s"));
+    }, 10000);
+    x.on("error", () => {
+      clearTimeout(timer);
+      fail(new Error("Xvfb not found; install xvfb"));
+    });
+    x.on("exit", (code) => {
+      clearTimeout(timer);
+      fail(new Error(`Xvfb exited (code ${code}) before reporting a display`));
+    });
+    x.stdio[3].on("data", (d) => {
+      clearTimeout(timer);
+      ok({ pid: x.pid, display: `:${String(d).trim()}` });
+    });
     x.unref();
   });
 }
@@ -62,6 +87,10 @@ async function start() {
   if (!existsSync(join(APP, "out", "main", "main.js"))) die("app/out is missing; run `npm run build`");
   const electron = join(APP, "node_modules", "electron", "dist", "electron");
   if (!existsSync(electron)) die("electron binary missing; run `node node_modules/electron/install.js` in app/");
+  // A leftover instance (or anything else) on the port would answer our CDP calls.
+  if (await portInUse(PORT)) {
+    die(`port ${PORT} is already in use; stop whatever holds it (ss -ltnp | grep ${PORT})`);
+  }
 
   const xvfb = await startXvfb();
   const profile = mkdtempSync(join(tmpdir(), "opennetops-profile-"));

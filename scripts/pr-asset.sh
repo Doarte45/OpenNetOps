@@ -20,6 +20,8 @@ for f in "$@"; do
   [[ -f $f ]] || die "no such file: $f"
   [[ $(basename "$f") =~ ^[A-Za-z0-9._-]+$ ]] || die "rename to letters, digits, . _ - only: $f"
 done
+dups="$(for f in "$@"; do basename "$f"; done | sort | uniq -d)"
+[[ -z $dups ]] || die "two images share a name (one would overwrite the other): $dups"
 
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 INDEX="$(mktemp)"

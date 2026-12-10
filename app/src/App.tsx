@@ -17,7 +17,7 @@ import {
 import { NodePalette } from "./editor/NodePalette";
 import { Canvas } from "./editor/Canvas";
 import { CanvasToolbar } from "./editor/CanvasToolbar";
-import { useGns3, useGns3Sync } from "./gns3/gns3Store";
+import { gns3PowerCommands, useGns3, useGns3Sync } from "./gns3/gns3Store";
 import {
   adoptCanvasAsGns3State,
   closeGns3Project,
@@ -968,9 +968,9 @@ export function App() {
       id: "file.refreshGns3",
       group: "File",
       title: "Refresh from GNS3",
-      run: () =>
-        void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))),
+      run: () => void refreshFromGns3().catch((e) => notifyError(e instanceof Error ? e.message : String(e))),
     },
+    ...gns3PowerCommands(),
     { id: "file.save", group: "File", title: "Save", shortcut: `${MOD}+S`, disabled: !(tDirty || !tFilePath), run: () => void onSave() },
     { id: "file.saveAs", group: "File", title: "Save As…", shortcut: `${MOD}+Shift+S`, run: () => void onSaveAs() },
     { id: "edit.undo", group: "Edit", title: "Undo", shortcut: `${MOD}+Z`, run: () => useTopology.getState().undo() },

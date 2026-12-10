@@ -25,12 +25,21 @@ section followed by `docs/ALPHA.md`.
   unlocking or managing credentials), Appearance (theme and interface labels)
   and About (version, data and logs folders, license). The banner a Thread
   shows for a missing or outdated CLI links to its card in Settings.
+- Start or stop a whole GNS3 project at once: Start all and Stop all in the
+  GNS3 bar above the canvas and in the command palette. Nodes start two at a
+  time so the lab host isn't overloaded.
+- Right-click a selection to start, stop or reload just those GNS3 Nodes.
+  Stopping or reloading more than one asks first.
+- A GNS3 Node that fails to start, stop or reload is now named in the GNS3
+  bar, with the server's reason.
 
 ### Fixed
 
 - Title bar items no longer overlap at narrow widths: the search box
   narrows, then drops its shortcut hint, then becomes an icon, and the
   Vault chip shows only its lock icon in very narrow windows.
+- The canvas right-click menu now opens on a group selected by dragging a box
+  around it.
 
 ### Changed
 

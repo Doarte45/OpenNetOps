@@ -69,3 +69,19 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     ],
   },
 ];
+
+/** Ctrl/Cmd+key shortcuts that mirror context-menu actions. */
+export const CLIPBOARD_KEYS: Record<string, "copy" | "cut" | "paste" | "duplicate"> = {
+  c: "copy",
+  x: "cut",
+  v: "paste",
+  d: "duplicate",
+};
+
+/** Arrow keys and the direction each nudges the selection. */
+export const ARROW_STEPS: Record<string, [number, number]> = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+};

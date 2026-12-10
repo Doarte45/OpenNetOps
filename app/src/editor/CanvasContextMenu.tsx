@@ -11,7 +11,15 @@ export type ContextMenuAction =
   | "back"
   | "delete"
   | { kind: "quick_action"; actionId: string }
-  | { kind: "terminal" };
+  | { kind: "terminal" }
+  | { kind: "gns3"; action: "start" | "stop" | "reload"; nodeIds: string[] };
+
+/** GNS3 node ids in the selection that can be started (stopped or paused)
+ *  and that are running (can be stopped or reloaded). */
+export interface Gns3PowerChoice {
+  start: string[];
+  running: string[];
+}
 
 export type ContextMenuTarget = "item" | "pane";
 
@@ -38,6 +46,8 @@ interface Props {
   quickActionsLabel: string | null;
   /** The right-clicked Device, offered "Open terminal"; null otherwise. */
   device: string | null;
+  /** Selected GNS3 nodes to offer Start/Stop/Reload on; omitted when none. */
+  gns3Power?: Gns3PowerChoice;
   onAction(action: ContextMenuAction): void;
   onClose(): void;
 }
@@ -60,6 +70,7 @@ export function CanvasContextMenu({
   quickActions,
   quickActionsLabel,
   device,
+  gns3Power,
   onAction,
   onClose,
 }: Props) {
@@ -174,7 +185,9 @@ export function CanvasContextMenu({
   const terminalItems: Item[] =
     target === "item" && device ? [{ action: { kind: "terminal" }, label: `Open terminal on ${device}` }] : [];
 
-  const groups: Item[][] = [terminalItems, editGroup, stackGroup, deleteGroup, quickActionItems].filter(
+  const powerItems: Item[] = target === "item" && gns3Power ? gns3PowerItems(gns3Power) : [];
+
+  const groups: Item[][] = [terminalItems, powerItems, editGroup, stackGroup, deleteGroup, quickActionItems].filter(
     (g) => g.length > 0,
   );
 
@@ -254,4 +267,21 @@ export function CanvasContextMenu({
       ))}
     </div>
   );
+}
+
+const devices = (n: number) => `${n} device${n === 1 ? "" : "s"}`;
+
+/** Start/Stop/Reload entries, each counting only the nodes it applies to. */
+export function gns3PowerItems({ start, running }: Gns3PowerChoice): Item[] {
+  const items: Item[] = [];
+  if (start.length > 0) {
+    items.push({ action: { kind: "gns3", action: "start", nodeIds: start }, label: `Start ${devices(start.length)}` });
+  }
+  if (running.length > 0) {
+    items.push(
+      { action: { kind: "gns3", action: "stop", nodeIds: running }, label: `Stop ${devices(running.length)}` },
+      { action: { kind: "gns3", action: "reload", nodeIds: running }, label: `Reload ${devices(running.length)}` },
+    );
+  }
+  return items;
 }

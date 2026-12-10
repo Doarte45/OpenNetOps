@@ -5,6 +5,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { registerAppInfoIpc } from "./appInfoIpc";
 import { createCatalogGetter } from "./catalogService";
 import { registerHistoryStores } from "./historyStores";
 import { appendLog, initLogFile } from "./logFile";
@@ -459,16 +460,7 @@ ipcMain.handle(
   },
 );
 
-// ---------------- app info / diagnostics ----------------
-
-ipcMain.handle("app:info", async (): Promise<{ version: string; logsDir: string }> => {
-  return { version: app.getVersion(), logsDir: LOGS_DIR };
-});
-
-ipcMain.handle("app:openLogs", async (): Promise<void> => {
-  const error = await shell.openPath(LOGS_DIR);
-  if (error) console.error(`[main] failed to open logs folder: ${error}`);
-});
+registerAppInfoIpc(ipcMain, LOGS_DIR);
 
 // ---------------- chats and operations: persisted history ----------------
 

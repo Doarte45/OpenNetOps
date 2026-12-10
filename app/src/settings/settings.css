@@ -155,3 +155,39 @@
   cursor: pointer;
   text-decoration: underline;
 }
+
+.settings-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.settings-form label:first-child { grid-column: 1 / -1; }
+.modal .settings-form label { margin: 4px 0; }
+.modal .settings-form input { margin-top: 4px; }
+.modal label.settings-check,
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0;
+  font-size: 12px;
+  opacity: 1;
+  cursor: pointer;
+}
+.modal .settings-check input { width: auto; margin: 0; }
+
+.settings-segmented {
+  display: flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.settings-segmented button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.settings-segmented button.active { background: var(--accent-weak); color: var(--text); }

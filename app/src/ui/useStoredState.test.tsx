@@ -40,4 +40,19 @@ describe("useStoredState", () => {
     expect(localStorage.getItem("opennetops.open")).toBe("false");
     r.unmount();
   });
+
+  it("keeps components using the same key in step", () => {
+    const r = render(
+      <>
+        <Probe />
+        <Probe />
+      </>,
+    );
+    click(r.container.querySelectorAll("button")[0]!);
+    expect([...r.container.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "false 260 threads",
+      "false 260 threads",
+    ]);
+    r.unmount();
+  });
 });

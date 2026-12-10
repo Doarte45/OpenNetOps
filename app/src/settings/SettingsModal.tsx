@@ -3,15 +3,22 @@
 // actions (unlocking the Vault, connecting to GNS3) live elsewhere.
 
 import { useEffect } from "react";
-import type { ChatSession } from "../agent/chatSessionStore";
 import { useHarnessErrors } from "../agent/harnessErrorStore";
-import { useSettingsDialog, type SettingsSection } from "../lib/settingsDialog";
+import { useSettingsDialog, type SettingsActions, type SettingsSection } from "../lib/settingsDialog";
 import { ModalHeader, ModalOverlay } from "../ui/Modal";
 import { AgentsSection } from "./AgentsSection";
+import { AboutSection, AppearanceSection, VaultSection } from "./AppSections";
+import { Gns3Section } from "./Gns3Section";
 
-const SECTIONS: { id: SettingsSection; label: string }[] = [{ id: "agents", label: "Agents" }];
+const SECTIONS: { id: SettingsSection; label: string }[] = [
+  { id: "agents", label: "Agents" },
+  { id: "gns3", label: "GNS3" },
+  { id: "vault", label: "Vault" },
+  { id: "appearance", label: "Appearance" },
+  { id: "about", label: "About" },
+];
 
-export function SettingsModal({ onOpenThread }: { onOpenThread(session: ChatSession): void }) {
+export function SettingsModal({ actions }: { actions: SettingsActions }) {
   const section = useSettingsDialog((s) => s.section);
   const focus = useSettingsDialog((s) => s.harness);
   const { closeSettings, openSettings } = useSettingsDialog.getState();
@@ -21,10 +28,13 @@ export function SettingsModal({ onOpenThread }: { onOpenThread(session: ChatSess
   const errors = useHarnessErrors((s) => s.last);
   useEffect(() => useHarnessErrors.getState().markAllSeen(), [errors]);
 
-  const openThread = (session: ChatSession) => {
-    closeSettings();
-    onOpenThread(session);
-  };
+  /** Close Settings, then do something outside it. */
+  const leave =
+    <A extends unknown[]>(run: (...args: A) => void) =>
+    (...args: A) => {
+      closeSettings();
+      run(...args);
+    };
 
   return (
     <ModalOverlay onClose={closeSettings}>
@@ -44,7 +54,11 @@ export function SettingsModal({ onOpenThread }: { onOpenThread(session: ChatSess
             ))}
           </nav>
           <div className="settings-content">
-            {section === "agents" && <AgentsSection focus={focus} onOpenThread={openThread} />}
+            {section === "agents" && <AgentsSection focus={focus} onOpenThread={leave(actions.openThread)} />}
+            {section === "gns3" && <Gns3Section onOpenGns3={leave(actions.openGns3)} />}
+            {section === "vault" && <VaultSection onOpenVault={leave(actions.openVault)} />}
+            {section === "appearance" && <AppearanceSection />}
+            {section === "about" && <AboutSection />}
           </div>
         </div>
       </div>

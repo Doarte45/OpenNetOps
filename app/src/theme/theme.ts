@@ -41,11 +41,16 @@ export function initTheme(): void {
   });
 }
 
-/** Switch to the next theme choice; the main process saves and applies it. */
-export function cycleThemePreference(): void {
-  preference = nextPreference(preference);
+/** Choose a theme; the main process saves and applies it. */
+export function setThemePreference(pref: ThemePreference): void {
+  preference = pref;
   notify();
   void window.api?.theme.setPreference(preference);
+}
+
+/** Switch to the next theme choice. */
+export function cycleThemePreference(): void {
+  setThemePreference(nextPreference(preference));
 }
 
 function subscribe(listener: () => void): () => void {

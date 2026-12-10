@@ -220,6 +220,15 @@ describe("installing", () => {
     expect(c.status()).toEqual({ state: "failed", version: "0.3.0", message: "the installer didn't start." });
   });
 
+  it("doesn't give up on a slow shutdown once the app has started quitting", async () => {
+    const c = await ready();
+    c.install(() => true);
+    vi.advanceTimersByTime(0);
+    c.quitting(); // before-quit
+    vi.advanceTimersByTime(60_000);
+    expect(c.status().state).toBe("installing");
+  });
+
   it("ignores errors outside an install (they come back as rejections)", async () => {
     const c = await ready();
     fake.emit("error", new Error("late"));

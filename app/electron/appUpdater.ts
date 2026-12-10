@@ -35,7 +35,7 @@ const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 /** Lets the renderer paint "installing" (the .deb password hint) before a
  *  synchronous install freezes main. */
 const INSTALL_DELAY_MS = 300;
-/** How long after starting the install the app should have quit. */
+/** How long after starting the install the app should have begun to quit. */
 const INSTALL_TIMEOUT_MS = 15_000;
 
 /** How this copy of the app was installed, or null if it can't be updated. */
@@ -73,6 +73,9 @@ export interface UpdateController {
   install(confirmQuit: () => boolean): boolean;
   /** The release page of the version on offer, if any. */
   releaseUrl(): string | null;
+  /** The app has started quitting (before-quit): an install under way is
+   *  going ahead, however long the shutdown takes. */
+  quitting(): void;
 }
 
 export function createUpdateController(
@@ -82,6 +85,7 @@ export function createUpdateController(
 ): UpdateController {
   let status: AppUpdateStatus = { state: "none" };
   let token: CancelToken | null = null;
+  let installWatchdog: ReturnType<typeof setTimeout> | null = null;
   const set = (next: AppUpdateStatus) => {
     status = next;
     publish(next);
@@ -157,11 +161,16 @@ export function createUpdateController(
           fail(failureMessage(e));
           return;
         }
-        // Still running long after: the install didn't start (and said
+        // Never started quitting: the install didn't start (and said
         // nothing), so don't leave the notice on "Installing…" forever.
-        setTimeout(() => fail("the installer didn't start."), opts.installTimeoutMs ?? INSTALL_TIMEOUT_MS).unref?.();
+        // quitting() cancels this, so a slow shutdown doesn't count.
+        installWatchdog = setTimeout(() => fail("the installer didn't start."), opts.installTimeoutMs ?? INSTALL_TIMEOUT_MS);
       }, opts.installDelayMs ?? INSTALL_DELAY_MS);
       return true;
+    },
+    quitting() {
+      if (installWatchdog) clearTimeout(installWatchdog);
+      installWatchdog = null;
     },
     releaseUrl() {
       const v = version();
@@ -238,6 +247,7 @@ export function registerAppUpdater(opts: {
       newToken: () => new CancellationToken(),
     });
     controller = c;
+    app.on("before-quit", () => c.quitting());
     const background = async () => {
       if (!(await store.read()).auto) return;
       const result = await c.check();

@@ -74,8 +74,10 @@ once, with the first two releases after it merged, then delete this section:
    **Update** shows the download; the app restarts into alpha.3 by itself
    (the `.deb` asks for your password first). Help shows the new version.
 4. The portable folder holds only `OpenNetOps-<alpha.3>-portable.exe`.
-5. Also try once: Update while a State check runs (the restart waits), with a
-   Terminal session open (it asks), and Cancel mid-download.
+5. Also try once: Update while a State check runs (when the download
+   finishes, **Restart to update** stays disabled with the reason; once the
+   check ends, click it, as the app won't restart on its own), with a Terminal
+   session open (it asks), and Cancel mid-download.
 
 If the release build fails, fix it with a normal PR, then cut the next
 version. Don't move or reuse a tag that's been pushed.

@@ -34,7 +34,9 @@ section followed by `docs/ALPHA.md`.
   bar, with the server's reason.
 - App updates. The app checks GitHub for a newer release at startup and
   every 6 hours and offers it; **Update** downloads it and restarts into the
-  new version once no Operation or agent turn is running. Works for the
+  new version. If an Operation or agent turn is running when the download
+  finishes, **Restart to update** stays disabled until it's done, and then
+  you click it. Works for the
   Windows installer, the portable `.exe`, the AppImage and the `.deb` (which
   asks for your password). Alpha and beta builds are offered pre-releases;
   stable builds only stable releases. Turn the automatic check off, or check

@@ -4,6 +4,7 @@ import type { TSchema } from "typebox";
 import { loose } from "./looseMessage";
 import { AntigravityAgent, usageFrom } from "./antigravityAgent";
 import { emptyUsage } from "./cliAgentShared";
+import { useHarnessErrors } from "./harnessErrorStore";
 import { rejectedResult, type TopologyView } from "./tools";
 
 type Content = Array<{ type: string; text?: string; mimeType?: string; data?: string }>;
@@ -125,7 +126,10 @@ describe("AntigravityAgent", () => {
     (globalThis as { window?: unknown }).window = { api: { antigravity: f.api } };
   }
 
-  beforeEach(() => install(fakeAgyApi()));
+  beforeEach(() => {
+    install(fakeAgyApi());
+    useHarnessErrors.setState({ last: {} });
+  });
   afterEach(() => {
     delete (globalThis as { window?: unknown }).window;
   });
@@ -224,6 +228,7 @@ describe("AntigravityAgent", () => {
     fake.error("Antigravity doesn't offer the model \"x\" to this account.");
     await expect(done).rejects.toThrow('Antigravity: Antigravity doesn\'t offer the model "x"');
     expect(agent.state.isStreaming).toBe(false);
+    expect(useHarnessErrors.getState().last.antigravity?.message).toMatch(/^Antigravity: Antigravity doesn't offer/);
   });
 
   it("ends the run on a rejected approval and refuses later tool calls", async () => {
@@ -298,6 +303,7 @@ describe("AntigravityAgent", () => {
     const count = agent.state.messages.length;
     fake.say("late");
     expect(agent.state.messages.length).toBe(count);
+    expect(useHarnessErrors.getState().last).toEqual({});
     fake.end("cancelled");
 
     const next = agent.prompt(user("again"));

@@ -55,8 +55,8 @@ import { useCredentialRefs } from "./editor/credentialRefsStore";
 import { useRuntimeStatus } from "./agent/runtimeStatusStore";
 import { findQuickAction, repairQuickActionCalls, runQuickAction } from "./agent/quickActions";
 import { conversationOf, messageText, withSystemOf } from "./agent/transcript";
-import { IconDocument, IconPlus, IconSearch } from "./ui/icons";
-import { ToolbarActions } from "./ToolbarActions";
+import { IconDocument, IconPlus } from "./ui/icons";
+import { CommandSearch, ToolbarActions } from "./ToolbarActions";
 import { openPiSettings, openSettings } from "./lib/settingsDialog";
 import { SettingsHost } from "./settings/SettingsHost";
 import { cycleThemePreference } from "./theme/theme";
@@ -1045,15 +1045,7 @@ export function App() {
             {tDirty && <span className="doc-title-dirty" title="Unsaved changes" />}
           </div>
         </div>
-        <button
-          className="command-search"
-          title={`Search commands (${MOD}+K)`}
-          onClick={() => { setHelpOpen(false); setPaletteOpen(true); }}
-        >
-          <IconSearch size={13} />
-          <span className="command-search-label">Search commands</span>
-          <span className="kbd">{MOD}+K</span>
-        </button>
+        <CommandSearch onOpen={() => { setHelpOpen(false); setPaletteOpen(true); }} />
         <ToolbarActions
           vaultUnlocked={credsUnlocked}
           credentialCount={credentialRefs.length}

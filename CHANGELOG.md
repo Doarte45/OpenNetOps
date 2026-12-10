@@ -21,6 +21,16 @@ section followed by `docs/ALPHA.md`.
   Models dialog. When no harness can run, Settings opens by itself once, and
   the gear keeps a dot until one can.
 
+### Fixed
+
+- Title bar items no longer overlap at narrow widths: the search box
+  narrows, then drops its shortcut hint, then becomes an icon, and the
+  Vault chip shows only its lock icon in very narrow windows.
+
+### Changed
+
+- The window has a minimum size of 800×560.
+
 ## [0.2.0-alpha.1] - 2026-12-09
 
 First public alpha.

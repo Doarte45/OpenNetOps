@@ -755,9 +755,8 @@ export function App() {
       notifyError(`Failed to parse topology JSON: ${e}`);
     }
   }
-  function onOpenGns3() {
-    setGns3ModalOpen(true);
-  }
+  const onOpenGns3 = () => setGns3ModalOpen(true);
+  const onVaultClick = () => void (credsUnlocked ? openCredentialManager() : requestUnlock());
   /** Import a project from the connected GNS3 server onto the canvas. Like
    *  the example topology it starts unsaved; Save writes an .onops that
    *  stays linked to the GNS3 project. */
@@ -1049,7 +1048,7 @@ export function App() {
         <ToolbarActions
           vaultUnlocked={credsUnlocked}
           credentialCount={credentialRefs.length}
-          onVaultClick={() => void (credsUnlocked ? openCredentialManager() : requestUnlock())}
+          onVaultClick={onVaultClick}
           panelOpen={panelOpen}
           onTogglePanel={togglePanel}
           agentPanelOpen={agentPanelOpen}
@@ -1081,7 +1080,7 @@ export function App() {
           />
         </LazyModal>
       )}
-      <SettingsHost onOpenThread={(s) => void onOpenThread(s)} />
+      <SettingsHost actions={{ openThread: (s) => void onOpenThread(s), openGns3: onOpenGns3, openVault: onVaultClick }} />
       {sidecar && pendingUnlock && (
         <LazyModal name="Vault unlock">
           <UnlockModal

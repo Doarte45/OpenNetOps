@@ -53,6 +53,7 @@ const api: Api = {
   openTopologyPath: (path) => invoke("topology:openPath", path),
   appInfo: () => invoke("app:info"),
   openLogsFolder: () => invoke("app:openLogs"),
+  openDataFolder: () => invoke("app:openData"),
   theme: {
     getPreference: () => invoke("theme:getPreference"),
     setPreference: (theme) => invoke("theme:setPreference", theme),

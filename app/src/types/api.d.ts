@@ -322,8 +322,10 @@ export interface Api {
    *  belongs to another topology). Does not broadcast topology:opened, so no
    *  fresh chat is started. */
   openTopologyPath(path: string): Promise<OpenedFile>;
-  appInfo(): Promise<{ version: string; logsDir: string }>;
+  /** `dataDir` holds settings, threads and the Operation history. */
+  appInfo(): Promise<{ version: string; logsDir: string; dataDir: string }>;
   openLogsFolder(): Promise<void>;
+  openDataFolder(): Promise<void>;
   theme: {
     /** The saved theme choice; the main process applies it to the whole app. */
     getPreference(): Promise<ThemePreference>;

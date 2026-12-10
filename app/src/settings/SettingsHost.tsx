@@ -3,9 +3,8 @@
 // code loads only when it opens.
 
 import { lazy, Suspense, useEffect } from "react";
-import type { ChatSession } from "../agent/chatSessionStore";
 import { useCliStatus } from "../agent/cliStatusStore";
-import { openSettings, useSettingsDialog } from "../lib/settingsDialog";
+import { openSettings, useSettingsDialog, type SettingsActions } from "../lib/settingsDialog";
 import { CLI_HARNESSES } from "../types/harness";
 import { ErrorBoundary } from "../ui/ErrorBoundary";
 import { noneReady, useReadiness } from "./readiness";
@@ -32,7 +31,7 @@ function markFirstRunShown(): void {
   }
 }
 
-export function SettingsHost({ onOpenThread }: { onOpenThread(session: ChatSession): void }) {
+export function SettingsHost({ actions }: { actions: SettingsActions }) {
   const open = useSettingsDialog((s) => s.open);
   const readiness = useReadiness();
   const blocked = noneReady(readiness);
@@ -63,7 +62,7 @@ export function SettingsHost({ onOpenThread }: { onOpenThread(session: ChatSessi
   return (
     <ErrorBoundary name="Settings">
       <Suspense fallback={null}>
-        <SettingsModal onOpenThread={onOpenThread} />
+        <SettingsModal actions={actions} />
       </Suspense>
     </ErrorBoundary>
   );

@@ -20,6 +20,11 @@ section followed by `docs/ALPHA.md`.
   hit in this session. The OpenRouter API key and models moved here from the
   Models dialog. When no harness can run, Settings opens by itself once, and
   the gear keeps a dot until one can.
+- Settings sections for GNS3 (the saved server, user and remembered
+  password: connect to save, or forget them), the Vault (its file, and
+  unlocking or managing credentials), Appearance (theme and interface labels)
+  and About (version, data and logs folders, license). The banner a Thread
+  shows for a missing or outdated CLI links to its card in Settings.
 
 ### Fixed
 

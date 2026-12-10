@@ -5,6 +5,13 @@
 # Pull requests from forks run third-party code, so the token is read-only and
 # isn't persisted into .git/config. Actions are pinned to commit SHAs (tag in
 # the trailing comment), matching release.yml.
+#
+# The changes job sorts the changed files (scripts/ci-changes.sh). When none
+# touch the app or backend (docs, the project site), check runs only
+# `check.sh --repo` (forbidden files, secret scan) and windows is skipped.
+# check and windows are required checks: a skipped job counts as passed, and
+# a workflow skipped with `paths-ignore` would leave them pending forever, so
+# the gating lives in the jobs. If changes fails, both run in full.
 name: ci
 
 on:
@@ -20,18 +27,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  changes:
     runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.scope.outputs.app }}
+    steps:
+      # Two commits: a pull request's merge commit and its base, or a push to
+      # main and its parent (main takes squash merges, one commit each).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      # A push of several commits at once can't be diffed from two, so it
+      # gets the full checks: an empty list counts as app.
+      - id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ $EVENT == pull_request || $BEFORE == "$(git rev-parse HEAD^1)" ]]; then
+            git diff --name-only HEAD^1 HEAD > changed.txt
+          else
+            : > changed.txt
+          fi
+          cat changed.txt
+          bash scripts/ci-changes.sh < changed.txt | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: changes
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      APP: ${{ needs.changes.outputs.app != 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # check.sh skips the secret scan when gitleaks is missing; CI must not.
+      - uses: ./.github/actions/install-gitleaks
+
+      - name: scripts/check.sh --repo
+        if: env.APP != 'true'
+        run: bash scripts/check.sh --repo
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: env.APP == 'true'
         with:
           python-version: "3.13"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.APP == 'true'
         with:
           node-version: "22"
           cache: npm
@@ -40,21 +87,23 @@ jobs:
             tools/quality/package-lock.json
 
       - name: Install uv
+        if: env.APP == 'true'
         run: python -m pip install uv==0.13.8
 
-      # check.sh skips the secret scan when gitleaks is missing; CI must not.
-      - uses: ./.github/actions/install-gitleaks
-
       - name: App install
+        if: env.APP == 'true'
         working-directory: app
         run: npm ci
 
       - name: scripts/check.sh
+        if: env.APP == 'true'
         run: bash scripts/check.sh
 
   # The tests only, as release.yml's Windows job runs them, so a Windows-only
   # break shows up on the pull request instead of at release time.
   windows:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

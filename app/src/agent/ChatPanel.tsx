@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import { isCliAgent, type ChatAgent } from "./agent";
 import { AgentChip, AgentPopover } from "./AgentPicker";
-import { pickerReopenTab } from "./harnessModels";
+import { useAgentPickerState } from "./harnessModels";
 import { CliBanner, cliName, harnessUsage, useCliBlocked } from "./HarnessControls";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import { conversationOf, withSystemOf } from "./transcript";
@@ -141,7 +141,7 @@ export const ChatPanel = memo(function ChatPanel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [submenu, setSubmenu] = useState<null | "reasoning">(null);
   // Whether the agent chip's popover (harness, model, reasoning) is open.
-  const [picker, setPicker] = useState(() => pickerReopenTab() !== null);
+  const [picker, setPicker, reopenTab] = useAgentPickerState();
   const barRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // A draft handed over from elsewhere (e.g. the State panel's "Ask the
@@ -300,7 +300,7 @@ export const ChatPanel = memo(function ChatPanel({
     }
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
-  }, [picker]);
+  }, [picker, setPicker]);
 
   useEffect(() => {
     if (!lightbox) return;
@@ -901,7 +901,7 @@ export const ChatPanel = memo(function ChatPanel({
             e.target.value = "";
           }}
         />
-        {picker && <AgentPopover {...pickerProps} anchor={barRef} onClose={closePicker} />}
+        {picker && <AgentPopover {...pickerProps} anchor={barRef} initialTab={reopenTab} onClose={closePicker} />}
       </div>
         </div>
       </div>

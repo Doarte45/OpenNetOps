@@ -12,7 +12,7 @@ import { useCliStatus } from "./cliStatusStore";
 import { cliName } from "./HarnessControls";
 import { HARNESSES } from "./harnessRegistry";
 import { HarnessMark } from "./HarnessMark";
-import { loadHarnessCatalog, pickerReopenTab, pickHarnessModel, toggleHarnessFavorite, useHarnessModels } from "./harnessModels";
+import { loadHarnessCatalog, pickHarnessModel, toggleHarnessFavorite, useHarnessModels } from "./harnessModels";
 import { entryKey, harnessLists, ModelPicker, type PickerEntry, type PickerLists } from "./ModelPicker";
 import { shortModelName, type ReasoningSupport, type ThinkingLevel } from "./models";
 
@@ -71,11 +71,16 @@ function useAnchoredStyle(anchor: RefObject<HTMLElement | null>): CSSProperties 
 }
 
 export function AgentPopover(
-  props: AgentPickerProps & { onClose(): void; anchor: RefObject<HTMLElement | null> },
+  props: AgentPickerProps & {
+    onClose(): void;
+    anchor: RefObject<HTMLElement | null>;
+    /** Tab to open on instead of the default (after a harness switch). */
+    initialTab: AgentHarness | null;
+  },
 ) {
   const { harness, locked } = props;
   const style = useAnchoredStyle(props.anchor);
-  const [chosenTab, setChosenTab] = useState<Tab | null>(() => pickerReopenTab(true));
+  const [chosenTab, setChosenTab] = useState<Tab | null>(props.initialTab);
   const searchRef = useRef<HTMLInputElement>(null);
   const reasoningRef = useRef<HTMLDivElement>(null);
   const cli = useCliStatus((s) => s.status);

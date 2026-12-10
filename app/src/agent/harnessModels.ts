@@ -2,7 +2,7 @@
 // the composer's model popover can browse and star another harness's models
 // (and switch the thread to it) without first switching the store.
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { create } from "zustand";
 import type { CatalogModel } from "../types/api";
 import { AGENT_HARNESSES, type AgentHarness } from "../types/harness";
@@ -50,31 +50,96 @@ export async function loadHarnessCatalog(h: AgentHarness, force = false): Promis
   }
 }
 
-/** Star or unstar a model in `h`'s favorites. */
-export function toggleHarnessFavorite(h: AgentHarness, model: ModelOption): void {
-  if (h === useModels.getState().harness) return useModels.getState().toggleFavorite(model);
-  const current = useOthers.getState().byHarness[h]?.favorites ?? [];
-  const next = current.some((m) => m.id === model.id)
-    ? current.filter((m) => m.id !== model.id)
-    : [...current, model];
-  patch(h, { favorites: next });
-  void window.api.settings
-    .setFavoriteModels(next, h)
-    .catch((e) => console.warn("[models] setFavoriteModels failed:", e));
+/** Favorites of harnesses other than the store's: whether the cache holds
+ *  the saved list yet, a count of toggles (a load started before a toggle is
+ *  stale), and a queue so toggles reach settings one at a time. */
+const favLoaded = new Set<AgentHarness>();
+const favToggles: Partial<Record<AgentHarness, number>> = {};
+const favQueue: Partial<Record<AgentHarness, Promise<void>>> = {};
+
+/** `h`'s favorites as cached for the popover (other harnesses than the store's). */
+export function cachedFavorites(h: AgentHarness): ModelOption[] {
+  return useOthers.getState().byHarness[h]?.favorites ?? [];
+}
+
+/** Read `h`'s saved favorites into the cache, unless a toggle lands first. */
+export async function loadHarnessFavorites(h: AgentHarness): Promise<void> {
+  const toggles = favToggles[h] ?? 0;
+  try {
+    const saved = (await window.api.settings.get(h)).favoriteModels ?? [];
+    if ((favToggles[h] ?? 0) !== toggles) return;
+    favLoaded.add(h);
+    patch(h, { favorites: saved });
+  } catch (e) {
+    console.warn(`[models] ${h} settings failed:`, e);
+  }
+}
+
+const toggled = (list: ModelOption[], model: ModelOption) =>
+  list.some((m) => m.id === model.id) ? list.filter((m) => m.id !== model.id) : [...list, model];
+
+/** Star or unstar a model in `h`'s favorites. For a harness other than the
+ *  store's, the change is applied to the saved list read just before writing
+ *  (never to a cache that may not have loaded), one toggle at a time. */
+export function toggleHarnessFavorite(h: AgentHarness, model: ModelOption): Promise<void> {
+  if (h === useModels.getState().harness) {
+    useModels.getState().toggleFavorite(model);
+    return Promise.resolve();
+  }
+  favToggles[h] = (favToggles[h] ?? 0) + 1;
+  // Show the star at once when the cache holds the real list.
+  if (favLoaded.has(h)) patch(h, { favorites: toggled(useOthers.getState().byHarness[h]?.favorites ?? [], model) });
+  const run = async () => {
+    try {
+      const saved = (await window.api.settings.get(h)).favoriteModels ?? [];
+      const next = toggled(saved, model);
+      await window.api.settings.setFavoriteModels(next, h);
+      favLoaded.add(h);
+      patch(h, { favorites: next });
+    } catch (e) {
+      console.warn("[models] setFavoriteModels failed:", e);
+      void loadHarnessFavorites(h);
+    }
+  };
+  const queued = (favQueue[h] ?? Promise.resolve()).then(run);
+  favQueue[h] = queued;
+  return queued;
 }
 
 /** Switching harness gives the thread a new agent, which remounts the chat
  *  panel and closes its popover. A cross-harness pick leaves this note so the
- *  new panel reopens the popover on the same tab (stale after a moment, in
- *  case the switch never happened). */
-let reopen: { tab: AgentHarness; at: number } | null = null;
+ *  new panel for that thread reopens the popover on the same tab. It is
+ *  cleared by the next panel to mount, and ignored once stale (the switch
+ *  never happened). */
+let reopen: { sessionId: string; tab: AgentHarness; at: number } | null = null;
 
-/** The tab to reopen the popover on after a harness switch, if any; `take`
- *  consumes it. */
-export function pickerReopenTab(take = false): AgentHarness | null {
-  const tab = reopen && Date.now() - reopen.at < 2000 ? reopen.tab : null;
-  if (take) reopen = null;
-  return tab;
+/** The tab a panel mounting for `sessionId` should reopen the popover on. */
+export function reopenTabFor(sessionId: string | null, now = Date.now()): AgentHarness | null {
+  return reopen && reopen.sessionId === sessionId && now - reopen.at < 2000 ? reopen.tab : null;
+}
+
+type SetOpen = (open: boolean | ((open: boolean) => boolean)) => void;
+
+/** The chat panel's popover state: whether it is open, and the tab to open
+ *  it on (set only when reopening after a harness switch). */
+export function useAgentPickerState(): [boolean, SetOpen, AgentHarness | null] {
+  // Peek in the initializer (StrictMode may run it twice); clear in an effect.
+  const [state, setState] = useState(() => {
+    const tab = reopenTabFor(useChatSessions.getState().activeSessionId);
+    return { open: tab !== null, tab };
+  });
+  useEffect(() => {
+    reopen = null;
+  }, []);
+  const setOpen = useCallback<SetOpen>(
+    (v) =>
+      setState((s) => {
+        const open = typeof v === "function" ? v(s.open) : v;
+        return { open, tab: open ? s.tab : null };
+      }),
+    [],
+  );
+  return [state.open, setOpen, state.tab];
 }
 
 /** Pick `model` for the active thread. A model from another harness is saved
@@ -91,7 +156,7 @@ export async function pickHarnessModel(h: AgentHarness, model: ModelOption): Pro
     console.warn("[models] setSelectedModel failed:", e);
     return;
   }
-  reopen = { tab: h, at: Date.now() };
+  reopen = { sessionId, tab: h, at: Date.now() };
   useChatSessions.getState().setHarness(sessionId, h);
 }
 
@@ -113,10 +178,7 @@ export function useHarnessModels(open: boolean, browsing: AgentHarness | null): 
     void loadHarnessCatalog(storeHarness);
     for (const h of AGENT_HARNESSES) {
       if (h === storeHarness) continue;
-      window.api.settings
-        .get(h)
-        .then((s) => patch(h, { favorites: s.favoriteModels ?? [] }))
-        .catch((e) => console.warn(`[models] ${h} settings failed:`, e));
+      void loadHarnessFavorites(h);
     }
   }, [open, storeHarness]);
 

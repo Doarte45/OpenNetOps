@@ -33,6 +33,8 @@ interface ChatSessionState {
    *  Ignored once the thread has messages: its transcript (and, for Claude,
    *  its Claude Code session) belongs to that harness. */
   setHarness(id: string, harness: AgentHarness): void;
+  /** Set the harness new threads start on, without changing any thread. */
+  setDefaultHarness(harness: AgentHarness): void;
   /** Create a fresh empty session, set it active, and persist it if its
    *  topology path is non-null. Returns the new session id. */
   newSessionForPath(topologyPath: string | null): string;
@@ -167,10 +169,12 @@ export const useChatSessions = create<ChatSessionState>((set, get) => {
     setHarness(id, harness) {
       const session = get().sessions.find((s) => s.id === id);
       if (!session || session.messages.length > 0) return;
-      set((s) => ({
-        defaultHarness: harness,
-        sessions: s.sessions.map((sess) => (sess.id === id ? { ...sess, harness } : sess)),
-      }));
+      set((s) => ({ sessions: s.sessions.map((sess) => (sess.id === id ? { ...sess, harness } : sess)) }));
+      get().setDefaultHarness(harness);
+    },
+
+    setDefaultHarness(harness) {
+      set({ defaultHarness: harness });
       void window.api.harness
         .setDefault(harness)
         .catch((e) => console.warn("[chats] setDefault harness failed:", e));

@@ -1,4 +1,4 @@
-import type { AgentHarness } from "./harness";
+import type { AgentHarness, CliHarness } from "./harness";
 import type { ThemePreference } from "./theme";
 
 export type { AgentHarness };
@@ -181,6 +181,8 @@ export type CliStatus =
       state: "ok";
       path: string;
       version: string;
+      /** The version OpenNetOps was tested with. */
+      tested: string;
       source: CliSource;
       /** Not the version the harness was tested with (older, or for
        *  Antigravity any other version). */
@@ -188,6 +190,12 @@ export type CliStatus =
     }
   | { state: "missing"; searched: string[] }
   | { state: "invalid"; path: string; source: CliSource; error: string };
+
+/** Whether a CLI harness's login works; `detail` is shown as is. */
+export interface HarnessAuth {
+  state: "signedIn" | "signedOut" | "error";
+  detail: string;
+}
 
 /** Anthropic content blocks for one user message (text + base64 images). */
 export type ClaudeUserContent = Array<
@@ -288,6 +296,9 @@ export interface Api {
   harness: {
     getDefault(): Promise<AgentHarness>;
     setDefault(harness: AgentHarness): Promise<void>;
+    /** Check a CLI harness's login (Settings' "Test connection"). For
+     *  Antigravity this signs in, which may open Google sign-in. */
+    auth(harness: CliHarness): Promise<HarnessAuth>;
   };
   /** Claude Code. No compact (Claude compacts on a "/compact" message) and no
    *  reset (the thread id is the Claude Code session id). */

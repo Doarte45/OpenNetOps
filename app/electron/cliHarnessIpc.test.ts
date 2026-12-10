@@ -12,7 +12,7 @@ vi.mock("electron", () => ({
 
 const { cliHarnessIpc } = await import("./cliHarnessIpc");
 
-const ok: CliStatus = { state: "ok", path: "/bin/tool", version: "1.0.0", source: "path", outdated: false };
+const ok: CliStatus = { state: "ok", path: "/bin/tool", version: "1.0.0", tested: "1.0.0", source: "path", outdated: false };
 
 class FakeSession {
   closed = false;

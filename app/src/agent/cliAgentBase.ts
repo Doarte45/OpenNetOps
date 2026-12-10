@@ -5,7 +5,9 @@
 import type { TSchema } from "typebox";
 import type { AgentEvent, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+import type { CliHarness } from "../types/harness";
 import { SequentialGate } from "./cliAgentShared";
+import { useHarnessErrors } from "./harnessErrorStore";
 import type { ModelOption, ThinkingLevel } from "./models";
 import type { TopologyView } from "./topologyView";
 
@@ -23,6 +25,8 @@ export interface CliAgentOptions {
 
 export abstract class CliAgentBase {
   abstract readonly state: { messages: AgentMessage[]; streamingMessage?: AgentMessage };
+  abstract readonly harness: CliHarness;
+  protected abstract readonly opts: CliAgentOptions;
 
   protected listeners = new Set<(e: AgentEvent) => void>();
   /** Messages sent while running; delivered when the run ends (continue()). */
@@ -100,7 +104,13 @@ export abstract class CliAgentBase {
     this.settle()?.resolve();
   }
 
+  /** End the run with an error, and keep it as the harness's last error
+   *  (Settings shows it on the harness's card). */
   protected failRun(e: unknown): void {
-    this.settle()?.reject(e instanceof Error ? e : new Error(String(e)));
+    const run = this.settle();
+    if (!run) return;
+    const error = e instanceof Error ? e : new Error(String(e));
+    useHarnessErrors.getState().record(this.harness, this.opts.key, error.message);
+    run.reject(error);
   }
 }

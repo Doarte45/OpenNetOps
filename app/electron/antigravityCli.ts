@@ -48,4 +48,5 @@ export const agyCli = cliLocator({
   // A newer agy is flagged too: OpenNetOps' isolation depends on how agy
   // treats workspace hooks, which was verified on TESTED_AGY_VERSION only.
   outdated: (version) => version !== TESTED_AGY_VERSION,
+  testedVersion: TESTED_AGY_VERSION,
 });

@@ -39,6 +39,7 @@ const api: Api = {
   harness: {
     getDefault: () => invoke("harness:getDefault"),
     setDefault: (h) => invoke("harness:setDefault", h),
+    auth: (h) => invoke("harness:auth", h),
   },
   claude: cliHarnessApi("claude"),
   codex: cliHarnessApi("codex"),

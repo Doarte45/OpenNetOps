@@ -11,7 +11,7 @@ function cli(status: CliStatus): CliLocator {
     pathToStore: (p) => p,
   };
 }
-const ok = cli({ state: "ok", path: "/bin/tool", version: "1.0.0", source: "path", outdated: false });
+const ok = cli({ state: "ok", path: "/bin/tool", version: "1.0.0", tested: "1.0.0", source: "path", outdated: false });
 const answer = { text: "Title", usage: { input: 3, output: 1, cost: 0 } };
 
 describe("taskPrompt", () => {

@@ -16,9 +16,6 @@ export const UnlockModal = lazy(() => import("./credentials/UnlockModal").then((
 export const CredentialManagerModal = lazy(() =>
   import("./credentials/CredentialManagerModal").then((m) => ({ default: m.CredentialManagerModal })),
 );
-export const ModelManagerModal = lazy(() =>
-  import("./agent/ModelManagerModal").then((m) => ({ default: m.ModelManagerModal })),
-);
 export const Gns3Modal = lazy(() => import("./gns3/Gns3Modal").then((m) => ({ default: m.Gns3Modal })));
 export const CommandPalette = lazy(() =>
   import("./editor/CommandPalette").then((m) => ({ default: m.CommandPalette })),

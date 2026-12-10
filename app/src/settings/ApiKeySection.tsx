@@ -1,41 +1,10 @@
+// The OpenRouter API key on the OpenRouter card in Settings. The key never
+// comes back to the renderer: main says only whether one is set.
+
 import { useState } from "react";
-import { ModelPicker } from "./ModelPicker";
-import { useModels } from "./modelStore";
-import { ModalHeader, ModalOverlay } from "../ui/Modal";
+import { useModels } from "../agent/modelStore";
 
-interface Props {
-  onClose(): void;
-}
-
-/** OpenRouter API key plus the full model list, where models are picked and
- *  starred. The list is the same ModelPicker the composer chip opens.
- *  Mirrors the structure of CredentialManagerModal. */
-export function ModelManagerModal({ onClose }: Props) {
-  return (
-    <ModalOverlay onClose={onClose}>
-      <div className="modal" style={{ width: 560 }}>
-        <ModalHeader title="Models" onClose={onClose} />
-        <p style={{ fontSize: 12, opacity: 0.7, marginTop: 8 }}>
-          Every tool-capable model on OpenRouter is listed here. Star a model to
-          pin it to the top of the picker. Models ending in <code>-latest</code>{" "}
-          always use the newest version in their family. The selected model is
-          used for all chats.
-        </p>
-
-        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
-          <ApiKeySection />
-
-          <section>
-            <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 6 }}>Models</div>
-            <ModelPicker variant="inline" />
-          </section>
-        </div>
-      </div>
-    </ModalOverlay>
-  );
-}
-
-function ApiKeySection() {
+export function ApiKeySection() {
   const hasApiKey = useModels((s) => s.hasApiKey);
   const setApiKey = useModels((s) => s.setApiKey);
   const clearApiKey = useModels((s) => s.clearApiKey);
@@ -79,15 +48,8 @@ function ApiKeySection() {
 
   return (
     <section>
-      <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 6 }}>OpenRouter API Key</div>
-      <div
-        style={{
-          border: "1px solid var(--border-2)",
-          borderRadius: "var(--radius)",
-          padding: 10,
-          background: "var(--surface-2)",
-        }}
-      >
+      <div className="settings-field-label">API key</div>
+      <div>
         {hasApiKey && !editing ? (
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <div style={{ minWidth: 0 }}>
@@ -144,7 +106,7 @@ function ApiKeySection() {
           <div style={{ marginTop: 8, fontSize: 12, color: "var(--err, #e5534b)" }}>{error}</div>
         )}
         <p style={{ fontSize: 11, opacity: 0.65, margin: "8px 0 0" }}>
-          Stored encrypted on this device and used for all chats. Get a key at
+          Stored encrypted on this device and used by OpenRouter threads. Get a key at
           openrouter.ai/keys.
         </p>
       </div>

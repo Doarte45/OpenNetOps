@@ -4,6 +4,7 @@ import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai"
 import type { TSchema } from "typebox";
 import { loose } from "./looseMessage";
 import { ClaudeAgent } from "./claudeAgent";
+import { useHarnessErrors } from "./harnessErrorStore";
 import { claudeBilledCost } from "./claudeStream";
 import { rejectedResult, type TopologyView } from "./tools";
 
@@ -461,5 +462,16 @@ describe("ClaudeAgent", () => {
     const text = fake.sent[0]!.content.map((c) => c.text).join(" ");
     expect(text).toContain("first"); // replayed
     expect(text).toContain("<topology>"); // still never delivered before
+  });
+
+  it("keeps a failed run as Claude Code's last error, for Settings", async () => {
+    useHarnessErrors.setState({ last: {} });
+    const agent = makeAgent();
+    fake.api.send.mockRejectedValueOnce(new Error("Claude Code isn't installed"));
+    await expect(agent.prompt(user("first"))).rejects.toThrow("isn't installed");
+    expect(useHarnessErrors.getState().last.claude).toMatchObject({
+      message: "Claude Code isn't installed",
+      seen: false,
+    });
   });
 });

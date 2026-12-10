@@ -3,6 +3,7 @@
 // the per-harness usage shown in the stats.
 
 import { useEffect } from "react";
+import { openSettings } from "../lib/settingsDialog";
 import { AGENT_HARNESSES, CLI_HARNESSES, type AgentHarness, type CliHarness } from "../types/harness";
 import { useChatSessions } from "./chatSessionStore";
 import { useCliStatus } from "./cliStatusStore";
@@ -69,6 +70,11 @@ export function CliBanner({ harness }: { harness: AgentHarness }) {
             </>
           )}
         </div>
+        <div className="cli-banner-actions">
+          <button className="cli-banner-btn" onClick={() => openSettings({ section: "agents", harness })}>
+            Open in Settings
+          </button>
+        </div>
       </div>
     );
   }
@@ -111,6 +117,9 @@ export function CliBanner({ harness }: { harness: AgentHarness }) {
             Auto-detect
           </button>
         )}
+        <button className="cli-banner-btn" onClick={() => openSettings({ section: "agents", harness })}>
+          Open in Settings
+        </button>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ipcErrorMessage } from "../lib/ipcError";
 import type { Gns3Project } from "../types/api";
 import { ModalHeader, ModalOverlay } from "../ui/Modal";
 
@@ -11,12 +12,6 @@ interface Props {
   currentProjectId: string | null;
   onConnected(serverUrl: string): void;
   onClose(): void;
-}
-
-/** Strip Electron's "Error invoking remote method 'x': Error: " prefix. */
-function ipcErrorMessage(e: unknown): string {
-  const msg = e instanceof Error ? e.message : String(e);
-  return msg.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, "");
 }
 
 export function Gns3Modal({ onOpenProject, onCloseProject, currentProjectId, onConnected, onClose }: Props) {

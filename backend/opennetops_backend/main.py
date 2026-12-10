@@ -30,6 +30,7 @@ from . import terminal, vault_file
 from .creds import Credential, CredentialStore, CredentialStoreError
 from .executor import DEFAULT_CONN_TIMEOUT, Executor
 from .gns3_nodes import Gns3Error, node_status
+from .gns3_power import act_on_nodes
 from .schemas import (
     BatchResultPayload,
     CredentialCreateRequest,
@@ -45,7 +46,9 @@ from .schemas import (
     Gns3DeleteLinkRequest,
     Gns3DeleteNodeRequest,
     Gns3ImportRequest,
+    Gns3NodeActionFailure,
     Gns3NodeActionRequest,
+    Gns3NodeActionResult,
     Gns3NodeStatus,
     Gns3Project,
     Gns3UpdateNodeRequest,
@@ -489,19 +492,15 @@ async def gns3_status(project_id: str) -> list[Gns3NodeStatus]:
     return _status_list(await _require_gns3().nodes(project_id))
 
 
-@app.post("/gns3/nodes/action", dependencies=[Depends(_auth)], response_model=list[Gns3NodeStatus])
-async def gns3_node_action(req: Gns3NodeActionRequest) -> list[Gns3NodeStatus]:
+@app.post("/gns3/nodes/action", dependencies=[Depends(_auth)], response_model=Gns3NodeActionResult)
+async def gns3_node_action(req: Gns3NodeActionRequest) -> Gns3NodeActionResult:
     client = _require_gns3()
+    failures: list[Gns3NodeActionFailure] = []
     if req.node_ids is None:
         await client.project_action(req.project_id, req.action)
     else:
-        # Cap VM starts more tightly than stops/reloads to avoid disk/CPU storms on lab hosts.
-        sem = asyncio.Semaphore(2 if req.action == "start" else 5)
-        async def _act(nid: str) -> None:
-            async with sem:
-                await client.node_action(req.project_id, nid, req.action)
-        await asyncio.gather(*(_act(nid) for nid in req.node_ids))
-    return _status_list(await client.nodes(req.project_id))
+        failures = await act_on_nodes(client, req.project_id, req.node_ids, req.action)
+    return Gns3NodeActionResult(nodes=_status_list(await client.nodes(req.project_id)), failures=failures)
 
 
 @app.get("/gns3/templates", dependencies=[Depends(_auth)])

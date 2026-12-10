@@ -106,6 +106,18 @@ class Gns3NodeActionRequest(BaseModel):
     action: Literal["start", "stop", "reload"]
 
 
+class Gns3NodeActionFailure(BaseModel):
+    node_id: str
+    error: str
+
+
+class Gns3NodeActionResult(BaseModel):
+    """Every node's status after the action, and the nodes it failed on."""
+
+    nodes: list[Gns3NodeStatus]
+    failures: list[Gns3NodeActionFailure] = []
+
+
 class Gns3CreateNodeRequest(BaseModel):
     project_id: str
     template_id: str

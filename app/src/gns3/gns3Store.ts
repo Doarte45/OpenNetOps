@@ -1,14 +1,16 @@
 /**
  * Live link between the open document and the GNS3 project it came from:
  * which server the sidecar is connected to, each node's run state (polled),
- * and start/stop/reload actions.
+ * and start/stop/reload actions, one node or many at a time.
  */
 
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { Gns3NodeAction, Gns3NodeStatus, SidecarClient } from "../lib/sidecar";
 import { SidecarError } from "../lib/sidecar";
-import type { Gns3Link } from "../editor/topologyStore";
+import type { Gns3Link, OnopsNode, SelectionItem } from "../editor/topologyStore";
+import { confirmDialog } from "../ui/notify";
+import { reportGns3Issue } from "./gns3Issues";
 
 const POLL_MS = 5000;
 
@@ -91,9 +93,15 @@ export const useGns3 = create<Gns3State>((set, get) => ({
     const ids = nodeIds ?? Object.keys(get().status);
     set((s) => ({ busy: { ...s.busy, ...Object.fromEntries(ids.map((id) => [id, true])) } }));
     try {
-      get().applyStatus(await client.gns3NodeAction(link.project_id, action, nodeIds));
+      const res = await client.gns3NodeAction(link.project_id, action, nodeIds);
+      get().applyStatus(res.nodes);
+      const names = new Map(res.nodes.map((n) => [n.node_id, n.name]));
+      for (const f of res.failures) {
+        reportGns3Issue(`Couldn't ${action} ${names.get(f.node_id) ?? f.node_id}: ${f.error}`);
+      }
     } catch (e) {
-      set({ error: e instanceof SidecarError ? e.detail : String(e) });
+      const detail = e instanceof SidecarError ? e.detail : e instanceof Error ? e.message : String(e);
+      reportGns3Issue(`Couldn't ${action} GNS3 nodes: ${detail}`);
     } finally {
       set((s) => {
         const busy = { ...s.busy };
@@ -103,6 +111,123 @@ export const useGns3 = create<Gns3State>((set, get) => ({
     }
   },
 }));
+
+// ---- bulk power actions -------------------------------------------------------
+
+/** GNS3 node ids each power action applies to: Start takes stopped or paused
+ *  nodes, Stop and Reload take running ones. Always-on built-ins and nodes
+ *  with no known status are in neither. */
+export interface Gns3PowerTargets {
+  start: string[];
+  running: string[];
+}
+
+export function gns3PowerTargets(
+  nodeIds: Iterable<string>,
+  status: Record<string, string | null>,
+): Gns3PowerTargets {
+  const out: Gns3PowerTargets = { start: [], running: [] };
+  for (const id of nodeIds) {
+    const st = status[id];
+    if (st === "stopped" || st === "suspended") out.start.push(id);
+    else if (st === "started") out.running.push(id);
+  }
+  return out;
+}
+
+/** Targets among every node of the linked project; none while disconnected. */
+export function projectPowerTargets(): Gns3PowerTargets {
+  const { live, status } = useGns3.getState();
+  return gns3PowerTargets(live ? Object.keys(status) : [], status);
+}
+
+/** Targets among the selected canvas nodes (nodes not created in GNS3 yet,
+ *  shapes and text don't count); none while disconnected. */
+export function selectionPowerTargets(
+  nodes: readonly Pick<OnopsNode, "id" | "shape" | "gns3">[],
+  selection: readonly SelectionItem[],
+): Gns3PowerTargets {
+  const { live, status } = useGns3.getState();
+  const picked = new Set(selection.filter((s) => s.kind === "node").map((s) => s.id));
+  const ids = live
+    ? nodes.filter((n) => picked.has(n.id) && !n.shape && n.gns3?.node_id).map((n) => n.gns3!.node_id)
+    : [];
+  return gns3PowerTargets(ids, status);
+}
+
+const VERB: Record<Gns3NodeAction, string> = { start: "Start", stop: "Stop", reload: "Reload" };
+
+const nodeCount = (n: number) => `${n} GNS3 node${n === 1 ? "" : "s"}`;
+
+function confirmPower(action: Gns3NodeAction, title: string, prefix = ""): Promise<boolean> {
+  return confirmDialog({
+    title,
+    message: `${prefix}Running config that hasn't been saved on the device is lost.`,
+    confirmLabel: VERB[action],
+    danger: true,
+  });
+}
+
+/** Run a power action on the given GNS3 nodes. Stopping or reloading more
+ *  than one asks first: unsaved running config is lost. */
+export async function runGns3Power(action: Gns3NodeAction, nodeIds: string[]): Promise<void> {
+  if (nodeIds.length === 0) return;
+  if (action !== "start" && nodeIds.length > 1) {
+    if (!(await confirmPower(action, `${VERB[action]} ${nodeCount(nodeIds.length)}?`))) return;
+  }
+  await useGns3.getState().act(action, nodeIds);
+}
+
+/** Start every stopped or paused node, or stop every running one (asking
+ *  first). `onGo` runs once the action is going ahead. */
+export async function runGns3PowerAll(action: "start" | "stop", onGo?: () => void): Promise<void> {
+  const pick = () => {
+    const t = projectPowerTargets();
+    return action === "start" ? t.start : t.running;
+  };
+  const before = pick().length;
+  if (before === 0) return;
+  if (action === "stop") {
+    const ok = await confirmPower("stop", "Stop all running GNS3 nodes?", `This affects ${nodeCount(before)}. `);
+    if (!ok) return;
+  }
+  // Re-read: polling may have changed node states while the dialog was open.
+  const ids = pick();
+  if (ids.length === 0) return;
+  onGo?.();
+  await useGns3.getState().act(action, ids);
+}
+
+/** A command palette entry; matches editor/CommandPalette's Command. */
+interface PaletteCommand {
+  id: string;
+  group: string;
+  title: string;
+  disabled: boolean;
+  run(): void;
+}
+
+/** Command palette entries for the linked project (none when not linked). */
+export function gns3PowerCommands(): PaletteCommand[] {
+  if (!useGns3.getState().link) return [];
+  const t = projectPowerTargets();
+  return [
+    {
+      id: "gns3.startAll",
+      group: "GNS3",
+      title: "Start all GNS3 nodes",
+      disabled: t.start.length === 0,
+      run: () => void runGns3PowerAll("start"),
+    },
+    {
+      id: "gns3.stopAll",
+      group: "GNS3",
+      title: "Stop all GNS3 nodes",
+      disabled: t.running.length === 0,
+      run: () => void runGns3PowerAll("stop"),
+    },
+  ];
+}
 
 /** The store's view of a (possibly new) sidecar client and open document.
  *  A different client instance means the sidecar was respawned: its GNS3

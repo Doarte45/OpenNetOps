@@ -1,12 +1,13 @@
 /**
  * Canvas overlay for a GNS3-linked topology: which project it is, whether
- * changes are being pushed, a Refresh button, and any problems the sync hit
- * (each dismissable).
+ * changes are being pushed, Start all / Stop all and Refresh buttons, and any
+ * problems the sync or a power action hit (each dismissable).
  */
 
 import { useState } from "react";
 import { useTopology } from "../editor/topologyStore";
-import { useGns3 } from "./gns3Store";
+import type { Gns3NodeAction } from "../lib/sidecar";
+import { gns3PowerTargets, runGns3PowerAll, useGns3 } from "./gns3Store";
 import { refreshFromGns3, useGns3SyncUi } from "./gns3Sync";
 
 export function Gns3SyncBar() {
@@ -15,8 +16,20 @@ export function Gns3SyncBar() {
   const busy = useGns3SyncUi((s) => s.busy);
   const issues = useGns3SyncUi((s) => s.issues);
   const dismiss = useGns3SyncUi((s) => s.dismiss);
+  const status = useGns3((s) => s.status);
+  const nodeBusy = useGns3((s) => Object.keys(s.busy).length > 0);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [powering, setPowering] = useState<Gns3NodeAction | null>(null);
   if (!link) return null;
+  const targets = gns3PowerTargets(live ? Object.keys(status) : [], status);
+
+  async function power(action: "start" | "stop") {
+    try {
+      await runGns3PowerAll(action, () => setPowering(action));
+    } finally {
+      setPowering(null);
+    }
+  }
 
   async function refresh() {
     setRefreshError(null);
@@ -37,8 +50,28 @@ export function Gns3SyncBar() {
         <span className="gns3-sync-state">
           {!live ? "not connected — edits wait" : busy ? "syncing…" : "in sync"}
         </span>
+        {(targets.start.length > 0 || powering === "start") && (
+          <button
+            className="gns3-sync-button"
+            disabled={nodeBusy || powering !== null}
+            onClick={() => void power("start")}
+            title="Start every stopped or paused node in the GNS3 project"
+          >
+            {powering === "start" ? "Starting…" : "Start all"}
+          </button>
+        )}
+        {(targets.running.length > 0 || powering === "stop") && (
+          <button
+            className="gns3-sync-button"
+            disabled={nodeBusy || powering !== null}
+            onClick={() => void power("stop")}
+            title="Stop every running node in the GNS3 project"
+          >
+            {powering === "stop" ? "Stopping…" : "Stop all"}
+          </button>
+        )}
         <button
-          className="gns3-sync-refresh"
+          className="gns3-sync-button"
           disabled={!live || busy}
           onClick={() => void refresh()}
           title="Re-read the project from GNS3 (picks up changes made in the GNS3 GUI)"

@@ -18,7 +18,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { AutoMiniMap } from "./AutoMiniMap";
-import { useGns3 } from "../gns3/gns3Store";
+import { runGns3Power, selectionPowerTargets, useGns3 } from "../gns3/gns3Store";
 import {
   confirmGns3Removal,
   gns3InterfaceFor,
@@ -141,7 +141,7 @@ import { currentWarnings, useBackendWarnings } from "./backendWarnings";
 import { useCredentialRefs } from "./credentialRefsStore";
 import { quickActionsFor } from "../agent/quickActions";
 import { registerFitView, registerFocusNodes } from "./canvasBridge";
-import { MOD } from "./shortcuts";
+import { ARROW_STEPS, CLIPBOARD_KEYS, MOD } from "./shortcuts";
 import { FOCUS_MARGIN, planFocus, unionBox } from "./focusPlan";
 import { prefersReducedMotion } from "../motion";
 import { IconPortLabels } from "../ui/icons";
@@ -180,21 +180,6 @@ function uniqueNodeName(base: string, start: number): string {
 
 /** How long an entity-chip pan takes. */
 const FOCUS_PAN_MS = 300;
-
-/** Ctrl/Cmd+key shortcuts that mirror context-menu actions. */
-const CLIPBOARD_KEYS: Record<string, "copy" | "cut" | "paste" | "duplicate"> = {
-  c: "copy",
-  x: "cut",
-  v: "paste",
-  d: "duplicate",
-};
-
-const ARROW_STEPS: Record<string, [number, number]> = {
-  ArrowUp: [0, -1],
-  ArrowDown: [0, 1],
-  ArrowLeft: [-1, 0],
-  ArrowRight: [1, 0],
-};
 
 const nodeTypes = {
   device: DeviceNode,
@@ -760,9 +745,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     (e: React.MouseEvent, node: FlowNode) => {
       e.preventDefault();
       const state = useTopology.getState();
-      const inSel = state.selection.some(
-        (s) => s.kind === "node" && s.id === node.id,
-      );
+      const inSel = state.selection.some((s) => s.kind === "node" && s.id === node.id);
       if (!inSel) state.setSelection([{ kind: "node", id: node.id }]);
       openContextMenu(e, "item", node.id);
     },
@@ -773,6 +756,16 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     (e: React.MouseEvent | MouseEvent) => {
       e.preventDefault();
       openContextMenu(e, "pane");
+    },
+    [openContextMenu],
+  );
+
+  // A drag-selected group is covered by React Flow's selection box, which
+  // gets the right-click instead of the nodes under it.
+  const onSelectionContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      openContextMenu(e, "item");
     },
     [openContextMenu],
   );
@@ -788,6 +781,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         .filter((s) => s.kind === "node")
         .map((s) => s.id);
       if (typeof action === "object") {
+        if (action.kind === "gns3") return void runGns3Power(action.action, action.nodeIds);
         const id = ctxNodeId ?? selectedIds[0];
         const node = id ? state.nodes.find((n) => n.id === id) : null;
         if (!node?.netops?.vendor) return;
@@ -1110,6 +1104,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         onMoveStart={handleMoveStart}
         onNodeContextMenu={onNodeContextMenu}
         onPaneContextMenu={onPaneContextMenu}
+        onSelectionContextMenu={onSelectionContextMenu}
         onNodeDragStop={handleNodeDragStop}
         deleteKeyCode={null}
         elementsSelectable={toolMode !== "link"}
@@ -1199,10 +1194,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
         </div>
       )}
       {contextMenu && (() => {
-        const ctxNode =
-          contextMenu.nodeId
-            ? nodes.find((n) => n.id === contextMenu.nodeId)
-            : undefined;
+        const ctxNode = contextMenu.nodeId ? nodes.find((n) => n.id === contextMenu.nodeId) : undefined;
         const vendor = ctxNode?.netops?.vendor;
         const quickActions = vendor ? quickActionsFor(vendor) : [];
         const quickActionsLabel =
@@ -1216,6 +1208,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
             quickActions={quickActions}
             quickActionsLabel={quickActionsLabel}
             device={ctxNode?.netops?.vendor ? ctxNode.name : null}
+            gns3Power={selectionPowerTargets(nodes, selection)}
             onAction={(action) =>
               runContextAction(
                 action,

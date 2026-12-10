@@ -23,7 +23,6 @@
  * into the canvas, keeping canvas ids and per-device settings.
  */
 
-import { create } from "zustand";
 import { runPool } from "../lib/asyncPool";
 import {
   parseDocument,
@@ -44,47 +43,11 @@ import {
   vendorOverrides,
 } from "./templateDefaults";
 import { confirmDialog } from "../ui/notify";
+import { issueCollectors, reportGns3Issue, useGns3SyncUi } from "./gns3Issues";
 
-// ---- UI state ---------------------------------------------------------------
-
-export interface SyncIssue {
-  id: number;
-  message: string;
-}
-
-interface SyncUiState {
-  /** Pushing changes or refreshing right now. */
-  busy: boolean;
-  issues: SyncIssue[];
-  dismiss(id: number): void;
-  dismissAll(): void;
-}
-
-export const useGns3SyncUi = create<SyncUiState>((set) => ({
-  busy: false,
-  issues: [],
-  dismiss(id) {
-    set((s) => ({ issues: s.issues.filter((i) => i.id !== id) }));
-  },
-  dismissAll() {
-    set({ issues: [] });
-  },
-}));
-
-let issueSeq = 0;
-const MAX_ISSUES = 6;
-/** Collectors for flushGns3() callers waiting on a run's messages. */
-const collectors = new Set<string[]>();
-
-function report(message: string): void {
-  for (const c of collectors) c.push(message);
-  issueSeq += 1;
-  const issue = { id: issueSeq, message };
-  useGns3SyncUi.setState((s) => ({ issues: [...s.issues, issue].slice(-MAX_ISSUES) }));
-}
-
-/** Show a GNS3-related problem in the canvas banner. */
-export const reportGns3Issue = report;
+export { reportGns3Issue, useGns3SyncUi, type SyncIssue } from "./gns3Issues";
+const report = reportGns3Issue;
+const collectors = issueCollectors;
 
 function errText(e: unknown): string {
   if (e instanceof SidecarError) return e.detail;

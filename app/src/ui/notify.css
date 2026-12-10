@@ -62,3 +62,11 @@
   cursor: pointer;
 }
 .toast-close:hover { background: var(--surface-3); color: var(--text); }
+
+/* App update notice (src/updates/UpdateNotice.tsx): a toast that stays until
+   acted on. */
+.update-notice { align-items: center; }
+.update-notice-action { flex: none; padding: 4px 10px; font-size: 12px; }
+/* The Help overlay footer's update controls (src/updates/UpdateControls.tsx). */
+.update-controls { display: inline-flex; align-items: center; gap: 12px; }
+.update-controls label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }

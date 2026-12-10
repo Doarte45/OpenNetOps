@@ -32,6 +32,15 @@ section followed by `docs/ALPHA.md`.
   Stopping or reloading more than one asks first.
 - A GNS3 Node that fails to start, stop or reload is now named in the GNS3
   bar, with the server's reason.
+- App updates. The app checks GitHub for a newer release at startup and
+  every 6 hours and offers it; **Update** downloads it and restarts into the
+  new version. If an Operation or agent turn is running when the download
+  finishes, **Restart to update** stays disabled until it's done, and then
+  you click it. Works for the
+  Windows installer, the portable `.exe`, the AppImage and the `.deb` (which
+  asks for your password). Alpha and beta builds are offered pre-releases;
+  stable builds only stable releases. Turn the automatic check off, or check
+  now, in Help; `OPENNETOPS_DISABLE_UPDATES=1` turns updates off entirely.
 
 ### Fixed
 

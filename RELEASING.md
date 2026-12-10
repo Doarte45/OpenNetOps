@@ -45,10 +45,39 @@ important fix, or a few weeks of smaller changes.
 
 5. The tag starts [release.yml](.github/workflows/release.yml). It runs the
    checks again, builds the Windows installers and the Linux AppImage and
-   `.deb`, and publishes a GitHub Release whose notes are the version's
-   changelog section followed by [docs/ALPHA.md](docs/ALPHA.md). Versions with
-   a `-` (`-alpha.N`, `-beta.N`, `-rc.N`) are marked as pre-releases. Watch
-   the run and check the release page when it finishes.
+   `.deb`, and creates a **draft** GitHub Release whose notes are the
+   version's changelog section followed by [docs/ALPHA.md](docs/ALPHA.md).
+   Versions with a `-` (`-alpha.N`, `-beta.N`) are marked as pre-releases.
+6. Install a build or two from the draft and smoke-test them: the app starts,
+   the sidecar comes up, a simulated Topology runs. Then click **Publish
+   release** on GitHub.
+
+   Publishing ships it: every installed copy checks GitHub at startup and
+   every 6 hours (unless the user turned that off) and offers the update,
+   which it downloads when the user clicks Update
+   (`app/electron/appUpdater.ts`). The release's `latest.yml`,
+   `latest-linux.yml` and `latest-portable.yml` are how installs find and
+   verify it, so don't remove them from a release. A stable install is only
+   offered stable releases; an alpha or beta install is offered the newest
+   alpha, beta or stable one. Drafts are never offered.
+
+### First release with auto-update (one-time check)
+
+The updater can only be tested from a release that already has it. Do this
+once, with the first two releases after it merged, then delete this section:
+
+1. Publish **alpha.2**, the first release with the updater. Install it four
+   ways: the Windows installer, the portable `.exe` (in a folder of its own),
+   the AppImage and the `.deb`.
+2. Cut **alpha.3**, smoke-test its draft, and publish it.
+3. In each alpha.2 install: **Help → Check for updates** offers alpha.3;
+   **Update** shows the download; the app restarts into alpha.3 by itself
+   (the `.deb` asks for your password first). Help shows the new version.
+4. The portable folder holds only `OpenNetOps-<alpha.3>-portable.exe`.
+5. Also try once: Update while a State check runs (when the download
+   finishes, **Restart to update** stays disabled with the reason; once the
+   check ends, click it, as the app won't restart on its own), with a Terminal
+   session open (it asks), and Cancel mid-download.
 
 If the release build fails, fix it with a normal PR, then cut the next
 version. Don't move or reuse a tag that's been pushed.
@@ -56,9 +85,12 @@ version. Don't move or reuse a tag that's been pushed.
 ## Versions
 
 Versions follow [Semantic Versioning](https://semver.org/): `X.Y.Z`, with an
-optional `-alpha.N`, `-beta.N` or `-rc.N` pre-release. Python spells the same
-version the PEP 440 way (`0.1.0-alpha.2` is `0.1.0a2`); `scripts/release.sh`
-handles that. Before 1.0, a minor bump may break things.
+optional `-alpha.N` or `-beta.N` pre-release. There are no `-rc.N` versions:
+the app updater (electron-updater) only ever moves an rc build to another rc,
+never to the stable release after it, so go from the last beta straight to
+stable. Python spells the same version the PEP 440 way (`0.1.0-alpha.2` is
+`0.1.0a2`); `scripts/release.sh` handles that. Before 1.0, a minor bump may
+break things.
 
 ## Test builds
 

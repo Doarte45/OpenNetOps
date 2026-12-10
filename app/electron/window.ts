@@ -4,7 +4,7 @@
 // tells us which colors to give the native window and title-bar overlay. So
 // the window opens in the right theme, with no dark flash before the page loads.
 
-import { BrowserWindow, nativeTheme, type IpcMain } from "electron";
+import { app, BrowserWindow, nativeTheme, type IpcMain } from "electron";
 import { join } from "node:path";
 import type { ThemePreference } from "../src/types/theme";
 import { JsonStore } from "./jsonStore";
@@ -94,4 +94,20 @@ export function createMainWindow(opts: { preloadPath: string; iconPath?: string 
   });
   win.once("ready-to-show", () => win.show());
   return win;
+}
+
+/** Nothing in the app opens windows or navigates; a link that tries to (say,
+ *  one in model output) must not load a remote page in a window that carries
+ *  the preload API. createMainWindow's own window-open handler then sends
+ *  http(s) links to the system browser. */
+export function lockDownNavigation(): void {
+  app.on("web-contents-created", (_e, contents) => {
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+    contents.on("will-navigate", (event, url) => {
+      const devUrl = app.isPackaged ? undefined : process.env["ELECTRON_RENDERER_URL"];
+      const sameApp = devUrl ? url.startsWith(new URL(devUrl).origin) : url === contents.getURL();
+      if (!sameApp) event.preventDefault();
+    });
+    contents.on("will-attach-webview", (event) => event.preventDefault());
+  });
 }

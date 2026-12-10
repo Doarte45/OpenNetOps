@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ModalOverlay } from "../ui/Modal";
 import { MOD, SHORTCUT_GROUPS } from "./shortcuts";
+import { UpdateControls } from "../updates/UpdateControls";
 
 interface Props {
   onClose(): void;
@@ -42,6 +43,7 @@ export function HelpOverlay({ onClose }: Props) {
         </p>
         <div className="help-overlay-footer">
           <span>OpenNetOps {version ?? ""}</span>
+          <UpdateControls />
           <button onClick={() => void window.api.openLogsFolder()}>Open logs folder</button>
         </div>
       </div>

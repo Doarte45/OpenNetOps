@@ -4,6 +4,9 @@
 #
 #   scripts/check.sh          full check (pre-push, before finishing work)
 #   scripts/check.sh --fast   quick subset for pre-commit / agent Stop hook
+#   scripts/check.sh --repo   only the checks that apply to any file
+#                             (forbidden files, secret scan); CI runs this
+#                             for docs- or site-only changes
 #
 # Works from any cwd and from any git worktree. Every step runs even if an
 # earlier one fails; the summary at the end names the failed steps and the
@@ -24,7 +27,8 @@ for arg in "$@"; do
   case "$arg" in
     --fast) MODE=fast ;;
     --full) MODE=full ;;
-    -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --repo) MODE=repo ;;
+    -h|--help) sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "check.sh: unknown argument: $arg" >&2; exit 64 ;;
   esac
 done
@@ -138,12 +142,14 @@ TOTAL_START=$SECONDS
 
 step "no forbidden files" forbidden_files
 step "secret scan" secrets
-step "app: typecheck" app_typecheck
-if [[ $MODE == fast ]]; then step "app: eslint (changed files)" app_lint_changed
-else step "app: eslint" app_lint_all; fi
-step "file size budget" size_budget
-step "backend: lockfile in sync" py_lock
-step "backend: ruff" py_ruff
+if [[ $MODE != repo ]]; then
+  step "app: typecheck" app_typecheck
+  if [[ $MODE == fast ]]; then step "app: eslint (changed files)" app_lint_changed
+  else step "app: eslint" app_lint_all; fi
+  step "file size budget" size_budget
+  step "backend: lockfile in sync" py_lock
+  step "backend: ruff" py_ruff
+fi
 if [[ $MODE == full ]]; then
   step "app: import boundaries" app_deps
   step "app: vitest" app_test

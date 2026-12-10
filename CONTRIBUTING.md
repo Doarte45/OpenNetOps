@@ -46,11 +46,14 @@ files or anything over 1 MB, and scans for secrets with
 [gitleaks](https://github.com/gitleaks/gitleaks) when it's installed (CI always
 runs it, so installing it locally just catches a leak sooner). The git hooks
 run it for you (`--fast` on commit, full on push), and CI runs it on every
-pull request.
+pull request. A pull request that changes only docs (`*.md`, `docs/`) or the
+project site skips the app checks in CI and gets only the forbidden-file and
+secret checks (`--repo`); the list is in `scripts/ci-changes.sh`.
 
 ```sh
 scripts/check.sh          # full
 scripts/check.sh --fast   # quick subset
+scripts/check.sh --repo   # forbidden files and secret scan only
 ```
 
 Don't bypass the hooks with `--no-verify`; fix what they report.

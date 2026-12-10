@@ -26,6 +26,16 @@ section followed by `docs/ALPHA.md`.
   and About (version, data and logs folders, license). The banner a Thread
   shows for a missing or outdated CLI links to its card in Settings.
 
+### Fixed
+
+- Title bar items no longer overlap at narrow widths: the search box
+  narrows, then drops its shortcut hint, then becomes an icon, and the
+  Vault chip shows only its lock icon in very narrow windows.
+
+### Changed
+
+- The window has a minimum size of 800×560.
+
 ## [0.2.0-alpha.1] - 2026-12-09
 
 First public alpha.

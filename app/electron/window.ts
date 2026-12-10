@@ -70,6 +70,10 @@ export function createMainWindow(opts: { preloadPath: string; iconPath?: string 
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
+    // Below this the title bar runs out of room (its items collapse to icons
+    // by ~700px) and the canvas has no space left beside the panels.
+    minWidth: 800,
+    minHeight: 560,
     show: false,
     backgroundColor: colors.background,
     icon: opts.iconPath,

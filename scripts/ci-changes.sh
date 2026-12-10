@@ -14,7 +14,7 @@ set -euo pipefail
 # Paths that never affect the app or backend: docs, repo metadata, the
 # project site, and the workflows that don't run app code. Everything else,
 # including ci.yml itself, counts as app.
-NOT_APP_RE='(\.md$|^LICENSE$|^docs/|^site/|^\.github/ISSUE_TEMPLATE/|^\.github/dependabot\.yml$|^renovate\.json$|^\.github/workflows/claude(-review)?\.yml$)'
+NOT_APP_RE='(\.md$|^LICENSE$|^docs/|^site/|^\.github/ISSUE_TEMPLATE/|^\.github/dependabot\.yml$|^renovate\.json$|^\.github/workflows/(claude(-review)?|changelog)\.yml$)'
 
 # What the project site builds from: its own folder plus the theme tokens,
 # Device symbols and icon it takes from app/.

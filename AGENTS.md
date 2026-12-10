@@ -6,6 +6,12 @@ Domain terms (Topology, Device, Vault, ...) are defined in `GLOSSARY.md`; use th
 
 Refer to @gns3.md
 
+## Pull requests
+
+Opening a pull request: follow `docs/agents/pull-requests.md` to its end. A pull request is done when its checks are green and every `claude-review` finding is fixed or answered, so the work continues after you open it.
+
+Fixing a visual bug: take the before screenshot (`docs/agents/screenshots.md`) before you edit any code.
+
 ## Done means `scripts/check.sh` passes
 
 Run `scripts/check.sh` (full) before you finish and fix every failure it names. Git hooks run it too: `--fast` on commit, full on push. Hooks are the repo's guardrail, so commit and push with them on; when one fails, fix the cause it reports.

@@ -1,0 +1,43 @@
+# Fails a pull request that changes shipped code (app/src, app/electron, the
+# backend package) without adding to CHANGELOG.md. scripts/changelog-gate.sh
+# decides; this workflow only feeds it the changed files.
+#
+# A change users won't notice opts out with the no-changelog label. Adding or
+# removing the label re-runs this check, so it lives in its own workflow
+# instead of ci.yml (a label change would re-run all of CI). Dependabot pull
+# requests pass without an entry.
+# Actions are pinned to commit SHAs (tag in the trailing comment), matching
+# ci.yml.
+name: changelog
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    env:
+      OPT_OUT: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') || github.event.pull_request.user.login == 'dependabot[bot]' }}
+    steps:
+      - name: Opted out
+        if: env.OPT_OUT == 'true'
+        run: echo "No entry needed (no-changelog label or Dependabot)."
+
+      # Two commits: the pull request's merge commit and its base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.OPT_OUT != 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: scripts/changelog-gate.sh
+        if: env.OPT_OUT != 'true'
+        run: git diff --name-only HEAD^1 HEAD | bash scripts/changelog-gate.sh

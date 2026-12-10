@@ -4,6 +4,7 @@ import type { TSchema } from "typebox";
 import { loose } from "./looseMessage";
 import { CodexAgent, usageFrom } from "./codexAgent";
 import { emptyUsage } from "./cliAgentShared";
+import { useHarnessErrors } from "./harnessErrorStore";
 import { rejectedResult, type TopologyView } from "./tools";
 
 /** A stand-in for window.api.codex: records what the agent sends and lets the
@@ -106,7 +107,10 @@ describe("CodexAgent", () => {
     (globalThis as { window?: unknown }).window = { api: { codex: f.api } };
   }
 
-  beforeEach(() => install(fakeCodexApi()));
+  beforeEach(() => {
+    install(fakeCodexApi());
+    useHarnessErrors.setState({ last: {} });
+  });
   afterEach(() => {
     delete (globalThis as { window?: unknown }).window;
   });
@@ -174,6 +178,10 @@ describe("CodexAgent", () => {
     fake.completed("failed", { message: "The model is not supported." });
     await expect(done).rejects.toThrow("Codex: The model is not supported.");
     expect(agent.state.isStreaming).toBe(false);
+    expect(useHarnessErrors.getState().last.codex).toMatchObject({
+      threadId: "chat-1",
+      message: "Codex: The model is not supported.",
+    });
   });
 
   it("ends the run on a rejected approval and refuses later tool calls", async () => {
@@ -237,6 +245,8 @@ describe("CodexAgent", () => {
     fake.agentMessage("msg-2", "late");
     expect(agent.state.messages.length).toBe(count);
     fake.completed("interrupted");
+    // Stop isn't an error: Settings doesn't show it or light the gear.
+    expect(useHarnessErrors.getState().last).toEqual({});
 
     const next = agent.prompt(user("again"));
     await flush();

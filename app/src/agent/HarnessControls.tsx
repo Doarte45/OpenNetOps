@@ -1,16 +1,12 @@
-// The chat panel's harness UI: the harness chip and menu under the composer,
-// the banner shown when a CLI harness's install is missing or outdated, and
-// the per-harness usage shown in the stats.
+// The chat panel's harness UI: the banner shown when a CLI harness's install
+// is missing or outdated, and the per-harness usage shown in the stats.
 
 import { useEffect } from "react";
 import { openSettings } from "../lib/settingsDialog";
-import { AGENT_HARNESSES, CLI_HARNESSES, type AgentHarness, type CliHarness } from "../types/harness";
-import { useChatSessions } from "./chatSessionStore";
+import { CLI_HARNESSES, type AgentHarness, type CliHarness } from "../types/harness";
 import { useCliStatus } from "./cliStatusStore";
 import { HARNESSES } from "./harnessRegistry";
-import { HarnessMark } from "./HarnessMark";
 import { sessionUsage, type SessionUsage } from "./sessionUsage";
-import { IconChevronDown } from "../ui/icons";
 
 export function cliName(harness: CliHarness): string {
   return HARNESSES[harness].cli.name;
@@ -121,66 +117,6 @@ export function CliBanner({ harness }: { harness: AgentHarness }) {
           Open in Settings
         </button>
       </div>
-    </div>
-  );
-}
-
-/** The composer chip naming the thread's harness; it opens the harness menu
- *  until the thread is `locked` (its transcript belongs to that harness). */
-export function HarnessChip(props: {
-  harness: AgentHarness;
-  locked: boolean;
-  open: boolean;
-  onToggle(): void;
-}) {
-  const label = HARNESSES[props.harness].label;
-  return (
-    <button
-      className={`composer-chip harness${props.open ? " open" : ""}`}
-      aria-label={`Harness: ${label}`}
-      onClick={props.onToggle}
-      disabled={props.locked}
-      title={
-        props.locked
-          ? `This thread runs on ${label}. Start a new thread to use another harness.`
-          : "Agent harness for this thread"
-      }
-    >
-      <HarnessMark harness={props.harness} labelled={false} />
-      {!props.locked && <IconChevronDown size={11} />}
-    </button>
-  );
-}
-
-/** The harness menu: picks the active thread's harness. */
-export function HarnessMenu({ harness, onClose }: { harness: AgentHarness; onClose(): void }) {
-  const activeSessionId = useChatSessions((s) => s.activeSessionId);
-  const status = useCliStatus((s) => s.status);
-  const hint = (h: AgentHarness) => {
-    const st = h === "pi" ? null : status[h];
-    return st && st.state !== "ok" ? "not found" : st?.state === "ok" ? `v${st.version}` : HARNESSES[h].hint;
-  };
-  return (
-    <div className="composer-popover reasoning" role="menu">
-      {AGENT_HARNESSES.map((h) => (
-        <button
-          key={h}
-          className={`chip-menu-item${h === harness ? " selected" : ""}`}
-          onClick={() => {
-            if (activeSessionId) useChatSessions.getState().setHarness(activeSessionId, h);
-            onClose();
-          }}
-          role="menuitemradio"
-          aria-checked={h === harness}
-        >
-          <span className="harness-menu-name">
-            <HarnessMark harness={h} labelled={false} />
-            {HARNESSES[h].label}
-          </span>
-          <span className="chip-menu-hint">{hint(h)}</span>
-        </button>
-      ))}
-      <div className="chip-menu-note">Fixed once the thread has messages.</div>
     </div>
   );
 }

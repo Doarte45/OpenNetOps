@@ -1,7 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import { isCliAgent, type ChatAgent } from "./agent";
-import { CliBanner, cliName, HarnessChip, harnessUsage, HarnessMenu, useCliBlocked } from "./HarnessControls";
+import { AgentChip, AgentPopover } from "./AgentPicker";
+import { pickerReopenTab } from "./harnessModels";
+import { CliBanner, cliName, harnessUsage, useCliBlocked } from "./HarnessControls";
 import type { ImageContent, UserMessage } from "@earendil-works/pi-ai";
 import { conversationOf, withSystemOf } from "./transcript";
 import type { SidecarClient } from "../lib/sidecar";
@@ -20,19 +22,17 @@ import {
   isImageBlock,
 } from "./imageAttachments";
 import { useAttachments } from "./useAttachments";
-import { ModelPicker } from "./ModelPicker";
 import {
   effectiveThinkingLevel,
   labelFor,
   reasoningSupport,
-  shortModelName,
   supportsImages,
   type ThinkingLevel,
 } from "./models";
 import { useCatalogInfo, useModels } from "./modelStore";
 import type { ApprovalDecision, ApprovalRequest } from "./tools";
 import { runWithOverflowRecovery, type RecoveryCompaction } from "./runRecovery";
-import { IconArrowUp, IconBrain, IconChevronDown, IconPaperclip, IconSparkle, IconStop } from "../ui/icons";
+import { IconArrowUp, IconPaperclip, IconSparkle, IconStop } from "../ui/icons";
 import { buildToolResults, ElapsedStatusBubble, MessageRow, renderMessage, streamingCallIdsKey, type AgentStatus } from "./chatMessages";
 import type { StoredMessage, ToolBodyRenderer } from "./ToolCard";
 import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCard";
@@ -135,13 +135,13 @@ export const ChatPanel = memo(function ChatPanel({
 
   // Slash-command menu state. The menu opens when the composer holds a single
   // "/"-prefixed token with no whitespace; `submenu` switches the menu to an
-  // inline value picker for /reasoning. (/model opens the model chip's picker.)
+  // inline value picker for /reasoning. (/model opens the agent chip's popover.)
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [submenu, setSubmenu] = useState<null | "reasoning">(null);
-  // Popover opened from the model / reasoning chips under the composer.
-  const [picker, setPicker] = useState<null | "harness" | "model" | "reasoning">(null);
+  // Whether the agent chip's popover (harness, model, reasoning) is open.
+  const [picker, setPicker] = useState(() => pickerReopenTab() !== null);
   const barRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // A draft handed over from elsewhere (e.g. the State panel's "Ask the
@@ -165,7 +165,7 @@ export const ChatPanel = memo(function ChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const harness = useChatSessions((s) => harnessOf(s.sessions.find((c) => c.id === s.activeSessionId)));
-  const cliBlocked = useCliBlocked(harness, picker === "harness");
+  const cliBlocked = useCliBlocked(harness, picker);
 
   const carriedUsage = useChatSessions(
     (s) => s.sessions.find((c) => c.id === s.activeSessionId)?.carriedUsage,
@@ -290,12 +290,13 @@ export const ChatPanel = memo(function ChatPanel({
     activeItemRef.current?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, submenu, menuOpen]);
 
-  // Close the chip popover on any click outside the chip bar (the popover
-  // lives inside it, so clicks within the picker don't count).
+  // Close the agent popover on any click outside the chip bar and the
+  // popover (portalled to <body>).
   useEffect(() => {
     if (!picker) return;
     function onMouseDown(e: MouseEvent) {
-      if (!barRef.current?.contains(e.target as Node)) setPicker(null);
+      const t = e.target as Element;
+      if (!barRef.current?.contains(t) && !t.closest?.(".agent-picker")) setPicker(false);
     }
     document.addEventListener("mousedown", onMouseDown);
     return () => document.removeEventListener("mousedown", onMouseDown);
@@ -311,7 +312,7 @@ export const ChatPanel = memo(function ChatPanel({
   }, [lightbox]);
 
   function closePicker() {
-    setPicker(null);
+    setPicker(false);
     textareaRef.current?.focus();
   }
 
@@ -549,7 +550,7 @@ export const ChatPanel = memo(function ChatPanel({
     switch (cmd.kind) {
       case "model":
         clearInputAndMenu();
-        setPicker("model");
+        setPicker(true);
         break;
       case "reasoning":
         setSubmenu("reasoning");
@@ -636,7 +637,15 @@ export const ChatPanel = memo(function ChatPanel({
     void messagesTick;
     return conversationOf(agent.state.messages ?? []) as StoredMessage[];
   }, [agent, _transcriptTick, messagesTick]);
-  const harnessLocked = messages.length > 0 || running || compacting;
+  const pickerProps = {
+    harness,
+    locked: messages.length > 0 || running || compacting,
+    modelName: activeModel.name,
+    modelId: selectedModel.id,
+    reasoning,
+    level: activeModel.level,
+    onPickReasoning: pickReasoning,
+  };
   if (liveFrom.current.agent !== agent) {
     liveFrom.current = { agent, index: messages.length, streamed: new Set() };
   } else if (messages.length < liveFrom.current.index) {
@@ -844,31 +853,11 @@ export const ChatPanel = memo(function ChatPanel({
           disabled={compacting}
         />
       <div className="composer-bar" ref={barRef}>
-        <HarnessChip harness={harness} locked={harnessLocked} open={picker === "harness"}
-          onToggle={() => setPicker((p) => (p === "harness" ? null : "harness"))} />
-        <button
-          className={`composer-chip${picker === "model" ? " open" : ""}`}
-          onClick={() => setPicker((p) => (p === "model" ? null : "model"))}
-          title={`${activeModel.name} — change model (/model)`}
-        >
-          <span className="composer-chip-label">{shortModelName(activeModel.name)}</span>
-          <IconChevronDown size={11} />
-        </button>
-        {activeModel.reasoning && (
-          <button
-            className={`composer-chip${picker === "reasoning" ? " open" : ""}`}
-            onClick={() => setPicker((p) => (p === "reasoning" ? null : "reasoning"))}
-            title={`Reasoning effort: ${LEVEL_LABEL[activeModel.level]} (/reasoning)`}
-          >
-            <IconBrain size={12} />
-            <span className="composer-chip-label">{LEVEL_LABEL[activeModel.level]}</span>
-            <IconChevronDown size={11} />
-          </button>
-        )}
+        <AgentChip {...pickerProps} open={picker} onToggle={() => setPicker((p) => !p)} />
         <button
           className="composer-chip icon attach"
           onClick={() => {
-            setPicker(null);
+            setPicker(false);
             fileInputRef.current?.click();
           }}
           disabled={!activeModel.vision || compacting}
@@ -912,36 +901,7 @@ export const ChatPanel = memo(function ChatPanel({
             e.target.value = "";
           }}
         />
-        {picker === "harness" && !harnessLocked && <HarnessMenu harness={harness} onClose={closePicker} />}
-        {picker === "model" && (
-          <div className="composer-popover">
-            <ModelPicker variant="popover" onClose={closePicker} />
-          </div>
-        )}
-        {picker === "reasoning" && activeModel.reasoning && (
-          <div className="composer-popover reasoning" role="menu">
-            {reasoning.levels.map((lvl) => (
-              <button
-                key={lvl}
-                className={`chip-menu-item${lvl === activeModel.level ? " selected" : ""}`}
-                onClick={() => pickReasoning(lvl)}
-                role="menuitemradio"
-                aria-checked={lvl === activeModel.level}
-              >
-                <span>
-                  {lvl === activeModel.level ? "✓ " : ""}
-                  {LEVEL_LABEL[lvl]}
-                </span>
-                {lvl === reasoning.defaultLevel && (
-                  <span className="chip-menu-hint">model default</span>
-                )}
-              </button>
-            ))}
-            {!reasoning.levels.includes("off") && (
-              <div className="chip-menu-note">This model always reasons.</div>
-            )}
-          </div>
-        )}
+        {picker && <AgentPopover {...pickerProps} anchor={barRef} onClose={closePicker} />}
       </div>
         </div>
       </div>

@@ -10,6 +10,7 @@ import "./theme/dark.css";
 import "./theme/light.css";
 import "./app.css";
 import "./agent/harness.css";
+import "./agent/agentPicker.css";
 import "./stateCheck/stateCheck.css";
 import { initTheme } from "./theme/theme";
 

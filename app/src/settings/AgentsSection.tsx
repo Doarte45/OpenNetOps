@@ -6,7 +6,7 @@ import { useChatSessions, type ChatSession } from "../agent/chatSessionStore";
 import { useCliStatus } from "../agent/cliStatusStore";
 import { HARNESSES } from "../agent/harnessRegistry";
 import { HarnessMark } from "../agent/HarnessMark";
-import { ModelPicker } from "../agent/ModelPicker";
+import { StoreModelPicker } from "../agent/ModelPicker";
 import { useModels } from "../agent/modelStore";
 import { AGENT_HARNESSES, CLI_HARNESSES, type AgentHarness } from "../types/harness";
 import { Select } from "../ui/Select";
@@ -96,11 +96,11 @@ function PiCard({ ready }: { ready: boolean | null }) {
               Star a model to pin it to the top of the picker. Models ending in <code>-latest</code> always use the
               newest version in their family.
             </p>
-            <ModelPicker variant="inline" />
+            <StoreModelPicker />
           </>
         ) : (
           <p className="settings-muted">
-            Open an OpenRouter thread to pick and star its models here, or use the model chip under its composer.
+            Open an OpenRouter thread to manage its models here, or use the OR tab of the model chip under any composer.
           </p>
         )}
       </section>

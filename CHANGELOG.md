@@ -53,6 +53,12 @@ section followed by `docs/ALPHA.md`.
 ### Changed
 
 - The window has a minimum size of 800×560.
+- The harness, model and reasoning chips under the composer are now one chip
+  (`Model · Level`, tinted like the Thread's harness tag). It opens one
+  picker: a Favorites tab with every harness's starred models, a tab per
+  harness to browse and star its models, and the selected model's reasoning
+  levels. Picking a model on another harness's tab switches an empty Thread
+  to that harness.
 
 ## [0.2.0-alpha.1] - 2026-12-09
 

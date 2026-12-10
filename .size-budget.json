@@ -4,7 +4,7 @@
   "files": {
     "app/electron/main.ts": 744,
     "app/src/App.tsx": 1230,
-    "app/src/agent/ChatPanel.tsx": 955,
+    "app/src/agent/ChatPanel.tsx": 915,
     "app/src/agent/agent.e2e.test.ts": 535,
     "app/src/agent/tools.ts": 938,
     "app/src/editor/Canvas.tsx": 1282,

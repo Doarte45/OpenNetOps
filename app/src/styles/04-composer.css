@@ -64,7 +64,7 @@
   color: var(--text-dim);
   font-style: italic;
 }
-/* model / reasoning chips under the composer; their popovers open upward
+/* chips under the composer; the agent chip's popover (agentPicker.css) opens upward
    over the composer and transcript ---- */
 .composer-chip {
   display: inline-flex;
@@ -168,14 +168,6 @@
   left: 12px;
   right: 12px;
   bottom: calc(100% - 4px);
-}
-.composer-popover.reasoning {
-  right: auto;
-  min-width: 180px;
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 .chip-menu-item {
   display: flex;

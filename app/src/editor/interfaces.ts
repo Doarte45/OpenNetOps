@@ -98,14 +98,17 @@ export const CISCO_7200_PORTS = [
 ];
 
 const cisco7200: InterfaceConvention = {
-  // Past the sixth port there is none: name one the Simulator will ignore.
+  // Past the sixth port there is none: name one (FastEthernet6/0, 7/0, …)
+  // the Simulator will warn about, still unique per link.
   nameAt: (i) => CISCO_7200_PORTS[i] ?? `FastEthernet${i}/0`,
   parseIndex: (n) => {
-    const m = /^(Fa(?:stEthernet)?|Gi(?:gabitEthernet)?)\s*(\d+\/\d+)$/i.exec(n.trim());
+    const m = /^(Fa(?:stEthernet)?|Gi(?:gabitEthernet)?)\s*(\d+)\/(\d+)$/i.exec(n.trim());
     if (!m) return null;
-    const type = m[1].toLowerCase().startsWith("fa") ? "FastEthernet" : "GigabitEthernet";
-    const i = CISCO_7200_PORTS.indexOf(`${type}${m[2]}`);
-    return i >= 0 ? i : null;
+    const fast = m[1].toLowerCase().startsWith("fa");
+    const i = CISCO_7200_PORTS.indexOf(`${fast ? "FastEthernet" : "GigabitEthernet"}${m[2]}/${m[3]}`);
+    if (i >= 0) return i;
+    const slot = Number(m[2]);
+    return fast && m[3] === "0" && slot >= CISCO_7200_PORTS.length ? slot : null;
   },
 };
 

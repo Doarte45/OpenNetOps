@@ -10,6 +10,12 @@ describe("simulated Cisco 7200 ports", () => {
     }
   });
 
+  it("names a seventh and eighth link apart, past the 7200's ports", () => {
+    const taken = [...CISCO_7200_PORTS];
+    expect(nextInterfaceName("cisco_ios", taken, true)).toBe("FastEthernet6/0");
+    expect(nextInterfaceName("cisco_ios", [...taken, "FastEthernet6/0"], true)).toBe("FastEthernet7/0");
+  });
+
   it("counts short names as taken", () => {
     expect(nextInterfaceName("cisco_ios", ["Fa0/0", "fa1/0"], true)).toBe("FastEthernet1/1");
     expect(conventionFor("cisco_ios", true).parseIndex("Gi3/0")).toBe(5);

@@ -1,0 +1,12 @@
+{
+  "$comment": "Ratchet for tests/test_vyos_parity.py: captured outputs that don't match real VyOS yet (may only shrink), and grammar leaves the Simulator simulates (may only grow). Tighten with ONOPS_PARITY_TIGHTEN=1.",
+  "mismatches": [
+    "grammar/R1__show_interfaces",
+    "grammar/R1__show_ip_route",
+    "grammar/session/26:R1:show",
+    "grammar/session/27:R1:compare",
+    "grammar/session/32:R1:show interfaces ethernet eth2",
+    "grammar/session/33:R1:compare"
+  ],
+  "simulated_leaves": 33
+}

@@ -87,7 +87,7 @@ def run_line(
         return f"\n  {e}\n", _prompt(st), st, None, False
     verb, rest = (words[0], words[1:]) if words else ("", [])
     try:
-        if verb in ("set", "delete") and rest:
+        if verb == "set" or (verb == "delete" and rest):
             _apply(candidate, words)
             st["pending"].append(line.strip())
         elif words == ["commit"]:

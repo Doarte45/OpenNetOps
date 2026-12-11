@@ -11,6 +11,15 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+### Changed
+
+- A simulated VyOS router now checks configuration against real VyOS's
+  grammar, so a mistyped command fails with VyOS's own error, and every
+  command real VyOS accepts is accepted. That includes features the
+  Simulator doesn't model yet, such as VLANs, BGP, NAT and firewall rules:
+  they are saved and shown in `show configuration`, and a note after the
+  commit says they don't affect the simulated network yet.
+
 ## [0.2.0-alpha.2] - 2026-12-10
 
 ### Added

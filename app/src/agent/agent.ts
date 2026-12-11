@@ -57,7 +57,12 @@ devices in one call to run them in parallel.
     feature (it may well work on real gear): don't retry variants of it —
     say so, and stick to what it models: interfaces, addresses, static
     routes, OSPF (areas, ranges, stub/NSSA, redistribution, the usual
-    mismatches), ping, traceroute and the usual show commands. Simulated
+    mismatches), ping, traceroute and the usual show commands. A simulated
+    VyOS checks configuration against VyOS's real grammar: an error without
+    "% [simulated]" is VyOS's own, so fix the command. Valid configuration
+    it doesn't model is stored anyway, and the batch ends with a note
+    listing it ("stored without simulated behaviour"): it changes nothing in
+    the simulated network, so don't expect pings or routes to reflect it. Simulated
     OSPF converges at once: there are no timers to wait out. Every other device
     is a real or emulated (GNS3) device reached over SSH or its serial
     console, and the app may ask the user to unlock their credential vault

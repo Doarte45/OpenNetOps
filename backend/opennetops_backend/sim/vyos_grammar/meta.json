@@ -1,0 +1,24 @@
+{
+  "vyos_1x_commit": "d6fdf9db8497164921afb28abc22f1c7bcd18f52",
+  "vyos_image": "2026.02.12-0026-rolling",
+  "top": [
+    "container",
+    "firewall",
+    "high-availability",
+    "interfaces",
+    "load-balancing",
+    "nat",
+    "nat64",
+    "nat66",
+    "netns",
+    "pki",
+    "policy",
+    "protocols",
+    "qos",
+    "service",
+    "system",
+    "vpn",
+    "vpp",
+    "vrf"
+  ]
+}

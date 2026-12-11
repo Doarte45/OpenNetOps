@@ -1,0 +1,66 @@
+# Three routers in a line: R1 —eth0/eth0— R2 —eth1/eth0— R3 (see README.md).
+settle = 5
+
+[[node]]
+name = "R1"
+config = [
+  "set interfaces ethernet eth0 address '10.0.12.1/30'",
+  "set interfaces ethernet eth0 description 'to R2'",
+  "set interfaces loopback lo address '1.1.1.1/32'",
+  "set protocols static route 0.0.0.0/0 next-hop 10.0.12.2",
+  "set system host-name 'R1'",
+]
+
+[[node]]
+name = "R2"
+config = [
+  "set interfaces ethernet eth0 address '10.0.12.2/30'",
+  "set interfaces ethernet eth1 address '10.0.23.1/30'",
+  "set protocols static route 1.1.1.1/32 next-hop 10.0.12.1",
+  "set protocols static route 3.3.3.3/32 next-hop 10.0.23.2",
+]
+
+[[node]]
+name = "R3"
+config = [
+  "set interfaces ethernet eth0 address '10.0.23.2/30'",
+  "set interfaces ethernet eth2 disable",
+  "set interfaces loopback lo address '3.3.3.3/32'",
+  "set protocols static route 0.0.0.0/0 next-hop 10.0.23.1",
+  "set protocols static route 192.0.2.0/24 next-hop 10.9.9.9",
+]
+
+[[link]]
+a = "R1:eth0"
+b = "R2:eth0"
+
+[[link]]
+a = "R2:eth1"
+b = "R3:eth0"
+
+[[capture]]
+device = "R1"
+commands = [
+  "ping 10.0.12.3 count 1",
+  "ping 10.77.0.1 count 1",
+  "ping 3.3.3.3 count 3",
+  "traceroute 3.3.3.3",
+]
+
+[[capture]]
+device = "R2"
+commands = [
+  "ping 10.77.0.1 count 1",
+  "show ip route",
+]
+
+[[capture]]
+device = "R3"
+commands = [
+  "ip -j addr show",
+  "show configuration",
+  "show configuration commands",
+  "show interfaces",
+  "show ip ospf neighbor",
+  "show ip route",
+]

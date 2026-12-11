@@ -1,6 +1,10 @@
-"""VyOS configuration tree for the Simulator: the subset of VyOS's config
-schema the Simulator understands, `set`/`delete` on a tree, and rendering it
-back as `show configuration commands` / `show configuration`.
+"""VyOS configuration tree for the Simulator: `set`/`delete` on a tree,
+checked against VyOS's own grammar (vyos_grammar), and rendering it back as
+`show configuration commands` / `show configuration`.
+
+Every path VyOS accepts is stored. SCHEMA declares the subset the Simulator
+gives behaviour to (`simulated`); the rest is kept and shown but changes
+nothing in the simulated network.
 
 A stored configuration is the list of `set` lines `show configuration
 commands` would print (without derived lines such as `hw-id`), so it
@@ -13,9 +17,11 @@ import ipaddress
 import re
 import shlex
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Callable, Optional, Union
 
 from .model import DeviceState, Iface, StaticRoute
+from .vyos_grammar.walk import PathError, Step, resolve
 
 # ---- schema --------------------------------------------------------------
 # A pattern is a sequence of tokens: a literal word, a TAG (a tag node's
@@ -108,6 +114,9 @@ SEP = "\x1f"
 INVALID = SEP + "Invalid value"
 OUT_OF_RANGE = "Number is not in any of allowed ranges"
 
+# The paths the Simulator gives behaviour to. A path outside it (or a value
+# a validator answers UNSUPPORTED for) is still stored if VyOS's grammar
+# accepts it, but has no effect.
 SCHEMA: list[tuple[Token, ...]] = [
     ("system", "host-name", Val(_hostname)),
     ("interfaces", "ethernet", Tag(_ethernet), "address", Val(_ipv4_cidr, multi=True)),
@@ -119,22 +128,6 @@ SCHEMA: list[tuple[Token, ...]] = [
     ("protocols", "static", "route", Tag(_ipv4_net), "next-hop", Tag(_ipv4_addr)),
     ("protocols", "static", "route", Tag(_ipv4_net), "interface", Tag(_iface)),
     ("protocols", "static", "route", Tag(_ipv4_net), "blackhole"),
-]
-
-# Lines VyOS shows that the Simulator derives instead of storing: each
-# ethernet's hw-id, and VyOS's factory defaults (not editable in the
-# Simulator, so they never need storing).
-DERIVED_SCHEMA: list[tuple[Token, ...]] = [
-    ("interfaces", "ethernet", Tag(_ethernet), "hw-id", Val(_any)),
-    ("service", "ntp", "allow-client", "address", Val(_any, multi=True)),
-    ("service", "ntp", "server", Tag(_any)),
-    ("system", "config-management", "commit-revisions", Val(_any)),
-    ("system", "console", "device", Tag(_any), "speed", Val(_any)),
-    ("system", "login", "operator-group", Tag(_any), "command-policy", "allow", Val(_any)),
-    ("system", "login", "user", Tag(_any), "authentication", "encrypted-password", Val(_any)),
-    ("system", "login", "user", Tag(_any), "authentication", "plaintext-password", Val(_any)),
-    ("system", "option", "reboot-on-upgrade-failure", Val(_any)),
-    ("system", "syslog", "local", "facility", Tag(_any), "level", Val(_any)),
 ]
 
 # What a Simulated device's password hash shows as (it has no real one).
@@ -183,12 +176,16 @@ class ConfigError(Exception):
     """A `set`/`delete` VyOS itself would refuse; the message is VyOS's."""
 
 
+class AlreadyExists(ConfigError):
+    """`set` of a path that is already there: VyOS says so, nothing changes,
+    and (unlike other errors) nothing has failed."""
+
+
 class Unsupported(Exception):
-    """A path the Simulator doesn't model (it may be valid on real VyOS)."""
+    """A path in SCHEMA's shape whose value the Simulator doesn't model."""
 
 
 _SCHEMA_INDEX: dict[tuple[str, int], list[tuple[Token, ...]]] = {}
-_ALL_SCHEMA_INDEX: dict[tuple[str, int], list[tuple[Token, ...]]] = {}
 _NATURAL_RE = re.compile(r"(\d+)")
 _CURLY_SAFE_RE = re.compile(r"[\w.:/@+-]+")
 _ETH_RE = re.compile(r"eth\d+")
@@ -202,57 +199,44 @@ def _build_schema_index(patterns: list[tuple[Token, ...]]) -> dict[tuple[str, in
     return idx
 
 
-def _match(
-    path: Path,
-    schema: Optional[list[tuple[Token, ...]]] = None,
-    index: Optional[dict[tuple[str, int], list[tuple[Token, ...]]]] = None,
-) -> tuple[Token, ...]:
-    """The schema pattern `path` fully matches. Raises ConfigError for a bad
-    value and Unsupported for a path outside the schema."""
-    bad: Optional[str] = None
-    if index is not None:
-        candidates = index.get((path[0], len(path)), ()) if path else ()
-    elif schema is None and _SCHEMA_INDEX:
-        candidates = _SCHEMA_INDEX.get((path[0], len(path)), ()) if path else ()
-    else:
-        candidates = schema or SCHEMA
+def _match(path: Path) -> tuple[Token, ...]:
+    """The SCHEMA pattern `path` fully matches. Raises Unsupported when
+    none does."""
+    candidates = _SCHEMA_INDEX.get((path[0], len(path)), ()) if path else ()
     for pattern in candidates:
-        if len(pattern) != len(path):
-            continue
         ok = True
         for tok, word in zip(pattern, path, strict=True):
             if isinstance(tok, str):
-                if tok != word:
-                    ok = False
-                    break
+                ok = tok == word
             else:
-                err = tok.check(word)
-                if err == UNSUPPORTED:
-                    raise Unsupported()
-                if err:
-                    ok = False
-                    bad = bad or err
-                    break
+                ok = tok.check(word) is None
+            if not ok:
+                break
         if ok:
             return pattern
-    if bad:
-        first, _, last = bad.partition(SEP) if SEP in bad else (f"Error: {bad}", "", "Invalid value")
-        lead = f"{first}\n  \n  \n  \n  " if first else "\n  \n  "
-        raise ConfigError(f"{lead}{last}\n  Value validation failed\n  Set failed")
     raise Unsupported()
 
 
-def _is_prefix_of_schema(path: Path) -> bool:
-    """Whether `path` names a node that exists in the schema (for delete)."""
-    for pattern in SCHEMA:
-        if len(path) > len(pattern):
-            continue
-        if all(
-            (tok == word) if isinstance(tok, str) else not tok.check(word)
-            for tok, word in zip(pattern, path, strict=False)
-        ):
-            return True
-    return False
+def simulated(path: Path) -> bool:
+    """Whether the Simulator gives this stored path any behaviour."""
+    try:
+        _match(path)
+        return True
+    except Unsupported:
+        return False
+
+
+def _steps(path: Path, verb: str) -> list[Step]:
+    try:
+        return resolve(path, verb)
+    except PathError as e:
+        raise ConfigError(e.message[2:]) from None
+
+
+@lru_cache(maxsize=8192)
+def _roles(path: Path) -> tuple[Step, ...]:
+    """The grammar steps of a stored (or derived) path, values unchecked."""
+    return tuple(resolve(path, "show"))
 
 
 def split_command(line: str) -> list[str]:
@@ -267,7 +251,8 @@ def split_command(line: str) -> list[str]:
 
 
 class ConfigTree:
-    """A VyOS configuration as an ordered set of leaf paths."""
+    """A VyOS configuration as an ordered set of paths: leaf paths, plus
+    paths to nodes created empty (`set protocols ospf`)."""
 
     def __init__(self, paths: Optional[list[Path]] = None) -> None:
         self._paths: list[Path] = list(paths or [])
@@ -278,12 +263,12 @@ class ConfigTree:
         dropped rather than failing the whole Device."""
         tree = cls()
         for line in lines:
-            words = split_command(line) if line.strip() else []
-            if len(words) > 1 and words[0] == "set":
-                try:
+            try:
+                words = split_command(line) if line.strip() else []
+                if len(words) > 1 and words[0] == "set":
                     tree.set(tuple(words[1:]))
-                except (ConfigError, Unsupported):
-                    pass
+            except ConfigError:
+                pass
         return tree
 
     def copy(self) -> "ConfigTree":
@@ -292,24 +277,42 @@ class ConfigTree:
     def paths(self) -> list[Path]:
         return list(self._paths)
 
+    def simulated_view(self) -> "ConfigTree":
+        """Only what the Simulator gives behaviour to: each path, or its
+        longest simulated prefix (a static route's next-hop keeps working
+        when it also carries a `distance` the Simulator ignores)."""
+        out: list[Path] = []
+        for p in self._paths:
+            kept = next((p[:n] for n in range(len(p), 0, -1) if simulated(p[:n])), None)
+            if kept is not None and kept not in out:
+                out.append(kept)
+        return ConfigTree(out)
+
+    def unsimulated(self) -> list[Path]:
+        return [p for p in self._paths if not simulated(p)]
+
     def __eq__(self, other: object) -> bool:
         return isinstance(other, ConfigTree) and sorted(self._paths) == sorted(other._paths)
 
     def set(self, path: Path) -> None:
-        pattern = _match(path)
-        last = pattern[-1]
-        if isinstance(last, Val) and not last.multi:
+        steps = _steps(path, "set")
+        if self.has(path):
+            raise AlreadyExists(f"Configuration path: [{' '.join(path)}] already exists")
+        last = steps[-1]
+        if last.role == "value" and not last.node.get("m"):
             # A single-valued leaf: the new value replaces the old one.
-            self._paths = [p for p in self._paths if p[:-1] != path[:-1]]
-        if path not in self._paths:
+            self._paths = [p for p in self._paths if not (len(p) == len(path) and p[:-1] == path[:-1])]
+        # A node created empty stops being stored on its own once it has content.
+        self._paths = [p for p in self._paths if not (len(p) < len(path) and path[: len(p)] == p)]
+        if not any(p[: len(path)] == path for p in self._paths):
             self._paths.append(path)
 
     def delete(self, path: Path) -> None:
-        if not _is_prefix_of_schema(path):
-            raise Unsupported()
+        steps = _steps(path, "delete")
         kept = [p for p in self._paths if p[: len(path)] != path]
         if len(kept) == len(self._paths):
-            raise ConfigError("Nothing to delete (the specified node does not exist)")
+            what = "value" if steps and steps[-1].role == "value" else "node"
+            raise ConfigError(f"Nothing to delete (the specified {what} does not exist)")
         self._paths = kept
 
     def values(self, prefix: Path) -> list[str]:
@@ -335,20 +338,15 @@ def _natural(word: str) -> list:
     return [int(t) if t.isdigit() else t for t in _NATURAL_RE.split(word)]
 
 
-def _pattern(p: Path) -> tuple[Token, ...]:
-    """The pattern of a stored or derived path, for rendering."""
-    return _match(p, index=_ALL_SCHEMA_INDEX) if _ALL_SCHEMA_INDEX else _match(p, SCHEMA + DERIVED_SCHEMA)
-
-
 def _ordered(paths: list[Path]) -> list[Path]:
     """VyOS order: nodes sorted naturally, a multi-valued leaf's values in
     the order they were set."""
+
     def key(item: tuple[int, Path]) -> list:
         i, p = item
-        pattern = _pattern(p)
         return [
-            (0, i) if isinstance(tok, Val) and tok.multi else (1, _natural(word))
-            for tok, word in zip(pattern, p, strict=True)
+            (0, i) if s.role == "value" and s.node.get("m") else (1, _natural(s.word))
+            for s in _roles(p)
         ]
 
     return [p for _, p in sorted(enumerate(paths), key=key)]
@@ -362,9 +360,7 @@ def render_commands(tree: ConfigTree, derived: Optional[list[Path]] = None) -> l
     """`show configuration commands` lines (leaf values quoted, tag names not)."""
     out = []
     for p in _ordered(tree.paths() + list(derived or [])):
-        words = list(p)
-        if isinstance(_pattern(p)[-1], Val):
-            words[-1] = _quote(words[-1])
+        words = [_quote(s.word) if s.role == "value" else s.word for s in _roles(p)]
         out.append("set " + " ".join(words))
     return out
 
@@ -379,37 +375,33 @@ def render_tree(tree: ConfigTree, derived: Optional[list[Path]] = None) -> str:
         for p in paths:
             if p[: len(prefix)] != prefix or len(p) <= len(prefix):
                 continue
-            pat = _pattern(p)
+            steps = _roles(p)
             i = len(prefix)
-            # A literal followed by its tag name is one line: "ethernet eth0 {".
-            step = 2 if i + 1 < len(p) and isinstance(pat[i + 1], Tag) else 1
+            node = steps[i].node
+            # A tag node and its value are one line: "ethernet eth0 {".
+            step = 2 if node["k"] == "t" and i + 1 < len(p) else 1
             head = p[: i + step]
             if head in seen:
                 continue
             seen.append(head)
             ind = "    " * depth
             words = " ".join(head[i:])
-            if len(p) == i + 1 and isinstance(pat[i], Val):
-                # Leaf values are listed under their parent, below.
-                continue
-            if len(p) == i + step:
-                if isinstance(pat[-1], Tag):
-                    lines.append(f"{ind}{words} {{\n{ind}}}")
-                else:
+            if node["k"] == "l":
+                values = [q[-1] for q in paths if q[: i + 1] == head and len(q) == i + 2]
+                if not values:
                     lines.append(f"{ind}{words}")
-            elif isinstance(pat[i + step], Val):
-                for q in paths:
-                    if q[: i + step] == head and len(q) == i + step + 1:
-                        value = "*" * 16 if head[-1] in MASKED else _curly_value(q[-1])
-                        lines.append(f"{ind}{words} {value}")
-            else:
+                for v in values:
+                    shown = "*" * 16 if node.get("s") or head[-1] in MASKED else _curly_value(v)
+                    lines.append(f"{ind}{words} {shown}")
+            elif any(q[: len(head)] == head and len(q) > len(head) for q in paths):
                 lines.append(f"{ind}{words} {{")
                 emit(head, depth + 1)
                 lines.append(f"{ind}}}")
+            else:
+                lines.append(f"{ind}{words} {{\n{ind}}}")
 
     emit((), 0)
     return "\n".join(lines)
-
 
 def _curly_value(v: str) -> str:
     return v if _CURLY_SAFE_RE.fullmatch(v) else f'"{v}"'
@@ -431,7 +423,9 @@ def ethernets(linked: list[str]) -> list[str]:
 
 def to_state(tree: ConfigTree, linked: list[str]) -> DeviceState:
     """The vendor-neutral state a VyOS configuration describes. `linked` are
-    the interface names the Device's Links use."""
+    the interface names the Device's Links use. Paths the Simulator doesn't
+    give behaviour to are ignored."""
+    tree = tree.simulated_view()
     ifaces: dict[str, Iface] = {}
     for name in ethernets(linked):
         base = ("interfaces", "ethernet", name)
@@ -479,4 +473,3 @@ from .vyos_ospf import OSPF_SCHEMA, to_ospf  # noqa: E402
 
 SCHEMA.extend(OSPF_SCHEMA)
 _SCHEMA_INDEX = _build_schema_index(SCHEMA)
-_ALL_SCHEMA_INDEX = _build_schema_index(SCHEMA + DERIVED_SCHEMA)

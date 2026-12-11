@@ -1,0 +1,1 @@
+{"c":{"name":{"c":{"description":{"e":"Description too long (limit 255 characters)","h":"Description","k":"l","r":[".{0,255}"],"vh":[["txt","Description"]]}},"e":"Netns name must be alphanumeric and can contain hyphens and underscores.","h":"Network namespace name","k":"t","r":["[a-zA-Z0-9-_]{1,100}"]}},"h":"Network namespace","k":"n"}

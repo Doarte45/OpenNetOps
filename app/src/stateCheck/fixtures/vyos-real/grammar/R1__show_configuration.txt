@@ -1,0 +1,153 @@
+firewall {
+    ipv4 {
+        name WAN-IN {
+            default-action drop
+            rule 5 {
+                action drop
+                source {
+                    address 192.0.2.0/24
+                }
+            }
+            rule 10 {
+                action accept
+                state established
+                state related
+            }
+            rule 20 {
+                action accept
+                protocol icmp
+            }
+        }
+    }
+}
+interfaces {
+    dummy dum0 {
+        address 9.9.9.9/32
+    }
+    ethernet eth0 {
+        address 10.0.12.1/30
+        address 2001:db8:12::1/64
+        description "to R2 uplink"
+        hw-id 0c:07:ed:2b:00:00
+        vif 10 {
+            address 10.10.0.1/24
+            description "vlan ten"
+        }
+    }
+    ethernet eth1 {
+        address dhcp
+        hw-id 0c:07:ed:2b:00:01
+    }
+    ethernet eth2 {
+        hw-id 0c:07:ed:2b:00:02
+    }
+    ethernet eth3 {
+        hw-id 0c:07:ed:2b:00:03
+    }
+    loopback lo {
+        address 1.1.1.1/32
+    }
+}
+nat {
+    source {
+        rule 100 {
+            outbound-interface {
+                name eth0
+            }
+            source {
+                address 10.10.0.0/24
+            }
+            translation {
+                address masquerade
+            }
+        }
+    }
+}
+protocols {
+    bgp {
+        neighbor 10.0.12.2 {
+            address-family {
+                ipv4-unicast {
+                }
+            }
+            remote-as 65002
+        }
+        system-as 65001
+    }
+    ospf {
+    }
+    static {
+        route 0.0.0.0/0 {
+            next-hop 10.0.12.2 {
+                distance 5
+            }
+        }
+        route6 ::/0 {
+            next-hop 2001:db8:12::2 {
+            }
+        }
+    }
+}
+service {
+    ntp {
+        allow-client {
+            address 127.0.0.0/8
+            address 169.254.0.0/16
+            address 10.0.0.0/8
+            address 172.16.0.0/12
+            address 192.168.0.0/16
+            address ::1/128
+            address fe80::/10
+            address fc00::/7
+        }
+        server time1.vyos.net {
+        }
+        server time2.vyos.net {
+        }
+        server time3.vyos.net {
+        }
+    }
+    ssh {
+        port 2222
+    }
+}
+system {
+    config-management {
+        commit-revisions 100
+    }
+    console {
+        device ttyS0 {
+            speed 115200
+        }
+    }
+    host-name R1
+    login {
+        operator-group default {
+            command-policy {
+                allow "*"
+            }
+        }
+        user vyos {
+            authentication {
+                encrypted-password ****************
+                plaintext-password ****************
+            }
+        }
+    }
+    name-server 192.0.2.53
+    name-server 192.0.2.54
+    option {
+        reboot-on-upgrade-failure 5
+    }
+    syslog {
+        local {
+            facility all {
+                level info
+            }
+            facility local7 {
+                level debug
+            }
+        }
+    }
+    time-zone Europe/Berlin
+}

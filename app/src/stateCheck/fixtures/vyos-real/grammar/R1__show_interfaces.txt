@@ -1,0 +1,15 @@
+Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down
+Interface    IP Address         MAC                VRF        MTU  S/L    Description
+-----------  -----------------  -----------------  -------  -----  -----  -------------
+dum0         9.9.9.9/32         36:26:f5:cc:8f:24  default   1500  u/u
+eth0         10.0.12.1/30       0c:07:ed:2b:00:00  default   1500  u/u    to
+             2001:db8:12::1/64                                            R2
+                                                                          uplink
+eth0.10      10.10.0.1/24       0c:07:ed:2b:00:00  default   1500  u/u    vlan
+                                                                          ten
+eth1         -                  0c:07:ed:2b:00:01  default   1500  u/D
+eth2         -                  0c:07:ed:2b:00:02  default   1500  u/D
+eth3         -                  0c:07:ed:2b:00:03  default   1500  u/D
+lo           127.0.0.1/8        00:00:00:00:00:00  default  65536  u/u
+             1.1.1.1/32
+             ::1/128

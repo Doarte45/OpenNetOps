@@ -12,7 +12,7 @@ A Simulated device lets the agent, Quick actions and State checks run offline ag
 
 ## Consequences
 
-- Commands the Simulator doesn't model answer `% [simulated] command not supported` rather than imitating the OS's own error, so the agent can tell a gap in the Simulator from its own mistake. A `config` Batch with any such line is rejected whole, like a failed VyOS `commit`.
+- Commands the Simulator doesn't model answer `% [simulated] command not supported` rather than imitating the OS's own error, so the agent can tell a gap in the Simulator from its own mistake. A `config` Batch with any such line is rejected whole, like a failed VyOS `commit`. (For VyOS configuration this is amended by `0006-vyos-parity.md`: every path VyOS's own grammar accepts is stored, and the ones without simulated behaviour are listed in a note instead.)
 - A trace that reaches a Device that is not simulated stops there ("path leaves the simulation"); Topologies may mix both.
 - The backend applies a `config` Batch and returns the new configuration with its result; the app writes it back to the Node, so it is saved with the Topology.
 - Fidelity is defined by real output: `app/src/stateCheck/fixtures/vyos-real/` holds captures from the lab's VyOS image (2026.02 rolling, FRR 10), and the Simulator must print the same for the same network. A simulated VyOS has the lab VM's four NICs whether or not they are linked, and shows VyOS's factory-default configuration without storing it.

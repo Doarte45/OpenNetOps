@@ -1,26 +1,25 @@
-"""The Simulator: VyOS configuration, routing, ping/traceroute, its wiring
-through the executor — and, above all, that it prints what real VyOS prints.
+"""The Simulator: VyOS configuration, routing, ping/traceroute and its
+wiring through the executor.
 
-app/src/stateCheck/fixtures/vyos-real/ holds output captured from real VyOS
-routers configured exactly like the networks below; test_matches_real_vyos
-runs the same commands on the Simulator and compares.
+app/src/stateCheck/fixtures/vyos-real/{base,edge}/ hold output captured from
+real VyOS routers configured exactly like the networks below (their
+scenario.toml); test_vyos_parity.py checks the Simulator prints the same.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
-import re
-from pathlib import Path
 
 import pytest
 
 from opennetops_backend import sim
 from opennetops_backend.executor import Executor
-from opennetops_backend.sim.vyos_config import ConfigError, ConfigTree, Unsupported
+from opennetops_backend.sim.vyos_config import ConfigError, ConfigTree, simulated
 from opennetops_backend.topology import TopologyStore
+from tests import vyos_real
 
-REAL = Path(__file__).resolve().parents[2] / "app/src/stateCheck/fixtures/vyos-real"
+REAL = vyos_real.REAL
 
 R1 = [
     "set interfaces ethernet eth0 address '10.0.12.1/30'",
@@ -98,56 +97,10 @@ def _show(t: TopologyStore, device: str, cmd: str) -> str:
 
 
 # ---- the same as real VyOS --------------------------------------------------
+# Captured output itself is compared in test_vyos_parity.py (base/ and edge/
+# are the networks above); these are the refused commands.
 
-_MAC = re.compile(r"\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b")
-
-
-def _normalize(text: str) -> str:
-    """Drop what legitimately differs: MAC addresses (and the IPv6
-    link-local addresses made from them), timings and route ages."""
-    text = _MAC.sub("<mac>", text)
-    text = re.sub(r"\b\d\d:\d\d:\d\d\b", "<age>", text)
-    text = re.sub(r"time=[\d.]+ ms", "time=<t> ms", text)
-    text = re.sub(r"rtt min/avg/max/mdev = \S+ ms", "rtt <t>", text)
-    text = re.sub(r"\d+\.\d+ ms", "<t> ms", text)
-    return "\n".join(line.rstrip() for line in text.strip("\n").splitlines())
-
-
-def _normalize_ip_json(text: str) -> list:
-    data = json.loads(text)
-    for i in data:
-        i.pop("address", None)
-        for a in i["addr_info"]:
-            if a["family"] == "inet6" and a["local"].startswith("fe80:"):
-                a["local"] = "<link-local>"
-    return data
-
-
-# ospf/ belongs to test_sim_ospf.py's lab.
-CAPTURES = sorted(p for d in ("base", "edge") for p in (REAL / d).glob("*.txt"))
-
-
-@pytest.mark.parametrize("path", CAPTURES, ids=lambda p: f"{p.parent.name}/{p.stem}")
-def test_matches_real_vyos(path: Path) -> None:
-    edge = path.parent.name == "edge"
-    t = _store(r1=R1_EDGE, r3=R3_EDGE) if edge else _store()
-    device, slug = path.stem.split("__", 1)
-    command = _command(device, slug, path.parent.name)
-    got, want = _show(t, device, command), path.read_text()
-    if command == "ip -j addr show":
-        assert _normalize_ip_json(got) == _normalize_ip_json(want)
-    else:
-        assert _normalize(got) == _normalize(want)
-
-
-def _command(device: str, slug: str, scenario: str) -> str:
-    """The command a capture's file name stands for."""
-    known = {
-        "ip_-j_addr_show": "ip -j addr show",
-        "show_configuration_commands_match_static": "show configuration commands | match static",
-        "ping_3.3.3.3_count_1_source-address_1.1.1.1": "ping 3.3.3.3 count 1 source-address 1.1.1.1",
-    }
-    return known.get(slug, slug.replace("_", " "))
+_normalize = vyos_real.normalize
 
 
 def test_config_errors_match_real_vyos(topo: TopologyStore) -> None:
@@ -172,11 +125,11 @@ def test_config_errors_match_real_vyos(topo: TopologyStore) -> None:
 
 def test_single_valued_leaf_is_replaced_and_multi_valued_appends() -> None:
     tree = ConfigTree()
-    tree.set(("system", "host-name", "a"))
-    tree.set(("system", "host-name", "b"))
+    tree.set(("system", "host-name", "r1"))
+    tree.set(("system", "host-name", "r2"))
     tree.set(("interfaces", "ethernet", "eth0", "address", "10.0.0.1/24"))
     tree.set(("interfaces", "ethernet", "eth0", "address", "10.0.1.1/24"))
-    assert tree.values(("system", "host-name")) == ["b"]
+    assert tree.values(("system", "host-name")) == ["r2"]
     assert tree.values(("interfaces", "ethernet", "eth0", "address")) == ["10.0.0.1/24", "10.0.1.1/24"]
 
 
@@ -188,9 +141,11 @@ def test_single_valued_leaf_is_replaced_and_multi_valued_appends() -> None:
         ("interfaces", "ethernet", "eth0", "vif", "10"),
     ],
 )
-def test_paths_outside_the_model_are_unsupported(path) -> None:
-    with pytest.raises(Unsupported):
-        ConfigTree().set(path)
+def test_valid_paths_outside_the_model_are_stored_without_behaviour(path) -> None:
+    tree = ConfigTree()
+    tree.set(path)
+    assert tree.paths() == [path] and not simulated(path)
+    assert tree.simulated_view().paths() == []
 
 
 def test_delete_removes_a_subtree_and_refuses_missing_nodes() -> None:
@@ -304,7 +259,7 @@ def test_a_commit_naming_a_missing_interface_fails(topo: TopologyStore) -> None:
 
 
 def test_changes_without_commit_are_discarded(topo: TopologyStore) -> None:
-    r = _execute(topo, "R1", "config", ["set system host-name 'X'"])
+    r = _execute(topo, "R1", "config", ["set system host-name 'RX'"])
     assert r.ok and r.sim_config is None
     assert "uncommitted changes were discarded" in r.results[0].output
 
@@ -313,3 +268,14 @@ def test_simulation_needs_a_supported_vendor() -> None:
     t = TopologyStore()
     count, warnings = t.load({"topology": {"nodes": [_node("a", "C1", vendor="cisco_ios")]}})
     assert count == 0 and warnings[0].code == "simulation_unsupported"
+
+
+def test_unsimulated_detail_keeps_the_simulated_part_working(topo: TopologyStore) -> None:
+    # `distance` isn't simulated, but the next-hop it hangs off still routes.
+    r = _execute(topo, "R2", "config", [
+        "delete protocols static route 1.1.1.1/32",
+        "set protocols static route 1.1.1.1/32 next-hop 10.0.12.1 distance 5",
+        "commit",
+    ])
+    assert r.ok and "stored without simulated behaviour" in r.results[0].output
+    assert "1.1.1.1/32 [1/0] via 10.0.12.1" in _show(topo, "R2", "show ip route")

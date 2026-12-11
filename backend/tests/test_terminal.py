@@ -103,7 +103,7 @@ def test_vyos_rejects_bad_lines_without_losing_good_ones(client: TestClient) -> 
     s = Session(client, "R1")
     s.send("configure")
     s.send("set interfaces ethernet eth0 mtu 1400")
-    assert "not supported" in s.send("set bogus thing")["output"]
+    assert "Configuration path: [bogus] is not valid" in s.send("set bogus thing")["output"]
     assert s.state["pending"] == ["set interfaces ethernet eth0 mtu 1400"]
     s.send("discard")
     assert s.state["pending"] == []

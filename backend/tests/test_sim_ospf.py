@@ -245,13 +245,14 @@ def test_a_passive_interface_advertises_but_forms_no_adjacency() -> None:
     assert "No Hellos (Passive interface)" in _show(t, "R4", "show ip ospf interface")
 
 
-def test_ospf_beyond_the_model_is_unsupported() -> None:
+def test_ospf_beyond_the_model_is_stored_but_not_simulated() -> None:
     t = _store(BASE)
     assert _show(t, "R1", "show ip ospf database").startswith("% [simulated] command not supported")
     ex = Executor(t, None)  # type: ignore[arg-type]
     r = asyncio.run(ex.execute([{"device": "R1", "mode": "config",
                                  "commands": ["set protocols ospf area 0 authentication md5", "commit"]}]))[0]
-    assert not r.ok and "command not supported" in r.results[0].output
+    assert r.ok and "set protocols ospf area 0 authentication 'md5'" in r.sim_config
+    assert "stored without simulated behaviour" in r.results[0].output
 
 
 def test_interface_listings_show_the_configured_mtu() -> None:

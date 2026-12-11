@@ -1,0 +1,172 @@
+[
+ [
+  "R1",
+  "set interfaces bogus",
+  "\n  Configuration path: interfaces [bogus] is not valid\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth0 bogus 1",
+  "\n  Configuration path: interfaces ethernet eth0 [bogus] is not valid\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set system host-name",
+  "\n  Configuration path: [system host-name] requires a value\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set system host-name a b",
+  "\n  Configuration path: system host-name a [b] is not valid\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth0 disable yes",
+  "\n  Configuration path: interfaces ethernet eth0 disable [yes] is not valid\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet foo address 10.1.1.1/24",
+  "\n  \n  \n  Invalid Ethernet interface name\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth0 mtu 70000",
+  "\n  Number is not in any of allowed ranges\n  \n  \n  \n  MTU must be between 68 and 16000\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth0 mtu abc",
+  "\n  'abc' is not a valid number\n  \n  \n  \n  MTU must be between 68 and 16000\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth0 address 10.0.12.1/30",
+  "\n  Configuration path: [interfaces ethernet eth0 address 10.0.12.1/30] already exists\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set system host-name R1",
+  "\n  Configuration path: [system host-name R1] already exists\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet",
+  "\n  Configuration path: [interfaces ethernet] requires a value\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces",
+  "\n  Configuration path: [interfaces] already exists\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set",
+  "\n  Need to specify the config node to set\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set protocols ospf area 0",
+  "[edit]"
+ ],
+ [
+  "R1",
+  "set protocols ospf area 0.0.0.300",
+  "\n  Error: 0.0.0.300 is not a valid IP address\n  \n  '0.0.0.300' is not a valid number\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set protocols ospf interface eth0 network non-broadcast",
+  "[edit]"
+ ],
+ [
+  "R1",
+  "set protocols static route 10.0.0.1/24 next-hop 1.1.1.1",
+  "\n  Error: 10.0.0.1/24 is not a valid IPv4 prefix\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set firewall ipv4 name WAN-IN rule 30 action bogus",
+  "\n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set nat source rule 100 translation address bogus",
+  "\n  Malformed range bogus: must be a pair of hyphen-separated IPv4 addresses\n  Error: bogus is not a valid IPv4 address range\n  \n  Error: bogus is not a valid IPv4 address\n  \n  Error: bogus is not a valid IPv4 prefix\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set service ssh port 99999",
+  "\n  Number is not in any of allowed ranges\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set system time-zone Mars/Olympus",
+  "\n  the timezone can't be found in the timezone list\n  \n  \n  \n  Invalid value\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "delete interfaces bogus",
+  "\n  Configuration path: interfaces [bogus] is not valid\n  Delete failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "delete protocols static route 9.9.9.0/24",
+  "\n  Nothing to delete (the specified node does not exist)\n\n[edit]"
+ ],
+ [
+  "R1",
+  "delete interfaces ethernet eth0 address 10.0.99.1/24",
+  "\n  Nothing to delete (the specified value does not exist)\n\n[edit]"
+ ],
+ [
+  "R1",
+  "delete system host-name R9",
+  "\n  Nothing to delete (the specified value does not exist)\n\n[edit]"
+ ],
+ [
+  "R1",
+  "delete system host-name R1",
+  "[edit]"
+ ],
+ [
+  "R1",
+  "show",
+  " firewall {\n     ipv4 {\n         name WAN-IN {\n             default-action drop\n             rule 5 {\n                 action drop\n                 source {\n                     address 192.0.2.0/24\n                 }\n             }\n             rule 10 {\n                 action accept\n                 state established\n                 state related\n             }\n             rule 20 {\n                 action accept\n                 protocol icmp\n             }\n         }\n     }\n }\n interfaces {\n     dummy dum0 {\n         address 9.9.9.9/32\n     }\n     ethernet eth0 {\n         address 10.0.12.1/30\n         address 2001:db8:12::1/64\n         description \"to R2 uplink\"\n         hw-id 0c:07:ed:2b:00:00\n         vif 10 {\n             address 10.10.0.1/24\n             description \"vlan ten\"\n         }\n     }\n     ethernet eth1 {\n         address dhcp\n         hw-id 0c:07:ed:2b:00:01\n     }\n     ethernet eth2 {\n         hw-id 0c:07:ed:2b:00:02\n     }\n     ethernet eth3 {\n         hw-id 0c:07:ed:2b:00:03\n     }\n     loopback lo {\n         address 1.1.1.1/32\n     }\n }\n nat {\n     source {\n         rule 100 {\n             outbound-interface {\n                 name eth0\n             }\n             source {\n                 address 10.10.0.0/24\n             }\n             translation {\n                 address masquerade\n             }\n         }\n     }\n }\n protocols {\n     bgp {\n         neighbor 10.0.12.2 {\n             address-family {\n                 ipv4-unicast {\n                 }\n             }\n             remote-as 65002\n         }\n         system-as 65001\n     }\n     ospf {\n+        area 0 {\n+        }\n+        interface eth0 {\n+            network non-broadcast\n+        }\n     }\n     static {\n         route 0.0.0.0/0 {\n             next-hop 10.0.12.2 {\n                 distance 5\n             }\n         }\n         route6 ::/0 {\n             next-hop 2001:db8:12::2 {\n             }\n         }\n     }\n }\n service {\n     ntp {\n         allow-client {\n             address 127.0.0.0/8\n             address 169.254.0.0/16\n             address 10.0.0.0/8\n             address 172.16.0.0/12\n             address 192.168.0.0/16\n             address ::1/128\n             address fe80::/10\n             address fc00::/7\n         }\n         server time1.vyos.net {\n         }\n         server time2.vyos.net {\n         }\n         server time3.vyos.net {\n         }\n     }\n     ssh {\n         port 2222\n     }\n }\n system {\n     config-management {\n         commit-revisions 100\n     }\n     console {\n         device ttyS0 {\n             speed 115200\n         }\n     }\n-    host-name R1\n     login {\n         operator-group default {\n             command-policy {\n                 allow \"*\"\n             }\n         }\n         user vyos {\n             authentication {\n                 encrypted-password $6$rounds=656000$simulated$0000000000000000000000000000000000000000000000000000000000000000000000000000000000000\n                 plaintext-password \"\"\n             }\n         }\n     }\n     name-server 192.0.2.53\n     name-server 192.0.2.54\n     option {\n         reboot-on-upgrade-failure 5\n     }\n     syslog {\n         local {\n             facility all {\n                 level info\n             }\n             facility local7 {\n                 level debug\n             }\n         }\n     }\n     time-zone Europe/Berlin\n }\n[edit]"
+ ],
+ [
+  "R1",
+  "compare",
+  "[protocols ospf]\n+ area 0 {\n+ }\n+ interface eth0 {\n+     network \"non-broadcast\"\n+ }\n[system]\n- host-name \"R1\"\n\n[edit]"
+ ],
+ [
+  "R1",
+  "discard",
+  "\n  Changes have been discarded\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth2 description \"it's quoted\"",
+  "\n  Cannot use the single quote (') character in a value string\n  Value validation failed\n  Set failed\n\n[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth2 address 10.2.2.2/24",
+  "[edit]"
+ ],
+ [
+  "R1",
+  "set interfaces ethernet eth2 address 10.2.2.1/24",
+  "[edit]"
+ ],
+ [
+  "R1",
+  "show interfaces ethernet eth2",
+  "+address 10.2.2.2/24\n+address 10.2.2.1/24\n hw-id 0c:07:ed:2b:00:02\n[edit]"
+ ],
+ [
+  "R1",
+  "compare",
+  "[interfaces ethernet eth2]\n+ address \"10.2.2.2/24\"\n+ address \"10.2.2.1/24\"\n\n[edit]"
+ ]
+]

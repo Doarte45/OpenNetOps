@@ -7,7 +7,7 @@
 # One-folder (not one-file) on purpose: one-file unpacks to %TEMP% on every
 # launch, which is slow and trips antivirus heuristics far more often.
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 datas, binaries, hiddenimports = [], [], []
 
@@ -24,6 +24,8 @@ for pkg in ("netmiko", "ntc_templates", "textfsm", "paramiko"):
 hiddenimports += collect_submodules("uvicorn")
 hiddenimports += collect_submodules("websockets")
 hiddenimports += collect_submodules("opennetops_backend")
+# The Simulator's VyOS grammar is JSON read at runtime (sim/vyos_grammar).
+datas += collect_data_files("opennetops_backend", includes=["**/*.json"])
 
 a = Analysis(
     ["entry.py"],

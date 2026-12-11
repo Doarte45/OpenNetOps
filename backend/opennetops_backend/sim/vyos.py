@@ -11,6 +11,7 @@ from . import probes, vyos_help, vyos_ospf_show, vyos_show
 from .model import DeviceState
 from .vyos_config import (
     DEFAULTS,
+    AlreadyExists,
     ConfigError,
     ConfigTree,
     Path,
@@ -29,6 +30,9 @@ if TYPE_CHECKING:
 HELP = vyos_help.HELP
 UNSUPPORTED = "% [simulated] command not supported: {}"
 REJECTED = "% [simulated] batch rejected; the configuration was not changed"
+# After a commit that stored paths VyOS accepts but the Simulator doesn't
+# model: they are kept and shown, and change nothing in the network.
+NOT_SIMULATED = "% [simulated] stored without simulated behaviour (no effect on routing or probes):"
 DISCARDED = (
     "% [simulated] uncommitted changes were discarded when the session closed "
     "(end the batch with `commit`)"
@@ -247,7 +251,7 @@ def run_config(
             continue
         verb, path = words[0], tuple(words[1:])
         try:
-            if verb == "set" and path:
+            if verb == "set":
                 candidate.set(path)
             elif verb == "delete" and path:
                 candidate.delete(path)
@@ -281,9 +285,16 @@ def run_config(
                 return fail(UNSUPPORTED.format(cmd))
         except Unsupported:
             return fail(UNSUPPORTED.format(cmd))
+        except AlreadyExists as e:
+            lines.append(f"\n  {e}\n")
         except ConfigError as e:
             return fail(f"\n  {e}\n")
         lines.append("[edit]")
     if candidate != running:
         lines.append(DISCARDED)
+    before = set(original.paths())
+    added = [p for p in running.unsimulated() if p not in before]
+    if added:
+        lines.append(NOT_SIMULATED)
+        lines += ["  " + line for line in render_commands(ConfigTree(added))]
     return "\n".join(lines), None, (running if running != original else None)

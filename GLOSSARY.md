@@ -45,6 +45,10 @@ _Avoid_: fake device, mock device
 The model of the network that answers **Simulated devices** from their stored configuration and the **Topology**'s **Links**, without sending any traffic.
 _Avoid_: emulator (that is GNS3), fake
 
+**Real capture**:
+Output recorded from a real device in the GNS3 lab for a scenario (its **Nodes**, **Links** and configuration), which the **Simulator** must print the same way for the same network.
+_Avoid_: golden file, snapshot
+
 **Link**:
 A connection between two **Nodes**, each end named by an interface.
 _Avoid_: edge, cable

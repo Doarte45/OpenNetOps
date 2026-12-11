@@ -86,7 +86,31 @@ const CONVENTIONS: Record<string, InterfaceConvention> = {
   vpcs: linuxlike,
 };
 
-export function conventionFor(vendor: string): InterfaceConvention {
+/** A simulated Cisco router is a 7200 with the lab template's six ports
+ *  (see backend/opennetops_backend/sim/ios_config.py PORTS). */
+export const CISCO_7200_PORTS = [
+  "FastEthernet0/0",
+  "FastEthernet1/0",
+  "FastEthernet1/1",
+  "FastEthernet2/0",
+  "FastEthernet2/1",
+  "GigabitEthernet3/0",
+];
+
+const cisco7200: InterfaceConvention = {
+  // Past the sixth port there is none: name one the Simulator will ignore.
+  nameAt: (i) => CISCO_7200_PORTS[i] ?? `FastEthernet${i}/0`,
+  parseIndex: (n) => {
+    const m = /^(Fa(?:stEthernet)?|Gi(?:gabitEthernet)?)\s*(\d+\/\d+)$/i.exec(n.trim());
+    if (!m) return null;
+    const type = m[1].toLowerCase().startsWith("fa") ? "FastEthernet" : "GigabitEthernet";
+    const i = CISCO_7200_PORTS.indexOf(`${type}${m[2]}`);
+    return i >= 0 ? i : null;
+  },
+};
+
+export function conventionFor(vendor: string, simulated = false): InterfaceConvention {
+  if (simulated && vendor === "cisco_ios") return cisco7200;
   return CONVENTIONS[vendor] ?? linuxlike;
 }
 
@@ -94,8 +118,8 @@ export function conventionFor(vendor: string): InterfaceConvention {
  * Pick the lowest unused interface index for `vendor` given a list of names
  * already assigned to the device.
  */
-export function nextInterfaceName(vendor: string, taken: string[]): string {
-  const conv = conventionFor(vendor);
+export function nextInterfaceName(vendor: string, taken: string[], simulated = false): string {
+  const conv = conventionFor(vendor, simulated);
   const used = new Set(
     taken.map((n) => conv.parseIndex(n)).filter((i): i is number => i !== null),
   );
@@ -122,19 +146,24 @@ export function parseInterfaceName(name: string): { prefix: string; number: numb
   return { prefix: m[1], number: Number(m[2]) };
 }
 
+type PortOwner = { vendor?: string; simulated?: boolean } | undefined;
+
 /**
- * Re-derive an interface name when a node's vendor changes. Only rewrites the
- * name if it parses cleanly with the OLD vendor's convention (i.e. looks
- * auto-generated) — names the user customized are left alone.
+ * Re-derive an interface name when a node's naming convention changes (its
+ * vendor, or whether a Cisco router is simulated). Only rewrites the name if
+ * it parses cleanly with the OLD convention (i.e. looks auto-generated) —
+ * names the user customized are left alone.
  */
-export function rederiveInterfaceName(
-  oldVendor: string,
-  newVendor: string,
-  currentName: string,
-): string {
-  if (oldVendor === newVendor) return currentName;
-  const oldConv = conventionFor(oldVendor);
+export function rederiveInterfaceName(before: PortOwner, after: PortOwner, currentName: string): string {
+  const oldConv = conventionFor(before?.vendor ?? "", !!before?.simulated);
+  const newConv = conventionFor(after?.vendor ?? "", !!after?.simulated);
+  if (oldConv === newConv) return currentName;
   const idx = oldConv.parseIndex(currentName);
   if (idx === null) return currentName; // looks custom — don't touch
-  return conventionFor(newVendor).nameAt(idx);
+  return newConv.nameAt(idx);
+}
+
+/** The next free port on a Device, by its OS and whether it is simulated. */
+export function nextPort(netops: PortOwner, taken: string[]): string {
+  return nextInterfaceName(netops?.vendor ?? "", taken, !!netops?.simulated);
 }

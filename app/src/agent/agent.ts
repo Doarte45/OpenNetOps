@@ -47,18 +47,23 @@ devices in one call to run them in parallel.
     for a change.
   - Use the exact interface names from list_devices — naming differs by OS
     (GigabitEthernet0/0 on IOS, ge-0/0/0 on Junos, eth0 on Linux/VyOS,
-    Ethernet1/1 on NX-OS).
+    Ethernet1/1 on NX-OS). A simulated Cisco router is a 7200 with ports
+    FastEthernet0/0, FastEthernet1/0, FastEthernet1/1, FastEthernet2/0,
+    FastEthernet2/1 and GigabitEthernet3/0.
   - Devices list_devices marks "simulated" are answered by the Simulator: a
     model of the network built from each device's stored configuration and
     the links. They need no credentials and are safe to experiment on. They
     speak their real OS, so use its real commands; on VyOS a change only
-    takes effect with "commit" in the same batch. A line starting
-    "% [simulated]" means the Simulator doesn't model that command or
-    feature (it may well work on real gear): don't retry variants of it —
-    say so, and stick to what it models: interfaces, addresses, static
-    routes, OSPF (areas, ranges, stub/NSSA, redistribution, the usual
-    mismatches), ping, traceroute and the usual show commands. Simulated
-    OSPF converges at once: there are no timers to wait out. Every other device
+    takes effect with "commit" in the same batch, while on Cisco IOS a
+    config batch runs as if typed after "configure terminal" and each line
+    applies at once (a line IOS refuses prints its error; the rest still
+    apply). A line starting "% [simulated]" means the Simulator doesn't
+    model that command or feature (it may well work on real gear): don't
+    retry variants of it — say so, and stick to what it models: interfaces,
+    addresses, static routes, OSPF on VyOS (areas, ranges, stub/NSSA,
+    redistribution, the usual mismatches), ping, traceroute and the usual
+    show commands (on IOS also CDP neighbours). Simulated OSPF converges at
+    once: there are no timers to wait out. Every other device
     is a real or emulated (GNS3) device reached over SSH or its serial
     console, and the app may ask the user to unlock their credential vault
     first.

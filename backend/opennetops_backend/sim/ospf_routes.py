@@ -265,6 +265,8 @@ def _external_prefixes(net: "Network", r: OspfRouter) -> list[tuple[IPv4Network,
 def _classful(prefix: IPv4Network) -> bool:
     """Whether a prefix is a whole class A, B or C network."""
     first = int(prefix.network_address) >> 24
+    if first >= 224:
+        return False  # class D and E have no classful network
     return prefix.prefixlen == (8 if first < 128 else 16 if first < 192 else 24)
 
 

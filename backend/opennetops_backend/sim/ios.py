@@ -220,7 +220,7 @@ def _step(cfg: IosConfig, st: State, line: str, pr: str, world: Optional["World"
         st["mode"] = "exec"
         return Step()
     key = m.key
-    if mode == "config" and key.split()[-3:-1] == ["router", "ospf"]:
+    if mode == "config" and key.removeprefix("no ").startswith("router ospf "):
         res = router_ospf(cfg, m, line, key.startswith("no "))
     elif mode == "config":
         res = apply_config(cfg, m, line)

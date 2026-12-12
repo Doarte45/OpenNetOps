@@ -266,3 +266,16 @@ def test_without_ospf_the_show_commands_print_nothing() -> None:
     w = sim.World({"R1": sim.SimNode("R1", "cisco_ios", ())}, [])
     for cmd in ("show ip ospf", "show ip ospf neighbor", "show ip ospf interface brief", "show ip protocols"):
         assert _show(w, "R1", cmd) == "", cmd
+
+
+def test_a_router_that_hears_nobody_elects_itself(world: sim.World) -> None:
+    """On the shared segment, R4 with other hello timers hears no one: it is
+    DR on its own, and the others elect among themselves without it."""
+    w = _type(world, "R4", ["interface FastEthernet1/0", "ip ospf hello-interval 5"])
+    assert "FastEthernet1/0" not in _show(w, "R4", "show ip ospf neighbor")
+    assert "Fa1/0        1     0               10.0.0.4/24        10    DR    0/0" in _show(
+        w, "R4", "show ip ospf interface brief"
+    )
+    r1 = _show(w, "R1", "show ip ospf neighbor")
+    assert "4.4.4.4" not in r1
+    assert "FULL/DR" in r1 and "FULL/BDR" in r1

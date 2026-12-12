@@ -32,7 +32,10 @@ UNSUPPORTED = "% [simulated] command not supported: {}"
 REJECTED = "% [simulated] batch rejected; the configuration was not changed"
 # After a commit that stored paths VyOS accepts but the Simulator doesn't
 # model: they are kept and shown, and change nothing in the network.
-NOT_SIMULATED = "% [simulated] stored without simulated behaviour (no effect on routing or probes):"
+NOT_SIMULATED = (
+    "% [simulated] stored without simulated behaviour"
+    " (routing and probes act as if these settings were absent):"
+)
 DISCARDED = (
     "% [simulated] uncommitted changes were discarded when the session closed "
     "(end the batch with `commit`)"
@@ -296,5 +299,5 @@ def run_config(
     added = [p for p in running.unsimulated() if p not in before]
     if added:
         lines.append(NOT_SIMULATED)
-        lines += ["  " + line for line in render_commands(ConfigTree(added))]
+        lines += ["  " + line for line in render_commands(ConfigTree(added), mask=True)]
     return "\n".join(lines), None, (running if running != original else None)

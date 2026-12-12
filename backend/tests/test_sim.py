@@ -279,3 +279,16 @@ def test_unsimulated_detail_keeps_the_simulated_part_working(topo: TopologyStore
     ])
     assert r.ok and "stored without simulated behaviour" in r.results[0].output
     assert "1.1.1.1/32 [1/0] via 10.0.12.1" in _show(topo, "R2", "show ip route")
+
+
+def test_the_not_simulated_note_masks_secrets(topo: TopologyStore) -> None:
+    r = _execute(topo, "R1", "config", [
+        "set vpn ipsec authentication psk K1 secret 'hunter2secret'",
+        "set vpn ipsec authentication psk K1 id 'peer1'",
+        "commit",
+    ])
+    out = r.results[0].output
+    assert r.ok and "stored without simulated behaviour" in out
+    note = out.split("stored without simulated behaviour", 1)[1]
+    assert "hunter2secret" not in note and "secret '****************'" in out
+    assert "id 'peer1'" in note

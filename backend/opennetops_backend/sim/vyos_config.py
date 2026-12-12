@@ -168,6 +168,13 @@ DEFAULTS = _default_paths()
 
 # Secrets `show configuration` masks (`show configuration commands` doesn't).
 MASKED = {"encrypted-password", "plaintext-password"}
+# Leaves holding keys or passwords. vyos-1x marks none of them <secret/>, so
+# the Simulator's own notes mask them by name.
+SECRET_LEAVES = MASKED | {
+    "auth-key", "client-secret", "crypt-key", "key", "master-key",
+    "maxmind-license-key", "md5-key", "password", "pre-shared-secret",
+    "preshared-key", "private-key", "secret", "shared-secret", "shared-secret-key",
+}
 
 Path = tuple[str, ...]
 
@@ -356,11 +363,15 @@ def _quote(word: str) -> str:
     return "'" + word.replace("'", "'\\''") + "'"
 
 
-def render_commands(tree: ConfigTree, derived: Optional[list[Path]] = None) -> list[str]:
-    """`show configuration commands` lines (leaf values quoted, tag names not)."""
+def render_commands(
+    tree: ConfigTree, derived: Optional[list[Path]] = None, mask: bool = False
+) -> list[str]:
+    """`show configuration commands` lines (leaf values quoted, tag names not).
+    With `mask`, secret values (keys, passwords) print as asterisks."""
     out = []
     for p in _ordered(tree.paths() + list(derived or [])):
-        words = [_quote(s.word) if s.role == "value" else s.word for s in _roles(p)]
+        steps = _roles(p)
+        words = [_command_word(s, mask and i > 0 and steps[i - 1].word in SECRET_LEAVES) for i, s in enumerate(steps)]
         out.append("set " + " ".join(words))
     return out
 
@@ -402,6 +413,15 @@ def render_tree(tree: ConfigTree, derived: Optional[list[Path]] = None) -> str:
 
     emit((), 0)
     return "\n".join(lines)
+
+
+def _command_word(step: Step, secret: bool) -> str:
+    if step.role != "value":
+        return step.word
+    if secret or step.node.get("s"):
+        return "'" + "*" * 16 + "'"
+    return _quote(step.word)
+
 
 def _curly_value(v: str) -> str:
     return v if _CURLY_SAFE_RE.fullmatch(v) else f'"{v}"'

@@ -1,8 +1,26 @@
-# OpenNetOps
+<p align="center">
+  <img src="app/build/icon.png" alt="" width="96" height="96">
+</p>
 
-A desktop app where you and an AI agent design a network Topology and operate
-its Devices. Every config change needs your approval, and every command is
-recorded.
+<h1 align="center">OpenNetOps</h1>
+
+<p align="center">
+  A desktop app where you and an AI agent design a network Topology and operate
+  its Devices. Every config change needs your approval, and every command is
+  recorded.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Doarte45/OpenNetOps/releases/latest"><b>Download</b></a> ·
+  <a href="docs/ALPHA.md">Alpha notes</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<!-- The site's hero shot (site/scripts/capture-screenshots.mjs), in the reader's theme. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/screenshots/hero-dark.webp">
+  <img alt="OpenNetOps: the agent fixed a missing route on Branch2, and the canvas shows the ping from PC1 now reaching PC4" src="site/src/assets/screenshots/hero-light.webp">
+</picture>
 
 - **Topology editor**: draw Nodes and Links, or let the agent build and edit
   the diagram for you. Opens `.gns3` files and saves `.onops`.

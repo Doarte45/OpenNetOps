@@ -343,7 +343,7 @@ def show_ip_ospf_route(net: Network, device: str) -> str:
     lines += ["", "============ OSPF external routing table ==========="]
     for x in routes:
         if x.path.startswith("E"):
-            lines.append(f"{'N ' + x.path:<4} {str(x.prefix):<21} [{x.forward}/{x.cost}] tag: 0")
+            lines.append(f"{'N ' + x.path:<4} {str(x.prefix):<21} [{x.forward}/{x.cost}] tag: {x.tag}")
             lines += _via(x)
     return "\n".join(lines) + "\n\n"
 
@@ -382,7 +382,8 @@ def _router_table(net: Network, r: OspfRouter) -> list[str]:
     out = []
     for dev, (d, area, hops, inter) in sorted(best.items(), key=lambda kv: int(routers[kv[0]].router_id)):
         other = routers[dev]
-        roles = ", ".join(x for x, on in (("ABR", other.is_abr), ("ASBR", other.is_asbr)) if on)
+        # Learned from another area's summary, a router is only an ASBR.
+        roles = ", ".join(x for x, on in (("ABR", other.is_abr and not inter), ("ASBR", other.is_asbr)) if on)
         rid = str(other.router_id).ljust(19) + "IA" if inter else str(other.router_id).ljust(21)
         out.append(f"{'R':<4} {rid} [{d}] area: {area}, {roles}")
         out += [f"{' ' * 27}via {gw}, {iface}" for iface, gw in sorted(hops, key=lambda h: (int(h[1] or 0), h[0]))]

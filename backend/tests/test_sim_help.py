@@ -29,7 +29,7 @@ def _world() -> sim.World:
         "PC1": sim.SimNode("PC1", "vpcs", ("ip 10.0.0.5 10.0.0.1 24",)),
         "C1": sim.SimNode(
             "C1", "cisco_ios",
-            ("ip domain name lab.local", "interface FastEthernet0/0", " ip address 10.0.0.1 255.255.255.0"),
+            ("ip domain name lab.local", "interface FastEthernet0/0", " ip address 10.0.0.1 255.255.255.0", "router ospf 1"),
         ),
     }
     links: list[tuple[Port, Port]] = [(("R1", "eth0"), ("PC1", "eth0")), (("C1", "FastEthernet0/0"), ("R1", "eth1"))]

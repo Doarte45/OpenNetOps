@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from ipaddress import IPv4Address
 from typing import TYPE_CHECKING, Any, Optional
 
-from . import ios_probes, ios_show
+from . import ios_ospf_show, ios_probes, ios_show
 from .ios_apply import UNSUPPORTED, Applied, apply_config, apply_iface, apply_line
 from .ios_cli import (
     Ctx,
@@ -32,7 +32,9 @@ from .ios_cli import (
 )
 from .ios_config import PORTS as PORTS  # the 7200's ports, for Link warnings
 from .ios_config import IosConfig, IosIface, LineCfg
-from .ios_grammar import CONFIG, EXEC, INTERFACE, LINE, USER_EXEC
+from .ios_grammar import CONFIG, EXEC, INTERFACE, LINE, ROUTER, USER_EXEC
+from .ios_ospf import to_model
+from .ios_ospf_apply import apply_iface_ospf, apply_router, router_ospf
 from .ios_render import stored
 from .model import DeviceState, Iface, StaticRoute
 
@@ -58,8 +60,14 @@ TREES = {
     "config": replace(CONFIG, children=CONFIG.children + (_DO,)),
     "if": INTERFACE,
     "line": LINE,
+    "router": ROUTER,
 }
-SUFFIX = {"user": ">", "exec": "#", "config": "(config)#", "if": "(config-if)#", "line": "(config-line)#"}
+SUFFIX = {
+    "user": ">", "exec": "#", "config": "(config)#", "if": "(config-if)#",
+    "line": "(config-line)#", "router": "(config-router)#",
+}
+# What a session's state remembers in a submode.
+SUBMODE_KEYS = ("iface", "line", "pid")
 
 # Mode name → (its command tree, the Terminal state that puts a session in
 # it), for help and tests/test_sim_help.py.
@@ -69,6 +77,7 @@ HELP = {
     "config": (CONFIG, {"mode": "config"}),
     "interface": (INTERFACE, {"mode": "if", "iface": "FastEthernet0/0"}),
     "line": (LINE, {"mode": "line", "line": "vty 0 4"}),
+    "router": (ROUTER, {"mode": "router", "pid": "1"}),
 }
 
 State = dict[str, Any]
@@ -125,7 +134,7 @@ def state(name: str, cfg: IosConfig, linked: list[str]) -> DeviceState:
         for r in cfg.routes
     ]
     return DeviceState(
-        cfg.host(name), ifaces, routes, carrier_unlinked=True, resolve_via_default=False
+        cfg.host(name), ifaces, routes, ospf=to_model(cfg), carrier_unlinked=True, resolve_via_default=False
     )
 
 
@@ -210,11 +219,18 @@ def _step(cfg: IosConfig, st: State, line: str, pr: str, world: Optional["World"
         st.clear()
         st["mode"] = "exec"
         return Step()
-    if mode == "config":
+    key = m.key
+    if mode == "config" and key.split()[-3:-1] == ["router", "ospf"]:
+        res = router_ospf(cfg, m, line, key.startswith("no "))
+    elif mode == "config":
         res = apply_config(cfg, m, line)
         res.out = res.out.replace("{host}", cfg.host(device))
+    elif mode == "if" and key.startswith(("ip ospf ", "no ip ospf ")):
+        res = apply_iface_ospf(cfg, st["iface"], m, line)
     elif mode == "if":
         res = apply_iface(cfg, st["iface"], m)
+    elif mode == "router":
+        res = apply_router(cfg, m, line)
     else:
         res = apply_line(cfg, st["line"], m)
     return _applied(st, res)
@@ -224,10 +240,8 @@ def _applied(st: State, res: Applied) -> Step:
     if res.mode is not None:
         st.clear()
         st["mode"] = res.mode[0]
-        if res.mode[0] == "if":
-            st["iface"] = res.mode[1]
-        elif res.mode[0] == "line":
-            st["line"] = res.mode[1]
+        if len(res.mode) > 1:
+            st[{"if": "iface", "line": "line", "router": "pid"}[res.mode[0]]] = res.mode[1]
     error = "unsupported" if res.unsupported else "invalid" if res.error else None
     return Step(res.out, error)
 
@@ -297,11 +311,18 @@ def _show(cfg: IosConfig, st: State, world: "World", device: str, m: Match) -> O
         return ios_show.ip_route(cfg, net, device)
     if key == "show ip route connected":
         return ios_show.ip_route(cfg, net, device, {"C", "L"})
+    if key.startswith("show ip route ospf"):
+        v = m.values()
+        if v and (cfg.ospf is None or int(v[0]) != cfg.ospf.pid):
+            return ios_show.ip_route(cfg, net, device, set())
+        return ios_show.ip_route(cfg, net, device, {"O"})
+    if key.startswith(("show ip ospf", "show ip protocols")):
+        return ios_ospf_show.show(cfg, net, device, m)
     if key == "show ip route static":
         return ios_show.ip_route(cfg, net, device, {"S"})
     if key.startswith("show ip route Hostname or A.B.C.D"):
         v = m.values()
-        return ios_show.ip_route_entry(net, device, v[0], v[1] if len(v) > 1 else None)
+        return ios_show.ip_route_entry(cfg, net, device, v[0], v[1] if len(v) > 1 else None)
     return None
 
 
@@ -422,10 +443,12 @@ def run_line(world: "World", device: str, state: State, line: str) -> tuple[str,
     configuration if the line changed it, session closed)."""
     cfg: IosConfig = world.tree(device)
     st: State = {"mode": state.get("mode") or "user"}
-    for k in ("iface", "line"):
+    for k in SUBMODE_KEYS:
         if k in state:
             st[k] = state[k]
     if st["mode"] == "if" and st.get("iface") not in cfg.interfaces:
+        st = {"mode": "config"}
+    if st["mode"] == "router" and (cfg.ospf is None or str(cfg.ospf.pid) != st.get("pid")):
         st = {"mode": "config"}
     pr = prompt(cfg, st, device)
     text = line.strip()

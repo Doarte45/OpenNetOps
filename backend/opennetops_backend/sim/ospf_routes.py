@@ -34,6 +34,9 @@ class OspfRoute:
     hops: set[Hop] = field(default_factory=set)
     discard: bool = False  # an ABR's blackhole for an area range
     forward: int = 0  # cost to the ASBR, for comparing type 2 externals
+    tag: int = 0  # an external's route tag
+    # Who advertised the route each next hop leads to (router ID).
+    origins: dict[Hop, IPv4Address] = field(default_factory=dict)
 
 
 def _edges(routers: dict[str, OspfRouter], area: str) -> dict[str, list[tuple[str, str, IPv4Address, int]]]:
@@ -127,6 +130,8 @@ def _offer(table: dict[IPv4Network, OspfRoute], route: OspfRoute) -> None:
         table[route.prefix] = route
     elif old and (route.path, route.cost, route.forward) == (old.path, old.cost, old.forward):
         old.hops |= route.hops
+        for hop, rid in route.origins.items():
+            old.origins.setdefault(hop, rid)
         # Equal routes from two areas: FRR reports the non-backbone one.
         old.area = max(old.area, route.area, key=lambda a: int(IPv4Address(a)))
 
@@ -150,10 +155,11 @@ def compute_with_spf(
         for other, d in dist.items():
             for prefix, cost, iface in _advertised(routers[other], area):
                 hops = {(iface, None)} if other == dev else first[other]
-                _offer(own, OspfRoute(prefix, "intra", d + cost, area, set(hops)))
+                origin = routers[other].router_id
+                _offer(own, OspfRoute(prefix, "intra", d + cost, area, set(hops), origins=dict.fromkeys(hops, origin)))
         intra[(area, dev)] = own
         for route in own.values():
-            _offer(tables[dev], OspfRoute(route.prefix, "intra", route.cost, area, set(route.hops)))
+            _offer(tables[dev], OspfRoute(route.prefix, "intra", route.cost, area, set(route.hops), origins=dict(route.origins)))
 
     abrs = [r for r in routers.values() if r.is_abr]
 
@@ -203,7 +209,9 @@ def compute_with_spf(
                 for prefix, cost in sums.items():
                     if prefix in intra[(area, dev)]:
                         continue
-                    _offer(tables[dev], OspfRoute(prefix, "inter", dist[abr.device] + cost, area, set(first[abr.device])))
+                    hops = set(first[abr.device])
+                    origins = dict.fromkeys(hops, abr.router_id)
+                    _offer(tables[dev], OspfRoute(prefix, "inter", dist[abr.device] + cost, area, hops, origins=origins))
 
     # 2. The backbone (ABRs included) learns the other areas; then each
     # other area learns the rest from its ABRs.
@@ -236,17 +244,28 @@ def _external_prefixes(net: "Network", r: OspfRouter) -> list[tuple[IPv4Network,
             if sr.blackhole or (sr.iface and sr.iface in st.interfaces) or (
                 sr.next_hop and any(sr.next_hop in a.network for i in st.interfaces.values() for a in i.addresses)
             ):
-                out.append((sr.prefix, EXTERNAL_METRIC, 2))
+                if "static" not in r.cfg.classful_only or _classful(sr.prefix):
+                    out.append((sr.prefix, EXTERNAL_METRIC, 2))
     if "connected" in r.cfg.redistribute:
         for i in st.interfaces.values():
             if i.name not in r.cfg.interfaces and net.oper_up(r.device, i):
-                out += [(a.network, EXTERNAL_METRIC, 2) for a in i.addresses if not a.ip.is_loopback]
+                out += [
+                    (a.network, EXTERNAL_METRIC, 2)
+                    for a in i.addresses
+                    if not a.ip.is_loopback and ("connected" not in r.cfg.classful_only or _classful(a.network))
+                ]
     if r.cfg.default_originate:
         always, metric, mtype = r.cfg.default_originate
         has_default = any(sr.prefix == DEFAULT for sr in st.static_routes)
         if always or has_default:
             out.append((DEFAULT, metric, mtype))
     return out
+
+
+def _classful(prefix: IPv4Network) -> bool:
+    """Whether a prefix is a whole class A, B or C network."""
+    first = int(prefix.network_address) >> 24
+    return prefix.prefixlen == (8 if first < 128 else 16 if first < 192 else 24)
 
 
 def _externals(net, routers, abrs, spf, tables) -> None:
@@ -275,7 +294,9 @@ def _externals(net, routers, abrs, spf, tables) -> None:
                 continue
             for prefix, metric, mtype in prefixes:
                 cost = metric if mtype == 2 else metric + best[0]
-                route = OspfRoute(prefix, f"E{mtype}", cost, best[1], set(best[2]), forward=best[0])
+                origins = dict.fromkeys(best[2], asbr.router_id)
+                tag = asbr.cfg.default_tag if prefix == DEFAULT else 0
+                route = OspfRoute(prefix, f"E{mtype}", cost, best[1], set(best[2]), forward=best[0], origins=origins, tag=tag)
                 _offer(tables[dev], route)
 
 

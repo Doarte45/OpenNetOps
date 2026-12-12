@@ -1,0 +1,1300 @@
+{
+ "about": "Captured 2026-12-12 from Cisco 7206VXR (NPE400) IOS 15.2(4)S6 on GNS3 Dynamips, and VyOS 2026.02 (FRR 10). Lab: R1 Fa0/0 -- Fa0/0 R2 (point-to-point, area 0); R2 Fa1/0 -- Fa0/0 R3 (area 1); R4 Fa0/0 -- eth0 V1 (VyOS, area 2); R1 Fa1/0, R2 Fa2/0, R3 Fa2/0 and R4 Fa1/0 on one Ethernet switch (area 0). `configs` is what was typed; OSPF was then restarted on all four 7200s at once (`clear ip ospf process`) so the DR election matches routers that started together; `base` is every router once converged. Each of `scenarios`, in order, is typed on top of the previous ones and shown after the network settled. `config_errors` and `help` are console transcripts on R2.",
+ "links": [
+  [
+   "R1",
+   "FastEthernet0/0",
+   "R2",
+   "FastEthernet0/0"
+  ],
+  [
+   "R2",
+   "FastEthernet1/0",
+   "R3",
+   "FastEthernet0/0"
+  ],
+  [
+   "R4",
+   "FastEthernet0/0",
+   "V1",
+   "eth0"
+  ],
+  [
+   "R1",
+   "FastEthernet1/0",
+   "SW1",
+   "e0"
+  ],
+  [
+   "R2",
+   "FastEthernet2/0",
+   "SW1",
+   "e1"
+  ],
+  [
+   "R3",
+   "FastEthernet2/0",
+   "SW1",
+   "e2"
+  ],
+  [
+   "R4",
+   "FastEthernet1/0",
+   "SW1",
+   "e3"
+  ]
+ ],
+ "configs": {
+  "R1": [
+   "interface Loopback0",
+   " ip address 1.1.1.1 255.255.255.255",
+   "interface FastEthernet0/0",
+   " ip address 10.0.12.1 255.255.255.252",
+   " ip ospf network point-to-point",
+   " no shutdown",
+   "interface FastEthernet1/0",
+   " ip address 10.0.0.1 255.255.255.0",
+   " no shutdown",
+   "router ospf 1",
+   " passive-interface default",
+   " no passive-interface FastEthernet0/0",
+   " no passive-interface FastEthernet1/0",
+   " network 0.0.0.0 255.255.255.255 area 0",
+   " default-information originate always"
+  ],
+  "R2": [
+   "interface Loopback0",
+   " ip address 2.2.2.2 255.255.255.255",
+   " ip ospf 1 area 0",
+   "interface FastEthernet0/0",
+   " ip address 10.0.12.2 255.255.255.252",
+   " ip ospf network point-to-point",
+   " ip ospf 1 area 0",
+   " no shutdown",
+   "interface FastEthernet1/0",
+   " ip address 10.0.23.1 255.255.255.252",
+   " ip ospf 1 area 1",
+   " ip ospf cost 50",
+   " no shutdown",
+   "interface FastEthernet2/0",
+   " ip address 10.0.0.2 255.255.255.0",
+   " ip ospf 1 area 0",
+   " no shutdown",
+   "router ospf 1",
+   " passive-interface Loopback0"
+  ],
+  "R3": [
+   "interface Loopback0",
+   " ip address 3.3.3.3 255.255.255.255",
+   "interface Loopback1",
+   " ip address 10.3.3.1 255.255.255.0",
+   "interface Loopback2",
+   " ip address 10.33.33.1 255.255.255.0",
+   " ip ospf network point-to-point",
+   "interface FastEthernet0/0",
+   " ip address 10.0.23.2 255.255.255.252",
+   " no shutdown",
+   "interface FastEthernet2/0",
+   " ip address 10.0.0.3 255.255.255.0",
+   " ip ospf priority 50",
+   " no shutdown",
+   "ip route 192.0.2.0 255.255.255.0 Null0",
+   "router ospf 1",
+   " router-id 3.3.3.3",
+   " network 10.0.0.0 0.0.0.255 area 0.0.0.0",
+   " network 10.0.23.0 0.0.0.3 area 0.0.0.1",
+   " network 3.3.3.3 0.0.0.0 area 1",
+   " network 10.3.3.0 0.0.0.255 area 1",
+   " network 10.33.33.0 0.0.0.255 area 1",
+   " redistribute static subnets",
+   " area 1 range 10.3.0.0 255.255.0.0"
+  ],
+  "R4": [
+   "interface Loopback0",
+   " ip address 4.4.4.4 255.255.255.255",
+   "interface FastEthernet0/0",
+   " ip address 10.0.45.1 255.255.255.252",
+   " ip ospf 1 area 2",
+   " no shutdown",
+   "interface FastEthernet1/0",
+   " ip address 10.0.0.4 255.255.255.0",
+   " no shutdown",
+   "router ospf 1",
+   " auto-cost reference-bandwidth 1000",
+   " network 10.0.0.0 0.255.255.255 area 0",
+   " network 4.4.4.4 0.0.0.0 area 0"
+  ],
+  "V1": [
+   "set interfaces ethernet eth0 address '10.0.45.2/30'",
+   "set interfaces loopback lo address '5.5.5.5/32'",
+   "set protocols ospf parameters router-id '5.5.5.5'",
+   "set protocols ospf area 2 network '10.0.45.0/30'",
+   "set protocols ospf area 2 network '5.5.5.5/32'"
+  ]
+ },
+ "base": {
+  "R1": {
+   "show ip ospf": " Routing Process \"ospf 1\" with ID 1.1.1.1\n Start time: 00:00:48.120, Time elapsed: 00:02:14.528\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an autonomous system boundary router\n Redistributing External Routes from,\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 2. Checksum Sum 0x00CAB5\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 1. 1 normal 0 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 100 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 3 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:46.144 ago\n\tSPF algorithm executed 3 times\n\tArea ranges are\n\tNumber of LSA 17. Checksum Sum 0x08E007\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n",
+   "show ip ospf interface": "Loopback0 is up, line protocol is up \n  Internet Address 1.1.1.1/32, Area 0, Attached via Network Statement\n  Process ID 1, Router ID 1.1.1.1, Network Type LOOPBACK, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Loopback interface is treated as a stub Host\nFastEthernet1/0 is up, line protocol is up \n  Internet Address 10.0.0.1/24, Area 0, Attached via Network Statement\n  Process ID 1, Router ID 1.1.1.1, Network Type BROADCAST, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Transmit Delay is 1 sec, State DROTHER, Priority 1\n  Designated Router (ID) 3.3.3.3, Interface address 10.0.0.3\n  Backup Designated router (ID) 4.4.4.4, Interface address 10.0.0.4\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:08\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 2/2, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 3\n  Last flood scan time is 0 msec, maximum is 4 msec\n  Neighbor Count is 3, Adjacent neighbor count is 2 \n    Adjacent with neighbor 3.3.3.3  (Designated Router)\n    Adjacent with neighbor 4.4.4.4  (Backup Designated Router)\n  Suppress hello for 0 neighbor(s)\nFastEthernet0/0 is up, line protocol is up \n  Internet Address 10.0.12.1/30, Area 0, Attached via Network Statement\n  Process ID 1, Router ID 1.1.1.1, Network Type POINT_TO_POINT, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Transmit Delay is 1 sec, State POINT_TO_POINT\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:07\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/1, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 5\n  Last flood scan time is 0 msec, maximum is 4 msec\n  Neighbor Count is 1, Adjacent neighbor count is 1 \n    Adjacent with neighbor 2.2.2.2\n  Suppress hello for 0 neighbor(s)",
+   "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               1.1.1.1/32         1     LOOP  0/0\nFa1/0        1     0               10.0.0.1/24        1     DROTH 2/3\nFa0/0        1     0               10.0.12.1/30       1     P2P   1/1",
+   "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n2.2.2.2           1   2WAY/DROTHER    00:00:39    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:37    10.0.0.3        FastEthernet1/0\n4.4.4.4           1   FULL/BDR        00:00:37    10.0.0.4        FastEthernet1/0\n2.2.2.2           0   FULL/  -        00:00:38    10.0.12.2       FastEthernet0/0",
+   "show ip ospf neighbor detail": " Neighbor 2.2.2.2, interface address 10.0.0.2\n    In the area 0 via interface FastEthernet1/0\n    Neighbor priority is 1, State is 2WAY, 4 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:39\n    Neighbor is up for 00:01:36\n    Index 0/0, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 3.3.3.3, interface address 10.0.0.3\n    In the area 0 via interface FastEthernet1/0\n    Neighbor priority is 50, State is FULL, 8 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:37\n    Neighbor is up for 00:01:36\n    Index 2/2, retransmission queue length 0, number of retransmission 1\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 1, maximum is 1\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 4.4.4.4, interface address 10.0.0.4\n    In the area 0 via interface FastEthernet1/0\n    Neighbor priority is 1, State is FULL, 8 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:36\n    Neighbor is up for 00:01:36\n    Index 3/3, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 2.2.2.2, interface address 10.0.12.2\n    In the area 0 via interface FastEthernet0/0\n    Neighbor priority is 0, State is FULL, 9 state changes\n    DR is 0.0.0.0 BDR is 0.0.0.0\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:38\n    Neighbor is up for 00:01:36\n    Index 1/1, retransmission queue length 0, number of retransmission 1\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 1, maximum is 1\n    Last retransmission scan time is 0 msec, maximum is 0 msec",
+   "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      1.0.0.0/32 is subnetted, 1 subnets\nC        1.1.1.1 is directly connected, Loopback0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.12.2, 00:01:32, FastEthernet0/0\n                 [110/2] via 10.0.0.2, 00:00:52, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:00:47, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:00:47, FastEthernet1/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nC        10.0.0.0/24 is directly connected, FastEthernet1/0\nL        10.0.0.1/32 is directly connected, FastEthernet1/0\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.1/32 is directly connected, FastEthernet0/0\nO IA     10.0.23.0/30 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:00:47, FastEthernet1/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\nO IA     10.3.3.1/32 [110/52] via 10.0.12.2, 00:00:52, FastEthernet0/0\n                     [110/52] via 10.0.0.2, 00:00:52, FastEthernet1/0\nO IA     10.33.33.0/24 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:00:52, FastEthernet1/0",
+   "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.12.2, 00:01:32, FastEthernet0/0\n                 [110/2] via 10.0.0.2, 00:00:52, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:00:47, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:00:47, FastEthernet1/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO IA     10.0.23.0/30 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:00:47, FastEthernet1/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\nO IA     10.3.3.1/32 [110/52] via 10.0.12.2, 00:00:52, FastEthernet0/0\n                     [110/52] via 10.0.0.2, 00:00:52, FastEthernet1/0\nO IA     10.33.33.0/24 [110/2] via 10.0.0.3, 00:00:52, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:00:52, FastEthernet1/0",
+   "show ip protocols": "*** IP Routing is NSF aware ***\n\nRouting Protocol is \"ospf 1\"\n  Outgoing update filter list for all interfaces is not set\n  Incoming update filter list for all interfaces is not set\n  Router ID 1.1.1.1\n  It is an autonomous system boundary router\n Redistributing External Routes from,\n  Number of areas in this router is 1. 1 normal 0 stub 0 nssa\n  Maximum path: 4\n  Routing for Networks:\n    0.0.0.0 255.255.255.255 area 0\n  Passive Interface(s):\n    FastEthernet1/1\n    FastEthernet2/0\n    FastEthernet2/1\n    GigabitEthernet3/0\n    Loopback0\n  Routing Information Sources:\n    Gateway         Distance      Last Update\n    4.4.4.4              110      00:00:47\n    3.3.3.3              110      00:00:52\n    2.2.2.2              110      00:00:52\n  Distance: (default is 110)\n",
+   "show running-config": "Building configuration...\n\nCurrent configuration : 1467 bytes\n!\n! Last configuration change at 03:30:19 UTC Sat Dec 12 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R1\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface Loopback0\n ip address 1.1.1.1 255.255.255.255\n!\ninterface FastEthernet0/0\n ip address 10.0.12.1 255.255.255.252\n ip ospf network point-to-point\n duplex full\n!\ninterface FastEthernet1/0\n ip address 10.0.0.1 255.255.255.0\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nrouter ospf 1\n passive-interface default\n no passive-interface FastEthernet0/0\n no passive-interface FastEthernet1/0\n network 0.0.0.0 255.255.255.255 area 0\n default-information originate always\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+   "show running-config | section router ospf": "router ospf 1\n passive-interface default\n no passive-interface FastEthernet0/0\n no passive-interface FastEthernet1/0\n network 0.0.0.0 255.255.255.255 area 0\n default-information originate always",
+   "show ip ospf border-routers": "\n            OSPF Router with ID (1.1.1.1) (Process ID 1)\n\n\n\t\tBase Topology (MTID 0)\n\nInternal Router Routing Table\nCodes: i - Intra-area route, I - Inter-area route\n\ni 4.4.4.4 [1] via 10.0.0.4, FastEthernet1/0, ABR, Area 0, SPF 5\ni 2.2.2.2 [1] via 10.0.0.2, FastEthernet1/0, ABR, Area 0, SPF 5\ni 2.2.2.2 [1] via 10.0.12.2, FastEthernet0/0, ABR, Area 0, SPF 5\ni 3.3.3.3 [1] via 10.0.0.3, FastEthernet1/0, ABR/ASBR, Area 0, SPF 5",
+   "show ip ospf database": "\n            OSPF Router with ID (1.1.1.1) (Process ID 1)\n\n\t\tRouter Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n1.1.1.1         1.1.1.1         59          0x80000002 0x002682 4\n2.2.2.2         2.2.2.2         60          0x80000002 0x00B6E8 4\n3.3.3.3         3.3.3.3         60          0x80000002 0x000BF1 1\n4.4.4.4         4.4.4.4         55          0x80000002 0x0025A6 2\n\n\t\tNet Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.0.3        3.3.3.3         56          0x80000002 0x0019D6\n\n\t\tSummary Net Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         55          0x80000001 0x00C233\n3.3.3.3         3.3.3.3         90          0x80000001 0x00AE75\n5.5.5.5         4.4.4.4         57          0x80000001 0x008E80\n10.0.23.0       2.2.2.2         90          0x80000001 0x00B034\n10.0.23.0       3.3.3.3         90          0x80000001 0x00A66B\n10.0.45.0       4.4.4.4         92          0x80000001 0x00EFFE\n10.3.0.0        3.3.3.3         90          0x80000001 0x009290\n10.3.3.1        2.2.2.2         55          0x80000001 0x007B75\n10.33.33.0      2.2.2.2         55          0x80000001 0x00D0E4\n10.33.33.0      3.3.3.3         90          0x80000001 0x00BC27\n\n\t\tSummary ASB Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         55          0x80000001 0x00AA4B\n4.4.4.4         4.4.4.4         62          0x80000001 0x002C10\n\n\t\tType-5 AS External Link States\n\nLink ID         ADV Router      Age         Seq#       Checksum Tag\n0.0.0.0         1.1.1.1         99          0x80000001 0x001D91 1\n192.0.2.0       3.3.3.3         99          0x80000001 0x00AD24 0"
+  },
+  "R2": {
+   "show ip ospf": " Routing Process \"ospf 1\" with ID 2.2.2.2\n Start time: 00:00:46.692, Time elapsed: 00:02:16.004\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border router\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 2. Checksum Sum 0x00CAB5\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 100 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 3 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:46.152 ago\n\tSPF algorithm executed 4 times\n\tArea ranges are\n\tNumber of LSA 17. Checksum Sum 0x08E007\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 1\n        Number of interfaces in this area is 1\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:51.156 ago\n\tSPF algorithm executed 3 times\n\tArea ranges are\n\tNumber of LSA 22. Checksum Sum 0x0B77CF\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n",
+   "show ip ospf interface": "Loopback0 is up, line protocol is up \n  Internet Address 2.2.2.2/32, Area 0, Attached via Interface Enable\n  Process ID 1, Router ID 2.2.2.2, Network Type LOOPBACK, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Enabled by interface config, including secondary ip addresses\n  Loopback interface is treated as a stub Host\nFastEthernet2/0 is up, line protocol is up \n  Internet Address 10.0.0.2/24, Area 0, Attached via Interface Enable\n  Process ID 1, Router ID 2.2.2.2, Network Type BROADCAST, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Enabled by interface config, including secondary ip addresses\n  Transmit Delay is 1 sec, State DROTHER, Priority 1\n  Designated Router (ID) 3.3.3.3, Interface address 10.0.0.3\n  Backup Designated router (ID) 4.4.4.4, Interface address 10.0.0.4\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:00\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 3/4, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 4\n  Last flood scan time is 0 msec, maximum is 0 msec\n  Neighbor Count is 3, Adjacent neighbor count is 2 \n    Adjacent with neighbor 3.3.3.3  (Designated Router)\n    Adjacent with neighbor 4.4.4.4  (Backup Designated Router)\n  Suppress hello for 0 neighbor(s)\nFastEthernet0/0 is up, line protocol is up \n  Internet Address 10.0.12.2/30, Area 0, Attached via Interface Enable\n  Process ID 1, Router ID 2.2.2.2, Network Type POINT_TO_POINT, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Enabled by interface config, including secondary ip addresses\n  Transmit Delay is 1 sec, State POINT_TO_POINT\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:07\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 2/2, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 3\n  Last flood scan time is 0 msec, maximum is 4 msec\n  Neighbor Count is 1, Adjacent neighbor count is 1 \n    Adjacent with neighbor 1.1.1.1\n  Suppress hello for 0 neighbor(s)\nFastEthernet1/0 is up, line protocol is up \n  Internet Address 10.0.23.1/30, Area 1, Attached via Interface Enable\n  Process ID 1, Router ID 2.2.2.2, Network Type BROADCAST, Cost: 50\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           50        no          no            Base\n  Enabled by interface config, including secondary ip addresses\n  Transmit Delay is 1 sec, State BDR, Priority 1\n  Designated Router (ID) 3.3.3.3, Interface address 10.0.23.2\n  Backup Designated router (ID) 2.2.2.2, Interface address 10.0.23.1\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:07\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/3, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 4, maximum is 4\n  Last flood scan time is 0 msec, maximum is 0 msec\n  Neighbor Count is 1, Adjacent neighbor count is 1 \n    Adjacent with neighbor 3.3.3.3  (Designated Router)\n  Suppress hello for 0 neighbor(s)",
+   "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               2.2.2.2/32         1     LOOP  0/0\nFa2/0        1     0               10.0.0.2/24        1     DROTH 2/3\nFa0/0        1     0               10.0.12.2/30       1     P2P   1/1\nFa1/0        1     1               10.0.23.1/30       50    BDR   1/1",
+   "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:38    10.0.0.1        FastEthernet2/0\n3.3.3.3          50   FULL/DR         00:00:37    10.0.0.3        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:36    10.0.0.4        FastEthernet2/0\n1.1.1.1           0   FULL/  -        00:00:38    10.0.12.1       FastEthernet0/0\n3.3.3.3           1   FULL/DR         00:00:38    10.0.23.2       FastEthernet1/0",
+   "show ip ospf neighbor detail": " Neighbor 1.1.1.1, interface address 10.0.0.1\n    In the area 0 via interface FastEthernet2/0\n    Neighbor priority is 1, State is 2WAY, 2 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:38\n    Neighbor is up for 00:01:36\n    Index 0/0, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 3.3.3.3, interface address 10.0.0.3\n    In the area 0 via interface FastEthernet2/0\n    Neighbor priority is 50, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:37\n    Neighbor is up for 00:01:37\n    Index 2/3, retransmission queue length 0, number of retransmission 2\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 1, maximum is 1\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 4.4.4.4, interface address 10.0.0.4\n    In the area 0 via interface FastEthernet2/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:36\n    Neighbor is up for 00:01:36\n    Index 3/4, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 1.1.1.1, interface address 10.0.12.1\n    In the area 0 via interface FastEthernet0/0\n    Neighbor priority is 0, State is FULL, 6 state changes\n    DR is 0.0.0.0 BDR is 0.0.0.0\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:38\n    Neighbor is up for 00:01:37\n    Index 1/1, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 3.3.3.3, interface address 10.0.23.2\n    In the area 1 via interface FastEthernet1/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.23.2 BDR is 10.0.23.1\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:38\n    Neighbor is up for 00:01:37\n    Index 1/2, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec",
+   "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.12.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.12.1, 00:01:28, FastEthernet0/0\n                [110/1] via 10.0.0.1, 00:00:53, FastEthernet2/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/2] via 10.0.12.1, 00:01:28, FastEthernet0/0\n                 [110/2] via 10.0.0.1, 00:00:53, FastEthernet2/0\n      2.0.0.0/32 is subnetted, 1 subnets\nC        2.2.2.2 is directly connected, Loopback0\n      3.0.0.0/32 is subnetted, 1 subnets\nO        3.3.3.3 [110/51] via 10.0.23.2, 00:00:53, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:00:48, FastEthernet2/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:00:48, FastEthernet2/0\n      10.0.0.0/8 is variably subnetted, 10 subnets, 4 masks\nC        10.0.0.0/24 is directly connected, FastEthernet2/0\nL        10.0.0.2/32 is directly connected, FastEthernet2/0\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.2/32 is directly connected, FastEthernet0/0\nC        10.0.23.0/30 is directly connected, FastEthernet1/0\nL        10.0.23.1/32 is directly connected, FastEthernet1/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:00:48, FastEthernet2/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:00:48, FastEthernet2/0\nO        10.3.3.1/32 [110/51] via 10.0.23.2, 00:00:53, FastEthernet1/0\nO        10.33.33.0/24 [110/51] via 10.0.23.2, 00:00:53, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:00:48, FastEthernet2/0",
+   "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.12.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.12.1, 00:01:28, FastEthernet0/0\n                [110/1] via 10.0.0.1, 00:00:53, FastEthernet2/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/2] via 10.0.12.1, 00:01:28, FastEthernet0/0\n                 [110/2] via 10.0.0.1, 00:00:53, FastEthernet2/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO        3.3.3.3 [110/51] via 10.0.23.2, 00:00:53, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:00:48, FastEthernet2/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:00:48, FastEthernet2/0\n      10.0.0.0/8 is variably subnetted, 10 subnets, 4 masks\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:00:48, FastEthernet2/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:00:48, FastEthernet2/0\nO        10.3.3.1/32 [110/51] via 10.0.23.2, 00:00:53, FastEthernet1/0\nO        10.33.33.0/24 [110/51] via 10.0.23.2, 00:00:53, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:00:48, FastEthernet2/0",
+   "show ip protocols": "*** IP Routing is NSF aware ***\n\nRouting Protocol is \"ospf 1\"\n  Outgoing update filter list for all interfaces is not set\n  Incoming update filter list for all interfaces is not set\n  Router ID 2.2.2.2\n  It is an area border router\n  Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n  Maximum path: 4\n  Routing for Networks:\n  Routing on Interfaces Configured Explicitly (Area 0):\n    Loopback0\n    FastEthernet2/0\n    FastEthernet0/0\n  Routing on Interfaces Configured Explicitly (Area 1):\n    FastEthernet1/0\n  Passive Interface(s):\n    Loopback0\n  Routing Information Sources:\n    Gateway         Distance      Last Update\n    4.4.4.4              110      00:00:47\n    3.3.3.3              110      00:00:47\n    1.1.1.1              110      00:00:52\n  Distance: (default is 110)\n",
+   "show running-config": "Building configuration...\n\nCurrent configuration : 1417 bytes\n!\n! Last configuration change at 03:30:19 UTC Sat Dec 12 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R2\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface Loopback0\n ip address 2.2.2.2 255.255.255.255\n ip ospf 1 area 0\n!\ninterface FastEthernet0/0\n ip address 10.0.12.2 255.255.255.252\n ip ospf network point-to-point\n ip ospf 1 area 0\n duplex full\n!\ninterface FastEthernet1/0\n ip address 10.0.23.1 255.255.255.252\n ip ospf 1 area 1\n ip ospf cost 50\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n ip address 10.0.0.2 255.255.255.0\n ip ospf 1 area 0\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nrouter ospf 1\n passive-interface Loopback0\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+   "show running-config | section router ospf": "router ospf 1\n passive-interface Loopback0",
+   "show ip ospf border-routers": "\n            OSPF Router with ID (2.2.2.2) (Process ID 1)\n\n\n\t\tBase Topology (MTID 0)\n\nInternal Router Routing Table\nCodes: i - Intra-area route, I - Inter-area route\n\ni 4.4.4.4 [1] via 10.0.0.4, FastEthernet2/0, ABR, Area 0, SPF 7\ni 1.1.1.1 [1] via 10.0.0.1, FastEthernet2/0, ASBR, Area 0, SPF 7\ni 1.1.1.1 [1] via 10.0.12.1, FastEthernet0/0, ASBR, Area 0, SPF 7\ni 3.3.3.3 [1] via 10.0.0.3, FastEthernet2/0, ABR/ASBR, Area 0, SPF 7\ni 3.3.3.3 [50] via 10.0.23.2, FastEthernet1/0, ABR/ASBR, Area 1, SPF 5",
+   "show ip ospf database": "\n            OSPF Router with ID (2.2.2.2) (Process ID 1)\n\n\t\tRouter Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n1.1.1.1         1.1.1.1         60          0x80000002 0x002682 4\n2.2.2.2         2.2.2.2         59          0x80000002 0x00B6E8 4\n3.3.3.3         3.3.3.3         60          0x80000002 0x000BF1 1\n4.4.4.4         4.4.4.4         56          0x80000002 0x0025A6 2\n\n\t\tNet Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.0.3        3.3.3.3         55          0x80000002 0x0019D6\n\n\t\tSummary Net Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         54          0x80000001 0x00C233\n3.3.3.3         3.3.3.3         91          0x80000001 0x00AE75\n5.5.5.5         4.4.4.4         56          0x80000001 0x008E80\n10.0.23.0       2.2.2.2         89          0x80000001 0x00B034\n10.0.23.0       3.3.3.3         91          0x80000001 0x00A66B\n10.0.45.0       4.4.4.4         91          0x80000001 0x00EFFE\n10.3.0.0        3.3.3.3         91          0x80000001 0x009290\n10.3.3.1        2.2.2.2         54          0x80000001 0x007B75\n10.33.33.0      2.2.2.2         54          0x80000001 0x00D0E4\n10.33.33.0      3.3.3.3         91          0x80000001 0x00BC27\n\n\t\tSummary ASB Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         54          0x80000001 0x00AA4B\n4.4.4.4         4.4.4.4         61          0x80000001 0x002C10\n\n\t\tRouter Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n2.2.2.2         2.2.2.2         59          0x80000002 0x009C0E 1\n3.3.3.3         3.3.3.3         60          0x80000002 0x003DF6 4\n\n\t\tNet Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.23.2       3.3.3.3         60          0x80000001 0x006990\n\n\t\tSummary Net Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n1.1.1.1         2.2.2.2         89          0x80000001 0x0033FB\n1.1.1.1         3.3.3.3         55          0x80000001 0x001516\n2.2.2.2         2.2.2.2         89          0x80000001 0x00FA31\n2.2.2.2         3.3.3.3         55          0x80000001 0x00E640\n4.4.4.4         2.2.2.2         49          0x80000001 0x00A87A\n4.4.4.4         3.3.3.3         50          0x80000001 0x008A94\n5.5.5.5         2.2.2.2         49          0x80000001 0x00D441\n5.5.5.5         3.3.3.3         50          0x80000001 0x00B65B\n10.0.0.0        2.2.2.2         89          0x80000001 0x00D455\n10.0.0.0        3.3.3.3         90          0x80000001 0x00B66F\n10.0.12.0       2.2.2.2         89          0x80000001 0x003EE2\n10.0.12.0       3.3.3.3         55          0x80000001 0x002AF1\n10.0.45.0       2.2.2.2         49          0x80000001 0x0036BF\n10.0.45.0       3.3.3.3         50          0x80000001 0x0018D9\n10.3.0.0        2.2.2.2         49          0x80000001 0x00BA6B\n\n\t\tSummary ASB Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n1.1.1.1         2.2.2.2         89          0x80000001 0x001B14\n1.1.1.1         3.3.3.3         55          0x80000001 0x00FC2E\n3.3.3.3         2.2.2.2         49          0x80000001 0x00BE68\n3.3.3.3         3.3.3.3         56          0x80000001 0x0078CB\n\n\t\tType-5 AS External Link States\n\nLink ID         ADV Router      Age         Seq#       Checksum Tag\n0.0.0.0         1.1.1.1         100         0x80000001 0x001D91 1\n192.0.2.0       3.3.3.3         100         0x80000001 0x00AD24 0"
+  },
+  "R3": {
+   "show ip ospf": " Routing Process \"ospf 1\" with ID 3.3.3.3\n Start time: 00:00:49.312, Time elapsed: 00:02:13.764\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border and autonomous system boundary router\n Redistributing External Routes from,\n    static, includes subnets in redistribution\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 2. Checksum Sum 0x00CAB5\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 100 mbps\n    Area BACKBONE(0.0.0.0)\n        Number of interfaces in this area is 1\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:46.568 ago\n\tSPF algorithm executed 4 times\n\tArea ranges are\n\tNumber of LSA 17. Checksum Sum 0x08E007\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 0.0.0.1\n        Number of interfaces in this area is 4 (2 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:51.568 ago\n\tSPF algorithm executed 3 times\n\tArea ranges are\n\t   10.3.0.0/16 Active(1) Advertise \n\tNumber of LSA 22. Checksum Sum 0x0B77CF\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n",
+   "show ip ospf interface": "FastEthernet2/0 is up, line protocol is up \n  Internet Address 10.0.0.3/24, Area 0.0.0.0, Attached via Network Statement\n  Process ID 1, Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Transmit Delay is 1 sec, State DR, Priority 50\n  Designated Router (ID) 3.3.3.3, Interface address 10.0.0.3\n  Backup Designated router (ID) 4.4.4.4, Interface address 10.0.0.4\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:06\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/1, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 3\n  Last flood scan time is 0 msec, maximum is 0 msec\n  Neighbor Count is 3, Adjacent neighbor count is 3 \n    Adjacent with neighbor 1.1.1.1\n    Adjacent with neighbor 2.2.2.2\n    Adjacent with neighbor 4.4.4.4  (Backup Designated Router)\n  Suppress hello for 0 neighbor(s)\nLoopback0 is up, line protocol is up \n  Internet Address 3.3.3.3/32, Area 0.0.0.1, Attached via Network Statement\n  Process ID 1, Router ID 3.3.3.3, Network Type LOOPBACK, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Loopback interface is treated as a stub Host\nLoopback1 is up, line protocol is up \n  Internet Address 10.3.3.1/24, Area 0.0.0.1, Attached via Network Statement\n  Process ID 1, Router ID 3.3.3.3, Network Type LOOPBACK, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Loopback interface is treated as a stub Host\nLoopback2 is up, line protocol is up \n  Internet Address 10.33.33.1/24, Area 0.0.0.1, Attached via Network Statement\n  Process ID 1, Router ID 3.3.3.3, Network Type POINT_TO_POINT, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Transmit Delay is 1 sec, State POINT_TO_POINT\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 4/5, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 0, maximum is 0\n  Last flood scan time is 0 msec, maximum is 0 msec\n  Neighbor Count is 0, Adjacent neighbor count is 0 \n  Suppress hello for 0 neighbor(s)\nFastEthernet0/0 is up, line protocol is up \n  Internet Address 10.0.23.2/30, Area 0.0.0.1, Attached via Network Statement\n  Process ID 1, Router ID 3.3.3.3, Network Type BROADCAST, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 3.3.3.3, Interface address 10.0.23.2\n  Backup Designated router (ID) 2.2.2.2, Interface address 10.0.23.1\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:07\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/2, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 4, maximum is 4\n  Last flood scan time is 0 msec, maximum is 4 msec\n  Neighbor Count is 1, Adjacent neighbor count is 1 \n    Adjacent with neighbor 2.2.2.2  (Backup Designated Router)\n  Suppress hello for 0 neighbor(s)",
+   "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nFa2/0        1     0.0.0.0         10.0.0.3/24        1     DR    3/3\nLo0          1     0.0.0.1         3.3.3.3/32         1     LOOP  0/0\nLo1          1     0.0.0.1         10.3.3.1/24        1     LOOP  0/0\nLo2          1     0.0.0.1         10.33.33.1/24      1     P2P   0/0\nFa0/0        1     0.0.0.1         10.0.23.2/30       1     DR    1/1",
+   "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:38    10.0.0.1        FastEthernet2/0\n2.2.2.2           1   FULL/DROTHER    00:00:39    10.0.0.2        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:36    10.0.0.4        FastEthernet2/0\n2.2.2.2           1   FULL/BDR        00:00:37    10.0.23.1       FastEthernet0/0",
+   "show ip ospf neighbor detail": " Neighbor 1.1.1.1, interface address 10.0.0.1\n    In the area 0.0.0.0 via interface FastEthernet2/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:38\n    Neighbor is up for 00:01:37\n    Index 1/1, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 2.2.2.2, interface address 10.0.0.2\n    In the area 0.0.0.0 via interface FastEthernet2/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:39\n    Neighbor is up for 00:01:37\n    Index 2/3, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 4.4.4.4, interface address 10.0.0.4\n    In the area 0.0.0.0 via interface FastEthernet2/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:36\n    Neighbor is up for 00:01:37\n    Index 3/4, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 2.2.2.2, interface address 10.0.23.1\n    In the area 0.0.0.1 via interface FastEthernet0/0\n    Neighbor priority is 1, State is FULL, 8 state changes\n    DR is 10.0.23.2 BDR is 10.0.23.1\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:37\n    Neighbor is up for 00:01:37\n    Index 1/2, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec",
+   "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:00:52, FastEthernet2/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/2] via 10.0.0.1, 00:00:52, FastEthernet2/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.0.2, 00:00:52, FastEthernet2/0\n      3.0.0.0/32 is subnetted, 1 subnets\nC        3.3.3.3 is directly connected, Loopback0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:00:47, FastEthernet2/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:00:47, FastEthernet2/0\n      10.0.0.0/8 is variably subnetted, 11 subnets, 4 masks\nC        10.0.0.0/24 is directly connected, FastEthernet2/0\nL        10.0.0.3/32 is directly connected, FastEthernet2/0\nO        10.0.12.0/30 [110/2] via 10.0.0.2, 00:00:52, FastEthernet2/0\n                      [110/2] via 10.0.0.1, 00:00:52, FastEthernet2/0\nC        10.0.23.0/30 is directly connected, FastEthernet0/0\nL        10.0.23.2/32 is directly connected, FastEthernet0/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:00:47, FastEthernet2/0\nO        10.3.0.0/16 is a summary, 00:01:27, Null0\nC        10.3.3.0/24 is directly connected, Loopback1\nL        10.3.3.1/32 is directly connected, Loopback1\nC        10.33.33.0/24 is directly connected, Loopback2\nL        10.33.33.1/32 is directly connected, Loopback2\nS     192.0.2.0/24 is directly connected, Null0",
+   "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:00:53, FastEthernet2/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/2] via 10.0.0.1, 00:00:53, FastEthernet2/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.0.2, 00:00:53, FastEthernet2/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:00:48, FastEthernet2/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:00:48, FastEthernet2/0\n      10.0.0.0/8 is variably subnetted, 11 subnets, 4 masks\nO        10.0.12.0/30 [110/2] via 10.0.0.2, 00:00:53, FastEthernet2/0\n                      [110/2] via 10.0.0.1, 00:00:53, FastEthernet2/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:00:48, FastEthernet2/0\nO        10.3.0.0/16 is a summary, 00:01:28, Null0",
+   "show ip protocols": "*** IP Routing is NSF aware ***\n\nRouting Protocol is \"ospf 1\"\n  Outgoing update filter list for all interfaces is not set\n  Incoming update filter list for all interfaces is not set\n  Router ID 3.3.3.3\n  It is an area border and autonomous system boundary router\n Redistributing External Routes from,\n    static, includes subnets in redistribution\n  Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n  Maximum path: 4\n  Routing for Networks:\n    3.3.3.3 0.0.0.0 area 0.0.0.1\n    10.0.0.0 0.0.0.255 area 0.0.0.0\n    10.0.23.0 0.0.0.3 area 0.0.0.1\n    10.3.3.0 0.0.0.255 area 0.0.0.1\n    10.33.33.0 0.0.0.255 area 0.0.0.1\n  Routing Information Sources:\n    Gateway         Distance      Last Update\n    4.4.4.4              110      00:00:47\n    1.1.1.1              110      00:00:52\n    2.2.2.2              110      00:00:52\n    3.3.3.3              110      00:01:27\n  Distance: (default is 110)\n",
+   "show running-config": "Building configuration...\n\nCurrent configuration : 1754 bytes\n!\n! Last configuration change at 03:30:20 UTC Sat Dec 12 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R3\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface Loopback0\n ip address 3.3.3.3 255.255.255.255\n!\ninterface Loopback1\n ip address 10.3.3.1 255.255.255.0\n!\ninterface Loopback2\n ip address 10.33.33.1 255.255.255.0\n ip ospf network point-to-point\n!\ninterface FastEthernet0/0\n ip address 10.0.23.2 255.255.255.252\n duplex full\n!\ninterface FastEthernet1/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n ip address 10.0.0.3 255.255.255.0\n ip ospf priority 50\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nrouter ospf 1\n router-id 3.3.3.3\n area 0.0.0.1 range 10.3.0.0 255.255.0.0\n redistribute static subnets\n network 3.3.3.3 0.0.0.0 area 0.0.0.1\n network 10.0.0.0 0.0.0.255 area 0.0.0.0\n network 10.0.23.0 0.0.0.3 area 0.0.0.1\n network 10.3.3.0 0.0.0.255 area 0.0.0.1\n network 10.33.33.0 0.0.0.255 area 0.0.0.1\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\nip route 192.0.2.0 255.255.255.0 Null0\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+   "show running-config | section router ospf": "router ospf 1\n router-id 3.3.3.3\n area 0.0.0.1 range 10.3.0.0 255.255.0.0\n redistribute static subnets\n network 3.3.3.3 0.0.0.0 area 0.0.0.1\n network 10.0.0.0 0.0.0.255 area 0.0.0.0\n network 10.0.23.0 0.0.0.3 area 0.0.0.1\n network 10.3.3.0 0.0.0.255 area 0.0.0.1\n network 10.33.33.0 0.0.0.255 area 0.0.0.1",
+   "show ip ospf border-routers": "\n            OSPF Router with ID (3.3.3.3) (Process ID 1)\n\n\n\t\tBase Topology (MTID 0)\n\nInternal Router Routing Table\nCodes: i - Intra-area route, I - Inter-area route\n\ni 4.4.4.4 [1] via 10.0.0.4, FastEthernet2/0, ABR, Area 0.0.0.0, SPF 7\ni 1.1.1.1 [1] via 10.0.0.1, FastEthernet2/0, ASBR, Area 0.0.0.0, SPF 7\ni 2.2.2.2 [1] via 10.0.0.2, FastEthernet2/0, ABR, Area 0.0.0.0, SPF 7\ni 2.2.2.2 [1] via 10.0.23.1, FastEthernet0/0, ABR, Area 0.0.0.1, SPF 6",
+   "show ip ospf database": "\n            OSPF Router with ID (3.3.3.3) (Process ID 1)\n\n\t\tRouter Link States (Area 0.0.0.0)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n1.1.1.1         1.1.1.1         60          0x80000002 0x002682 4\n2.2.2.2         2.2.2.2         60          0x80000002 0x00B6E8 4\n3.3.3.3         3.3.3.3         59          0x80000002 0x000BF1 1\n4.4.4.4         4.4.4.4         55          0x80000002 0x0025A6 2\n\n\t\tNet Link States (Area 0.0.0.0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.0.3        3.3.3.3         54          0x80000002 0x0019D6\n\n\t\tSummary Net Link States (Area 0.0.0.0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         55          0x80000001 0x00C233\n3.3.3.3         3.3.3.3         89          0x80000001 0x00AE75\n5.5.5.5         4.4.4.4         55          0x80000001 0x008E80\n10.0.23.0       2.2.2.2         91          0x80000001 0x00B034\n10.0.23.0       3.3.3.3         89          0x80000001 0x00A66B\n10.0.45.0       4.4.4.4         90          0x80000001 0x00EFFE\n10.3.0.0        3.3.3.3         89          0x80000001 0x009290\n10.3.3.1        2.2.2.2         55          0x80000001 0x007B75\n10.33.33.0      2.2.2.2         55          0x80000001 0x00D0E4\n10.33.33.0      3.3.3.3         89          0x80000001 0x00BC27\n\n\t\tSummary ASB Link States (Area 0.0.0.0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         55          0x80000001 0x00AA4B\n4.4.4.4         4.4.4.4         60          0x80000001 0x002C10\n\n\t\tRouter Link States (Area 0.0.0.1)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n2.2.2.2         2.2.2.2         60          0x80000002 0x009C0E 1\n3.3.3.3         3.3.3.3         59          0x80000002 0x003DF6 4\n\n\t\tNet Link States (Area 0.0.0.1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.23.2       3.3.3.3         59          0x80000001 0x006990\n\n\t\tSummary Net Link States (Area 0.0.0.1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n1.1.1.1         2.2.2.2         90          0x80000001 0x0033FB\n1.1.1.1         3.3.3.3         54          0x80000001 0x001516\n2.2.2.2         2.2.2.2         90          0x80000001 0x00FA31\n2.2.2.2         3.3.3.3         54          0x80000001 0x00E640\n4.4.4.4         2.2.2.2         50          0x80000001 0x00A87A\n4.4.4.4         3.3.3.3         49          0x80000001 0x008A94\n5.5.5.5         2.2.2.2         50          0x80000001 0x00D441\n5.5.5.5         3.3.3.3         49          0x80000001 0x00B65B\n10.0.0.0        2.2.2.2         90          0x80000001 0x00D455\n10.0.0.0        3.3.3.3         89          0x80000001 0x00B66F\n10.0.12.0       2.2.2.2         90          0x80000001 0x003EE2\n10.0.12.0       3.3.3.3         54          0x80000001 0x002AF1\n10.0.45.0       2.2.2.2         50          0x80000001 0x0036BF\n10.0.45.0       3.3.3.3         49          0x80000001 0x0018D9\n10.3.0.0        2.2.2.2         50          0x80000001 0x00BA6B\n\n\t\tSummary ASB Link States (Area 0.0.0.1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n1.1.1.1         2.2.2.2         90          0x80000001 0x001B14\n1.1.1.1         3.3.3.3         54          0x80000001 0x00FC2E\n3.3.3.3         2.2.2.2         50          0x80000001 0x00BE68\n3.3.3.3         3.3.3.3         55          0x80000001 0x0078CB\n\n\t\tType-5 AS External Link States\n\nLink ID         ADV Router      Age         Seq#       Checksum Tag\n0.0.0.0         1.1.1.1         99          0x80000001 0x001D91 1\n192.0.2.0       3.3.3.3         98          0x80000001 0x00AD24 0"
+  },
+  "R4": {
+   "show ip ospf": " Routing Process \"ospf 1\" with ID 4.4.4.4\n Start time: 00:00:46.920, Time elapsed: 00:02:15.572\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border router\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 2. Checksum Sum 0x00CAB5\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 1000 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 2 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:41.032 ago\n\tSPF algorithm executed 4 times\n\tArea ranges are\n\tNumber of LSA 17. Checksum Sum 0x08E007\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 2\n        Number of interfaces in this area is 1\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:51.048 ago\n\tSPF algorithm executed 3 times\n\tArea ranges are\n\tNumber of LSA 15. Checksum Sum 0x07A8F5\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 2\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n",
+   "show ip ospf interface": "Loopback0 is up, line protocol is up \n  Internet Address 4.4.4.4/32, Area 0, Attached via Network Statement\n  Process ID 1, Router ID 4.4.4.4, Network Type LOOPBACK, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Loopback interface is treated as a stub Host\nFastEthernet1/0 is up, line protocol is up \n  Internet Address 10.0.0.4/24, Area 0, Attached via Network Statement\n  Process ID 1, Router ID 4.4.4.4, Network Type BROADCAST, Cost: 10\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           10        no          no            Base\n  Transmit Delay is 1 sec, State BDR, Priority 1\n  Designated Router (ID) 3.3.3.3, Interface address 10.0.0.3\n  Backup Designated router (ID) 4.4.4.4, Interface address 10.0.0.4\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:06\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/2, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 1\n  Last flood scan time is 0 msec, maximum is 0 msec\n  Neighbor Count is 3, Adjacent neighbor count is 3 \n    Adjacent with neighbor 1.1.1.1\n    Adjacent with neighbor 2.2.2.2\n    Adjacent with neighbor 3.3.3.3  (Designated Router)\n  Suppress hello for 0 neighbor(s)\nFastEthernet0/0 is up, line protocol is up \n  Internet Address 10.0.45.1/30, Area 2, Attached via Interface Enable\n  Process ID 1, Router ID 4.4.4.4, Network Type BROADCAST, Cost: 10\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           10        no          no            Base\n  Enabled by interface config, including secondary ip addresses\n  Transmit Delay is 1 sec, State BDR, Priority 1\n  Designated Router (ID) 5.5.5.5, Interface address 10.0.45.2\n  Backup Designated router (ID) 4.4.4.4, Interface address 10.0.45.1\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:07\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/1, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 10\n  Last flood scan time is 0 msec, maximum is 4 msec\n  Neighbor Count is 1, Adjacent neighbor count is 1 \n    Adjacent with neighbor 5.5.5.5  (Designated Router)\n  Suppress hello for 0 neighbor(s)",
+   "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               4.4.4.4/32         1     LOOP  0/0\nFa1/0        1     0               10.0.0.4/24        10    BDR   3/3\nFa0/0        1     2               10.0.45.1/30       10    BDR   1/1",
+   "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:38    10.0.0.1        FastEthernet1/0\n2.2.2.2           1   FULL/DROTHER    00:00:39    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:37    10.0.0.3        FastEthernet1/0\n5.5.5.5           1   FULL/DR         00:00:38    10.0.45.2       FastEthernet0/0",
+   "show ip ospf neighbor detail": " Neighbor 1.1.1.1, interface address 10.0.0.1\n    In the area 0 via interface FastEthernet1/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:38\n    Neighbor is up for 00:01:37\n    Index 2/3, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 2.2.2.2, interface address 10.0.0.2\n    In the area 0 via interface FastEthernet1/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:39\n    Neighbor is up for 00:01:36\n    Index 3/4, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 3.3.3.3, interface address 10.0.0.3\n    In the area 0 via interface FastEthernet1/0\n    Neighbor priority is 50, State is FULL, 6 state changes\n    DR is 10.0.0.3 BDR is 10.0.0.4\n    Options is 0x12 in Hello (E-bit, L-bit)\n    Options is 0x52 in DBD (E-bit, L-bit, O-bit)\n    LLS Options is 0x1 (LR)\n    Dead timer due in 00:00:37\n    Neighbor is up for 00:01:36\n    Index 1/2, retransmission queue length 0, number of retransmission 0\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 0, maximum is 0\n    Last retransmission scan time is 0 msec, maximum is 0 msec\n Neighbor 5.5.5.5, interface address 10.0.45.2\n    In the area 2 via interface FastEthernet0/0\n    Neighbor priority is 1, State is FULL, 6 state changes\n    DR is 10.0.45.2 BDR is 10.0.45.1\n    Options is 0x2 in Hello (E-bit)\n    Options is 0x2 in DBD (E-bit)\n    Dead timer due in 00:00:38\n    Neighbor is up for 00:01:31\n    Index 1/1, retransmission queue length 0, number of retransmission 2\n    First 0x0(0)/0x0(0) Next 0x0(0)/0x0(0)\n    Last retransmission scan length is 1, maximum is 1\n    Last retransmission scan time is 4 msec, maximum is 4 msec",
+   "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:00:42, FastEthernet1/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/11] via 10.0.0.1, 00:00:42, FastEthernet1/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/11] via 10.0.0.2, 00:00:42, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nC        4.4.4.4 is directly connected, Loopback0\n      5.0.0.0/32 is subnetted, 1 subnets\nO        5.5.5.5 [110/10] via 10.0.45.2, 00:00:52, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nC        10.0.0.0/24 is directly connected, FastEthernet1/0\nL        10.0.0.4/32 is directly connected, FastEthernet1/0\nO        10.0.12.0/30 [110/11] via 10.0.0.2, 00:00:42, FastEthernet1/0\n                      [110/11] via 10.0.0.1, 00:00:42, FastEthernet1/0\nO IA     10.0.23.0/30 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\nC        10.0.45.0/30 is directly connected, FastEthernet0/0\nL        10.0.45.1/32 is directly connected, FastEthernet0/0\nO IA     10.3.0.0/16 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\nO IA     10.3.3.1/32 [110/61] via 10.0.0.2, 00:00:42, FastEthernet1/0\nO IA     10.33.33.0/24 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:00:42, FastEthernet1/0",
+   "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:00:42, FastEthernet1/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/11] via 10.0.0.1, 00:00:42, FastEthernet1/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/11] via 10.0.0.2, 00:00:42, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO        5.5.5.5 [110/10] via 10.0.45.2, 00:00:52, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO        10.0.12.0/30 [110/11] via 10.0.0.2, 00:00:42, FastEthernet1/0\n                      [110/11] via 10.0.0.1, 00:00:42, FastEthernet1/0\nO IA     10.0.23.0/30 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\nO IA     10.3.0.0/16 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\nO IA     10.3.3.1/32 [110/61] via 10.0.0.2, 00:00:42, FastEthernet1/0\nO IA     10.33.33.0/24 [110/11] via 10.0.0.3, 00:00:42, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:00:42, FastEthernet1/0",
+   "show ip protocols": "*** IP Routing is NSF aware ***\n\nRouting Protocol is \"ospf 1\"\n  Outgoing update filter list for all interfaces is not set\n  Incoming update filter list for all interfaces is not set\n  Router ID 4.4.4.4\n  It is an area border router\n  Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n  Maximum path: 4\n  Routing for Networks:\n    4.4.4.4 0.0.0.0 area 0\n    10.0.0.0 0.255.255.255 area 0\n  Routing on Interfaces Configured Explicitly (Area 2):\n    FastEthernet0/0\n  Routing Information Sources:\n    Gateway         Distance      Last Update\n    3.3.3.3              110      00:00:42\n    1.1.1.1              110      00:00:42\n    2.2.2.2              110      00:00:42\n    5.5.5.5              110      00:00:52\n  Distance: (default is 110)\n",
+   "show running-config": "Building configuration...\n\nCurrent configuration : 1379 bytes\n!\n! Last configuration change at 03:30:18 UTC Sat Dec 12 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R4\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface Loopback0\n ip address 4.4.4.4 255.255.255.255\n!\ninterface FastEthernet0/0\n ip address 10.0.45.1 255.255.255.252\n ip ospf 1 area 2\n duplex full\n!\ninterface FastEthernet1/0\n ip address 10.0.0.4 255.255.255.0\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nrouter ospf 1\n auto-cost reference-bandwidth 1000\n network 4.4.4.4 0.0.0.0 area 0\n network 10.0.0.0 0.255.255.255 area 0\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+   "show running-config | section router ospf": "router ospf 1\n auto-cost reference-bandwidth 1000\n network 4.4.4.4 0.0.0.0 area 0\n network 10.0.0.0 0.255.255.255 area 0",
+   "show ip ospf border-routers": "\n            OSPF Router with ID (4.4.4.4) (Process ID 1)\n\n\n\t\tBase Topology (MTID 0)\n\nInternal Router Routing Table\nCodes: i - Intra-area route, I - Inter-area route\n\ni 1.1.1.1 [10] via 10.0.0.1, FastEthernet1/0, ASBR, Area 0, SPF 6\ni 2.2.2.2 [10] via 10.0.0.2, FastEthernet1/0, ABR, Area 0, SPF 6\ni 3.3.3.3 [10] via 10.0.0.3, FastEthernet1/0, ABR/ASBR, Area 0, SPF 6",
+   "show ip ospf database": "\n            OSPF Router with ID (4.4.4.4) (Process ID 1)\n\n\t\tRouter Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n1.1.1.1         1.1.1.1         60          0x80000002 0x002682 4\n2.2.2.2         2.2.2.2         60          0x80000002 0x00B6E8 4\n3.3.3.3         3.3.3.3         59          0x80000002 0x000BF1 1\n4.4.4.4         4.4.4.4         54          0x80000002 0x0025A6 2\n\n\t\tNet Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.0.3        3.3.3.3         54          0x80000002 0x0019D6\n\n\t\tSummary Net Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         56          0x80000001 0x00C233\n3.3.3.3         3.3.3.3         89          0x80000001 0x00AE75\n5.5.5.5         4.4.4.4         54          0x80000001 0x008E80\n10.0.23.0       2.2.2.2         91          0x80000001 0x00B034\n10.0.23.0       3.3.3.3         89          0x80000001 0x00A66B\n10.0.45.0       4.4.4.4         89          0x80000001 0x00EFFE\n10.3.0.0        3.3.3.3         89          0x80000001 0x009290\n10.3.3.1        2.2.2.2         56          0x80000001 0x007B75\n10.33.33.0      2.2.2.2         56          0x80000001 0x00D0E4\n10.33.33.0      3.3.3.3         89          0x80000001 0x00BC27\n\n\t\tSummary ASB Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         56          0x80000001 0x00AA4B\n4.4.4.4         4.4.4.4         59          0x80000001 0x002C10\n\n\t\tRouter Link States (Area 2)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n4.4.4.4         4.4.4.4         58          0x80000002 0x00177F 1\n5.5.5.5         5.5.5.5         60          0x80000005 0x001A76 2\n\n\t\tNet Link States (Area 2)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.45.2       5.5.5.5         60          0x80000001 0x00D417\n\n\t\tSummary Net Link States (Area 2)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n1.1.1.1         4.4.4.4         44          0x80000001 0x0051CC\n2.2.2.2         4.4.4.4         44          0x80000001 0x0023F6\n3.3.3.3         4.4.4.4         44          0x80000001 0x00F421\n4.4.4.4         4.4.4.4         89          0x80000001 0x0062B9\n10.0.0.0        4.4.4.4         39          0x80000003 0x00EE28\n10.0.12.0       4.4.4.4         44          0x80000001 0x0066A8\n10.0.23.0       4.4.4.4         44          0x80000001 0x00EC17\n10.3.0.0        4.4.4.4         44          0x80000001 0x00D83C\n10.3.3.1        4.4.4.4         44          0x80000001 0x00A33B\n10.33.33.0      4.4.4.4         44          0x80000001 0x0003D2\n\n\t\tSummary ASB Link States (Area 2)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n1.1.1.1         4.4.4.4         44          0x80000001 0x0039E4\n3.3.3.3         4.4.4.4         44          0x80000001 0x00DC39\n\n\t\tType-5 AS External Link States\n\nLink ID         ADV Router      Age         Seq#       Checksum Tag\n0.0.0.0         1.1.1.1         99          0x80000001 0x001D91 1\n192.0.2.0       3.3.3.3         98          0x80000001 0x00AD24 0"
+  },
+  "V1": {
+   "show ip ospf neighbor": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n4.4.4.4           1 Full/Backup     57.149s           36.754s 10.0.45.1       eth0:10.0.45.2                       0     0     0",
+   "show ip ospf interface": "eth0 is up\n  ifindex 2, MTU 1500 bytes, BW 10000 Mbit <UP,LOWER_UP,BROADCAST,RUNNING,MULTICAST>\n  Internet Address 10.0.45.2/30, Broadcast 10.0.45.3, Area 0.0.0.2\n  MTU mismatch detection: enabled\n  Router ID 5.5.5.5, Network Type BROADCAST, Cost: 1\n  Transmit Delay is 1 sec, State DR, Priority 1\n  Designated Router (ID) 5.5.5.5 Interface Address 10.0.45.2/30\n  Backup Designated Router (ID) 4.4.4.4, Interface Address 10.0.45.1\n  Multicast group memberships: OSPFAllRouters OSPFDesignatedRouters\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in 7.501s\n  Neighbor Count is 1, Adjacent neighbor count is 1\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0\nlo is up\n  ifindex 1, MTU 65536 bytes, BW 0 Mbit <UP,LOWER_UP,LOOPBACK,RUNNING>\n  Internet Address 5.5.5.5/32, Broadcast 5.5.5.5, Area 0.0.0.2\n  MTU mismatch detection: enabled\n  Router ID 5.5.5.5, Network Type LOOPBACK, Cost: 0\n  Transmit Delay is 1 sec, State Loopback, Priority 1\n  No backup designated router on this network\n  Multicast group memberships: <None>\n  Timer intervals configured, Hello 10s, Dead 40s, Wait 40s, Retransmit 5\n    Hello due in inactive\n  Neighbor Count is 0, Adjacent neighbor count is 0\n  Graceful Restart hello delay: 10s\n  LSA retransmissions: 0",
+   "show ip route": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.45.1, eth0, weight 1, 00:00:41\nO>* 1.1.1.1/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:00:42\nO>* 2.2.2.2/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:00:42\nO>* 3.3.3.3/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:00:42\nO>* 4.4.4.4/32 [110/2] via 10.0.45.1, eth0, weight 1, 00:00:51\nO   5.5.5.5/32 [110/0] is directly connected, lo, weight 1, 00:01:52\nL * 5.5.5.5/32 is directly connected, lo, weight 1, 00:01:54\nC>* 5.5.5.5/32 is directly connected, lo, weight 1, 00:01:54\nO>* 10.0.0.0/24 [110/11] via 10.0.45.1, eth0, weight 1, 00:00:37\nO>* 10.0.12.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:00:42\nO>* 10.0.23.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:00:42\nO   10.0.45.0/30 [110/1] is directly connected, eth0, weight 1, 00:01:52\nC>* 10.0.45.0/30 is directly connected, eth0, weight 1, 00:01:54\nL>* 10.0.45.2/32 is directly connected, eth0, weight 1, 00:01:54\nO>* 10.3.0.0/16 [110/12] via 10.0.45.1, eth0, weight 1, 00:00:42\nO>* 10.3.3.1/32 [110/62] via 10.0.45.1, eth0, weight 1, 00:00:42\nO>* 10.33.33.0/24 [110/12] via 10.0.45.1, eth0, weight 1, 00:00:42\nO>* 192.0.2.0/24 [110/20] via 10.0.45.1, eth0, weight 1, 00:00:41",
+   "show ip ospf route": "============ OSPF network routing table ============\nN IA 1.1.1.1/32            [12] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN IA 2.2.2.2/32            [12] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN IA 3.3.3.3/32            [12] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN IA 4.4.4.4/32            [2] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN    5.5.5.5/32            [0] area: 0.0.0.2\n                           directly attached to lo\nN IA 10.0.0.0/24           [11] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN IA 10.0.12.0/30          [12] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN IA 10.0.23.0/30          [12] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN    10.0.45.0/30          [1] area: 0.0.0.2\n                           directly attached to eth0\nN IA 10.3.0.0/16           [12] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN IA 10.3.3.1/32           [62] area: 0.0.0.2\n                           via 10.0.45.1, eth0\nN IA 10.33.33.0/24         [12] area: 0.0.0.2\n                           via 10.0.45.1, eth0\n\n============ OSPF router routing table =============\nR    1.1.1.1            IA [11] area: 0.0.0.2, ASBR\n                           via 10.0.45.1, eth0\nR    3.3.3.3            IA [11] area: 0.0.0.2, ASBR\n                           via 10.0.45.1, eth0\nR    4.4.4.4               [1] area: 0.0.0.2, ABR\n                           via 10.0.45.1, eth0\n\n============ OSPF external routing table ===========\nN E2 0.0.0.0/0             [11/1] tag: 1\n                           via 10.0.45.1, eth0\nN E2 192.0.2.0/24          [11/20] tag: 0\n                           via 10.0.45.1, eth0"
+  }
+ },
+ "scenarios": [
+  {
+   "name": "stub",
+   "config": {
+    "R4": [
+     "router ospf 1",
+     "area 2 stub"
+    ],
+    "V1": [
+     "set protocols ospf area 2 area-type stub"
+    ]
+   },
+   "show": {
+    "R4": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:36    10.0.0.1        FastEthernet1/0\n2.2.2.2           1   FULL/DROTHER    00:00:31    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:37    10.0.0.3        FastEthernet1/0\n5.5.5.5           1   FULL/DR         00:00:37    10.0.45.2       FastEthernet0/0",
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:01:19, FastEthernet1/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/11] via 10.0.0.1, 00:01:19, FastEthernet1/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/11] via 10.0.0.2, 00:01:19, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/11] via 10.0.0.3, 00:01:19, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO        5.5.5.5 [110/10] via 10.0.45.2, 00:01:19, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO        10.0.12.0/30 [110/11] via 10.0.0.2, 00:01:19, FastEthernet1/0\n                      [110/11] via 10.0.0.1, 00:01:19, FastEthernet1/0\nO IA     10.0.23.0/30 [110/11] via 10.0.0.3, 00:01:19, FastEthernet1/0\nO IA     10.3.0.0/16 [110/11] via 10.0.0.3, 00:01:19, FastEthernet1/0\nO IA     10.3.3.1/32 [110/61] via 10.0.0.2, 00:01:19, FastEthernet1/0\nO IA     10.33.33.0/24 [110/11] via 10.0.0.3, 00:01:19, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:01:19, FastEthernet1/0",
+     "show ip ospf": " Routing Process \"ospf 1\" with ID 4.4.4.4\n Start time: 00:00:46.920, Time elapsed: 00:04:57.600\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border router\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 2. Checksum Sum 0x00CAB5\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 1 normal 1 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 1000 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 2 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:01:19.152 ago\n\tSPF algorithm executed 5 times\n\tArea ranges are\n\tNumber of LSA 16. Checksum Sum 0x08B1F8\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 0\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 2\n        Number of interfaces in this area is 1\n        It is a stub area\n        Generates stub default route with cost 1\n\tArea has no authentication\n\tSPF algorithm last executed 00:01:09.124 ago\n\tSPF algorithm executed 5 times\n\tArea ranges are\n\tNumber of LSA 14. Checksum Sum 0x05366E\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 2\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n",
+     "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               4.4.4.4/32         1     LOOP  0/0\nFa1/0        1     0               10.0.0.4/24        10    BDR   3/3\nFa0/0        1     2               10.0.45.1/30       10    BDR   1/1"
+    },
+    "V1": {
+     "show ip route": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/2] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 1.1.1.1/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 2.2.2.2/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 3.3.3.3/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 4.4.4.4/32 [110/2] via 10.0.45.1, eth0, weight 1, 00:01:08\nO   5.5.5.5/32 [110/0] is directly connected, lo, weight 1, 00:04:33\nL * 5.5.5.5/32 is directly connected, lo, weight 1, 00:04:35\nC>* 5.5.5.5/32 is directly connected, lo, weight 1, 00:04:35\nO>* 10.0.0.0/24 [110/11] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 10.0.12.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 10.0.23.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:08\nO   10.0.45.0/30 [110/1] is directly connected, eth0, weight 1, 00:04:33\nC>* 10.0.45.0/30 is directly connected, eth0, weight 1, 00:04:35\nL>* 10.0.45.2/32 is directly connected, eth0, weight 1, 00:04:35\nO>* 10.3.0.0/16 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 10.3.3.1/32 [110/62] via 10.0.45.1, eth0, weight 1, 00:01:08\nO>* 10.33.33.0/24 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:08",
+     "show ip ospf neighbor": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n4.4.4.4           1 Full/Backup     1m13s             38.044s 10.0.45.1       eth0:10.0.45.2                       0     0     0\n"
+    },
+    "R1": {
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.12.2, 00:04:16, FastEthernet0/0\n                 [110/2] via 10.0.0.2, 00:03:36, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/2] via 10.0.0.3, 00:03:36, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:03:31, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:03:31, FastEthernet1/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO IA     10.0.23.0/30 [110/2] via 10.0.0.3, 00:03:36, FastEthernet1/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:03:31, FastEthernet1/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:03:36, FastEthernet1/0\nO IA     10.3.3.1/32 [110/52] via 10.0.12.2, 00:03:36, FastEthernet0/0\n                     [110/52] via 10.0.0.2, 00:03:36, FastEthernet1/0\nO IA     10.33.33.0/24 [110/2] via 10.0.0.3, 00:03:36, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:03:36, FastEthernet1/0"
+    }
+   }
+  },
+  {
+   "name": "totally_stubby",
+   "config": {
+    "R4": [
+     "router ospf 1",
+     "area 2 stub no-summary"
+    ]
+   },
+   "show": {
+    "R4": {
+     "show ip ospf": " Routing Process \"ospf 1\" with ID 4.4.4.4\n Start time: 00:00:46.920, Time elapsed: 00:05:22.400\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border router\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 2. Checksum Sum 0x00CAB5\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 1 normal 1 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 1000 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 2 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:20.828 ago\n\tSPF algorithm executed 6 times\n\tArea ranges are\n\tNumber of LSA 16. Checksum Sum 0x08B1F8\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 0\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 2\n        Number of interfaces in this area is 1\n        It is a stub area, no summary LSA in this area\n        Generates stub default route with cost 1\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:20.836 ago\n\tSPF algorithm executed 6 times\n\tArea ranges are\n\tNumber of LSA 4. Checksum Sum 0x018AB3\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 2\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n",
+     "show running-config | section router ospf": "router ospf 1\n auto-cost reference-bandwidth 1000\n area 2 stub no-summary\n network 4.4.4.4 0.0.0.0 area 0\n network 10.0.0.0 0.255.255.255 area 0"
+    },
+    "V1": {
+     "show ip route": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/2] via 10.0.45.1, eth0, weight 1, 00:00:16\nO   5.5.5.5/32 [110/0] is directly connected, lo, weight 1, 00:04:58\nL * 5.5.5.5/32 is directly connected, lo, weight 1, 00:05:00\nC>* 5.5.5.5/32 is directly connected, lo, weight 1, 00:05:00\nO   10.0.45.0/30 [110/1] is directly connected, eth0, weight 1, 00:04:58\nC>* 10.0.45.0/30 is directly connected, eth0, weight 1, 00:05:00\nL>* 10.0.45.2/32 is directly connected, eth0, weight 1, 00:05:00"
+    }
+   }
+  },
+  {
+   "name": "nssa",
+   "config": {
+    "R4": [
+     "router ospf 1",
+     "no area 2 stub",
+     "area 2 nssa"
+    ],
+    "V1": [
+     "delete protocols ospf area 2 area-type stub",
+     "set protocols ospf area 2 area-type nssa",
+     "set protocols static route 198.51.100.0/24 blackhole",
+     "set protocols ospf redistribute static"
+    ]
+   },
+   "show": {
+    "R4": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:33    10.0.0.1        FastEthernet1/0\n2.2.2.2           1   FULL/DROTHER    00:00:36    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:31    10.0.0.3        FastEthernet1/0\n5.5.5.5           1   FULL/DR         00:00:38    10.0.45.2       FastEthernet0/0",
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:01:22, FastEthernet1/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/11] via 10.0.0.1, 00:01:22, FastEthernet1/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/11] via 10.0.0.2, 00:01:22, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/11] via 10.0.0.3, 00:01:22, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO        5.5.5.5 [110/10] via 10.0.45.2, 00:01:02, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO        10.0.12.0/30 [110/11] via 10.0.0.2, 00:01:22, FastEthernet1/0\n                      [110/11] via 10.0.0.1, 00:01:22, FastEthernet1/0\nO IA     10.0.23.0/30 [110/11] via 10.0.0.3, 00:01:22, FastEthernet1/0\nO IA     10.3.0.0/16 [110/11] via 10.0.0.3, 00:01:22, FastEthernet1/0\nO IA     10.3.3.1/32 [110/61] via 10.0.0.2, 00:01:22, FastEthernet1/0\nO IA     10.33.33.0/24 [110/11] via 10.0.0.3, 00:01:22, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:01:22, FastEthernet1/0\nO N2  198.51.100.0/24 [110/20] via 10.0.45.2, 00:01:02, FastEthernet0/0",
+     "show ip ospf": " Routing Process \"ospf 1\" with ID 4.4.4.4\n Start time: 00:00:46.920, Time elapsed: 00:06:46.404\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border and autonomous system boundary router\n Redistributing External Routes from,\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 3. Checksum Sum 0x014137\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 1 normal 0 stub 1 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 1000 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 2 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:01:11.812 ago\n\tSPF algorithm executed 9 times\n\tArea ranges are\n\tNumber of LSA 16. Checksum Sum 0x08B3F2\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 0\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 2\n        Number of interfaces in this area is 1\n        It is a NSSA area\n        Perform type-7/type-5 LSA translation\n\tArea has no authentication\n\tSPF algorithm last executed 00:01:01.804 ago\n\tSPF algorithm executed 10 times\n\tArea ranges are\n\tNumber of LSA 14. Checksum Sum 0x0731C0\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 3\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n",
+     "show running-config | section router ospf": "router ospf 1\n auto-cost reference-bandwidth 1000\n area 2 nssa\n network 4.4.4.4 0.0.0.0 area 0\n network 10.0.0.0 0.255.255.255 area 0"
+    },
+    "V1": {
+     "show ip route": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 1.1.1.1/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:07\nO>* 2.2.2.2/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:07\nO>* 3.3.3.3/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:07\nO>* 4.4.4.4/32 [110/2] via 10.0.45.1, eth0, weight 1, 00:01:07\nO   5.5.5.5/32 [110/0] is directly connected, lo, weight 1, 00:06:23\nL * 5.5.5.5/32 is directly connected, lo, weight 1, 00:06:25\nC>* 5.5.5.5/32 is directly connected, lo, weight 1, 00:06:25\nO>* 10.0.0.0/24 [110/11] via 10.0.45.1, eth0, weight 1, 00:01:07\nO>* 10.0.12.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:07\nO>* 10.0.23.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:07\nO   10.0.45.0/30 [110/1] is directly connected, eth0, weight 1, 00:06:23\nC>* 10.0.45.0/30 is directly connected, eth0, weight 1, 00:06:25\nL>* 10.0.45.2/32 is directly connected, eth0, weight 1, 00:06:25\nO>* 10.3.0.0/16 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:07\nO>* 10.3.3.1/32 [110/62] via 10.0.45.1, eth0, weight 1, 00:01:07\nO>* 10.33.33.0/24 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:07\nS>* 198.51.100.0/24 [1/0] unreachable (blackhole), weight 1, 00:01:20",
+     "show ip ospf neighbor": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n4.4.4.4           1 Full/Backup     1m13s             33.008s 10.0.45.1       eth0:10.0.45.2                       0     0     0\n"
+    },
+    "R1": {
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.12.2, 00:06:04, FastEthernet0/0\n                 [110/2] via 10.0.0.2, 00:05:24, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:05:19, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:01:04, FastEthernet1/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO IA     10.0.23.0/30 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:05:19, FastEthernet1/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO IA     10.3.3.1/32 [110/52] via 10.0.12.2, 00:05:24, FastEthernet0/0\n                     [110/52] via 10.0.0.2, 00:05:24, FastEthernet1/0\nO IA     10.33.33.0/24 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO E2  198.51.100.0/24 [110/20] via 10.0.0.4, 00:01:03, FastEthernet1/0",
+     "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      1.0.0.0/32 is subnetted, 1 subnets\nC        1.1.1.1 is directly connected, Loopback0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.12.2, 00:06:04, FastEthernet0/0\n                 [110/2] via 10.0.0.2, 00:05:24, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:05:19, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:01:04, FastEthernet1/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nC        10.0.0.0/24 is directly connected, FastEthernet1/0\nL        10.0.0.1/32 is directly connected, FastEthernet1/0\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.1/32 is directly connected, FastEthernet0/0\nO IA     10.0.23.0/30 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:05:19, FastEthernet1/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO IA     10.3.3.1/32 [110/52] via 10.0.12.2, 00:05:24, FastEthernet0/0\n                     [110/52] via 10.0.0.2, 00:05:24, FastEthernet1/0\nO IA     10.33.33.0/24 [110/2] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:05:24, FastEthernet1/0\nO E2  198.51.100.0/24 [110/20] via 10.0.0.4, 00:01:03, FastEthernet1/0"
+    }
+   }
+  },
+  {
+   "name": "normal_again",
+   "config": {
+    "R4": [
+     "router ospf 1",
+     "no area 2 nssa"
+    ],
+    "V1": [
+     "delete protocols ospf area 2 area-type nssa"
+    ]
+   },
+   "show": {
+    "R4": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:34    10.0.0.1        FastEthernet1/0\n2.2.2.2           1   FULL/DROTHER    00:00:39    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:34    10.0.0.3        FastEthernet1/0\n5.5.5.5           1   FULL/DR         00:00:34    10.0.45.2       FastEthernet0/0",
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:01:20, FastEthernet1/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/11] via 10.0.0.1, 00:01:20, FastEthernet1/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/11] via 10.0.0.2, 00:01:20, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/11] via 10.0.0.3, 00:01:20, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO        5.5.5.5 [110/10] via 10.0.45.2, 00:01:20, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO        10.0.12.0/30 [110/11] via 10.0.0.2, 00:01:20, FastEthernet1/0\n                      [110/11] via 10.0.0.1, 00:01:20, FastEthernet1/0\nO IA     10.0.23.0/30 [110/11] via 10.0.0.3, 00:01:20, FastEthernet1/0\nO IA     10.3.0.0/16 [110/11] via 10.0.0.3, 00:01:20, FastEthernet1/0\nO IA     10.3.3.1/32 [110/61] via 10.0.0.2, 00:01:20, FastEthernet1/0\nO IA     10.33.33.0/24 [110/11] via 10.0.0.3, 00:01:20, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:01:20, FastEthernet1/0\nO E2  198.51.100.0/24 [110/20] via 10.0.45.2, 00:01:10, FastEthernet0/0"
+    },
+    "V1": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri State           Up Time         Dead Time Address         Interface                        RXmtL RqstL DBsmL\n4.4.4.4           1 Full/Backup     1m15s             36.514s 10.0.45.1       eth0:10.0.45.2                       0     0     0\n",
+     "show ip route": "Codes: K - kernel route, C - connected, L - local, S - static,\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\n       f - OpenFabric, t - Table-Direct,\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\n       t - trapped, o - offload failure\n\nIPv4 unicast VRF default:\nO>* 0.0.0.0/0 [110/1] via 10.0.45.1, eth0, weight 1, 00:01:09\nO>* 1.1.1.1/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 2.2.2.2/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 3.3.3.3/32 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 4.4.4.4/32 [110/2] via 10.0.45.1, eth0, weight 1, 00:01:10\nO   5.5.5.5/32 [110/0] is directly connected, lo, weight 1, 00:07:45\nL * 5.5.5.5/32 is directly connected, lo, weight 1, 00:07:47\nC>* 5.5.5.5/32 is directly connected, lo, weight 1, 00:07:47\nO>* 10.0.0.0/24 [110/11] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 10.0.12.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 10.0.23.0/30 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:10\nO   10.0.45.0/30 [110/1] is directly connected, eth0, weight 1, 00:07:45\nC>* 10.0.45.0/30 is directly connected, eth0, weight 1, 00:07:47\nL>* 10.0.45.2/32 is directly connected, eth0, weight 1, 00:07:47\nO>* 10.3.0.0/16 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 10.3.3.1/32 [110/62] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 10.33.33.0/24 [110/12] via 10.0.45.1, eth0, weight 1, 00:01:10\nO>* 192.0.2.0/24 [110/20] via 10.0.45.1, eth0, weight 1, 00:01:09\nS>* 198.51.100.0/24 [1/0] unreachable (blackhole), weight 1, 00:02:42"
+    }
+   }
+  },
+  {
+   "name": "hello_mismatch",
+   "config": {
+    "R1": [
+     "interface FastEthernet0/0",
+     "ip ospf hello-interval 5"
+    ]
+   },
+   "show": {
+    "R1": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n2.2.2.2           1   2WAY/DROTHER    00:00:33    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:38    10.0.0.3        FastEthernet1/0\n4.4.4.4           1   FULL/BDR        00:00:32    10.0.0.4        FastEthernet1/0",
+     "show ip ospf interface FastEthernet0/0": "FastEthernet0/0 is up, line protocol is up \n  Internet Address 10.0.12.1/30, Area 0, Attached via Network Statement\n  Process ID 1, Router ID 1.1.1.1, Network Type POINT_TO_POINT, Cost: 1\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           1         no          no            Base\n  Transmit Delay is 1 sec, State POINT_TO_POINT\n  Timer intervals configured, Hello 5, Dead 20, Wait 20, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:00\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/1, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 5\n  Last flood scan time is 0 msec, maximum is 4 msec\n  Neighbor Count is 0, Adjacent neighbor count is 0 \n  Suppress hello for 0 neighbor(s)",
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.0.2, 00:07:38, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/2] via 10.0.0.3, 00:07:38, FastEthernet1/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:07:33, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:03:18, FastEthernet1/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO IA     10.0.23.0/30 [110/2] via 10.0.0.3, 00:07:38, FastEthernet1/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:07:33, FastEthernet1/0\nO IA     10.3.0.0/16 [110/2] via 10.0.0.3, 00:07:38, FastEthernet1/0\nO IA     10.3.3.1/32 [110/52] via 10.0.0.2, 00:07:38, FastEthernet1/0\nO IA     10.33.33.0/24 [110/2] via 10.0.0.3, 00:07:38, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:07:38, FastEthernet1/0\nO E2  198.51.100.0/24 [110/20] via 10.0.0.4, 00:02:07, FastEthernet1/0",
+     "show running-config interface FastEthernet0/0": "Building configuration...\n\nCurrent configuration : 142 bytes\n!\ninterface FastEthernet0/0\n ip address 10.0.12.1 255.255.255.252\n ip ospf network point-to-point\n ip ospf hello-interval 5\n duplex full\nend\n"
+    },
+    "R2": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:35    10.0.0.1        FastEthernet2/0\n3.3.3.3          50   FULL/DR         00:00:35    10.0.0.3        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:39    10.0.0.4        FastEthernet2/0\n3.3.3.3           1   FULL/DR         00:00:39    10.0.23.2       FastEthernet1/0"
+    }
+   }
+  },
+  {
+   "name": "hello_fixed",
+   "config": {
+    "R1": [
+     "interface FastEthernet0/0",
+     "no ip ospf hello-interval"
+    ]
+   },
+   "show": {
+    "R1": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n2.2.2.2           1   2WAY/DROTHER    00:00:35    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:31    10.0.0.3        FastEthernet1/0\n4.4.4.4           1   FULL/BDR        00:00:34    10.0.0.4        FastEthernet1/0\n2.2.2.2           0   FULL/  -        00:00:34    10.0.12.2       FastEthernet0/0",
+     "show running-config interface FastEthernet0/0": "Building configuration...\n\nCurrent configuration : 116 bytes\n!\ninterface FastEthernet0/0\n ip address 10.0.12.1 255.255.255.252\n ip ospf network point-to-point\n duplex full\nend\n"
+    }
+   }
+  },
+  {
+   "name": "mtu_mismatch",
+   "config": {
+    "R2": [
+     "interface FastEthernet1/0",
+     "ip mtu 1400",
+     "shutdown",
+     "no shutdown"
+    ]
+   },
+   "show": {
+    "R2": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:38    10.0.0.1        FastEthernet2/0\n3.3.3.3          50   FULL/DR         00:00:30    10.0.0.3        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:32    10.0.0.4        FastEthernet2/0\n1.1.1.1           0   FULL/  -        00:00:35    10.0.12.1       FastEthernet0/0\n3.3.3.3           1   EXSTART/DR      00:00:35    10.0.23.2       FastEthernet1/0",
+     "show ip ospf interface FastEthernet1/0": "FastEthernet1/0 is up, line protocol is up \n  Internet Address 10.0.23.1/30, Area 1, Attached via Interface Enable\n  Process ID 1, Router ID 2.2.2.2, Network Type BROADCAST, Cost: 50\n  Topology-MTID    Cost    Disabled    Shutdown      Topology Name\n        0           50        no          no            Base\n  Enabled by interface config, including secondary ip addresses\n  Transmit Delay is 1 sec, State BDR, Priority 1\n  Designated Router (ID) 3.3.3.3, Interface address 10.0.23.2\n  Backup Designated router (ID) 2.2.2.2, Interface address 10.0.23.1\n  Timer intervals configured, Hello 10, Dead 40, Wait 40, Retransmit 5\n    oob-resync timeout 40\n    Hello due in 00:00:08\n  Supports Link-local Signaling (LLS)\n  Cisco NSF helper support enabled\n  IETF NSF helper support enabled\n  Index 1/3, flood queue length 0\n  Next 0x0(0)/0x0(0)\n  Last flood scan length is 1, maximum is 8\n  Last flood scan time is 0 msec, maximum is 4 msec\n  Neighbor Count is 1, Adjacent neighbor count is 0 \n  Suppress hello for 0 neighbor(s)"
+    },
+    "R3": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:35    10.0.0.1        FastEthernet2/0\n2.2.2.2           1   FULL/DROTHER    00:00:31    10.0.0.2        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:39    10.0.0.4        FastEthernet2/0\n2.2.2.2           1   EXSTART/BDR     00:00:38    10.0.23.1       FastEthernet0/0",
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.0.1 to network 0.0.0.0\n\nO*E2  0.0.0.0/0 [110/1] via 10.0.0.1, 00:09:53, FastEthernet2/0\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/2] via 10.0.0.1, 00:09:53, FastEthernet2/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.0.2, 00:09:53, FastEthernet2/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/2] via 10.0.0.4, 00:09:48, FastEthernet2/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/11] via 10.0.0.4, 00:05:33, FastEthernet2/0\n      10.0.0.0/8 is variably subnetted, 11 subnets, 4 masks\nO        10.0.12.0/30 [110/2] via 10.0.0.2, 00:09:53, FastEthernet2/0\n                      [110/2] via 10.0.0.1, 00:09:53, FastEthernet2/0\nO IA     10.0.45.0/30 [110/11] via 10.0.0.4, 00:09:48, FastEthernet2/0\nO        10.3.0.0/16 is a summary, 00:10:28, Null0\nO E2  198.51.100.0/24 [110/20] via 10.0.0.4, 00:04:22, FastEthernet2/0"
+    }
+   }
+  },
+  {
+   "name": "mtu_ignore",
+   "config": {
+    "R3": [
+     "interface FastEthernet0/0",
+     "ip ospf mtu-ignore"
+    ],
+    "R2": [
+     "interface FastEthernet1/0",
+     "shutdown",
+     "no shutdown"
+    ]
+   },
+   "show": {
+    "R2": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:32    10.0.0.1        FastEthernet2/0\n3.3.3.3          50   FULL/DR         00:00:36    10.0.0.3        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:38    10.0.0.4        FastEthernet2/0\n1.1.1.1           0   FULL/  -        00:00:31    10.0.12.1       FastEthernet0/0\n3.3.3.3           1   EXSTART/DR      00:00:39    10.0.23.2       FastEthernet1/0"
+    },
+    "R3": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:31    10.0.0.1        FastEthernet2/0\n2.2.2.2           1   FULL/DROTHER    00:00:38    10.0.0.2        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:37    10.0.0.4        FastEthernet2/0\n2.2.2.2           1   EXSTART/BDR     00:00:39    10.0.23.1       FastEthernet0/0",
+     "show running-config interface FastEthernet0/0": "Building configuration...\n\nCurrent configuration : 104 bytes\n!\ninterface FastEthernet0/0\n ip address 10.0.23.2 255.255.255.252\n ip ospf mtu-ignore\n duplex full\nend\n"
+    }
+   }
+  },
+  {
+   "name": "area_mismatch",
+   "config": {
+    "R3": [
+     "interface FastEthernet0/0",
+     "no ip ospf mtu-ignore"
+    ],
+    "R2": [
+     "interface FastEthernet1/0",
+     "no ip mtu",
+     "ip ospf 1 area 5"
+    ]
+   },
+   "show": {
+    "R2": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:35    10.0.0.1        FastEthernet2/0\n3.3.3.3          50   FULL/DR         00:00:39    10.0.0.3        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:31    10.0.0.4        FastEthernet2/0\n1.1.1.1           0   FULL/  -        00:00:33    10.0.12.1       FastEthernet0/0",
+     "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               2.2.2.2/32         1     LOOP  0/0\nFa2/0        1     0               10.0.0.2/24        1     DROTH 2/3\nFa0/0        1     0               10.0.12.2/30       1     P2P   1/1\nFa1/0        1     5               10.0.23.1/30       50    DR    0/0",
+     "show ip ospf": " Routing Process \"ospf 1\" with ID 2.2.2.2\n Start time: 00:00:46.692, Time elapsed: 00:13:30.924\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border router\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 3. Checksum Sum 0x0108BF\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 1\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 100 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 3 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:51.096 ago\n\tSPF algorithm executed 12 times\n\tArea ranges are\n\tNumber of LSA 14. Checksum Sum 0x0693C7\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 5\n        Number of interfaces in this area is 1\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:41.092 ago\n\tSPF algorithm executed 3 times\n\tArea ranges are\n\tNumber of LSA 15. Checksum Sum 0x0993F6\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n"
+    },
+    "R3": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:33    10.0.0.1        FastEthernet2/0\n2.2.2.2           1   FULL/DROTHER    00:00:30    10.0.0.2        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:39    10.0.0.4        FastEthernet2/0"
+    }
+   }
+  },
+  {
+   "name": "area_fixed",
+   "config": {
+    "R2": [
+     "interface FastEthernet1/0",
+     "ip ospf 1 area 1"
+    ]
+   },
+   "show": {
+    "R2": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:38    10.0.0.1        FastEthernet2/0\n3.3.3.3          50   FULL/DR         00:00:31    10.0.0.3        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:32    10.0.0.4        FastEthernet2/0\n1.1.1.1           0   FULL/  -        00:00:36    10.0.12.1       FastEthernet0/0\n3.3.3.3           1   FULL/DR         00:00:37    10.0.23.2       FastEthernet1/0",
+     "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               2.2.2.2/32         1     LOOP  0/0\nFa2/0        1     0               10.0.0.2/24        1     DROTH 2/3\nFa0/0        1     0               10.0.12.2/30       1     P2P   1/1\nFa1/0        1     1               10.0.23.1/30       50    BDR   1/1"
+    },
+    "R3": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   FULL/DROTHER    00:00:37    10.0.0.1        FastEthernet2/0\n2.2.2.2           1   FULL/DROTHER    00:00:33    10.0.0.2        FastEthernet2/0\n4.4.4.4           1   FULL/BDR        00:00:31    10.0.0.4        FastEthernet2/0\n2.2.2.2           1   FULL/BDR        00:00:33    10.0.23.1       FastEthernet0/0"
+    }
+   }
+  },
+  {
+   "name": "priority0_and_rid",
+   "config": {
+    "R4": [
+     "interface FastEthernet1/0",
+     "ip ospf priority 0",
+     "router ospf 1",
+     "router-id 9.9.9.9"
+    ],
+    "R1": [
+     "interface FastEthernet1/0",
+     "ip ospf cost 7",
+     "router ospf 1",
+     "no default-information originate"
+    ]
+   },
+   "show": {
+    "R4": {
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:30    10.0.0.1        FastEthernet1/0\n2.2.2.2           1   FULL/BDR        00:00:36    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:33    10.0.0.3        FastEthernet1/0\n5.5.5.5           1   FULL/DR         00:00:36    10.0.45.2       FastEthernet0/0",
+     "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               4.4.4.4/32         1     LOOP  0/0\nFa1/0        1     0               10.0.0.4/24        10    DROTH 2/3\nFa0/0        1     2               10.0.45.1/30       10    BDR   1/1",
+     "show ip ospf | include ID": " Routing Process \"ospf 1\" with ID 4.4.4.4"
+    },
+    "R1": {
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.12.2, 00:06:21, FastEthernet0/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/3] via 10.0.12.2, 00:00:47, FastEthernet0/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/3] via 10.0.12.2, 00:00:47, FastEthernet0/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/12] via 10.0.12.2, 00:00:47, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO IA     10.0.23.0/30 [110/3] via 10.0.12.2, 00:00:47, FastEthernet0/0\nO IA     10.0.45.0/30 [110/12] via 10.0.12.2, 00:00:47, FastEthernet0/0\nO IA     10.3.0.0/16 [110/3] via 10.0.12.2, 00:00:47, FastEthernet0/0\nO IA     10.3.3.1/32 [110/52] via 10.0.12.2, 00:01:57, FastEthernet0/0\nO IA     10.33.33.0/24 [110/3] via 10.0.12.2, 00:00:47, FastEthernet0/0\nO E2  192.0.2.0/24 [110/20] via 10.0.12.2, 00:00:47, FastEthernet0/0\nO E2  198.51.100.0/24 [110/20] via 10.0.12.2, 00:00:47, FastEthernet0/0",
+     "show ip ospf interface brief": "Interface    PID   Area            IP Address/Mask    Cost  State Nbrs F/C\nLo0          1     0               1.1.1.1/32         1     LOOP  0/0\nFa1/0        1     0               10.0.0.1/24        7     DROTH 2/3\nFa0/0        1     0               10.0.12.1/30       1     P2P   1/1"
+    }
+   }
+  },
+  {
+   "name": "route_entries",
+   "config": {},
+   "show": {
+    "R1": {
+     "show ip route 2.2.2.2": "Routing entry for 2.2.2.2/32\n  Known via \"ospf 1\", distance 110, metric 2, type intra area\n  Last update from 10.0.12.2 on FastEthernet0/0, 00:25:48 ago\n  Routing Descriptor Blocks:\n  * 10.0.12.2, from 2.2.2.2, 00:25:48 ago, via FastEthernet0/0\n      Route metric is 2, traffic share count is 1",
+     "show ip route 10.3.3.1": "Routing entry for 10.3.3.1/32\n  Known via \"ospf 1\", distance 110, metric 52, type inter area\n  Last update from 10.0.12.2 on FastEthernet0/0, 00:21:24 ago\n  Routing Descriptor Blocks:\n  * 10.0.12.2, from 2.2.2.2, 00:21:24 ago, via FastEthernet0/0\n      Route metric is 52, traffic share count is 1",
+     "show ip route 192.0.2.0": "Routing entry for 192.0.2.0/24\n  Known via \"ospf 1\", distance 110, metric 20, type extern 2, forward metric 2\n  Last update from 10.0.12.2 on FastEthernet0/0, 00:20:15 ago\n  Routing Descriptor Blocks:\n  * 10.0.12.2, from 3.3.3.3, 00:20:15 ago, via FastEthernet0/0\n      Route metric is 20, traffic share count is 1",
+     "show ip route 10.3.0.0": "Routing entry for 10.3.0.0/16\n  Known via \"ospf 1\", distance 110, metric 3, type inter area\n  Last update from 10.0.12.2 on FastEthernet0/0, 00:20:15 ago\n  Routing Descriptor Blocks:\n  * 10.0.12.2, from 3.3.3.3, 00:20:15 ago, via FastEthernet0/0\n      Route metric is 3, traffic share count is 1",
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/2] via 10.0.12.2, 00:25:49, FastEthernet0/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/3] via 10.0.12.2, 00:20:15, FastEthernet0/0\n      4.0.0.0/32 is subnetted, 1 subnets\nO        4.4.4.4 [110/3] via 10.0.12.2, 00:20:15, FastEthernet0/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO IA     5.5.5.5 [110/12] via 10.0.12.2, 00:20:15, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO IA     10.0.23.0/30 [110/3] via 10.0.12.2, 00:20:15, FastEthernet0/0\nO IA     10.0.45.0/30 [110/12] via 10.0.12.2, 00:20:15, FastEthernet0/0\nO IA     10.3.0.0/16 [110/3] via 10.0.12.2, 00:20:15, FastEthernet0/0\nO IA     10.3.3.1/32 [110/52] via 10.0.12.2, 00:21:25, FastEthernet0/0\nO IA     10.33.33.0/24 [110/3] via 10.0.12.2, 00:20:15, FastEthernet0/0\nO E2  192.0.2.0/24 [110/20] via 10.0.12.2, 00:20:15, FastEthernet0/0\nO E2  198.51.100.0/24 [110/20] via 10.0.12.2, 00:20:15, FastEthernet0/0",
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n2.2.2.2           1   FULL/BDR        00:00:38    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:32    10.0.0.3        FastEthernet1/0\n4.4.4.4           0   2WAY/DROTHER    00:00:33    10.0.0.4        FastEthernet1/0\n2.2.2.2           0   FULL/  -        00:00:32    10.0.12.2       FastEthernet0/0"
+    },
+    "R4": {
+     "show ip route 198.51.100.0": "Routing entry for 198.51.100.0/24\n  Known via \"ospf 1\", distance 110, metric 20, type extern 2, forward metric 10\n  Last update from 10.0.45.2 on FastEthernet0/0, 00:28:07 ago\n  Routing Descriptor Blocks:\n  * 10.0.45.2, from 5.5.5.5, 00:28:07 ago, via FastEthernet0/0\n      Route metric is 20, traffic share count is 1",
+     "show ip route 5.5.5.5": "Routing entry for 5.5.5.5/32\n  Known via \"ospf 1\", distance 110, metric 10, type intra area\n  Last update from 10.0.45.2 on FastEthernet0/0, 00:28:17 ago\n  Routing Descriptor Blocks:\n  * 10.0.45.2, from 5.5.5.5, 00:28:17 ago, via FastEthernet0/0\n      Route metric is 10, traffic share count is 1",
+     "show ip route 3.3.3.3": "Routing entry for 3.3.3.3/32\n  Known via \"ospf 1\", distance 110, metric 11, type inter area\n  Last update from 10.0.0.3 on FastEthernet1/0, 00:28:17 ago\n  Routing Descriptor Blocks:\n  * 10.0.0.3, from 3.3.3.3, 00:28:17 ago, via FastEthernet1/0\n      Route metric is 11, traffic share count is 1",
+     "show ip route 10.0.12.0": "Routing entry for 10.0.12.0/30\n  Known via \"ospf 1\", distance 110, metric 11, type intra area\n  Last update from 10.0.0.2 on FastEthernet1/0, 00:28:18 ago\n  Routing Descriptor Blocks:\n    10.0.0.2, from 2.2.2.2, 00:28:18 ago, via FastEthernet1/0\n      Route metric is 11, traffic share count is 1\n  * 10.0.0.1, from 1.1.1.1, 00:28:18 ago, via FastEthernet1/0\n      Route metric is 11, traffic share count is 1",
+     "show ip route ospf": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      1.0.0.0/32 is subnetted, 1 subnets\nO        1.1.1.1 [110/11] via 10.0.0.1, 00:28:18, FastEthernet1/0\n      2.0.0.0/32 is subnetted, 1 subnets\nO        2.2.2.2 [110/11] via 10.0.0.2, 00:28:18, FastEthernet1/0\n      3.0.0.0/32 is subnetted, 1 subnets\nO IA     3.3.3.3 [110/11] via 10.0.0.3, 00:28:18, FastEthernet1/0\n      5.0.0.0/32 is subnetted, 1 subnets\nO        5.5.5.5 [110/10] via 10.0.45.2, 00:28:18, FastEthernet0/0\n      10.0.0.0/8 is variably subnetted, 9 subnets, 4 masks\nO        10.0.12.0/30 [110/11] via 10.0.0.2, 00:28:18, FastEthernet1/0\n                      [110/11] via 10.0.0.1, 00:28:18, FastEthernet1/0\nO IA     10.0.23.0/30 [110/11] via 10.0.0.3, 00:28:18, FastEthernet1/0\nO IA     10.3.0.0/16 [110/11] via 10.0.0.3, 00:28:18, FastEthernet1/0\nO IA     10.3.3.1/32 [110/61] via 10.0.0.2, 00:21:25, FastEthernet1/0\nO IA     10.33.33.0/24 [110/11] via 10.0.0.3, 00:28:18, FastEthernet1/0\nO E2  192.0.2.0/24 [110/20] via 10.0.0.3, 00:28:18, FastEthernet1/0\nO E2  198.51.100.0/24 [110/20] via 10.0.45.2, 00:28:08, FastEthernet0/0",
+     "show ip ospf neighbor": "\nNeighbor ID     Pri   State           Dead Time   Address         Interface\n1.1.1.1           1   2WAY/DROTHER    00:00:33    10.0.0.1        FastEthernet1/0\n2.2.2.2           1   FULL/BDR        00:00:38    10.0.0.2        FastEthernet1/0\n3.3.3.3          50   FULL/DR         00:00:32    10.0.0.3        FastEthernet1/0\n5.5.5.5           1   FULL/DR         00:00:37    10.0.45.2       FastEthernet0/0",
+     "show ip ospf": " Routing Process \"ospf 1\" with ID 4.4.4.4\n Start time: 00:00:46.920, Time elapsed: 00:35:07.680\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n It is an area border router\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 2. Checksum Sum 0x00E92F\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 1\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 2. 2 normal 0 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 1000 mbps\n    Area BACKBONE(0)\n        Number of interfaces in this area is 2 (1 loopback)\n\tArea has no authentication\n\tSPF algorithm last executed 00:06:22.832 ago\n\tSPF algorithm executed 21 times\n\tArea ranges are\n\tNumber of LSA 19. Checksum Sum 0x0AB946\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 1\n\tNumber of indication LSA 1\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n    Area 2\n        Number of interfaces in this area is 1\n\tArea has no authentication\n\tSPF algorithm last executed 00:28:07.820 ago\n\tSPF algorithm executed 12 times\n\tArea ranges are\n\tNumber of LSA 15. Checksum Sum 0x080953\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 2\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n"
+    }
+   }
+  }
+ ],
+ "config_errors": [
+  [
+   "configure terminal",
+   "configure terminal\nEnter configuration commands, one per line.  End with CNTL/Z.\nR2(config)#"
+  ],
+  [
+   "router ospf 0",
+   "router ospf 0\nrouter ospf 0\n            ^\n% Invalid input detected at '^' marker.\n\nR2(config)#"
+  ],
+  [
+   "router ospf 65536",
+   "router ospf 65536\nrouter ospf 65536\n                ^\n% Invalid input detected at '^' marker.\n\nR2(config)#"
+  ],
+  [
+   "router ospf 2",
+   "router ospf 2\nR2(config-router)#"
+  ],
+  [
+   "exit",
+   "exit\nR2(config)#"
+  ],
+  [
+   "no router ospf 2",
+   "no router ospf 2\nR2(config)#"
+  ],
+  [
+   "router ospf 1",
+   "router ospf 1\nR2(config-router)#"
+  ],
+  [
+   "network 10.0.0.0 0.0.0.255",
+   "network 10.0.0.0 0.0.0.255\nnetwork 10.0.0.0 0.0.0.255\n% Incomplete command.\n\nR2(config-router)#"
+  ],
+  [
+   "network 10.0.0.0 0.0.0.255 area",
+   "network 10.0.0.0 0.0.0.255 area\nnetwork 10.0.0.0 0.0.0.255 area\n% Incomplete command.\n\nR2(config-router)#"
+  ],
+  [
+   "network 10.0.0.0 0.0.0.255 area 4294967296",
+   "network 10.0.0.0 0.0.0.255 area 4294967296\nnetwork 10.0.0.0 0.0.0.255 area 4294967296\n                                         ^\n% Invalid input detected at '^' marker.\n\nR2(config-router)#"
+  ],
+  [
+   "network 10.9.0.0 0.0.255.255 area 4294967295",
+   "network 10.9.0.0 0.0.255.255 area 4294967295\nR2(config-router)#"
+  ],
+  [
+   "no network 10.9.0.0 0.0.255.255 area 4294967295",
+   "no network 10.9.0.0 0.0.255.255 area 4294967295\nR2(config-router)#"
+  ],
+  [
+   "network 10.9.0.0 0.0.255.255 area 0.0.0.7",
+   "network 10.9.0.0 0.0.255.255 area 0.0.0.7\nR2(config-router)#"
+  ],
+  [
+   "network 10.8.0.0 0.0.255.255 area 7",
+   "network 10.8.0.0 0.0.255.255 area 7\nR2(config-router)#"
+  ],
+  [
+   "do show running-config | section router ospf",
+   "do show running-config | section router ospf\nrouter ospf 1\n passive-interface Loopback0\n network 10.8.0.0 0.0.255.255 area 0.0.0.7\n network 10.9.0.0 0.0.255.255 area 0.0.0.7\nR2(config-router)#"
+  ],
+  [
+   "no network 10.9.0.0 0.0.255.255 area 7",
+   "no network 10.9.0.0 0.0.255.255 area 7\nR2(config-router)#"
+  ],
+  [
+   "no network 10.8.0.0 0.0.255.255 area 0.0.0.7",
+   "no network 10.8.0.0 0.0.255.255 area 0.0.0.7\nR2(config-router)#"
+  ],
+  [
+   "network 10.9.0.0 255.255.0.0 area 7",
+   "network 10.9.0.0 255.255.0.0 area 7\nR2(config-router)#"
+  ],
+  [
+   "do show running-config | section router ospf",
+   "do show running-config | section router ospf\nrouter ospf 1\n passive-interface Loopback0\n network 10.9.0.0 0.0.255.255 area 7\nR2(config-router)#"
+  ],
+  [
+   "no network 10.9.0.0 255.255.0.0 area 7",
+   "no network 10.9.0.0 255.255.0.0 area 7\nR2(config-router)#"
+  ],
+  [
+   "no network 10.7.0.0 0.0.255.255 area 7",
+   "no network 10.7.0.0 0.0.255.255 area 7\nR2(config-router)#"
+  ],
+  [
+   "area 0 stub",
+   "area 0 stub\n% OSPF: Backbone can not be configured as stub area\nR2(config-router)#"
+  ],
+  [
+   "area 0 nssa",
+   "area 0 nssa\n% OSPF: Backbone can not be configured as NSSA area\nR2(config-router)#"
+  ],
+  [
+   "area 7 stub",
+   "area 7 stub\nR2(config-router)#"
+  ],
+  [
+   "area 7 nssa",
+   "area 7 nssa\n% OSPF: Area is configured as stub area already\nR2(config-router)#"
+  ],
+  [
+   "area 7 range 10.0.0.0 255.0.0.0",
+   "area 7 range 10.0.0.0 255.0.0.0\nR2(config-router)#"
+  ],
+  [
+   "area 7 range 10.0.0.0 255.0.0.0 not-advertise",
+   "area 7 range 10.0.0.0 255.0.0.0 not-advertise\nR2(config-router)#"
+  ],
+  [
+   "do show running-config | section router ospf",
+   "do show running-config | section router ospf\nrouter ospf 1\n area 7 stub\n area 7 range 10.0.0.0 255.0.0.0 not-advertise\n passive-interface Loopback0\nR2(config-router)#"
+  ],
+  [
+   "no area 7 range 10.0.0.0 255.0.0.0",
+   "no area 7 range 10.0.0.0 255.0.0.0\nR2(config-router)#"
+  ],
+  [
+   "no area 7",
+   "no area 7\nR2(config-router)#"
+  ],
+  [
+   "redistribute static",
+   "redistribute static\n% Only classful networks will be redistributed\nR2(config-router)#"
+  ],
+  [
+   "redistribute connected subnets",
+   "redistribute connected subnets\nR2(config-router)#"
+  ],
+  [
+   "do show running-config | section router ospf",
+   "do show running-config | section router ospf\nrouter ospf 1\n redistribute connected subnets\n redistribute static\n passive-interface Loopback0\nR2(config-router)#"
+  ],
+  [
+   "no redistribute static",
+   "no redistribute static\nR2(config-router)#"
+  ],
+  [
+   "no redistribute connected",
+   "no redistribute connected\nR2(config-router)#"
+  ],
+  [
+   "router-id 2.2.2.2",
+   "router-id 2.2.2.2\nR2(config-router)#"
+  ],
+  [
+   "router-id 0.0.0.0",
+   "router-id 0.0.0.0\n% OSPF: 0.0.0.0 is not a valid router-id\nR2(config-router)#"
+  ],
+  [
+   "router-id 255.255.255.255",
+   "router-id 255.255.255.255\n% OSPF: Reload or use \"clear ip ospf process\" command, for this to take effect\nR2(config-router)#"
+  ],
+  [
+   "passive-interface FastEthernet9/0",
+   "passive-interface FastEthernet9/0\npassive-interface FastEthernet9/0\n                              ^\n% Invalid input detected at '^' marker.\n\nR2(config-router)#"
+  ],
+  [
+   "passive-interface Loopback5",
+   "passive-interface Loopback5\npassive-interface Loopback5\n                          ^\n% Invalid input detected at '^' marker.\n\nR2(config-router)#"
+  ],
+  [
+   "passive-interface FastEthernet1/1",
+   "passive-interface FastEthernet1/1\nR2(config-router)#"
+  ],
+  [
+   "no passive-interface FastEthernet1/1",
+   "no passive-interface FastEthernet1/1\nR2(config-router)#"
+  ],
+  [
+   "no passive-interface FastEthernet2/1",
+   "no passive-interface FastEthernet2/1\nR2(config-router)#"
+  ],
+  [
+   "auto-cost reference-bandwidth 0",
+   "auto-cost reference-bandwidth 0\nauto-cost reference-bandwidth 0\n                              ^\n% Invalid input detected at '^' marker.\n\nR2(config-router)#"
+  ],
+  [
+   "auto-cost reference-bandwidth 100",
+   "auto-cost reference-bandwidth 100\nR2(config-router)#"
+  ],
+  [
+   "default-information originate metric 5 metric-type 1",
+   "default-information originate metric 5 metric-type 1\nR2(config-router)#"
+  ],
+  [
+   "do show running-config | section router ospf",
+   "do show running-config | section router ospf\nrouter ospf 1\n router-id 255.255.255.255\n passive-interface Loopback0\n default-information originate metric 5 metric-type 1\nR2(config-router)#"
+  ],
+  [
+   "no default-information originate",
+   "no default-information originate\nR2(config-router)#"
+  ],
+  [
+   "default-information originate",
+   "default-information originate\nR2(config-router)#"
+  ],
+  [
+   "no default-information originate",
+   "no default-information originate\nR2(config-router)#"
+  ],
+  [
+   "exit",
+   "exit\nR2(config)#"
+  ],
+  [
+   "interface FastEthernet1/1",
+   "interface FastEthernet1/1\nR2(config-if)#"
+  ],
+  [
+   "ip ospf 1 area 0",
+   "ip ospf 1 area 0\n% OSPF will not operate on this interface until IP is configured on it.\nR2(config-if)#"
+  ],
+  [
+   "ip ospf 2 area 0",
+   "ip ospf 2 area 0\n% OSPF will not operate on this interface until IP is configured on it.\nR2(config-if)#"
+  ],
+  [
+   "do show running-config interface FastEthernet1/1",
+   "do show running-config interface FastEthernet1/1\nBuilding configuration...\n\nCurrent configuration : 101 bytes\n!\ninterface FastEthernet1/1\n no ip address\n ip ospf 2 area 0\n shutdown\n speed auto\n duplex auto\nend\n\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf 1 area 0",
+   "no ip ospf 1 area 0\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf 2 area 0",
+   "no ip ospf 2 area 0\nR2(config-if)#"
+  ],
+  [
+   "ip ospf cost 0",
+   "ip ospf cost 0\nip ospf cost 0\n             ^\n% Invalid input detected at '^' marker.\n\nR2(config-if)#"
+  ],
+  [
+   "ip ospf cost 65536",
+   "ip ospf cost 65536\nip ospf cost 65536\n                 ^\n% Invalid input detected at '^' marker.\n\nR2(config-if)#"
+  ],
+  [
+   "ip ospf priority 256",
+   "ip ospf priority 256\nip ospf priority 256\n                   ^\n% Invalid input detected at '^' marker.\n\nR2(config-if)#"
+  ],
+  [
+   "ip ospf hello-interval 0",
+   "ip ospf hello-interval 0\nip ospf hello-interval 0\n                       ^\n% Invalid input detected at '^' marker.\n\nR2(config-if)#"
+  ],
+  [
+   "ip ospf dead-interval 1",
+   "ip ospf dead-interval 1\nR2(config-if)#"
+  ],
+  [
+   "ip ospf hello-interval 5",
+   "ip ospf hello-interval 5\nR2(config-if)#"
+  ],
+  [
+   "ip ospf dead-interval 30",
+   "ip ospf dead-interval 30\nR2(config-if)#"
+  ],
+  [
+   "ip ospf network broadcast",
+   "ip ospf network broadcast\nR2(config-if)#"
+  ],
+  [
+   "ip ospf network non-broadcast",
+   "ip ospf network non-broadcast\nR2(config-if)#"
+  ],
+  [
+   "ip ospf priority 0",
+   "ip ospf priority 0\nR2(config-if)#"
+  ],
+  [
+   "ip ospf cost 9",
+   "ip ospf cost 9\nR2(config-if)#"
+  ],
+  [
+   "do show running-config interface FastEthernet1/1",
+   "do show running-config interface FastEthernet1/1\nBuilding configuration...\n\nCurrent configuration : 202 bytes\n!\ninterface FastEthernet1/1\n no ip address\n ip ospf network non-broadcast\n ip ospf dead-interval 30\n ip ospf hello-interval 5\n ip ospf priority 0\n ip ospf cost 9\n shutdown\n speed auto\n duplex auto\nend\n\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf hello-interval",
+   "no ip ospf hello-interval\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf dead-interval",
+   "no ip ospf dead-interval\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf network",
+   "no ip ospf network\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf priority",
+   "no ip ospf priority\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf cost",
+   "no ip ospf cost\nR2(config-if)#"
+  ],
+  [
+   "do show running-config interface FastEthernet1/1",
+   "do show running-config interface FastEthernet1/1\nBuilding configuration...\n\nCurrent configuration : 83 bytes\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\nend\n\nR2(config-if)#"
+  ],
+  [
+   "end",
+   "end\nR2#"
+  ],
+  [
+   "show ip ospf 2",
+   "show ip ospf 2\n Routing Process \"ospf 2\" with ID 10.0.23.1\n Start time: 00:26:02.944, Time elapsed: 00:01:12.320\n Supports only single TOS(TOS0) routes\n Supports opaque LSA\n Supports Link-local Signaling (LLS)\n Supports area transit capability\n Supports NSSA (compatible with RFC 3101)\n Event-log enabled, Maximum number of events: 1000, Mode: cyclic\n Router is not originating router-LSAs with maximum metric\n Initial SPF schedule delay 5000 msecs\n Minimum hold time between two consecutive SPFs 10000 msecs\n Maximum wait time between two consecutive SPFs 10000 msecs\n Incremental-SPF disabled\n Minimum LSA interval 5 secs\n Minimum LSA arrival 1000 msecs\n LSA group pacing timer 240 secs\n Interface flood pacing timer 33 msecs\n Retransmission pacing timer 66 msecs\n Number of external LSA 0. Checksum Sum 0x000000\n Number of opaque AS LSA 0. Checksum Sum 0x000000\n Number of DCbitless external and opaque AS LSA 0\n Number of DoNotAge external and opaque AS LSA 0\n Number of areas in this router is 0. 0 normal 0 stub 0 nssa\n Number of areas transit capable is 0\n External flood list length 0\n IETF NSF helper support enabled\n Cisco NSF helper support enabled\n Reference bandwidth unit is 100 mbps\n\nR2#"
+  ],
+  [
+   "show ip ospf neighbor FastEthernet9/0",
+   "show ip ospf neighbor FastEthernet9/0\nshow ip ospf neighbor FastEthernet9/0\n                                  ^\n% Invalid input detected at '^' marker.\n\nR2#"
+  ],
+  [
+   "show ip ospf interface Loopback9",
+   "show ip ospf interface Loopback9\nshow ip ospf interface Loopback9\n                               ^\n% Invalid input detected at '^' marker.\n\nR2#"
+  ],
+  [
+   "show ip ospf interface FastEthernet1/1",
+   "show ip ospf interface FastEthernet1/1\n%OSPF: OSPF not enabled on FastEthernet1/1\nR2#"
+  ],
+  [
+   "show ip ospf neighbor FastEthernet1/1",
+   "show ip ospf neighbor FastEthernet1/1\n%OSPF: OSPF not enabled on FastEthernet1/1\nR2#"
+  ],
+  [
+   "show ip route ospf 2",
+   "show ip route ospf 2\nCodes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\nR2#"
+  ],
+  [
+   "show ip ospf database",
+   "show ip ospf database\n\n            OSPF Router with ID (10.0.23.1) (Process ID 2)\n\n            OSPF Router with ID (2.2.2.2) (Process ID 1)\n\n\t\tRouter Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n1.1.1.1         1.1.1.1         720         0x80000005 0x00CED2 4\n2.2.2.2         2.2.2.2         99          0x8000000A 0x00A6F0 4\n3.3.3.3         3.3.3.3         722         0x80000003 0x0009F2 1\n4.4.4.4         4.4.4.4         1198        0x80000004 0x0021A8 2\n\n\t\tNet Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.0.3        3.3.3.3         1523        0x80000002 0x0019D6\n\n\t\tSummary Net Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         784         0x80000001 0x00C233\n3.3.3.3         3.3.3.3         1004        0x80000002 0x00AC76\n5.5.5.5         4.4.4.4         1264        0x80000001 0x008E80\n10.0.23.0       2.2.2.2         784         0x80000001 0x00B034\n10.0.23.0       3.3.3.3         1004        0x80000002 0x00A46C\n10.0.45.0       4.4.4.4         1559        0x80000001 0x00EFFE\n10.3.0.0        3.3.3.3         1004        0x80000002 0x009091\n10.3.3.1        2.2.2.2         784         0x80000001 0x007B75\n10.33.33.0      2.2.2.2         784         0x80000001 0x00D0E4\n10.33.33.0      3.3.3.3         1004        0x80000002 0x00BA28\n\n\t\tSummary ASB Link States (Area 0)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         784         0x80000001 0x00AA4B\n4.4.4.4         4.4.4.4         1199        0x80000001 0x002C10\n5.5.5.5         4.4.4.4         1199        0x80000001 0x00808D\n\n\t\tRouter Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum Link count\n2.2.2.2         2.2.2.2         99          0x80000009 0x008E15 1\n3.3.3.3         3.3.3.3         795         0x80000004 0x0039F8 4\n\n\t\tNet Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n10.0.23.2       3.3.3.3         794         0x80000001 0x006990\n\n\t\tSummary Net Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n1.1.1.1         2.2.2.2         789         0x80000004 0x002DFE\n1.1.1.1         3.3.3.3         1523        0x80000001 0x001516\n2.2.2.2         2.2.2.2         789         0x80000004 0x00F434\n2.2.2.2         3.3.3.3         1523        0x80000001 0x00E640\n4.4.4.4         2.2.2.2         789         0x80000004 0x00A27D\n4.4.4.4         3.3.3.3         1518        0x80000001 0x008A94\n5.5.5.5         2.2.2.2         789         0x80000005 0x00CC45\n5.5.5.5         3.3.3.3         1262        0x80000003 0x00B25D\n10.0.0.0        2.2.2.2         789         0x80000004 0x00CE58\n10.0.0.0        3.3.3.3         1558        0x80000001 0x00B66F\n10.0.12.0       2.2.2.2         789         0x80000004 0x0038E5\n10.0.12.0       3.3.3.3         1523        0x80000001 0x002AF1\n10.0.45.0       2.2.2.2         789         0x80000004 0x0030C2\n10.0.45.0       3.3.3.3         1518        0x80000001 0x0018D9\n10.3.0.0        2.2.2.2         789         0x80000004 0x00B46E\n\n\t\tSummary ASB Link States (Area 1)\n\nLink ID         ADV Router      Age         Seq#       Checksum\n3.3.3.3         2.2.2.2         789         0x80000004 0x00B86B\n3.3.3.3         3.3.3.3         1197        0x80000001 0x0078CB\n5.5.5.5         2.2.2.2         794         0x80000001 0x00C64E\n5.5.5.5         3.3.3.3         1197        0x80000001 0x00A868\n\n\t\tType-5 AS External Link States\n\nLink ID         ADV Router      Age         Seq#       Checksum Tag\n192.0.2.0       3.3.3.3         1568        0x80000001 0x00AD24 0\n198.51.100.0    5.5.5.5         1197        0x80000005 0x003E0A 0\nR2#"
+  ],
+  [
+   "configure terminal",
+   "configure terminal\nEnter configuration commands, one per line.  End with CNTL/Z.\nR2(config)#"
+  ],
+  [
+   "no router ospf 2",
+   "no router ospf 2\nR2(config)#"
+  ],
+  [
+   "interface FastEthernet1/1",
+   "interface FastEthernet1/1\nR2(config-if)#"
+  ],
+  [
+   "ip address 10.0.77.1 255.255.255.0",
+   "ip address 10.0.77.1 255.255.255.0\nR2(config-if)#"
+  ],
+  [
+   "ip ospf mtu-ignore",
+   "ip ospf mtu-ignore\nR2(config-if)#"
+  ],
+  [
+   "ip ospf cost 9",
+   "ip ospf cost 9\nR2(config-if)#"
+  ],
+  [
+   "ip ospf 1 area 7",
+   "ip ospf 1 area 7\nR2(config-if)#"
+  ],
+  [
+   "ip ospf priority 0",
+   "ip ospf priority 0\nR2(config-if)#"
+  ],
+  [
+   "ip ospf hello-interval 5",
+   "ip ospf hello-interval 5\nR2(config-if)#"
+  ],
+  [
+   "ip ospf dead-interval 30",
+   "ip ospf dead-interval 30\nR2(config-if)#"
+  ],
+  [
+   "ip ospf network point-to-point",
+   "ip ospf network point-to-point\nR2(config-if)#"
+  ],
+  [
+   "do show running-config interface FastEthernet1/1",
+   "do show running-config interface FastEthernet1/1\nBuilding configuration...\n\nCurrent configuration : 242 bytes\n!\ninterface FastEthernet1/1\n ip address 10.0.77.1 255.255.255.0\n ip ospf network point-to-point\n ip ospf dead-interval 30\n ip ospf hello-interval 5\n ip ospf mtu-ignore\n ip ospf 1 area 7\n ip ospf cost 9\n shutdown\n speed auto\n duplex auto\nend\n\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf 1 area 7",
+   "no ip ospf 1 area 7\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf mtu-ignore",
+   "no ip ospf mtu-ignore\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf cost",
+   "no ip ospf cost\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf priority",
+   "no ip ospf priority\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf hello-interval",
+   "no ip ospf hello-interval\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf dead-interval",
+   "no ip ospf dead-interval\nR2(config-if)#"
+  ],
+  [
+   "no ip ospf network",
+   "no ip ospf network\nR2(config-if)#"
+  ],
+  [
+   "no ip address",
+   "no ip address\nR2(config-if)#"
+  ],
+  [
+   "exit",
+   "exit\nR2(config)#"
+  ],
+  [
+   "router ospf 1",
+   "router ospf 1\nR2(config-router)#"
+  ],
+  [
+   "area 7 nssa",
+   "area 7 nssa\nR2(config-router)#"
+  ],
+  [
+   "area 7 stub",
+   "area 7 stub\n% OSPF: Area is configured as NSSA already\nR2(config-router)#"
+  ],
+  [
+   "no area 7 nssa",
+   "no area 7 nssa\nR2(config-router)#"
+  ],
+  [
+   "area 7 nssa no-summary",
+   "area 7 nssa no-summary\nR2(config-router)#"
+  ],
+  [
+   "area 7 range 10.7.0.0 255.255.0.0 cost 30",
+   "area 7 range 10.7.0.0 255.255.0.0 cost 30\nR2(config-router)#"
+  ],
+  [
+   "network 10.0.0.1 0.0.0.255 area 7",
+   "network 10.0.0.1 0.0.0.255 area 7\nR2(config-router)#"
+  ],
+  [
+   "do show running-config | section router ospf",
+   "do show running-config | section router ospf\nrouter ospf 1\n router-id 255.255.255.255\n area 7 nssa no-summary\n area 7 range 10.7.0.0 255.255.0.0 cost 30\n passive-interface Loopback0\n network 10.0.0.0 0.0.0.255 area 7\nR2(config-router)#"
+  ],
+  [
+   "do show ip ospf | begin Area 7",
+   "do show ip ospf | begin Area 7\n    Area 7\n        Number of interfaces in this area is 0\n        It is a NSSA area\n        Perform type-7/type-5 LSA translation\n\tArea has no authentication\n\tSPF algorithm last executed 00:00:09.428 ago\n\tSPF algorithm executed 2 times\n\tArea ranges are\n\t   10.7.0.0/16 Passive Advertise \n\tNumber of LSA 1. Checksum Sum 0x00B376\n\tNumber of opaque link LSA 0. Checksum Sum 0x000000\n\tNumber of DCbitless LSA 0\n\tNumber of indication LSA 0\n\tNumber of DoNotAge LSA 0\n\tFlood list length 0\n\nR2(config-router)#"
+  ],
+  [
+   "no network 10.0.0.1 0.0.0.255 area 7",
+   "no network 10.0.0.1 0.0.0.255 area 7\nR2(config-router)#"
+  ],
+  [
+   "do show running-config | section router ospf",
+   "do show running-config | section router ospf\nrouter ospf 1\n router-id 255.255.255.255\n area 7 nssa no-summary\n area 7 range 10.7.0.0 255.255.0.0 cost 30\n passive-interface Loopback0\nR2(config-router)#"
+  ],
+  [
+   "no area 7",
+   "no area 7\nR2(config-router)#"
+  ],
+  [
+   "router ospf 2",
+   "router ospf 2\nR2(config-router)#"
+  ],
+  [
+   "end",
+   "end\nR2#"
+  ],
+  [
+   "show running-config | section router ospf",
+   "show running-config | section router ospf\nrouter ospf 1\n router-id 255.255.255.255\n passive-interface Loopback0\nrouter ospf 2\nR2#"
+  ],
+  [
+   "configure terminal",
+   "configure terminal\nEnter configuration commands, one per line.  End with CNTL/Z.\nR2(config)#"
+  ],
+  [
+   "no router ospf 2",
+   "no router ospf 2\nR2(config)#"
+  ],
+  [
+   "end",
+   "end\nR2#"
+  ]
+ ],
+ "help": [
+  [
+   "configure terminal",
+   "configure terminal\nEnter configuration commands, one per line.  End with CNTL/Z.\nR2(config)#"
+  ],
+  [
+   "router ?",
+   "?\n  bgp       Border Gateway Protocol (BGP)\n  eigrp     Enhanced Interior Gateway Routing Protocol (EIGRP)\n  isis      ISO IS-IS\n  iso-igrp  IGRP for OSI networks\n  lisp      Locator/ID Separation Protocol\n  mobile    Mobile routes\n  odr       On Demand stub Routes\n  ospf      Open Shortest Path First (OSPF)\n  ospfv3    OSPFv3\n  rip       Routing Information Protocol (RIP)\n\nR2(config)#router "
+  ],
+  [
+   "router ospf ?",
+   "?\n  <1-65535>  Process ID\n\nR2(config)#router ospf "
+  ],
+  [
+   "router ospf 1 ?",
+   "?\n  vrf  VPN Routing/Forwarding Instance\n  <cr>\n\nR2(config)#router ospf 1 "
+  ],
+  [
+   "router ospf 1",
+   "router ospf 1\nR2(config-router)#"
+  ],
+  [
+   "?",
+   "?\nRouter configuration commands:\n  address-family         Enter Address Family command mode\n  area                   OSPF area parameters\n  auto-cost              Calculate OSPF interface cost according to bandwidth\n  bfd                    BFD configuration commands\n  capability             Enable specific OSPF feature\n  compatible             OSPF compatibility list\n  default                Set a command to its defaults\n  default-information    Control distribution of default information\n  default-metric         Set metric of redistributed routes\n  discard-route          Enable or disable discard-route installation\n  distance               Define an administrative distance\n  distribute-list        Filter networks in routing updates\n  domain-id              OSPF domain-id \n  domain-tag             OSPF domain-tag\n  event-log              OSPF Event Logging\n  exit                   Exit from routing protocol configuration mode\n  help                   Description of the interactive help system\n  ignore                 Do not complain about specific event\n  interface-id           Source of the interface ID\n  ispf                   Enable incremental SPF computation\n  limit                  Limit a specific OSPF feature\n  local-rib-criteria     Enable or disable usage of local RIB as route criteria\n  log-adjacency-changes  Log changes in adjacency state\n  max-lsa                maximum number of LSAs OSPF process will receive\n  max-metric             Set maximum metric\n  maximum-paths          Forward packets over multiple paths\n  mpls                   Configure MPLS routing protocol parameters\n  neighbor               Specify a neighbor router\n  network                Enable routing on an IP network\n  no                     Negate a command or set its defaults\n  nsf                    Non-stop forwarding\n  passive-interface      Suppress routing updates on an interface\n  prefix-priority        OSPF prefix priority\n  prefix-suppression     OSPF prefix suppression\n  priority               OSPF topology priority\n  queue-depth            OSPF Hello/Router process queue depth\n  redistribute           Redistribute information from another routing protocol\n  router-id              router-id for this OSPF process\n  shutdown               Shutdown the OSPF protocol under the current instance\n  snmp                   Modify snmp parameters\n  summary-address        Configure IP address summaries\n  timers                 Adjust routing timers\n  traffic-share          How to compute traffic share over alternate paths\n  ttl-security           TTL security check\n\nR2(config-router)#"
+  ],
+  [
+   "network ?",
+   "?\n  A.B.C.D  Network number\n\nR2(config-router)#network "
+  ],
+  [
+   "network 10.0.0.0 ?",
+   "?\n  A.B.C.D  OSPF wild card bits\n\nR2(config-router)#network 10.0.0.0 "
+  ],
+  [
+   "network 10.0.0.0 0.0.0.255 ?",
+   "?\n  area  Set the OSPF area ID\n\nR2(config-router)#network 10.0.0.0 0.0.0.255 "
+  ],
+  [
+   "network 10.0.0.0 0.0.0.255 area ?",
+   "?\n  <0-4294967295>  OSPF area ID as a decimal value\n  A.B.C.D         OSPF area ID in IP address format\n\nR2(config-router)#network 10.0.0.0 0.0.0.255 area "
+  ],
+  [
+   "network 10.0.0.0 0.0.0.255 area 0 ?",
+   "?\n  <cr>\n\nR2(config-router)#network 10.0.0.0 0.0.0.255 area 0 "
+  ],
+  [
+   "area ?",
+   "?\n  <0-4294967295>  OSPF area ID as a decimal value\n  A.B.C.D         OSPF area ID in IP address format\n\nR2(config-router)#area "
+  ],
+  [
+   "area 1 ?",
+   "?\n  authentication  Enable authentication\n  capability      Enable area specific capability\n  default-cost    Set the summary default-cost of a NSSA/stub area\n  filter-list     Filter networks between OSPF areas\n  nssa            Specify a NSSA area\n  range           Summarize routes matching address/mask (border routers only)\n  sham-link       Define a sham link and its parameters\n  stub            Specify a stub area\n  virtual-link    Define a virtual link and its parameters\n\nR2(config-router)#area 1 "
+  ],
+  [
+   "area 1 stub ?",
+   "?\n  no-ext-capability  Do not send domain specific capabilities into stub area\n  no-summary         Do not send summary LSA into stub area\n  <cr>\n\nR2(config-router)#area 1 stub "
+  ],
+  [
+   "area 1 stub no-summary ?",
+   "?\n  no-ext-capability  Do not send domain specific capabilities into stub area\n  <cr>\n\nR2(config-router)#area 1 stub no-summary "
+  ],
+  [
+   "area 1 nssa ?",
+   "?\n  default-information-originate  Originate Type 7 default into NSSA area\n  no-ext-capability              Do not send domain specific capabilities into NSSA\n  no-redistribution              No redistribution into this NSSA area\n  no-summary                     Do not send summary LSA into NSSA\n  translate                      Translate LSA\n  <cr>\n\nR2(config-router)#area 1 nssa "
+  ],
+  [
+   "area 1 nssa no-summary ?",
+   "?\n  default-information-originate  Originate Type 7 default into NSSA area\n  no-ext-capability              Do not send domain specific capabilities into NSSA\n  no-redistribution              No redistribution into this NSSA area\n  translate                      Translate LSA\n  <cr>\n\nR2(config-router)#area 1 nssa no-summary "
+  ],
+  [
+   "area 1 range ?",
+   "?\n  A.B.C.D  IP address to match\n\nR2(config-router)#area 1 range "
+  ],
+  [
+   "area 1 range 10.0.0.0 ?",
+   "?\n  A.B.C.D  IP mask for address\n\nR2(config-router)#area 1 range 10.0.0.0 "
+  ],
+  [
+   "area 1 range 10.0.0.0 255.0.0.0 ?",
+   "?\n  advertise      Advertise this range (default)\n  cost           User specified metric for this range\n  not-advertise  DoNotAdvertise this range\n  <cr>\n\nR2(config-router)#area 1 range 10.0.0.0 255.0.0.0 "
+  ],
+  [
+   "area 1 range 10.0.0.0 255.0.0.0 cost ?",
+   "?\n  <0-16777214>  Advertised metric for this range\n\nR2(config-router)#area 1 range 10.0.0.0 255.0.0.0 cost "
+  ],
+  [
+   "area 1 range 10.0.0.0 255.0.0.0 cost 5 ?",
+   "?\n  <cr>\n\nR2(config-router)#area 1 range 10.0.0.0 255.0.0.0 cost 5 "
+  ],
+  [
+   "passive-interface ?",
+   "?\n  ACR                Virtual ACR interface\n  ATM-ACR            ATM interface with ACR\n  Analysis-Module    cisco network analysis service module\n  Async              Async interface\n  Auto-Template      Auto-Template interface\n  BVI                Bridge-Group Virtual Interface\n  CDMA-Ix            CDMA Ix interface\n  CEM-ACR            Circuit Emulation interface with ACR\n  CTunnel            CTunnel interface\n  Container          Container interface\n  Dialer             Dialer interface\n  EsconPhy           ESCON interface\n  FastEthernet       FastEthernet IEEE 802.3\n  Fcpa               Fiber Channel\n  Filter             Filter interface\n  Filtergroup        Filter Group interface\n  GMPLS              MPLS interface\n  GigabitEthernet    GigabitEthernet IEEE 802.3z\n  Group-Async        Async Group interface\n  IMA-ACR            IMA interface with ACR\n  LISP               Locator/ID Separation Protocol Virtual Interface\n  LongReachEthernet  Long-Reach Ethernet interface\n  Loopback           Loopback interface\n  Lspvif             LSP virtual interface\n  MFR                Multilink Frame Relay bundle interface\n  Multilink          Multilink-group interface\n  NVI                NAT virtual interface\n  Null               Null interface\n  Port-channel       Ethernet Channel of interfaces\n  Portgroup          Portgroup interface\n  Pos-channel        POS Channel of interfaces\n  SBC                Session Border Controller\n  SONET_ACR          Virtual SONET-ACR controller\n  SSLVPN-VIF         SSLVPN Virtual Interface\n  SYSCLOCK           Telecom-Bus Clock Controller\n  Service-Engine     cisco service engine module\n  Tunnel             Tunnel interface\n  Vif                PGM Multicast Host interface\n  Vir-cem-ACR        Circuit Emulation Virtual interface with ACR\n  Virtual-PPP        Virtual PPP interface\n  Virtual-Template   Virtual Template interface\n  Virtual-TokenRing  Virtual TokenRing\n  Vlan               Catalyst Vlans\n  default            Suppress routing updates on all interfaces\n  multiservice       Multiservice interface\n  vasileft           VasiLeft interface\n  vasiright          VasiRight interface\n  voaBypassIn        VOA-Bypass-In interface\n  voaBypassOut       VOA-Bypass-Out interface\n  voaFilterIn        VOA-Filter-In interface\n  voaFilterOut       VOA-Filter-Out interface\n  voaIn              VOA-In interface\n  voaOut             VOA-Out interface\n\nR2(config-router)#passive-interface "
+  ],
+  [
+   "passive-interface default ?",
+   "?\n  <cr>\n\nR2(config-router)#passive-interface default "
+  ],
+  [
+   "router-id ?",
+   "?\n  A.B.C.D  OSPF router-id in IP address format\n\nR2(config-router)#router-id "
+  ],
+  [
+   "router-id 1.1.1.1 ?",
+   "?\n  <cr>\n\nR2(config-router)#router-id 1.1.1.1 "
+  ],
+  [
+   "auto-cost ?",
+   "?\n  reference-bandwidth  Use reference bandwidth method to assign OSPF cost\n  <cr>\n\nR2(config-router)#auto-cost "
+  ],
+  [
+   "auto-cost reference-bandwidth ?",
+   "?\n  <1-4294967>  The reference bandwidth in terms of Mbits per second\n\nR2(config-router)#auto-cost reference-bandwidth "
+  ],
+  [
+   "auto-cost reference-bandwidth 1000 ?",
+   "?\n  <cr>\n\nR2(config-router)#auto-cost reference-bandwidth 1000 "
+  ],
+  [
+   "redistribute ?",
+   "?\n  bgp             Border Gateway Protocol (BGP)\n  connected       Connected\n  eigrp           Enhanced Interior Gateway Routing Protocol (EIGRP)\n  isis            ISO IS-IS\n  iso-igrp        IGRP for OSI networks\n  lisp            Locator ID Separation Protocol (LISP)\n  maximum-prefix  Maximum number of prefixes redistributed to protocol\n  mobile          Mobile routes\n  odr             On Demand stub Routes\n  ospf            Open Shortest Path First (OSPF)\n  ospfv3          OSPFv3\n  rip             Routing Information Protocol (RIP)\n  static          Static routes\n  vrf             Specify a source VRF\n\nR2(config-router)#redistribute "
+  ],
+  [
+   "redistribute static ?",
+   "?\n  metric       Metric for redistributed routes\n  metric-type  OSPF/IS-IS exterior metric type for redistributed routes\n  nssa-only    Limit redistributed routes to NSSA areas\n  route-map    Route map reference\n  subnets      Consider subnets for redistribution into OSPF\n  tag          Set tag for routes redistributed into OSPF\n  <cr>\n\nR2(config-router)#redistribute static "
+  ],
+  [
+   "redistribute connected ?",
+   "?\n  metric       Metric for redistributed routes\n  metric-type  OSPF/IS-IS exterior metric type for redistributed routes\n  nssa-only    Limit redistributed routes to NSSA areas\n  route-map    Route map reference\n  subnets      Consider subnets for redistribution into OSPF\n  tag          Set tag for routes redistributed into OSPF\n  <cr>\n\nR2(config-router)#redistribute connected "
+  ],
+  [
+   "redistribute static subnets ?",
+   "?\n  metric       Metric for redistributed routes\n  metric-type  OSPF/IS-IS exterior metric type for redistributed routes\n  nssa-only    Limit redistributed routes to NSSA areas\n  route-map    Route map reference\n  tag          Set tag for routes redistributed into OSPF\n  <cr>\n\nR2(config-router)#redistribute static subnets "
+  ],
+  [
+   "redistribute static metric ?",
+   "?\n  <0-16777214>  OSPF default metric\n\nR2(config-router)#redistribute static metric "
+  ],
+  [
+   "redistribute static metric 5 ?",
+   "?\n  metric-type  OSPF/IS-IS exterior metric type for redistributed routes\n  nssa-only    Limit redistributed routes to NSSA areas\n  route-map    Route map reference\n  subnets      Consider subnets for redistribution into OSPF\n  tag          Set tag for routes redistributed into OSPF\n  <cr>\n\nR2(config-router)#redistribute static metric 5 "
+  ],
+  [
+   "redistribute static metric-type ?",
+   "?\n  1  Set OSPF External Type 1 metrics\n  2  Set OSPF External Type 2 metrics\n\nR2(config-router)#redistribute static metric-type "
+  ],
+  [
+   "default-information ?",
+   "?\n  originate  Distribute a default route\n\nR2(config-router)#default-information "
+  ],
+  [
+   "default-information originate ?",
+   "?\n  always       Always advertise default route\n  metric       OSPF default metric\n  metric-type  OSPF metric type for default routes\n  route-map    Route-map reference\n  <cr>\n\nR2(config-router)#default-information originate "
+  ],
+  [
+   "default-information originate always ?",
+   "?\n  metric       OSPF default metric\n  metric-type  OSPF metric type for default routes\n  route-map    Route-map reference\n  <cr>\n\nR2(config-router)#default-information originate always "
+  ],
+  [
+   "default-information originate metric ?",
+   "?\n  <0-16777214>  OSPF metric\n\nR2(config-router)#default-information originate metric "
+  ],
+  [
+   "default-information originate metric 5 ?",
+   "?\n  always       Always advertise default route\n  metric-type  OSPF metric type for default routes\n  route-map    Route-map reference\n  <cr>\n\nR2(config-router)#default-information originate metric 5 "
+  ],
+  [
+   "default-information originate metric-type ?",
+   "?\n  <1-2>  OSPF Link State type\n\nR2(config-router)#default-information originate metric-type "
+  ],
+  [
+   "exit ?",
+   "?\n  <cr>\n\nR2(config-router)#exit "
+  ],
+  [
+   "no ?",
+   "?\n  address-family         Enter Address Family command mode\n  area                   OSPF area parameters\n  auto-cost              Calculate OSPF interface cost according to bandwidth\n  bfd                    BFD configuration commands\n  capability             Enable specific OSPF feature\n  compatible             OSPF compatibility list\n  default-information    Control distribution of default information\n  default-metric         Set metric of redistributed routes\n  discard-route          Enable or disable discard-route installation\n  distance               Define an administrative distance\n  distribute-list        Filter networks in routing updates\n  domain-id              OSPF domain-id \n  domain-tag             OSPF domain-tag\n  event-log              OSPF Event Logging\n  ignore                 Do not complain about specific event\n  interface-id           Source of the interface ID\n  ispf                   Enable incremental SPF computation\n  limit                  Limit a specific OSPF feature\n  local-rib-criteria     Enable or disable usage of local RIB as route criteria\n  log-adjacency-changes  Log changes in adjacency state\n  max-lsa                maximum number of LSAs OSPF process will receive\n  max-metric             Set maximum metric\n  maximum-paths          Forward packets over multiple paths\n  mpls                   Configure MPLS routing protocol parameters\n  neighbor               Specify a neighbor router\n  network                Enable routing on an IP network\n  nsf                    Non-stop forwarding\n  passive-interface      Suppress routing updates on an interface\n  prefix-priority        OSPF prefix priority\n  prefix-suppression     OSPF prefix suppression\n  priority               OSPF topology priority\n  queue-depth            OSPF Hello/Router process queue depth\n  redistribute           Redistribute information from another routing protocol\n  router-id              router-id for this OSPF process\n  shutdown               Shutdown the OSPF protocol under the current instance\n  snmp                   Modify snmp parameters\n  summary-address        Configure IP address summaries\n  timers                 Adjust routing timers\n  traffic-share          How to compute traffic share over alternate paths\n  ttl-security           TTL security check\n\nR2(config-router)#no "
+  ],
+  [
+   "no area ?",
+   "?\n  <0-4294967295>  OSPF area ID as a decimal value\n  A.B.C.D         OSPF area ID in IP address format\n\nR2(config-router)#no area "
+  ],
+  [
+   "no area 1 ?",
+   "?\n  authentication  Enable authentication\n  capability      Enable area specific capability\n  default-cost    Set the summary default-cost of a NSSA/stub area\n  filter-list     Filter networks between OSPF areas\n  nssa            Specify a NSSA area\n  range           Summarize routes matching address/mask (border routers only)\n  sham-link       Define a sham link and its parameters\n  stub            Specify a stub area\n  virtual-link    Define a virtual link and its parameters\n  <cr>\n\nR2(config-router)#no area 1 "
+  ],
+  [
+   "no network ?",
+   "?\n  A.B.C.D  Network number\n\nR2(config-router)#no network "
+  ],
+  [
+   "no passive-interface ?",
+   "?\n  ACR                Virtual ACR interface\n  ATM-ACR            ATM interface with ACR\n  Analysis-Module    cisco network analysis service module\n  Async              Async interface\n  Auto-Template      Auto-Template interface\n  BVI                Bridge-Group Virtual Interface\n  CDMA-Ix            CDMA Ix interface\n  CEM-ACR            Circuit Emulation interface with ACR\n  CTunnel            CTunnel interface\n  Container          Container interface\n  Dialer             Dialer interface\n  EsconPhy           ESCON interface\n  FastEthernet       FastEthernet IEEE 802.3\n  Fcpa               Fiber Channel\n  Filter             Filter interface\n  Filtergroup        Filter Group interface\n  GMPLS              MPLS interface\n  GigabitEthernet    GigabitEthernet IEEE 802.3z\n  Group-Async        Async Group interface\n  IMA-ACR            IMA interface with ACR\n  LISP               Locator/ID Separation Protocol Virtual Interface\n  LongReachEthernet  Long-Reach Ethernet interface\n  Loopback           Loopback interface\n  Lspvif             LSP virtual interface\n  MFR                Multilink Frame Relay bundle interface\n  Multilink          Multilink-group interface\n  NVI                NAT virtual interface\n  Null               Null interface\n  Port-channel       Ethernet Channel of interfaces\n  Portgroup          Portgroup interface\n  Pos-channel        POS Channel of interfaces\n  SBC                Session Border Controller\n  SONET_ACR          Virtual SONET-ACR controller\n  SSLVPN-VIF         SSLVPN Virtual Interface\n  SYSCLOCK           Telecom-Bus Clock Controller\n  Service-Engine     cisco service engine module\n  Tunnel             Tunnel interface\n  Vif                PGM Multicast Host interface\n  Vir-cem-ACR        Circuit Emulation Virtual interface with ACR\n  Virtual-PPP        Virtual PPP interface\n  Virtual-Template   Virtual Template interface\n  Virtual-TokenRing  Virtual TokenRing\n  Vlan               Catalyst Vlans\n  default            Suppress routing updates on all interfaces\n  multiservice       Multiservice interface\n  vasileft           VasiLeft interface\n  vasiright          VasiRight interface\n  voaBypassIn        VOA-Bypass-In interface\n  voaBypassOut       VOA-Bypass-Out interface\n  voaFilterIn        VOA-Filter-In interface\n  voaFilterOut       VOA-Filter-Out interface\n  voaIn              VOA-In interface\n  voaOut             VOA-Out interface\n\nR2(config-router)#no passive-interface "
+  ],
+  [
+   "no redistribute ?",
+   "?\n  bgp             Border Gateway Protocol (BGP)\n  connected       Connected\n  eigrp           Enhanced Interior Gateway Routing Protocol (EIGRP)\n  isis            ISO IS-IS\n  iso-igrp        IGRP for OSI networks\n  lisp            Locator ID Separation Protocol (LISP)\n  maximum-prefix  Maximum number of prefixes redistributed to protocol\n  mobile          Mobile routes\n  odr             On Demand stub Routes\n  ospf            Open Shortest Path First (OSPF)\n  ospfv3          OSPFv3\n  rip             Routing Information Protocol (RIP)\n  static          Static routes\n  vrf             Specify a source VRF\n\nR2(config-router)#no redistribute "
+  ],
+  [
+   "no auto-cost ?",
+   "?\n  reference-bandwidth  Use reference bandwidth method to assign OSPF cost\n  <cr>\n\nR2(config-router)#no auto-cost "
+  ],
+  [
+   "no default-information ?",
+   "?\n  originate  Distribute a default route\n\nR2(config-router)#no default-information "
+  ],
+  [
+   "do ?",
+   "?\n% Ambiguous command:  \"do \"\nR2(config-router)#do "
+  ],
+  [
+   "exit",
+   "exit\nR2(config)#"
+  ],
+  [
+   "interface FastEthernet1/1",
+   "interface FastEthernet1/1\nR2(config-if)#"
+  ],
+  [
+   "ip ?",
+   "?\nInterface IP configuration subcommands:\n  access-group         Specify access control for packets\n  accounting           Enable IP accounting on this interface\n  address              Set the IP address of an interface\n  authentication       authentication subcommands\n  bandwidth-percent    Set EIGRP bandwidth limit\n  bgp                  BGP interface commands\n  broadcast-address    Set the broadcast address of an interface\n  cef                  Cisco Express Forwarding interface commands\n  cgmp                 Enable/disable CGMP\n  dampening-change     Percent interface metric must change to cause update\n  dampening-interval   Time in seconds to check interface metrics\n  dhcp                 Configure DHCP parameters for this interface\n  directed-broadcast   Enable forwarding of directed broadcasts\n  flow                 NetFlow related commands\n  header-compression   IPHC options\n  hello-interval       Configures EIGRP-IPv4 hello interval\n  helper-address       Specify a destination address for UDP broadcasts\n  hold-time            Configures EIGRP-IPv4 hold time\n  idle-group           Specify interesting packets for idle-timer\n  igmp                 IGMP interface commands\n  information-reply    Enable sending ICMP Information Reply messages\n  irdp                 ICMP Router Discovery Protocol\n  lisp                 Locator/ID Separation Protocol\n  load-sharing         Style of load sharing\n  local-proxy-arp      Enable local-proxy ARP\n  mask-reply           Enable sending ICMP Mask Reply messages\n  mfib                 Interface Specific MFIB Control\n  mobile               Mobile IP support\n  mrm                  Configure IP Multicast Routing Monitor tester\n  mroute-cache         Enable switching cache for incoming multicast packets\n  mtu                  Set IP Maximum Transmission Unit\n  multicast            IP multicast interface commands\n  nat                  NAT interface commands\n  nbar                 Network-Based Application Recognition\n  next-hop-self        Configures EIGRP-IPv4 next-hop-self\n  ospf                 OSPF interface commands\n  pgm                  PGM Reliable Transport Protocol\n  pim                  PIM interface commands\n  policy               Enable policy routing\n  portbundle           IP Portbundle configuration\n  probe                Enable HP Probe support\n  proxy-arp            Enable proxy ARP\n  rarp-server          Enable RARP server for static arp entries\n  redirects            Enable sending ICMP Redirect messages\n  rgmp                 Enable/disable RGMP\n  rip                  Router Information Protocol\n  route-cache          Enable fast-switching cache for outgoing packets\n  router               IP router interface commands\n  rsvp                 RSVP Interface Commands\n  rtp                  RTP parameters\n  sap                  Session Advertisement Protocol interface commands\n  security             DDN IP Security Option\n  service              IP service\n  split-horizon        Perform split horizon\n  sticky-arp           Allow the creation of sticky ARP entries\n  subscriber           IP session configuration options\n  summary-address      Perform address summarization\n  tcp                  TCP interface commands\n  topology-accounting  Enable accounting for IP on all topologies of interface\n  traffic-export       Configure this interface for exporting ip traffic\n  unnumbered           Enable IP processing without an explicit address\n  unreachables         Enable sending ICMP Unreachable messages\n  urd                  Configure URL Rendezvousing\n  verify               Enable per packet validation\n  vrf                  VPN Routing/Forwarding parameters on the interface\n  wccp                 WCCP interface commands\n\nR2(config-if)#ip "
+  ],
+  [
+   "ip ospf ?",
+   "?\n  <1-65535>            Process ID\n  authentication       Enable authentication\n  authentication-key   Authentication password (key)\n  bfd                  Enable BFD on this interface\n  cost                 Interface cost\n  database-filter      Filter OSPF LSA during synchronization and flooding\n  dead-interval        Interval after which a neighbor is declared dead\n  demand-circuit       OSPF Demand Circuit\n  flood-reduction      OSPF Flood Reduction\n  hello-interval       Time between HELLO packets\n  lls                  Link-local Signaling (LLS) support\n  message-digest-key   Message digest authentication password (key)\n  mtu-ignore           Ignores the MTU in DBD packets\n  network              Network type\n  prefix-suppression   OSPF prefix suppression\n  priority             Router priority\n  resync-timeout       Interval after which adjacency is reset if oob-resync is not started\n  retransmit-interval  Time between retransmitting lost link state advertisements\n  shutdown             Set OSPF protocol's state to disable under current interface\n  transmit-delay       Link state transmit delay\n  ttl-security         TTL security check\n\nR2(config-if)#ip ospf "
+  ],
+  [
+   "ip ospf 1 ?",
+   "?\n  area  Set the OSPF area ID\n\nR2(config-if)#ip ospf 1 "
+  ],
+  [
+   "ip ospf 1 area ?",
+   "?\n  <0-4294967295>  OSPF area ID as a decimal value\n  A.B.C.D         OSPF area ID in IP address format\n\nR2(config-if)#ip ospf 1 area "
+  ],
+  [
+   "ip ospf 1 area 0 ?",
+   "?\n  secondaries  Include or exclude secondary IP addresses\n  <cr>\n\nR2(config-if)#ip ospf 1 area 0 "
+  ],
+  [
+   "ip ospf cost ?",
+   "?\n  <1-65535>  Cost\n\nR2(config-if)#ip ospf cost "
+  ],
+  [
+   "ip ospf cost 5 ?",
+   "?\n  <cr>\n\nR2(config-if)#ip ospf cost 5 "
+  ],
+  [
+   "ip ospf priority ?",
+   "?\n  <0-255>  Priority\n\nR2(config-if)#ip ospf priority "
+  ],
+  [
+   "ip ospf hello-interval ?",
+   "?\n  <1-65535>  Seconds\n\nR2(config-if)#ip ospf hello-interval "
+  ],
+  [
+   "ip ospf dead-interval ?",
+   "?\n  <1-65535>  Seconds\n  minimal    Set to 1 second\n\nR2(config-if)#ip ospf dead-interval "
+  ],
+  [
+   "ip ospf dead-interval 40 ?",
+   "?\n  <cr>\n\nR2(config-if)#ip ospf dead-interval 40 "
+  ],
+  [
+   "ip ospf network ?",
+   "?\n  broadcast            Specify OSPF broadcast multi-access network\n  non-broadcast        Specify OSPF NBMA network\n  point-to-multipoint  Specify OSPF point-to-multipoint network\n  point-to-point       Specify OSPF point-to-point network\n\nR2(config-if)#ip ospf network "
+  ],
+  [
+   "ip ospf network point-to-point ?",
+   "?\n  <cr>\n\nR2(config-if)#ip ospf network point-to-point "
+  ],
+  [
+   "ip ospf mtu-ignore ?",
+   "?\n  <cr>\n\nR2(config-if)#ip ospf mtu-ignore "
+  ],
+  [
+   "no ip ospf ?",
+   "?\n  <1-65535>            Process ID\n  authentication       Enable authentication\n  authentication-key   Authentication password (key)\n  bfd                  Enable BFD on this interface\n  cost                 Interface cost\n  database-filter      Filter OSPF LSA during synchronization and flooding\n  dead-interval        Interval after which a neighbor is declared dead\n  demand-circuit       OSPF Demand Circuit\n  flood-reduction      OSPF Flood Reduction\n  hello-interval       Time between HELLO packets\n  lls                  Link-local Signaling (LLS) support\n  message-digest-key   Message digest authentication password (key)\n  mtu-ignore           Ignores the MTU in DBD packets\n  network              Network type\n  prefix-suppression   OSPF prefix suppression\n  priority             Router priority\n  resync-timeout       Interval after which adjacency is reset if oob-resync is not started\n  retransmit-interval  Time between retransmitting lost link state advertisements\n  shutdown             Set OSPF protocol's state to disable under current interface\n  transmit-delay       Link state transmit delay\n  ttl-security         TTL security check\n\nR2(config-if)#no ip ospf "
+  ],
+  [
+   "no ip ospf network ?",
+   "?\n  <cr>\n\nR2(config-if)#no ip ospf network "
+  ],
+  [
+   "no ip ospf 1 ?",
+   "?\n  area  Set the OSPF area ID\n\nR2(config-if)#no ip ospf 1 "
+  ],
+  [
+   "end",
+   "end\nR2#"
+  ],
+  [
+   "show ip ospf ?",
+   "?\n  <1-65535>            Process ID number\n  border-routers       Border and Boundary Router Information\n  database             Database summary\n  events               OSPF event information\n  flood-list           Link state flood list\n  interface            Interface information\n  max-metric           Max-metric origination information\n  mpls                 MPLS related information\n  neighbor             Neighbor list\n  nsf                  Non-stop forwarding state information\n  request-list         Link state request list\n  retransmission-list  Link state retransmission list\n  rib                  Routing Information Base (RIB)\n  sham-links           Sham link information\n  statistics           Various OSPF Statistics\n  summary-address      Summary-address redistribution Information\n  timers               OSPF timers information\n  topology-info        Topology Info\n  traffic              Traffic related statistics\n  virtual-links        Virtual link information\n  |                    Output modifiers\n  <cr>\n\nR2#show ip ospf "
+  ],
+  [
+   "show ip ospf 1 ?",
+   "?\n  <0-4294967295>       OSPF area ID as a decimal number\n  A.B.C.D              OSPF area ID in IP address format\n  border-routers       Border and Boundary Router Information\n  database             Database summary\n  events               OSPF event information\n  flood-list           Link state flood list\n  interface            Interface information\n  max-metric           Max-metric origination information\n  mpls                 MPLS related information\n  neighbor             Neighbor list\n  nsf                  Non-stop forwarding state information\n  request-list         Link state request list\n  retransmission-list  Link state retransmission list\n  rib                  Routing Information Base (RIB)\n  sham-links           Sham link information\n  statistics           Various OSPF Statistics\n  summary-address      Summary-address redistribution Information\n  timers               OSPF timers information\n  topology-info        Topology Info\n  traffic              Traffic related statistics\n  virtual-links        Virtual link information\n  |                    Output modifiers\n  <cr>\n\nR2#show ip ospf 1 "
+  ],
+  [
+   "show ip ospf neighbor ?",
+   "?\n  ACR                  Virtual ACR interface\n  ATM-ACR              ATM interface with ACR\n  Analysis-Module      cisco network analysis service module\n  Async                Async interface\n  Auto-Template        Auto-Template interface\n  BVI                  Bridge-Group Virtual Interface\n  CDMA-Ix              CDMA Ix interface\n  CEM-ACR              Circuit Emulation interface with ACR\n  CTunnel              CTunnel interface\n  Container            Container interface\n  Dialer               Dialer interface\n  EsconPhy             ESCON interface\n  FastEthernet         FastEthernet IEEE 802.3\n  Fcpa                 Fiber Channel\n  Filter               Filter interface\n  Filtergroup          Filter Group interface\n  GMPLS                MPLS interface\n  GigabitEthernet      GigabitEthernet IEEE 802.3z\n  Hostname or A.B.C.D  Neighbor ID\n  IMA-ACR              IMA interface with ACR\n  LISP                 Locator/ID Separation Protocol Virtual Interface\n  LongReachEthernet    Long-Reach Ethernet interface\n  Loopback             Loopback interface\n  Lspvif               LSP virtual interface\n  MFR                  Multilink Frame Relay bundle interface\n  Multilink            Multilink-group interface\n  NVI                  NAT virtual interface\n  Null                 Null interface\n  Port-channel         Ethernet Channel of interfaces\n  Portgroup            Portgroup interface\n  Pos-channel          POS Channel of interfaces\n  SBC                  Session Border Controller\n  SONET_ACR            Virtual SONET-ACR controller\n  SSLVPN-VIF           SSLVPN Virtual Interface\n  SYSCLOCK             Telecom-Bus Clock Controller\n  Service-Engine       cisco service engine module\n  Tunnel               Tunnel interface\n  Vif                  PGM Multicast Host interface\n  Vir-cem-ACR          Circuit Emulation Virtual interface with ACR\n  Virtual-PPP          Virtual PPP interface\n  Virtual-Template     Virtual Template interface\n  Virtual-TokenRing    Virtual TokenRing\n  Vlan                 Catalyst Vlans\n  detail               Detailed neighbor information\n  multiservice         Multiservice interface\n  sorted               Sorted based on interface order\n  summary              Summary of all neighbors\n  vasileft             VasiLeft interface\n  vasiright            VasiRight interface\n  voaBypassIn          VOA-Bypass-In interface\n  voaBypassOut         VOA-Bypass-Out interface\n  voaFilterIn          VOA-Filter-In interface\n  voaFilterOut         VOA-Filter-Out interface\n  voaIn                VOA-In interface\n  voaOut               VOA-Out interface\n  |                    Output modifiers\n  <cr>\n\nR2#show ip ospf neighbor "
+  ],
+  [
+   "show ip ospf neighbor detail ?",
+   "?\n  |  Output modifiers\n  <cr>\n\nR2#show ip ospf neighbor detail "
+  ],
+  [
+   "show ip ospf interface ?",
+   "?\n  ACR                Virtual ACR interface\n  ATM-ACR            ATM interface with ACR\n  Analysis-Module    cisco network analysis service module\n  Async              Async interface\n  Auto-Template      Auto-Template interface\n  BVI                Bridge-Group Virtual Interface\n  CDMA-Ix            CDMA Ix interface\n  CEM-ACR            Circuit Emulation interface with ACR\n  CTunnel            CTunnel interface\n  Container          Container interface\n  Dialer             Dialer interface\n  EsconPhy           ESCON interface\n  FastEthernet       FastEthernet IEEE 802.3\n  Fcpa               Fiber Channel\n  Filter             Filter interface\n  Filtergroup        Filter Group interface\n  GMPLS              MPLS interface\n  GigabitEthernet    GigabitEthernet IEEE 802.3z\n  IMA-ACR            IMA interface with ACR\n  LISP               Locator/ID Separation Protocol Virtual Interface\n  LongReachEthernet  Long-Reach Ethernet interface\n  Loopback           Loopback interface\n  Lspvif             LSP virtual interface\n  MFR                Multilink Frame Relay bundle interface\n  Multilink          Multilink-group interface\n  NVI                NAT virtual interface\n  Null               Null interface\n  Port-channel       Ethernet Channel of interfaces\n  Portgroup          Portgroup interface\n  Pos-channel        POS Channel of interfaces\n  SBC                Session Border Controller\n  SONET_ACR          Virtual SONET-ACR controller\n  SSLVPN-VIF         SSLVPN Virtual Interface\n  SYSCLOCK           Telecom-Bus Clock Controller\n  Service-Engine     cisco service engine module\n  Tunnel             Tunnel interface\n  Vif                PGM Multicast Host interface\n  Vir-cem-ACR        Circuit Emulation Virtual interface with ACR\n  Virtual-PPP        Virtual PPP interface\n  Virtual-Template   Virtual Template interface\n  Virtual-TokenRing  Virtual TokenRing\n  Vlan               Catalyst Vlans\n  brief              Brief interface information\n  multicast          Multicast Topology\n  multiservice       Multiservice interface\n  topology           Unicast Topology\n  vasileft           VasiLeft interface\n  vasiright          VasiRight interface\n  voaBypassIn        VOA-Bypass-In interface\n  voaBypassOut       VOA-Bypass-Out interface\n  voaFilterIn        VOA-Filter-In interface\n  voaFilterOut       VOA-Filter-Out interface\n  voaIn              VOA-In interface\n  voaOut             VOA-Out interface\n  |                  Output modifiers\n  <cr>\n\nR2#show ip ospf interface "
+  ],
+  [
+   "show ip ospf interface brief ?",
+   "?\n  multicast  Multicast Topology\n  topology   Unicast Topology\n  |          Output modifiers\n  <cr>\n\nR2#show ip ospf interface brief "
+  ],
+  [
+   "show ip ospf interface FastEthernet0/0 ?",
+   "?\n  |  Output modifiers\n  <cr>\n\nR2#show ip ospf interface FastEthernet0/0 "
+  ],
+  [
+   "show ip protocols ?",
+   "?\n  multicast  Multicast global information\n  summary    Short form answer\n  topology   Display protocols for a topology instance\n  vrf        Display protocols for a VPN Routing/Forwarding instance\n  |          Output modifiers\n  <cr>\n\nR2#show ip protocols "
+  ],
+  [
+   "show ip route ospf ?",
+   "?\n  <1-65535>  Process ID\n  |          Output modifiers\n  <cr>\n\nR2#show ip route ospf "
+  ],
+  [
+   "show ip route ospf 1 ?",
+   "?\n  |  Output modifiers\n  <cr>\n\nR2#show ip route ospf 1 "
+  ],
+  [
+   "show running-config ?",
+   "?\n  aaa         Show AAA configurations\n  all         Configuration with defaults\n  brief       configuration without certificate data\n  class-map   Show class-map information\n  flow        Global Flow configuration subcommands\n  full        full configuration\n  interface   Show interface configuration\n  linenum     Display line numbers in output\n  map-class   Show map class information\n  partition   Configuration corresponding a partition\n  policy-map  Show policy-map information\n  view        View options\n  vnet        Show Virtual NETwork aware configuration\n  vrf         Show VRF aware configuration\n  |           Output modifiers\n  <cr>\n\nR2#show running-config "
+  ],
+  [
+   "show running-config | section ?",
+   "?\n  LINE     Regular Expression\n  exclude  Exclude entire section(s) of output\n  include  Include entire section(s) of output\n\nR2#show running-config | section "
+  ]
+ ]
+}

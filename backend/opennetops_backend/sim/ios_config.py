@@ -16,6 +16,8 @@ from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 from typing import Optional
 
+from .ios_ospf import IfOspf, IosOspf
+
 # The lab template's port adapters: C7200-IO-FE, PA-2FE-TX x2, PA-GE.
 PORTS = (
     "FastEthernet0/0",
@@ -36,6 +38,7 @@ class IosIface:
     shutdown: bool = False
     description: str = ""
     ip_mtu: Optional[int] = None
+    ospf: IfOspf = field(default_factory=IfOspf)
 
     @property
     def loopback(self) -> bool:
@@ -106,6 +109,9 @@ class IosConfig:
     lines: dict[str, LineCfg] = field(default_factory=factory_lines)
     ssh_version: Optional[int] = None
     rsa_modulus: Optional[int] = None
+    ospf: Optional[IosOspf] = None
+    # OSPF area (dotted) → how it was first typed, which is how IOS shows it.
+    area_forms: dict[str, str] = field(default_factory=dict)
 
     def copy(self) -> "IosConfig":
         return copy.deepcopy(self)

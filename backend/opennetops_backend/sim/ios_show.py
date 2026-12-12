@@ -15,6 +15,9 @@ from .model import Route
 if TYPE_CHECKING:
     from . import World
     from .network import Network
+    from .ospf_routes import OspfRoute
+
+UPTIME = "00:05:00"  # a route's age; nothing in the model ages
 
 # Where each port's MAC address sits in the router's block.
 _MAC_OFFSET = {p: o for p, o in zip(PORTS, (0x00, 0x1C, 0x1D, 0x38, 0x39, 0x54), strict=True)}
@@ -120,32 +123,55 @@ def ios_routes(net: "Network", device: str, kinds: Optional[set[str]] = None) ->
     return [r for r in routes if kinds is None or r.kind in kinds]
 
 
-def _code(r: Route) -> str:
-    code = {"O": "O"}.get(r.kind, r.kind)
-    if r.kind == "O" and r.ospf_path in ("inter",):
+def ospf_routes(net: "Network", device: str) -> dict[IPv4Network, tuple["OspfRoute", bool]]:
+    """The device's OSPF routes by prefix, each with whether it was learned
+    inside an NSSA (IOS shows such externals as N1/N2)."""
+    view = net.ospf()
+    r = view.routers.get(device)
+    out = {}
+    for o in view.routes.get(device, []):
+        kind = r.cfg.areas[o.area].kind if r and o.area in r.cfg.areas else "normal"
+        out[o.prefix] = (o, kind == "nssa")
+    return out
+
+
+def _code(r: Route, nssa: bool = False) -> str:
+    code = r.kind
+    if r.kind == "O" and r.ospf_path == "inter" and not r.blackhole:
         code = "O IA"
-    elif r.kind == "O" and r.ospf_path in ("E1", "E2", "N1", "N2"):
-        code = f"O {r.ospf_path}"
+    elif r.kind == "O" and r.ospf_path in ("E1", "E2"):
+        code = f"O {'N' if nssa else 'E'}{r.ospf_path[1]}"
     if r.prefix.prefixlen == 0 and r.kind not in ("C", "L"):
-        code += "*"
+        code = code[0] + "*" + code[2:] if len(code) > 1 else code + "*"
     return code
 
 
-def _route_lines(r: Route, label: str, indent: int, named: frozenset = frozenset()) -> list[str]:
-    head = f"{_code(r):<{indent}}{label}"
+def _hops(r: Route) -> list:
+    """IOS lists an OSPF route's equal-cost next hops highest address first."""
+    if r.kind != "O":
+        return list(r.nexthops)
+    return sorted(r.nexthops, key=lambda h: int(h.gateway) if h.gateway else -1, reverse=True)
+
+
+def _route_lines(r: Route, label: str, indent: int, named: frozenset = frozenset(), nssa: bool = False) -> list[str]:
+    head = f"{_code(r, nssa):<{indent}}{label}"
     if r.kind in ("C", "L"):
         return [f"{head} is directly connected, {r.nexthops[0].iface}"]
     if r.blackhole:
+        if r.kind == "O":  # an ABR's area range
+            return [f"{head} is a summary, {UPTIME}, Null0"]
         return [f"{head} is directly connected, Null0"]
     dist = f"[{r.distance}/{r.metric}]"
     lines = []
-    for n, h in enumerate(r.nexthops):
+    for n, h in enumerate(_hops(r)):
         if h.gateway is None:
             lines.append(f"{head} is directly connected, {h.iface}")
             continue
         # A static route names its interface only when configured with one.
-        shown = r.kind == "O" or (r.prefix, h.gateway) in named
-        via = f"{dist} via {h.gateway}" + (f", {h.iface}" if shown else "")
+        if r.kind == "O":
+            via = f"{dist} via {h.gateway}, {UPTIME}, {h.iface}"
+        else:
+            via = f"{dist} via {h.gateway}" + (f", {h.iface}" if (r.prefix, h.gateway) in named else "")
         lines.append(f"{head} {via}" if n == 0 else " " * (len(head) + 1) + via)
     return lines
 
@@ -154,40 +180,43 @@ def gateway_line(routes: list[Route]) -> str:
     default = next((r for r in routes if r.prefix.prefixlen == 0), None)
     if default is None:
         return "Gateway of last resort is not set"
-    hop = next((h.gateway for h in default.nexthops if h.gateway), None)
+    hop = next((h.gateway for h in _hops(default) if h.gateway), None)
     return f"Gateway of last resort is {hop or '0.0.0.0'} to network 0.0.0.0"
 
 
 def ip_route(cfg: IosConfig, net: "Network", device: str, kinds: Optional[set[str]] = None) -> str:
     named = frozenset((r.prefix, r.next_hop) for r in cfg.routes if r.iface and r.next_hop)
     every = ios_routes(net, device)
-    routes = [r for r in every if kinds is None or r.kind in kinds]
+    nssa = {p for p, (_, n) in ospf_routes(net, device).items() if n}
     out = [T.ROUTE_CODES, "", gateway_line(every), ""]
+    # A group's header counts the whole table, whatever is shown.
     groups: dict[IPv4Network, list[Route]] = {}
-    for r in routes:
+    for r in every:
         major = _major(r.prefix) if r.prefix.prefixlen >= _classful(r.prefix.network_address) else r.prefix
         groups.setdefault(major, []).append(r)
     for major in sorted(groups, key=lambda n: (int(n.network_address), n.prefixlen)):
         rs = sorted(groups[major], key=lambda r: (int(r.prefix.network_address), r.prefix.prefixlen))
+        shown = [r for r in rs if kinds is None or r.kind in kinds]
+        if not shown:
+            continue
         if len(rs) == 1 and rs[0].prefix == major or major.prefixlen < _classful(major.network_address) or major.prefixlen == 0:
-            for r in rs:
-                out += _route_lines(r, str(r.prefix), 6, named)
+            for r in shown:
+                out += _route_lines(r, str(r.prefix), 6, named, r.prefix in nssa)
             continue
         masks = {r.prefix.prefixlen for r in rs}
         n = len({r.prefix for r in rs})
-        subnets = "subnets"
         if len(masks) == 1:
-            out.append(f"      {major.network_address}/{rs[0].prefix.prefixlen} is subnetted, {n} {subnets}")
-            for r in rs:
-                out += _route_lines(r, str(r.prefix.network_address), 9, named)
+            out.append(f"      {major.network_address}/{rs[0].prefix.prefixlen} is subnetted, {n} subnets")
+            for r in shown:
+                out += _route_lines(r, str(r.prefix.network_address), 9, named, r.prefix in nssa)
         else:
-            out.append(f"      {major} is variably subnetted, {n} {subnets}, {len(masks)} masks")
-            for r in rs:
-                out += _route_lines(r, str(r.prefix), 9, named)
+            out.append(f"      {major} is variably subnetted, {n} subnets, {len(masks)} masks")
+            for r in shown:
+                out += _route_lines(r, str(r.prefix), 9, named, r.prefix in nssa)
     return "\n".join(out)
 
 
-def ip_route_entry(net: "Network", device: str, addr: str, mask: Optional[str]) -> str:
+def ip_route_entry(cfg: IosConfig, net: "Network", device: str, addr: str, mask: Optional[str]) -> str:
     routes = ios_routes(net, device)
     if mask is not None:
         try:
@@ -206,6 +235,8 @@ def ip_route_entry(net: "Network", device: str, addr: str, mask: Optional[str]) 
             return "% Subnet not in table" if known else "% Network not in table"
         r = max(hits, key=lambda r: r.prefix.prefixlen)
     out = [f"Routing entry for {r.prefix}"]
+    if r.kind == "O":
+        return "\n".join(out + _ospf_entry(cfg, net, device, r))
     if r.kind in ("C", "L"):
         via = "(connected)" if r.kind == "L" else "(connected, via interface)"
         out.append(f'  Known via "connected", distance 0, metric 0 {via}')
@@ -224,6 +255,28 @@ def ip_route_entry(net: "Network", device: str, addr: str, mask: Optional[str]) 
     if r.blackhole:
         out += ["  * directly connected, via Null0", "      Route metric is 0, traffic share count is 1"]
     return "\n".join(out)
+
+
+def _ospf_entry(cfg: IosConfig, net: "Network", device: str, r: Route) -> list[str]:
+    o, nssa = ospf_routes(net, device)[r.prefix]
+    pid = cfg.ospf.pid if cfg.ospf else 1
+    kind = {"intra": "intra area", "inter": "inter area"}.get(o.path)
+    if kind is None:
+        kind = f"{'NSSA ' if nssa else ''}extern {o.path[1]}" + (f", forward metric {o.forward}" if o.path == "E2" else "")
+    cand = ", candidate default path" if r.prefix.prefixlen == 0 else ""
+    out = [f'  Known via "ospf {pid}", distance {r.distance}, metric {r.metric}{cand}, type {kind}']
+    hops = [h for h in _hops(r) if h.gateway is not None]
+    if hops:
+        out.append(f"  Last update from {hops[0].gateway} on {hops[0].iface}, {UPTIME} ago")
+    out.append("  Routing Descriptor Blocks:")
+    if r.blackhole:
+        return out + ["  * directly connected, via Null0", "      Route metric is 0, traffic share count is 1"]
+    for n, h in enumerate(hops):
+        star = "*" if n == len(hops) - 1 else " "
+        origin = o.origins.get((h.iface, h.gateway), IPv4Address(0))
+        out.append(f"  {star} {h.gateway}, from {origin}, {UPTIME} ago, via {h.iface}")
+        out.append(f"      Route metric is {r.metric}, traffic share count is 1")
+    return out
 
 
 # ---- neighbours ----------------------------------------------------------------

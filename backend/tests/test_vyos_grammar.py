@@ -69,3 +69,17 @@ def test_path_errors_name_the_word_vyos_refuses(path, error) -> None:
 def test_a_path_may_stop_at_a_node_or_tag() -> None:
     roles = [s.role for s in resolve(("protocols", "ospf", "area", "0"))]
     assert roles == ["name", "name", "name", "tag"]
+
+
+def test_vyos_attribution_ships_with_the_grammar():
+    here = Path(vyos_grammar.__file__).parent
+    assert "GNU GENERAL PUBLIC LICENSE" in (here / "COPYING").read_text()
+    assert vyos_grammar.meta()["vyos_1x_commit"] in (here / "NOTICE.md").read_text()
+
+
+def test_show_version_says_the_device_is_simulated():
+    from opennetops_backend.sim.vyos_show import show_version
+
+    out = show_version("r1")
+    assert "it is not VyOS" in out
+    assert "registered trademark of VyOS Networks" in out

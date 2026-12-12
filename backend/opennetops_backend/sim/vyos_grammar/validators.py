@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Derived from vyos-1x (https://github.com/vyos/vyos-1x),
+# Copyright VyOS maintainers and contributors. See NOTICE.md.
 """VyOS's value validators (/usr/libexec/vyos/validators/*), ported: the
 same verdict and the same message for a value, as `validate-value` runs them.
 Checked against real output in tests/fixtures/vyos-validators-real.json.

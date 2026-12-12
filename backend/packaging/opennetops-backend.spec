@@ -25,7 +25,10 @@ hiddenimports += collect_submodules("uvicorn")
 hiddenimports += collect_submodules("websockets")
 hiddenimports += collect_submodules("opennetops_backend")
 # The Simulator's VyOS grammar is JSON read at runtime (sim/vyos_grammar).
-datas += collect_data_files("opennetops_backend", includes=["**/*.json"])
+datas += collect_data_files(
+    "opennetops_backend",
+    includes=["**/*.json", "sim/vyos_grammar/COPYING", "sim/vyos_grammar/NOTICE.md"],
+)
 
 a = Analysis(
     ["entry.py"],

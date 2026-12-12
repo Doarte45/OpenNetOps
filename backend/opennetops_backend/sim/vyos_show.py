@@ -196,6 +196,14 @@ def show_ip_route(net: Network, device: str, kind: Optional[str] = None) -> str:
     return "\n".join(lines)
 
 
+SIMULATION_NOTICE = (
+    "Notice:           This device is simulated by OpenNetOps; it is not VyOS.",
+    "                  VyOS is a registered trademark of VyOS Networks",
+    "                  (vyos.io), made by VyOS Networks and the VyOS community.",
+    "                  OpenNetOps is not affiliated with or endorsed by them.",
+)
+
+
 def show_version(hostname: str) -> str:
     return "\n".join(
         [
@@ -210,5 +218,7 @@ def show_version(hostname: str) -> str:
             "System type:      Simulated device",
             "",
             "Copyright:        VyOS maintainers and contributors",
+            "",
+            *SIMULATION_NOTICE,
         ]
     )

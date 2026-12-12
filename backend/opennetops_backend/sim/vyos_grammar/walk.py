@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Derived from vyos-1x (https://github.com/vyos/vyos-1x),
+# Copyright VyOS maintainers and contributors. See NOTICE.md.
 """Walking a configuration path through VyOS's grammar: which word is a
 node's name, a tag node's value or a leaf's value, and VyOS's own error when
 the path or a value is refused."""

@@ -36,7 +36,7 @@ include = ["opennetops_backend*"]
 
 [tool.setuptools.package-data]
 # The Simulator's VyOS grammar (generated; see scripts/grammar/).
-"opennetops_backend.sim.vyos_grammar" = ["*.json", "config/*.json"]
+"opennetops_backend.sim.vyos_grammar" = ["*.json", "config/*.json", "COPYING", "NOTICE.md"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

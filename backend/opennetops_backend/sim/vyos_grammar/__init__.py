@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Derived from vyos-1x (https://github.com/vyos/vyos-1x),
+# Copyright VyOS maintainers and contributors. See NOTICE.md.
 """VyOS's own configuration grammar, generated from vyos-1x's XML interface
 definitions at the commit the lab's VyOS image runs (see meta.json and
 backend/scripts/grammar/generate_vyos_grammar.py for the encoding).

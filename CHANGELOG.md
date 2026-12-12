@@ -19,6 +19,11 @@ section followed by `docs/ALPHA.md`.
   Simulator doesn't model yet, such as VLANs, BGP, NAT and firewall rules:
   they are saved and shown in `show configuration`, and a note after the
   commit says they don't affect the simulated network yet.
+- `show version` on a simulated VyOS router now ends with a notice that the
+  device is simulated and that VyOS is a trademark of VyOS Networks.
+- The VyOS grammar the Simulator uses is derived from VyOS's source and is
+  licensed GPL-2.0-or-later, unlike the rest of OpenNetOps; see
+  `THIRD_PARTY_NOTICES.md`.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

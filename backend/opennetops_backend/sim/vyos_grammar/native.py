@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Derived from vyos-1x (https://github.com/vyos/vyos-1x),
+# Copyright VyOS maintainers and contributors. See NOTICE.md.
 """VyOS validators that are C or OCaml programs on the router (ipaddrcheck,
 vyos-utils' numeric and url), reimplemented from their observed behaviour,
 quirks included: an argument starting with "-" is taken as an option, so

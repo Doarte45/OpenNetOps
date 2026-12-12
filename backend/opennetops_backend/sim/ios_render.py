@@ -16,6 +16,7 @@ from .ios_config import (
     sort_key,
     untype7,
 )
+from .ios_ospf_render import iface_ospf_lines, router_lines
 
 # What each port adapter adds to its interfaces' blocks.
 _HARDWARE = {
@@ -33,7 +34,7 @@ def _secret(kind: str, value: str, encrypt: bool) -> str:
     return f"7 {value}" if encrypt else untype7(value)
 
 
-def iface_lines(i: IosIface, hardware: bool = True) -> list[str]:
+def iface_lines(cfg: IosConfig, i: IosIface, hardware: bool = True) -> list[str]:
     """The interface's block. `hardware` is how IOS prints it; without, the
     stored form: no port adapter lines, and the primary address first."""
     out = [f"interface {i.name}"]
@@ -46,6 +47,7 @@ def iface_lines(i: IosIface, hardware: bool = True) -> list[str]:
         out.append(" no ip address")
     if i.ip_mtu is not None:
         out.append(f" ip mtu {i.ip_mtu}")
+    out += iface_ospf_lines(cfg, i.ospf)
     if i.shutdown:
         out.append(" shutdown")
     if hardware and not i.loopback:
@@ -107,7 +109,9 @@ def running_config(cfg: IosConfig, default_host: str) -> str:
         out.append(f"ip ssh version {cfg.ssh_version}")
     out += ["! "] + ["!"] * 8
     for name in sorted(cfg.interfaces, key=sort_key):
-        out += iface_lines(cfg.interfaces[name]) + ["!"]
+        out += iface_lines(cfg, cfg.interfaces[name]) + ["!"]
+    if cfg.ospf is not None:
+        out += router_lines(cfg) + ["!"]
     out += ["ip forward-protocol nd", "!", "!", "no ip http server", "no ip http secure-server"]
     out += [r.line() for r in sorted_routes(cfg)]
     out += ["!"] * 4 + ["control-plane", "!"]
@@ -139,7 +143,7 @@ def config_bytes(text: str) -> int:
 
 
 def interface_config(cfg: IosConfig, name: str) -> str:
-    body = "\n".join(["!"] + iface_lines(cfg.interfaces[name]) + ["end"]) + "\n"
+    body = "\n".join(["!"] + iface_lines(cfg, cfg.interfaces[name]) + ["end"]) + "\n"
     return f"Building configuration...\n\nCurrent configuration : {config_bytes(body)} bytes\n{body}"
 
 
@@ -170,8 +174,9 @@ def stored(cfg: IosConfig) -> list[str]:
         i = cfg.interfaces[name]
         factory = name in PORTS and i == IosIface(name, shutdown=True)
         if not factory:
-            out += iface_lines(i, hardware=False)
+            out += iface_lines(cfg, i, hardware=False)
     out += [r.line() for r in sorted_routes(cfg)]
+    out += router_lines(cfg, stored=True)
     if cfg.banner is not None:
         out.append(f"banner motd ^C{cfg.banner}^C")
     defaults = factory_lines()

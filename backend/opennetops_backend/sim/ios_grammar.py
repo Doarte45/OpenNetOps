@@ -3,6 +3,7 @@ trees. Help texts are real IOS's (tests/fixtures/ios-real.json)."""
 
 from __future__ import annotations
 
+from . import ios_ospf_grammar as OG
 from . import ios_words as W
 from .ios_cli import Node, kw, val
 
@@ -66,6 +67,7 @@ def _route() -> Node:
         "route",
         "IP routing table",
         kw("connected", "Connected", pipe=True, **RUNS),
+        OG.route_ospf(),
         kw("static", "Static routes", pipe=True, **RUNS),
         val(
             "ip", "Hostname or A.B.C.D", "Network to display information about or hostname",
@@ -86,6 +88,7 @@ def _show(privileged: bool) -> Node:
             _iface("iface", "", pipe=True, **RUNS),
             pipe=True, **RUNS,
         ),
+        *(OG.show_ip() if privileged else ()),
         _route(),
     ]
     words = [
@@ -243,6 +246,7 @@ def config_tree() -> Node:
         kw("hostname", "Set system's network name", **RUNS),
         kw("interface", "Select an interface to configure", _iface("iface", "", **RUNS)),
         _config_ip(True),
+        OG.router(),
         kw("service", "Modify use of network based services", kw("password-encryption", "Encrypt system passwords", **RUNS), others=W.SERVICE, closed=True),
         kw("username", "Establish User Name Authentication", val("word", "WORD", "User name", example="admin", **RUNS)),
         others=W.CONFIG_NO, closed=True,
@@ -258,6 +262,7 @@ def config_tree() -> Node:
         _config_ip(False),
         kw("line", "Configure a terminal line", kw("aux", "Auxiliary line", val("int:0-0", "<0-0>", "First Line number", example="0", **RUNS)), kw("console", "Primary terminal line", val("int:0-0", "<0-0>", "First Line number", example="0", **RUNS)), kw("vty", "Virtual terminal", line_no)),
         no,
+        OG.router(),
         kw("service", "Modify use of network based services", kw("password-encryption", "Encrypt system passwords", **RUNS), others=W.SERVICE, closed=True),
         _username(),
     ), others=W.CONFIG, closed=True)
@@ -278,11 +283,11 @@ def interface_tree() -> Node:
     return Node("", children=(
         kw("description", "Interface specific description", val("line", "LINE", "Up to 200 characters describing this interface", example="uplink", **RUNS)),
         kw("exit", "Exit from interface configuration mode", **RUNS),
-        kw("ip", "Interface Internet Protocol config commands", address, mtu, others=W.IF_IP, closed=True),
+        kw("ip", "Interface Internet Protocol config commands", address, mtu, OG.ip_ospf(False), others=W.IF_IP, closed=True),
         kw(
             "no", "Negate a command or set its defaults",
             kw("description", "Interface specific description", **RUNS),
-            kw("ip", "Interface Internet Protocol config commands", no_address, kw("mtu", "Set IP Maximum Transmission Unit", **RUNS), others=W.IF_IP, closed=True),
+            kw("ip", "Interface Internet Protocol config commands", no_address, kw("mtu", "Set IP Maximum Transmission Unit", **RUNS), OG.ip_ospf(True), others=W.IF_IP, closed=True),
             kw("shutdown", "Shutdown the selected interface", **RUNS),
             others=W.IF_NO, closed=True,
         ),
@@ -316,3 +321,4 @@ def line_tree() -> Node:
 CONFIG = config_tree()
 INTERFACE = interface_tree()
 LINE = line_tree()
+ROUTER = OG.router_tree()

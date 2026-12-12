@@ -343,7 +343,7 @@ def match(root: Node, line: str, ctx: Ctx = Ctx()) -> Match | Error:
         if nxt.opts:
             holder = nxt
         node = nxt
-        if holder is not None and node.kind and not node.children and node is not holder:
+        if holder is not None and (node.kind or nxt in holder.opts) and not node.children and node is not holder:
             node = holder
     if not node.runs:
         return Error("incomplete", len(line))
@@ -442,7 +442,7 @@ def help_text(root: Node, text: str, ctx: Ctx = Ctx()) -> str:
         if nxt.opts:
             holder = nxt
         node = nxt
-        if holder is not None and node.kind and not node.children and node is not holder:
+        if holder is not None and (node.kind or nxt in holder.opts) and not node.children and node is not holder:
             node = holder
     if not partial:
         rows = _rows(node, holder, used, ctx)

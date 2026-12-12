@@ -122,7 +122,10 @@ def build_routers(net: "Network") -> dict[str, OspfRouter]:
             addr = next((a for a in iface.addresses if not a.ip.is_loopback), None)
             if addr is None:
                 continue
-            ntype = "LOOPBACK" if iface.loopback else "POINTOPOINT" if oc.network == "point-to-point" else "BROADCAST"
+            # A loopback is a host route, unless it advertises its subnet
+            # (IOS, with network type point-to-point).
+            loop = iface.loopback and not oc.loopback_subnet
+            ntype = "LOOPBACK" if loop else "POINTOPOINT" if oc.network == "point-to-point" else "BROADCAST"
             cost = oc.cost or (LOOPBACK_COST if iface.loopback else DEFAULT_COST)
             state = {"LOOPBACK": "Loopback", "POINTOPOINT": "Point-To-Point"}.get(ntype, "DROther")
             r.interfaces[name] = OspfIfaceState(name, oc, addr, cost, ntype, state, iface.mtu)
@@ -143,7 +146,7 @@ def _compatible(a: OspfIfaceState, b: OspfIfaceState, ra: OspfRouter, rb: OspfRo
     return ra.router_id != rb.router_id
 
 
-def _mtu_state(a: OspfIfaceState, b: OspfIfaceState) -> Optional[str]:
+def _mtu_state(a: OspfIfaceState, b: OspfIfaceState, exstart_both: bool = False) -> Optional[str]:
     """Where an MTU mismatch leaves `a`'s view of `b`, or None if it doesn't
     matter. A router refuses database descriptions from a neighbour with a
     larger MTU than its own (unless told to ignore MTUs): it stays in
@@ -151,6 +154,8 @@ def _mtu_state(a: OspfIfaceState, b: OspfIfaceState) -> Optional[str]:
     Exchange."""
     refuses_b = b.mtu > a.mtu and not a.cfg.mtu_ignore
     refused_by_b = a.mtu > b.mtu and not b.cfg.mtu_ignore
+    if refused_by_b and exstart_both:
+        return "ExStart"  # IOS: neither end gets past ExStart
     return "ExStart" if refuses_b else "Exchange" if refused_by_b else None
 
 
@@ -170,15 +175,18 @@ def _adjacencies(net: "Network", routers: dict[str, OspfRouter]) -> None:
 
     for members in segments.values():
         broadcast = [(r, i) for r, i in members if i.network_type == "BROADCAST"]
-        # DR/BDR election: highest priority, then highest router ID.
-        candidates = sorted(
-            ((i.cfg.priority, int(r.router_id), r, i) for r, i in broadcast if i.cfg.priority > 0),
-            key=lambda t: (t[0], t[1]),
-            reverse=True,
-        )
-        dr = candidates[0] if candidates else None
-        bdr = candidates[1] if len(candidates) > 1 else None
-        for _r, i in broadcast:
+        for r, i in broadcast:
+            # DR/BDR election among the routers whose hellos this one
+            # accepts (alone, it elects itself): highest priority, then
+            # highest router ID.
+            heard = [(rb, ib) for rb, ib in broadcast if ib is i or _compatible(i, ib, r, rb)]
+            candidates = sorted(
+                ((ib.cfg.priority, int(rb.router_id), rb, ib) for rb, ib in heard if ib.cfg.priority > 0),
+                key=lambda t: (t[0], t[1]),
+                reverse=True,
+            )
+            dr = candidates[0] if candidates else None
+            bdr = candidates[1] if len(candidates) > 1 else None
             if dr:
                 i.dr = (dr[2].router_id, dr[3].address.ip)
             if bdr:
@@ -198,7 +206,7 @@ def _adjacencies(net: "Network", routers: dict[str, OspfRouter]) -> None:
                 else:
                     adjacent = ib.state in ("DR", "Backup") or i.state in ("DR", "Backup")
                     state, role = ("Full" if adjacent else "2-Way"), ib.state
-                stuck = _mtu_state(i, ib)
+                stuck = _mtu_state(i, ib, r.cfg.mtu_exstart)
                 if state == "Full" and stuck:
                     state = stuck
                 i.neighbors.append(

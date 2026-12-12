@@ -21,7 +21,16 @@ section followed by `docs/ALPHA.md`.
   interface or Null0, with a distance), ping and traceroute (traced on the
   canvas), CDP neighbours, and the usual `show` commands, matching the lab's
   real 7200 output. Links to it take its six ports in order. Simulated Cisco
-  and VyOS routers can share a Topology. OSPF on simulated IOS comes later.
+  and VyOS routers can share a Topology.
+- OSPF on simulated Cisco IOS routers: `router ospf` with network statements
+  or `ip ospf ... area`, router ID, reference bandwidth, passive interfaces,
+  stub, totally stubby and NSSA areas, area ranges, redistribution of
+  connected and static routes, `default-information originate`, and the
+  interface cost, priority, timers, network type and `mtu-ignore`. `show ip
+  ospf` (with `interface`, `interface brief`, `neighbor` and `neighbor
+  detail`), `show ip protocols` and OSPF routes in `show ip route` print what
+  the lab's 7200 prints. Simulated IOS and VyOS routers become OSPF
+  neighbours with each other.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

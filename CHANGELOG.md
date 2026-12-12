@@ -54,6 +54,9 @@ section followed by `docs/ALPHA.md`.
 - Check state's summary is written again when the chat runs on Claude Code,
   Codex or Antigravity. It used to fail with "Couldn't write a summary"
   unless the chat used an OpenRouter model.
+- In the light theme, the Claude Code, Codex and Antigravity tags and agent
+  chip are easier to read: their text was a pale tint meant for the dark
+  theme.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

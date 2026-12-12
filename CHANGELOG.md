@@ -11,6 +11,8 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+## [0.2.0-alpha.2] - 2026-12-10
+
 ### Added
 
 - A Settings dialog (gear in the title bar, or Ctrl+,). Its Agents section
@@ -36,11 +38,13 @@ section followed by `docs/ALPHA.md`.
   every 6 hours and offers it; **Update** downloads it and restarts into the
   new version. If an Operation or agent turn is running when the download
   finishes, **Restart to update** stays disabled until it's done, and then
-  you click it. Works for the
-  Windows installer, the portable `.exe`, the AppImage and the `.deb` (which
-  asks for your password). Alpha and beta builds are offered pre-releases;
-  stable builds only stable releases. Turn the automatic check off, or check
-  now, in Help; `OPENNETOPS_DISABLE_UPDATES=1` turns updates off entirely.
+  you click it. Works for the Windows installer, the portable `.exe`, the
+  AppImage and the `.deb` (which asks for your password). Alpha and beta
+  builds are offered pre-releases; stable builds only stable releases. Turn
+  the automatic check off, or check now, in Help;
+  `OPENNETOPS_DISABLE_UPDATES=1` turns updates off entirely. 0.2.0-alpha.1
+  has no updater, so install this release by hand; later ones arrive by
+  themselves.
 
 ### Fixed
 
@@ -53,6 +57,12 @@ section followed by `docs/ALPHA.md`.
 ### Changed
 
 - The window has a minimum size of 800×560.
+- The harness, model and reasoning chips under the composer are now one chip
+  (`Model · Level`, tinted like the Thread's harness tag). It opens one
+  picker: a Favorites tab with every harness's starred models, a tab per
+  harness to browse and star its models, and the selected model's reasoning
+  levels. Picking a model on another harness's tab switches an empty Thread
+  to that harness.
 
 ## [0.2.0-alpha.1] - 2026-12-09
 

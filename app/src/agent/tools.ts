@@ -891,7 +891,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       "likely cause), duplicate router IDs, areas cut off from area 0. Read-only; the results also " +
       "appear on the user's canvas. Returns per-device facts and the findings. Prefer this over " +
       "run_commands for 'what's the state of the network' or 'why doesn't X work' questions. " +
-      "VyOS devices only for now.",
+      "VyOS and Cisco IOS devices only for now.",
     parameters: checkStateParams,
     execute: async (_toolCallId, params: Static<typeof checkStateParams>) => {
       const latest = useStateCheck.getState().snapshot;

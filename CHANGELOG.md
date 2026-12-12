@@ -31,6 +31,11 @@ section followed by `docs/ALPHA.md`.
   detail`), `show ip protocols` and OSPF routes in `show ip route` print what
   the lab's 7200 prints. Simulated IOS and VyOS routers become OSPF
   neighbours with each other.
+- State checks on Cisco IOS routers, real or simulated. They read
+  interfaces (state, addresses, IP MTU, description), the OSPF process,
+  areas, interfaces and neighbours, and run the same link checks as on VyOS,
+  across mixed Cisco and VyOS links too. Ports drawn with short names
+  (`Fa0/0`) match the long ones IOS reports.
 
 ### Changed
 

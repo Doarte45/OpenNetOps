@@ -14,7 +14,7 @@ import { useModels } from "../agent/modelStore";
 import { sidecarComplete } from "../agent/sidecarComplete";
 import { runChecks } from "./checks";
 import { snapshotDigest, SUMMARY_SYSTEM_PROMPT } from "./digest";
-import { parseVyos, redactSecrets, VYOS_COMMAND_LIST, VYOS_COMMANDS } from "./vyos";
+import { STATE_PROFILES, SUPPORTED_LABEL } from "./profiles";
 import type { DeviceResult, Snapshot } from "./types";
 import { isEndHost } from "../lib/hosts";
 
@@ -73,7 +73,7 @@ export function resetStateCheck(): void {
 }
 
 /** Vendors with a state profile. */
-export const STATE_CHECK_VENDORS = ["vyos"];
+export const STATE_CHECK_VENDORS = Object.keys(STATE_PROFILES);
 
 const MAX_LINES = 5000;
 
@@ -85,7 +85,7 @@ function isDevice(n: OnopsNode): boolean {
 function skipReason(n: OnopsNode): string | null {
   const vendor = n.netops?.vendor;
   if (!vendor) return "No OS set";
-  if (!STATE_CHECK_VENDORS.includes(vendor)) return `No state check for ${vendor} yet (VyOS only for now)`;
+  if (!STATE_CHECK_VENDORS.includes(vendor)) return `No state check for ${vendor} yet (${SUPPORTED_LABEL} only for now)`;
   const g = useGns3.getState();
   const st = n.gns3?.node_id && g.live ? g.status[n.gns3.node_id] : null;
   if (st === "stopped" || st === "suspended") return `${st === "stopped" ? "Stopped" : "Suspended"} in GNS3`;
@@ -135,7 +135,7 @@ async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null
       error:
         devices.length === 0
           ? "There are no devices on the canvas."
-          : "None of the devices can be checked: state checks support VyOS for now, and the device must be running.",
+          : `None of the devices can be checked: state checks support ${SUPPORTED_LABEL} for now, and the device must be running.`,
     });
     return null;
   }
@@ -165,7 +165,7 @@ async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null
     batches: targets.map((n) => ({
       device: n.name,
       mode: "show" as const,
-      commands: VYOS_COMMAND_LIST,
+      commands: STATE_PROFILES[n.netops!.vendor].commands,
       max_lines: MAX_LINES,
     })),
     signal: controller.signal,
@@ -180,15 +180,18 @@ async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null
         progress: Object.fromEntries(targets.map((n) => [n.id, "running" as DeviceProgress])),
       });
     },
-    // The OSPF config carries authentication keys: mask them before the
-    // output is kept anywhere (snapshot, operation history, panel).
-    redact: redactVyosResult,
+    // Mask secrets before the output is kept anywhere (snapshot, operation
+    // history, panel).
+    redact: (b) => {
+      const vendor = targets.find((n) => n.name === b.device)?.netops?.vendor;
+      return (vendor && STATE_PROFILES[vendor]?.redact?.(b)) || b;
+    },
     onBatch: (b, i) => {
       const n = targets[i];
       const vendor = n.netops!.vendor;
       const raw = b.results.map((r) => ({ command: r.command, output: r.output }));
       results[n.id] = b.ok
-        ? { status: "ok", nodeId: n.id, name: n.name, vendor, facts: parseVyos(raw) }
+        ? { status: "ok", nodeId: n.id, name: n.name, vendor, facts: STATE_PROFILES[vendor].parse(raw) }
         : { status: "failed", nodeId: n.id, name: n.name, vendor, error: b.error ?? "no result", raw };
       setProgress(n.id, b.ok ? "done" : "failed");
     },
@@ -222,16 +225,6 @@ async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null
   }));
   if (opts.summarize) void writeSummary(opts.sidecar, snapshot);
   return snapshot;
-}
-
-/** Mask the secrets in a VyOS Batch's `show configuration` output. */
-function redactVyosResult(b: BatchResult): BatchResult {
-  return {
-    ...b,
-    results: b.results.map((r) =>
-      r.command === VYOS_COMMANDS.config ? { ...r, output: redactSecrets(r.output) } : r,
-    ),
-  };
 }
 
 /** (Re)write the LLM summary for the current snapshot. */

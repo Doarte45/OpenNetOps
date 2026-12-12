@@ -5,6 +5,7 @@ import { recordOperation, useOperationHistory } from "../agent/operationHistoryS
 import { createOperationRunner } from "../agent/operationRunner";
 import { useGns3 } from "../gns3/gns3Store";
 import { resetStateCheck, runStateCheck, useStateCheck } from "./stateCheckStore";
+import { IOS_COMMANDS } from "./ios";
 import { VYOS_COMMANDS } from "./vyos";
 
 function doc(name: string) {
@@ -186,5 +187,71 @@ describe("runStateCheck across a topology switch", () => {
     expect(b).toBe(a);
     s.release();
     expect(await a).not.toBeNull();
+  });
+});
+
+describe("runStateCheck per vendor", () => {
+  it("runs each router's own commands and skips a vendor it can't check", async () => {
+    const node = (id: string, vendor: string) => ({
+      id,
+      name: id.toUpperCase(),
+      kind: "router",
+      node_type: "qemu",
+      x: 0,
+      y: 0,
+      netops: { vendor, mgmt_ip: "", credential_ref: "" },
+    });
+    useTopology.getState().loadFromJSON(
+      {
+        name: "mixed",
+        topology: {
+          nodes: [
+            node("r1", "vyos"),
+            node("r2", "cisco_ios"),
+            node("r3", "juniper_junos"),
+          ],
+          links: [],
+        },
+      },
+      null,
+    );
+    const sent: Record<string, string[]> = {};
+    const sidecar = {
+      async execute(batches: { device: string; commands: string[] }[]) {
+        for (const b of batches) sent[b.device] = b.commands;
+        return {
+          batches: batches.map((b) => ({
+            device: b.device,
+            mode: "show",
+            ok: true,
+            error: null,
+            results: b.commands.map((command) => ({
+              command,
+              output:
+                command === IOS_COMMANDS.ospf
+                  ? ' Routing Process "ospf 1" with ID 2.2.2.2\n'
+                  : "",
+              duration_ms: 1,
+            })),
+          })),
+        };
+      },
+    };
+    const snap = await runStateCheck(opts(sidecar));
+    expect(sent.R1).toContain(VYOS_COMMANDS.config);
+    expect(sent.R2).toEqual(Object.values(IOS_COMMANDS));
+    expect(sent.R3).toBeUndefined();
+    // Only VyOS has secrets to mask; IOS output is kept as it came.
+    const recorded = useOperationHistory.getState().records[0].batches as { device: string; results: { output: string }[] }[];
+    expect(recorded.find((x) => x.device === "R2")?.results.map((r) => r.output)).toContain(
+      ' Routing Process "ospf 1" with ID 2.2.2.2\n',
+    );
+    const r2 = snap?.devices.r2;
+    expect(r2?.status === "ok" && r2.facts.ospf?.routerId).toBe("2.2.2.2");
+    expect(snap?.devices.r3).toMatchObject({
+      status: "skipped",
+      reason:
+        "No state check for juniper_junos yet (VyOS and Cisco IOS only for now)",
+    });
   });
 });

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { areaLabel, normalizeArea } from "./areas";
 import {
-  areaLabel,
-  normalizeArea,
   parseIpJson,
   parseOspfIfacesJson,
   parseOspfIfacesText,

@@ -128,6 +128,16 @@ def test_console_transcripts_match(world: sim.World, section: str, device: str) 
     _replay(world, device, REAL[section], "exec")
 
 
+def test_neighbour_after_management_matches_real(world: sim.World) -> None:
+    """R2 once R3's management transcript ran: CDP, and `show ip interface`,
+    which a State check reads for addresses and the IP MTU."""
+    world = _replay(world, "R3", REAL["management"], "exec")
+    for cmd, real in REAL["cdp_R2_after_management"].items():
+        if cmd == "show interfaces description":  # not modelled
+            continue
+        assert _norm(_show(world, "R2", cmd)) == _norm(real), cmd
+
+
 def _help_rows(text: str) -> dict[str, str]:
     rows = {}
     for line in text.split("\n"):

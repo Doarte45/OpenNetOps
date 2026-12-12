@@ -101,7 +101,12 @@ class Network:
         return (device, iface) in self._segment
 
     def oper_up(self, device: str, iface: Iface) -> bool:
-        return iface.admin_up and (iface.loopback or self.linked(device, iface.name))
+        if not iface.admin_up:
+            return False
+        if iface.loopback or self.linked(device, iface.name):
+            return True
+        state = self.states.get(device)
+        return state is not None and state.carrier_unlinked
 
     def peers(self, device: str, iface: str) -> list[Port]:
         """The other ports on this interface's segment."""
@@ -167,19 +172,19 @@ class Network:
             routes.append(
                 Route(o.prefix, "O", 110, hops, blackhole=o.discard, metric=o.cost, ospf_path=o.path)
             )
-        by_prefix: dict[IPv4Network, list[StaticRoute]] = {}
+        by_prefix: dict[tuple[IPv4Network, int], list[StaticRoute]] = {}
         for sr in state.static_routes:
-            by_prefix.setdefault(sr.prefix, []).append(sr)
+            by_prefix.setdefault((sr.prefix, sr.distance), []).append(sr)
         pending = dict(by_prefix)
         # Resolve in passes, so a next hop may resolve through a static
         # route that itself resolved in an earlier pass.
         for _ in range(4):
             progressed = False
-            for prefix, srs in list(pending.items()):
-                route = self._resolve_static(device, prefix, srs, routes)
+            for key, srs in list(pending.items()):
+                route = self._resolve_static(device, key[0], srs, routes)
                 if route is not None:
-                    routes.append(route)
-                    del pending[prefix]
+                    routes.append(replace(route, distance=key[1]))
+                    del pending[key]
                     progressed = True
             if not progressed:
                 break
@@ -205,10 +210,14 @@ class Network:
             if sr.iface:
                 i = state.interfaces.get(sr.iface)
                 if i is not None and self.oper_up(device, i):
-                    hop = NextHop(None, sr.iface)
+                    hop = NextHop(sr.next_hop, sr.iface)
             elif sr.next_hop is not None:
                 via = self._lpm(
-                    [r for r in routes if r.active and r.kind != "L" and r.prefix != prefix],
+                    [
+                        r for r in routes
+                        if r.active and r.kind != "L" and r.prefix != prefix
+                        and (state.resolve_via_default or r.prefix.prefixlen > 0)
+                    ],
                     sr.next_hop,
                 )
                 if via is not None and via.kind == "C":

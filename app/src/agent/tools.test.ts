@@ -172,20 +172,22 @@ describe("Simulated devices from the agent's diagram tools", () => {
       { name: "SW1", kind: "switch" },
       { name: "R2", kind: "router", vendor: "cisco_ios" },
       { name: "R3", kind: "router", simulated: false },
+      { name: "R4", kind: "router", vendor: "juniper_junos" },
     ]);
     expect(netopsOf("R1")).toMatchObject({ vendor: "vyos", simulated: true });
     expect(netopsOf("PC1")).toMatchObject({ vendor: "vpcs", simulated: true });
     expect(netopsOf("SW1")).toBeUndefined();
-    expect(netopsOf("R2")?.simulated).toBeUndefined();
+    expect(netopsOf("R2")).toMatchObject({ vendor: "cisco_ios", simulated: true });
+    expect(netopsOf("R4")?.simulated).toBeUndefined();
     expect(netopsOf("R3")).toMatchObject({ vendor: "vyos" });
     expect(netopsOf("R3")?.simulated).toBeUndefined();
   });
 
   it("refuses to simulate an OS the Simulator can't stand in for", async () => {
-    const tools = await addNodes([{ name: "R2", kind: "router", vendor: "cisco_ios" }]);
+    const tools = await addNodes([{ name: "R2", kind: "router", vendor: "juniper_junos" }]);
     const update = tools.find((t) => t.name === "update_node")!;
     await expect(update.execute("t", { name: "R2", patch: { simulated: true } } as never)).rejects.toThrow(
-      /only VyOS and GNS3 VPCS can be simulated \(this is Cisco IOS\)/,
+      /only VyOS, Cisco IOS and GNS3 VPCS can be simulated \(this is Juniper Junos\)/,
     );
     await update.execute("t", { name: "R2", patch: { vendor: "vyos", simulated: true } } as never);
     expect(netopsOf("R2")).toMatchObject({ vendor: "vyos", simulated: true });
@@ -193,7 +195,7 @@ describe("Simulated devices from the agent's diagram tools", () => {
 
   it("stops simulating a Device whose OS changes to one that can't be", async () => {
     const tools = await addNodes([{ name: "R1", kind: "router" }]);
-    await tools.find((t) => t.name === "update_node")!.execute("t", { name: "R1", patch: { vendor: "cisco_ios" } } as never);
+    await tools.find((t) => t.name === "update_node")!.execute("t", { name: "R1", patch: { vendor: "juniper_junos" } } as never);
     expect(netopsOf("R1")?.simulated).toBeUndefined();
   });
 });

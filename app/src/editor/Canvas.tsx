@@ -133,7 +133,7 @@ import { reuseStable } from "./stableFlowItems";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
 import { defaultNetops, symbolByKind } from "./symbols";
 import { SimPathOverlay } from "./simPathLens";
-import { nextInterfaceName } from "./interfaces";
+import { nextPort } from "./interfaces";
 import { genId, useTopology, type OnopsLink, type OnopsNode, type SelectionItem } from "./topologyStore";
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 import { deriveReadiness } from "./readiness";
@@ -163,7 +163,7 @@ function pickLinkInterfaces(
       if (l.target === n.id && l.target_interface) out.push(l.target_interface);
       return out;
     });
-    return { name: nextInterfaceName(n.netops?.vendor ?? "", used) };
+    return { name: nextPort(n.netops, used) };
   };
   const a = one(src);
   const b = one(tgt);

@@ -65,3 +65,26 @@ describe("console-only OS", () => {
     expect(s().nodes[0].netops?.transport).toBeUndefined();
   });
 });
+
+describe("simulated Cisco ports", () => {
+  it("renames a router's links to the 7200's ports when it becomes a simulated Cisco, and back", () => {
+    const s = useTopology.getState;
+    s().newProject();
+    const net = (vendor: string) => ({ vendor, mgmt_ip: "", simulated: true });
+    s().addNodesAndLinks(
+      [
+        { id: "a", name: "A", kind: "router", node_type: "router", x: 0, y: 0, netops: net("vyos") },
+        { id: "b", name: "B", kind: "router", node_type: "router", x: 0, y: 0, netops: net("vyos") },
+      ],
+      [
+        { id: "l1", source: "a", target: "b", source_interface: "eth0", target_interface: "eth0" },
+        { id: "l2", source: "a", target: "b", source_interface: "eth1", target_interface: "eth1" },
+      ],
+    );
+    const ports = () => s().links.map((l) => l.source_interface);
+    s().updateNetops("a", { vendor: "cisco_ios" });
+    expect(ports()).toEqual(["FastEthernet0/0", "FastEthernet1/0"]);
+    s().updateNetops("a", { simulated: false });
+    expect(ports()).toEqual(["GigabitEthernet0/0", "GigabitEthernet0/1"]);
+  });
+});

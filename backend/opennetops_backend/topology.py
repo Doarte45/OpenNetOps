@@ -397,6 +397,7 @@ class TopologyStore:
                 sim_config=tuple(str(c) for c in netops.sim_config or ()),
             )
 
+        warnings.extend(_port_warnings(devices, document))
         with self._lock:
             self._raw = document
             self._devices = devices
@@ -464,3 +465,20 @@ class TopologyStore:
     def warnings(self) -> list[TopologyWarning]:
         with self._lock:
             return list(self._warnings)
+
+
+def _port_warnings(devices: dict[str, Device], document: dict[str, Any]) -> list[TopologyWarning]:
+    """Links naming a port a Simulated device doesn't have (a simulated
+    Cisco router is a 7200 with six ports): the Simulator leaves them out."""
+    from . import sim
+
+    return [
+        TopologyWarning(
+            severity="warning",
+            code="unknown_port",
+            message=f"{name}: no port {port} on this simulated device; its Link is ignored.",
+            node_name=name,
+            field="links",
+        )
+        for name, port in sim.unknown_ports(list(devices.values()), document)
+    ]

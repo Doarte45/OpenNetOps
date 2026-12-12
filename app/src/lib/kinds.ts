@@ -146,6 +146,53 @@ export const KINDS: KindInfo[] = [
     fitsTemplate: isGuest,
   },
   {
+    kind: "laptop",
+    label: "Laptop",
+    description: "End host: Linux, Windows or VPCS",
+    group: "Endpoints & external",
+    nodeType: "laptop",
+    defaultVendor: "vpcs",
+    simulated: true,
+    hostVendors: ["linux", "windows", "vpcs"],
+    fitsTemplate: isGuest,
+  },
+  // Phones, printers and IoT devices rarely run an OS this app can operate:
+  // no host OS is offered first, so one is a drawn End host until the user
+  // picks an OS for it.
+  {
+    kind: "ip_phone",
+    label: "IP Phone",
+    description: "End host, usually unmanaged",
+    group: "Endpoints & external",
+    nodeType: "ip_phone",
+    defaultVendor: null,
+    unmanaged: true,
+    hostVendors: [],
+    fitsTemplate: isGuest,
+  },
+  {
+    kind: "printer",
+    label: "Printer",
+    description: "End host, usually unmanaged",
+    group: "Endpoints & external",
+    nodeType: "printer",
+    defaultVendor: null,
+    unmanaged: true,
+    hostVendors: [],
+    fitsTemplate: isGuest,
+  },
+  {
+    kind: "iot",
+    label: "IoT Device",
+    description: "Sensor, camera or controller",
+    group: "Endpoints & external",
+    nodeType: "iot",
+    defaultVendor: null,
+    unmanaged: true,
+    hostVendors: [],
+    fitsTemplate: isGuest,
+  },
+  {
     kind: "cloud",
     label: "Cloud",
     description: "External network",
@@ -187,7 +234,9 @@ export function isUnmanagedKind(kind: string): boolean {
   return !!kindInfo(kind)?.unmanaged;
 }
 
-/** Whether this Kind stands for an End host. */
+/** Whether this Kind stands for an End host. An empty `hostVendors` (an
+ *  IP phone, printer or IoT device) still means one: no host OS is offered
+ *  first, but it is an End host all the same. */
 export function isHostKind(kind: string): boolean {
   return !!kindInfo(kind)?.hostVendors;
 }

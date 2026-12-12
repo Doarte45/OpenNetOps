@@ -81,6 +81,9 @@ def test_vpcs_is_a_computer_running_vpcs():
 def test_server_symbols_import_as_servers():
     assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/server.svg"}, None) == "server"
     assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/computer.svg"}, None) == "computer"
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/laptop.svg"}, None) == "laptop"
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/affinity/circle/blue/phone.svg"}, None) == "ip_phone"
+    assert kind_for({"node_type": "qemu", "symbol": ":/symbols/classic/printer.svg"}, None) == "printer"
     assert kind_for({"node_type": "qemu", "symbol": ""}, {"category": "guest"}) == "computer"
 
 

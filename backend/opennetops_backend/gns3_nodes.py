@@ -157,7 +157,13 @@ def kind_for(node: dict[str, Any], template: Optional[dict[str, Any]]) -> str:
         return "router"
     if "server" in symbol:
         return "server"
-    if any(k in symbol for k in ("client", "computer", "pc", "host", "guest", "laptop")):
+    if "laptop" in symbol:
+        return "laptop"
+    if "phone" in symbol:
+        return "ip_phone"
+    if "printer" in symbol:
+        return "printer"
+    if any(k in symbol for k in ("client", "computer", "pc", "host", "guest")):
         return "computer"
     category = (template or {}).get("category")
     return _CATEGORY_KINDS.get(category or "", "router")

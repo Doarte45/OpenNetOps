@@ -13,6 +13,11 @@ section followed by `docs/ALPHA.md`.
 
 ### Added
 
+- Laptop, IP phone, printer and IoT device in the Endpoints palette. A
+  laptop works like a Computer (a simulated VPCS by default). Phones,
+  printers and IoT devices are drawn as unmanaged End hosts, so they don't
+  ask for an OS. Pick one if you can manage the device. GNS3 projects with
+  laptop, phone or printer symbols now import as those Kinds.
 - Simulated Cisco IOS routers. Pick Cisco IOS as a router's OS and keep it
   simulated to get a Cisco 7200 that speaks real IOS: user and privileged
   EXEC, `configure terminal`, `?` help, abbreviations and IOS's own error

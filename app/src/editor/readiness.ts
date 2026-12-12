@@ -1,7 +1,7 @@
 import type { OnopsNode } from "./topologyStore";
 import type { TopologyWarning } from "../lib/sidecar";
 import { CONSOLE_ONLY_VENDORS, effectiveTransport, isAutomatable } from "../lib/hosts";
-import { isUnmanagedKind } from "../lib/kinds";
+import { isHostKind, isUnmanagedKind } from "../lib/kinds";
 
 /** Derived operational-readiness state for a single device node, used to draw
  *  the badge on the canvas and the summary in the inspector. Local field
@@ -127,7 +127,9 @@ export function deriveReadiness(
   const netops = node.netops;
   const vendor = netops?.vendor ?? "";
   if (!netops || !vendor) {
-    if (isUnmanagedKind(node.kind)) {
+    if (isUnmanagedKind(node.kind) && isHostKind(node.kind)) {
+      add("unconfigured", "Unmanaged — drawn only, with no OS to operate. Pick an OS only if it is a managed device.", true);
+    } else if (isUnmanagedKind(node.kind)) {
       add("unconfigured", "Unmanaged — it joins everything linked to it. Pick an OS only if it is a managed device.", true);
     } else {
       add("unconfigured", "No vendor selected — open the inspector to configure.");

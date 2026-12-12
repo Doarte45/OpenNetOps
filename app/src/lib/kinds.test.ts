@@ -27,6 +27,21 @@ describe("template picking", () => {
 });
 
 describe("the Kind registry", () => {
+  it("makes a Laptop a Computer by another icon", () => {
+    const laptop = kindInfo("laptop")!;
+    const computer = kindInfo("computer")!;
+    expect(laptop.hostVendors).toEqual(computer.hostVendors);
+    expect([laptop.defaultVendor, laptop.simulated]).toEqual([computer.defaultVendor, computer.simulated]);
+  });
+
+  it("draws phones, printers and IoT devices as unmanaged End hosts", () => {
+    for (const kind of ["ip_phone", "printer", "iot"]) {
+      expect(isHostKind(kind), kind).toBe(true);
+      expect(isUnmanagedKind(kind), kind).toBe(true);
+      expect(kindInfo(kind)?.defaultVendor, kind).toBeNull();
+    }
+  });
+
   it("knows which Kinds are End hosts and which are usually unmanaged", () => {
     expect(isHostKind("server")).toBe(true);
     expect(isHostKind("router")).toBe(false);

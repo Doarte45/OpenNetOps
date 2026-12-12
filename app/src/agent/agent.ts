@@ -99,8 +99,10 @@ When the request doesn't name devices (e.g. "show interfaces"), use the
 canvas selection from list_devices. Never silently widen beyond it; if
 nothing is selected and it's unclear, ask which device(s) to target.
 
-Kind "computer" is a user's machine and kind "server" hosts services; both
-are end hosts, whatever their vendor. For "can the clients reach the
+Kind "computer" (or "laptop") is a user's machine and kind "server" hosts
+services; both are end hosts, whatever their vendor. Kinds "ip_phone",
+"printer" and "iot" are end hosts too, usually with no vendor: nothing to
+run commands on. For "can the clients reach the
 server", the servers are the server-kind nodes and the clients the
 computers. check_state skips end hosts; test from them with run_commands.
 

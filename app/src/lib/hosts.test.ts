@@ -32,6 +32,9 @@ describe("vendorGroupsForKind", () => {
       { label: "Other OSes", vendors: ["cisco_ios", "vyos", "vpcs"] },
     ]);
   });
+  it("puts no OS first for a printer, and still offers them all", () => {
+    expect(vendorGroupsForKind(vendors, "printer")).toEqual([{ label: "Other OSes", vendors }]);
+  });
   it("groups network OSes first for a network device", () => {
     expect(vendorGroupsForKind(vendors, "router")).toEqual([
       { label: "Network OS", vendors: ["cisco_ios", "vyos"] },

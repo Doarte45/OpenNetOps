@@ -21,6 +21,10 @@ import natSvg from "../assets/symbols/nat.svg?raw";
 import computerSvg from "../assets/symbols/computer.svg?raw";
 import serverSvg from "../assets/symbols/server.svg?raw";
 import hubSvg from "../assets/symbols/hub.svg?raw";
+import laptopSvg from "../assets/symbols/laptop.svg?raw";
+import ipPhoneSvg from "../assets/symbols/ip_phone.svg?raw";
+import printerSvg from "../assets/symbols/printer.svg?raw";
+import iotSvg from "../assets/symbols/iot.svg?raw";
 
 /** The icons are drawn in the dark theme's colors; the light theme swaps each
  *  one. Every color an icon uses must be a key here (symbols.test.ts checks). */
@@ -54,6 +58,10 @@ const ICONS: Record<string, { svg: string; size: number }> = {
   nat: { svg: natSvg, size: 52 },
   computer: { svg: computerSvg, size: 46 },
   server: { svg: serverSvg, size: 50 },
+  laptop: { svg: laptopSvg, size: 50 },
+  ip_phone: { svg: ipPhoneSvg, size: 44 },
+  printer: { svg: printerSvg, size: 48 },
+  iot: { svg: iotSvg, size: 44 },
   cloud: { svg: cloudSvg, size: 56 },
   hub: { svg: hubSvg, size: 48 },
 };

@@ -1,0 +1,7 @@
+<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <!-- OpenNetOps device icon set: neutral tile, accent line glyph.
+       Circles are routed (L3) devices, rectangles are switching (L2). -->
+  <rect x="9" y="9" width="46" height="46" rx="8" fill="#20212a" stroke="#4b4d62" stroke-width="2"/>
+  <g fill="none" stroke="#aeb5ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="22" y="22" width="20" height="20" rx="3"/><path d="M27 15v7M37 15v7M27 42v7M37 42v7M15 27h7M15 37h7M42 27h7M42 37h7"/></g>
+  <circle cx="32" cy="32" r="2.5" fill="#aeb5ff"/>
+</svg>

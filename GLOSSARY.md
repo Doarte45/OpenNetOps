@@ -23,12 +23,18 @@ _Avoid_: type, symbol
 The **Kind** for an end user's machine. Its **Vendor** is a host OS: `linux`, `windows`, or `vpcs` for a GNS3 Virtual PC.
 _Avoid_: PC, VPCS (as a **Kind**)
 
+**Laptop**:
+The **Kind** for a **Computer** drawn as a laptop. Same **Vendors** and behaviour; only its icon differs.
+
 **Server**:
 The **Kind** for a machine that hosts services for others. Same **Vendors** as a **Computer**; only its role differs.
 
 **End host**:
-A **Device** whose **Kind** is **Computer** or **Server**, or whose **Vendor** is a host OS. A **State check** never checks one.
+A **Node** of an End-host **Kind** (**Computer**, **Laptop**, **Server**, and the IP phone, printer and IoT device Kinds), or a **Device** whose **Vendor** is a host OS. A **State check** never checks one.
 _Avoid_: client, endpoint
+
+**Unmanaged end host**:
+An **End host** with no **Vendor**: drawn only, with no OS to operate. IP phones, printers and IoT devices start this way.
 
 **Diagram-only**:
 Said of a **Vendor** that can be drawn but not automated yet (`windows`): no **Operation** may target it.

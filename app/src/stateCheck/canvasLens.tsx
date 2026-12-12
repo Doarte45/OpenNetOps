@@ -4,7 +4,7 @@
 import { memo, useMemo } from "react";
 import { useStateCheck } from "./stateCheckStore";
 import { areaColor, HEALTH_COLOR } from "./lensColors";
-import { areaLabel } from "./vyos";
+import { areaLabel } from "./areas";
 import { SEVERITY_RANK, type Finding, type Health, type Snapshot } from "./types";
 
 const GLYPH: Partial<Record<Health, string>> = { ok: "✓", warn: "!", err: "✕", unknown: "–" };

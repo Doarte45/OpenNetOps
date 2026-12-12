@@ -7,7 +7,7 @@
  */
 
 import type { OnopsLink, OnopsNode } from "../editor/topologyStore";
-import { areaLabel } from "./vyos";
+import { areaLabel, ifaceKey } from "./areas";
 import {
   worst,
   type DeviceFacts,
@@ -67,12 +67,12 @@ const norm = (s: string | undefined | null) => (s ?? "").trim().toLowerCase();
 
 function findIface(facts: DeviceFacts, name: string | undefined): IfaceFact | null {
   if (!name) return null;
-  return facts.interfaces.find((i) => norm(i.name) === norm(name)) ?? null;
+  return facts.interfaces.find((i) => ifaceKey(i.name) === ifaceKey(name)) ?? null;
 }
 
 function findOspfIface(facts: DeviceFacts, name: string | undefined): OspfIfaceFact | null {
   if (!name || !facts.ospf) return null;
-  return facts.ospf.interfaces.find((i) => norm(i.name) === norm(name)) ?? null;
+  return facts.ospf.interfaces.find((i) => ifaceKey(i.name) === ifaceKey(name)) ?? null;
 }
 
 function ifaceLine(i: IfaceFact | null): string {
@@ -501,7 +501,7 @@ function neighborOn(
   otherFacts: DeviceFacts,
   otherIface: IfaceFact | null,
 ): OspfNeighborFact | null {
-  const nbrs = facts.ospf?.neighbors.filter((n) => norm(n.iface) === norm(iface)) ?? [];
+  const nbrs = facts.ospf?.neighbors.filter((n) => ifaceKey(n.iface) === ifaceKey(iface)) ?? [];
   if (nbrs.length === 0) return null;
   const otherIps = (otherIface?.addrs ?? []).map(hostOf);
   const otherRid = otherFacts.ospf?.routerId;
@@ -531,7 +531,7 @@ export function buildOspfLens(
   const linked = new Map<string, Set<string>>(); // nodeId -> ifaces on links
   for (const l of links) {
     const area = (id: string, iface?: string) =>
-      ospfOf(id)?.interfaces.find((i) => norm(i.name) === norm(iface))?.area ?? null;
+      ospfOf(id)?.interfaces.find((i) => ifaceKey(i.name) === ifaceKey(iface))?.area ?? null;
     linkAreas[l.id] = { source: area(l.source, l.source_interface), target: area(l.target, l.target_interface) };
     for (const [id, iface] of [
       [l.source, l.source_interface],
@@ -539,7 +539,7 @@ export function buildOspfLens(
     ] as const) {
       if (!iface) continue;
       if (!linked.has(id)) linked.set(id, new Set());
-      linked.get(id)!.add(norm(iface));
+      linked.get(id)!.add(ifaceKey(iface));
     }
   }
 
@@ -556,7 +556,7 @@ export function buildOspfLens(
     const areas = [...new Set(o.interfaces.map((i) => i.area))].sort(compareAreas);
     nodeAreas[id] = areas;
     nodeExtras[id] = o.interfaces
-      .filter((i) => !linked.get(id)?.has(norm(i.name)))
+      .filter((i) => !linked.get(id)?.has(ifaceKey(i.name)))
       .map((i) => ({ iface: i.name, area: i.area, ip: i.ip, passive: i.passive }));
     if (areas.length > 1) abrs.push(id);
     if (o.isAsbr) asbrs.push(id);

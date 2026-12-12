@@ -1,7 +1,8 @@
 import dagre from "@dagrejs/dagre";
 import type { OnopsLink, OnopsNode } from "./topologyStore";
 import { isShapeNode } from "./topologyStore";
-import { DEVICE_BOX, symbolByKind } from "./symbols";
+import { DEVICE_BOX } from "../lib/kinds";
+import { symbolByKind } from "./symbols";
 
 export type LayoutDirection = "LR" | "TB";
 

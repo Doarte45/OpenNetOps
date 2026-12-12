@@ -48,6 +48,7 @@ import type { Command } from "./editor/CommandPalette";
 import { MenuButton, type MenuItem } from "./editor/MenuButton";
 import { saveSimConfig } from "./editor/simConfig";
 import { MOD } from "./editor/shortcuts";
+import { availableCommands } from "./lib/features";
 import { fitView, focusNodes } from "./editor/canvasBridge";
 import { useTopology } from "./editor/topologyStore";
 import { removeSelectionAfter } from "./editor/removeSelection";
@@ -493,7 +494,6 @@ export function App() {
     let idleTimer: ReturnType<typeof setTimeout> | null = null;
     const sessionId = activeSessionId;
     const sc = sidecar;
-
 
     const runTitleGeneration = async (messagesSnapshot: unknown[]) => {
       if (titleInFlightRef.current.has(sessionId)) return;
@@ -961,7 +961,7 @@ export function App() {
 
   // Command palette entries. Store actions are read lazily via getState() so
   // each run uses the live store; file ops close over the handlers above.
-  const commands: Command[] = [
+  const commands: Command[] = availableCommands([
     { id: "file.new", group: "File", title: "New topology", shortcut: `${MOD}+N`, run: onNew },
     { id: "file.open", group: "File", title: "Open topology…", shortcut: `${MOD}+O`, run: () => void onOpen() },
     { id: "file.openExample", group: "File", title: "Open example topology", run: () => void onOpenExample() },
@@ -1001,7 +1001,7 @@ export function App() {
     { id: "help.shortcuts", group: "Help", title: "Keyboard shortcuts", shortcut: "?", run: () => setHelpOpen(true) },
     { id: "help.logs", group: "Help", title: "Open logs folder", run: () => void window.api.openLogsFolder() },
     ...updateCommands(),
-  ];
+  ]);
 
   const menuItems = (groups: string[]): MenuItem[] =>
     commands

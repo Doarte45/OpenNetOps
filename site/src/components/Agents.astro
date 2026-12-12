@@ -1,10 +1,12 @@
 ---
 // Harnesses: the built-in agent or the user's own CLI agent, chosen per Thread.
+// Mark, label and sign-in hint match the app's harness registry
+// (app/src/agent/harnessRegistry.ts); the CLI harnesses carry the app's tints.
 const harnesses = [
-  { name: "Built-in agent", text: "Any tool-capable model on OpenRouter, with your own key, stored encrypted." },
-  { name: "Claude Code", text: "Your own install and sign-in. On a Claude plan, a Thread shows no spend." },
-  { name: "Codex", text: "Your own Codex install and sign-in." },
-  { name: "Antigravity", text: "Your own Antigravity install and sign-in." },
+  { id: "pi", mark: "OR", name: "Built-in agent", hint: "your OpenRouter key" },
+  { id: "claude", mark: "CC", name: "Claude Code", hint: "your Claude login" },
+  { id: "codex", mark: "CX", name: "Codex", hint: "your ChatGPT login" },
+  { id: "antigravity", mark: "AG", name: "Antigravity", hint: "your Google login" },
 ];
 ---
 
@@ -12,18 +14,24 @@ const harnesses = [
   <div class="wrap wide">
     <h2>Bring your own agent</h2>
     <p class="section-lede">
-      Pick the harness per Thread. Whichever you choose, the agent only gets OpenNetOps' tools, and every
+      Pick the harness per Thread: the built-in agent with any tool-capable OpenRouter model, or the CLI you already
+      have installed and signed in. Whichever you choose, the agent only gets OpenNetOps' tools, and every
       <code>config</code> Batch still needs your Approval.
     </p>
-    <dl class="rows spec">
+    <ul class="harnesses">
       {
         harnesses.map((h) => (
-          <div>
-            <dt>{h.name}</dt>
-            <dd>{h.text}</dd>
-          </div>
+          <li class={`harness ${h.id}`}>
+            <span class="harness-mark" aria-hidden="true">
+              {h.mark}
+            </span>
+            <span>
+              <strong>{h.name}</strong>
+              <span class="mono">{h.hint}</span>
+            </span>
+          </li>
         ))
       }
-    </dl>
+    </ul>
   </div>
 </section>

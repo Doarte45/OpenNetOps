@@ -34,8 +34,30 @@
   margin: 20px 0 0;
 }
 .hero-shot {
+  position: relative;
   max-height: 640px;
   overflow: hidden;
+}
+/* "Try it live" over the screenshot, linking to the demo page; desktop
+   widths only (the demo needs a wide screen). */
+.demo-cta {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 120px 16px 48px;
+  background: linear-gradient(to bottom, transparent, var(--canvas-bg) 75%);
+  text-align: center;
+}
+.demo-cta .label {
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .demo-cta {
+    display: none;
+  }
 }
 .hero-shot .shot {
   border-bottom: 0;
@@ -288,23 +310,74 @@
   color: var(--text-dim);
 }
 
-/* Harnesses: a spec table, name on the left. */
-.spec > div {
+/* Harnesses: one cell per harness, joined by hairlines. The marks wear the
+   app's harness tints (theme tokens); the built-in agent stays untinted, as
+   in the app. */
+.harnesses {
   display: grid;
-  grid-template-columns: 220px 1fr;
-  gap: 24px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--border);
 }
-.spec dt {
+.harness {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px;
+  background: var(--bg);
+}
+.harness strong {
+  display: block;
   color: var(--text);
   font-weight: 600;
+  line-height: 1.3;
 }
-.spec dd {
-  margin: 0;
+.harness .mono {
+  color: var(--text-faint);
+  font-size: 12.5px;
 }
-@media (max-width: 560px) {
-  .spec > div {
+.harness-mark {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+.harness.claude .harness-mark {
+  color: var(--harness-claude-text);
+  border-color: color-mix(in srgb, var(--harness-claude) 32%, transparent);
+  background: color-mix(in srgb, var(--harness-claude) 7%, transparent);
+}
+.harness.codex .harness-mark {
+  color: var(--harness-codex-text);
+  border-color: color-mix(in srgb, var(--harness-codex) 32%, transparent);
+  background: color-mix(in srgb, var(--harness-codex) 7%, transparent);
+}
+.harness.antigravity .harness-mark {
+  color: var(--harness-antigravity-text);
+  border-color: color-mix(in srgb, var(--harness-antigravity) 32%, transparent);
+  background: color-mix(in srgb, var(--harness-antigravity) 7%, transparent);
+}
+@media (max-width: 860px) {
+  .harnesses {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .harnesses {
     grid-template-columns: 1fr;
-    gap: 4px;
   }
 }
 

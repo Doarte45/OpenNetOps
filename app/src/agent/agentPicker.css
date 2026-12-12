@@ -122,9 +122,9 @@
    stays untinted on purpose: it is the built-in pi agent, not an external
    CLI harness. */
 .composer-bar .agent-chip { border: 1px solid var(--border-2); height: 24px; color: var(--text-dim); }
-.composer-bar .agent-chip.claude { color: #d9a48c; border-color: rgba(217, 119, 87, 0.32); background: rgba(217, 119, 87, 0.07); }
-.composer-bar .agent-chip.codex { color: #93d2c2; border-color: rgba(86, 190, 163, 0.32); background: rgba(86, 190, 163, 0.07); }
-.composer-bar .agent-chip.antigravity { color: #9fb8f0; border-color: rgba(96, 140, 232, 0.32); background: rgba(96, 140, 232, 0.07); }
+.composer-bar .agent-chip.claude { color: var(--harness-claude-text); border-color: color-mix(in srgb, var(--harness-claude) 32%, transparent); background: color-mix(in srgb, var(--harness-claude) 7%, transparent); }
+.composer-bar .agent-chip.codex { color: var(--harness-codex-text); border-color: color-mix(in srgb, var(--harness-codex) 32%, transparent); background: color-mix(in srgb, var(--harness-codex) 7%, transparent); }
+.composer-bar .agent-chip.antigravity { color: var(--harness-antigravity-text); border-color: color-mix(in srgb, var(--harness-antigravity) 32%, transparent); background: color-mix(in srgb, var(--harness-antigravity) 7%, transparent); }
 .composer-bar .agent-chip:hover:not(:disabled),
 .composer-bar .agent-chip.open { color: var(--text); border-color: var(--text-faint); }
 .composer-bar .agent-chip.claude:hover:not(:disabled),

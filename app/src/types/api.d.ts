@@ -440,7 +440,13 @@ export interface Api {
   onSidecarFailed(cb: (message: string) => void): () => void;
   /** Report unsaved topology changes to main (window-close prompt). */
   setTopologyDirty(dirty: boolean): void;
+  /** Features this build can't offer (the site's web demo); absent in the
+   *  desktop app. See src/lib/features.ts. */
+  unavailable?: readonly AppFeature[];
 }
+
+/** What a build of the renderer may lack (src/lib/features.ts). */
+export type AppFeature = "files" | "vault" | "gns3" | "terminal" | "settings" | "updates" | "harnesses" | "editing";
 
 declare global {
   interface Window {

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Try OpenNetOps in your browser: the real app, with a scripted agent and simulated devices." />
+    <title>OpenNetOps demo</title>
+  </head>
+  <body>
+    <header class="demo-banner">
+      <a class="demo-home" href="../" title="Back to the project page">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+        OpenNetOps
+      </a>
+      <span class="demo-tag">Demo</span>
+      <span class="demo-note">A scripted agent on simulated devices. Pick a suggestion in the chat to start.</span>
+      <button class="demo-reset" type="button" title="Start over: the original example, with no threads">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9" /><path d="M2.5 2.5v3h3" /></svg>
+        Reset demo
+      </button>
+      <a class="demo-download" href="https://github.com/Doarte45/OpenNetOps/releases/latest" title="Download OpenNetOps for your own network">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" /></svg>
+        Download
+      </a>
+    </header>
+    <main class="demo-narrow-note">
+      <h1>The demo needs a wider screen</h1>
+      <p>OpenNetOps is a desktop app, and its demo runs the real app in the page. Open this page on a computer to try it.</p>
+      <picture>
+        <source srcset="hero-light.webp" media="(prefers-color-scheme: light)" />
+        <img src="hero-dark.webp" alt="OpenNetOps with a three-site Topology on the canvas and the agent chat beside it" />
+      </picture>
+      <p><a href="../">Back to the project page</a></p>
+    </main>
+    <div id="root"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

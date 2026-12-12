@@ -23,7 +23,9 @@
 </picture>
 
 - **Topology editor**: draw Nodes and Links, or let the agent build and edit
-  the diagram for you. Opens `.gns3` files and saves `.onops`.
+  the diagram for you. Routers, switches and firewalls, plus end hosts from
+  computers and laptops to IP phones, printers and IoT devices. Opens `.gns3`
+  files and saves `.onops`.
 - **Agent chat**: the agent lists Devices and runs `show` and `config`
   Batches on them. It only gets OpenNetOps' tools, and nothing changes a
   Device until you approve it.
@@ -34,8 +36,11 @@
 - **GNS3 integration**: open a project from a GNS3 server, reach Devices over
   their consoles with no management IPs, start and stop Nodes, and keep edits
   in sync both ways.
-- **Simulator**: VyOS and VPCS Devices that answer from their stored config,
-  so the example Topology works offline with no lab.
+- **Simulator**: VyOS, Cisco IOS and VPCS Devices that answer from their
+  stored config, with static routes and OSPF, so the example Topology works
+  offline with no lab.
+- **State checks**: check the live state of your routers (interfaces,
+  neighbours, OSPF) and see it on the canvas, with a written summary.
 - **Also**: terminal sessions, an encrypted credential Vault, operation
   history, saved chats, and in-app updates.
 
@@ -81,7 +86,7 @@ scripts/check.sh   # everything CI runs; git hooks run it too
 | `app/`     | Electron + React app                                      |
 | `backend/` | Python sidecar: device executor, Vault, Simulator, LLM proxy |
 | `samples/` | The example Topology                                      |
-| `site/`    | The project site (Astro, GitHub Pages)                    |
+| `site/`    | The project site (Astro, GitHub Pages) and its web demo   |
 | `docs/`    | Alpha notes and decision records                          |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the checks and pull requests, and

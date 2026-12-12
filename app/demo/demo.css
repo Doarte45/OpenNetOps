@@ -1,0 +1,154 @@
+/* The demo page around the app: a slim banner above it, and on narrow
+   screens a note instead of the app (main.ts adds body.demo-narrow). Colors
+   are the app's theme tokens. */
+@import "../src/theme/dark.css";
+@import "../src/theme/light.css";
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+}
+#root {
+  flex: 1;
+  min-height: 0;
+}
+#root > .app {
+  height: 100%;
+}
+
+/* Page chrome, not a second title bar: the page background (the app's own
+   bar below is --surface), the app's 12px inset and its quiet buttons. */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+}
+.demo-banner a {
+  text-decoration: none;
+}
+.demo-banner svg {
+  flex: none;
+}
+.demo-home,
+.demo-reset,
+.demo-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dur-fast), color var(--dur-fast);
+}
+.demo-home {
+  margin-left: -6px;
+  padding: 0 8px 0 4px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 600;
+}
+.demo-reset {
+  background: transparent;
+  color: var(--text-dim);
+}
+.demo-home:hover,
+.demo-reset:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.demo-tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.demo-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-dim);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.demo-download {
+  background: var(--accent-strong);
+  color: var(--accent-contrast);
+  font-weight: 550;
+}
+.demo-download:hover {
+  background: var(--accent-strong-hover);
+}
+
+/* The app's title bar keeps room on the right for the window's caption
+   buttons; a browser tab has none. */
+#root .toolbar-right {
+  padding-right: 8px;
+}
+
+/* The off-script menu's prompts (scenarios.ts, PROMPT_LINK). */
+.md-link[title^="#demo="] {
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.demo-narrow-note {
+  display: none;
+}
+body.demo-narrow {
+  height: auto;
+}
+body.demo-narrow #root {
+  display: none;
+}
+body.demo-narrow .demo-note,
+body.demo-narrow .demo-tag,
+body.demo-narrow .demo-reset {
+  display: none;
+}
+body.demo-narrow .demo-narrow-note {
+  display: block;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 16px 48px;
+  line-height: 1.5;
+}
+.demo-narrow-note h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+.demo-narrow-note p {
+  color: var(--text-dim);
+}
+.demo-narrow-note a {
+  color: var(--accent);
+}
+.demo-narrow-note img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 24px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}

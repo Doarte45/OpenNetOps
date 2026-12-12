@@ -9,8 +9,9 @@
 # The changes job sorts the changed files (scripts/ci-changes.sh). When none
 # touch the app or backend (docs, the project site), check runs only
 # `check.sh --repo` (forbidden files, secret scan) and windows is skipped.
-# The project site builds in its own site job, only when site/ or the app
-# files it uses change; check.sh's site step is skipped in CI for that.
+# The project site builds in its own site job, only when site/ or what it
+# takes from app/ changes (it embeds the app's renderer as a web demo);
+# check.sh's site step is skipped in CI for that.
 # check and windows are required checks: a skipped job counts as passed, and
 # a workflow skipped with `paths-ignore` would leave them pending forever, so
 # the gating lives in the jobs. If changes fails, all three run.
@@ -104,7 +105,9 @@ jobs:
         if: env.APP == 'true'
         run: bash scripts/check.sh
 
-  # The project site (site/): type check and build. Not a required check.
+  # The project site (site/): type check and build, which also builds the
+  # app's web demo (app/demo/), so it needs app/'s packages. Not a required
+  # check.
   site:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.site != 'false' }}
@@ -121,7 +124,15 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: |
+            app/package-lock.json
+            site/package-lock.json
+
+      - name: App install
+        working-directory: app
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1" # the demo needs the renderer only
+        run: npm ci
 
       - run: npm ci
       - run: npm run check

@@ -6,8 +6,9 @@
   "description": "The OpenNetOps project site (GitHub Pages)",
   "license": "MIT",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "node scripts/build-demo.mjs && astro dev",
+    "build": "node scripts/build-demo.mjs && astro build",
+    "demo": "node scripts/build-demo.mjs",
     "preview": "astro preview",
     "check": "astro check",
     "screenshots": "node scripts/capture-screenshots.mjs"

@@ -2,6 +2,7 @@
 // the dock shows. Shared so the canvas and inspector can open a session on a
 // Device without importing the terminal feature.
 import { create } from "zustand";
+import { has } from "./features";
 import { newId } from "./id";
 
 export interface TerminalTab {
@@ -34,9 +35,10 @@ export const useTerminalDock = create<TerminalDockState>((set, get) => ({
   topologyPath: null,
   tabs: [],
   activeId: null,
-  toggle: () => set((s) => ({ open: !s.open })),
-  setOpen: (open) => set({ open }),
+  toggle: () => set((s) => ({ open: !s.open && has("terminal") })),
+  setOpen: (open) => set({ open: open && has("terminal") }),
   openDevice(device) {
+    if (!has("terminal")) return;
     const existing = get().tabs.find((t) => t.device === device);
     if (existing) {
       set({ open: true, activeId: existing.id });

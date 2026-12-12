@@ -135,11 +135,11 @@ secrets() {
 app_deps()      { need_app_modules && cd "$APP" && node "$ROOT/tools/quality/deps.mjs"; }
 size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
 # The project site (site/) builds only in full mode, and only when it or what
-# it takes from app/ (theme tokens, symbols, icon) differs from origin/main, so
-# app-only work doesn't pay for it. Without origin/main it always builds.
+# it takes from app/ (the renderer and web demo, the icon, the example
+# Topology) differs from origin/main. Without origin/main it always builds.
 # CI sets CHECK_SKIP_SITE=1: the site has its own job there (ci.yml), and
-# scripts/ci-changes.sh matches the same paths as SITE_INPUTS_RE.
-SITE_INPUTS_RE='^(site/|app/src/theme/|app/src/assets/symbols/|app/src/editor/symbols\.ts|app/build/icon\.png)'
+# scripts/ci-changes.sh's SITE_RE must match SITE_INPUTS_RE.
+SITE_INPUTS_RE='^(site/|app/src/|app/demo/|app/vite\.demo\.config\.ts|app/package(-lock)?\.json|app/build/icon\.png|samples/)'
 site_changed() {
   local base
   base="$(git -C "$ROOT" merge-base HEAD origin/main 2>/dev/null)" || return 0

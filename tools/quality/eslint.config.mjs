@@ -12,7 +12,7 @@ export default [
     ignores: ["out/**", "dist/**", "build/**", "node_modules/**", "scripts/**"],
   },
   {
-    files: ["src/**/*.{ts,tsx}", "electron/**/*.ts", "*.config.ts"],
+    files: ["src/**/*.{ts,tsx}", "demo/**/*.ts", "electron/**/*.ts", "*.config.ts"],
     languageOptions: {
       parser: tseslint.parser,
       ecmaVersion: "latest",

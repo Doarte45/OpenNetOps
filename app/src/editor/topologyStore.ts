@@ -643,22 +643,22 @@ export const useTopology = create<TopologyState>((rawSet, get) => {
       const target = s.nodes.find((n) => n.id === id);
       const oldVendor = target?.netops?.vendor ?? "";
       const newVendor = patch.vendor ?? oldVendor;
-      // GNS3 nodes carry the real interface names from the server, so a
-      // vendor change must not rewrite them to another naming convention.
-      const vendorChanged = newVendor !== oldVendor && !target?.gns3;
       const merged: NetopsConfig = { vendor: "", mgmt_ip: "", ...(target?.netops ?? {}), ...patch };
       // A stored configuration is in the old OS's language, and only some OSes can be simulated.
       if (newVendor !== oldVendor) delete merged.sim_config;
       if (merged.simulated && !canSimulate(merged.vendor)) delete merged.simulated;
       if (CONSOLE_ONLY_VENDORS.includes(merged.vendor) && merged.transport === "ssh") delete merged.transport;
       const newNodes = s.nodes.map((n) => (n.id === id ? { ...n, netops: merged } : n));
-      // When a node's vendor changes, re-derive interface names on every
-      // link that touches it — but only if the name parses cleanly with the
-      // old vendor's convention (meaning it looks auto-generated). User-
-      // edited names are left alone. Then dedupe so rederived names that
-      // happen to collide get bumped.
+      // GNS3 nodes carry the real interface names from the server, so a
+      // vendor change must not rewrite them to another naming convention.
+      const vendorChanged =
+        !target?.gns3 && (newVendor !== oldVendor || !!merged.simulated !== !!target?.netops?.simulated);
+      // When a node's naming convention changes (its vendor, or a simulated
+      // Cisco's fixed ports), re-derive the names on its links that parse
+      // with the old convention (look auto-generated); user-edited names
+      // stay. Then dedupe so rederived names that collide get bumped.
       const rederive = (end: string, iface?: string) =>
-        end === id && iface ? rederiveInterfaceName(oldVendor, newVendor, iface) : iface;
+        end === id && iface ? rederiveInterfaceName(target?.netops, merged, iface) : iface;
       const rederived = vendorChanged
         ? s.links.map((l) => ({
             ...l,

@@ -11,6 +11,18 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Simulated Cisco IOS routers. Pick Cisco IOS as a router's OS and keep it
+  simulated to get a Cisco 7200 that speaks real IOS: user and privileged
+  EXEC, `configure terminal`, `?` help, abbreviations and IOS's own error
+  messages. It models interfaces (addresses, secondaries, shutdown,
+  description, IP MTU), loopbacks, static routes (to a next hop, an
+  interface or Null0, with a distance), ping and traceroute (traced on the
+  canvas), CDP neighbours, and the usual `show` commands, matching the lab's
+  real 7200 output. Links to it take its six ports in order. Simulated Cisco
+  and VyOS routers can share a Topology. OSPF on simulated IOS comes later.
+
 ## [0.2.0-alpha.2] - 2026-12-10
 
 ### Added

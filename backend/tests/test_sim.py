@@ -311,5 +311,5 @@ def test_changes_without_commit_are_discarded(topo: TopologyStore) -> None:
 
 def test_simulation_needs_a_supported_vendor() -> None:
     t = TopologyStore()
-    count, warnings = t.load({"topology": {"nodes": [_node("a", "C1", vendor="cisco_ios")]}})
+    count, warnings = t.load({"topology": {"nodes": [_node("a", "A1", vendor="arista_eos")]}})
     assert count == 0 and warnings[0].code == "simulation_unsupported"

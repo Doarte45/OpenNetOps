@@ -24,6 +24,9 @@ class StaticRoute:
     next_hop: Optional[IPv4Address] = None
     iface: Optional[str] = None
     blackhole: bool = False
+    # Administrative distance: of two routes to the same prefix, the lower
+    # one is used.
+    distance: int = 1
 
 
 @dataclass(frozen=True)
@@ -74,6 +77,12 @@ class DeviceState:
     # Routers forward; hosts (a VPCS) drop traffic that isn't for them.
     forwarding: bool = True
     ospf: Optional[OspfConfig] = None
+    # An interface that is up has carrier even with no Link (Dynamips ports
+    # never lose it), instead of only when linked.
+    carrier_unlinked: bool = False
+    # A static route's next hop may resolve through the default route (FRR
+    # does; IOS doesn't).
+    resolve_via_default: bool = True
 
 
 @dataclass(frozen=True)

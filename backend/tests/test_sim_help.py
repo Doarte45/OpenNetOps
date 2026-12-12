@@ -18,17 +18,21 @@ from opennetops_backend.sim.network import Port
 from opennetops_backend.sim.vyos_help import HELP_HINT, completions
 
 REAL = json.loads((Path(__file__).parent / "fixtures/help-real.json").read_text())
-DEVICE = {"vyos": "R1", "vpcs": "PC1"}
+DEVICE = {"vyos": "R1", "vpcs": "PC1", "cisco_ios": "C1"}
 # What the Simulator says about a command it doesn't answer.
-REFUSALS = ("not supported", "Bad command", "Invalid command", "nothing simulated")
+REFUSALS = ("not supported", "Bad command", "Invalid command", "nothing simulated", "Invalid input")
 
 
 def _world() -> sim.World:
     nodes = {
         "R1": sim.SimNode("R1", "vyos", ("set interfaces ethernet eth0 address '10.0.0.1/24'",)),
         "PC1": sim.SimNode("PC1", "vpcs", ("ip 10.0.0.5 10.0.0.1 24",)),
+        "C1": sim.SimNode(
+            "C1", "cisco_ios",
+            ("ip domain name lab.local", "interface FastEthernet0/0", " ip address 10.0.0.1 255.255.255.0"),
+        ),
     }
-    links: list[tuple[Port, Port]] = [(("R1", "eth0"), ("PC1", "eth0"))]
+    links: list[tuple[Port, Port]] = [(("R1", "eth0"), ("PC1", "eth0")), (("C1", "FastEthernet0/0"), ("R1", "eth1"))]
     return sim.World(nodes, links)
 
 

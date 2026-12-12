@@ -18,7 +18,7 @@ import {
   type LayoutDirection,
   type PositionHint,
 } from "../editor/autoLayout";
-import { nextInterfaceName } from "../editor/interfaces";
+import { nextPort } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import type { OperationRunner } from "./operationRunner";
 import { formatTopology, type TopologyView } from "./topologyView";
@@ -132,7 +132,7 @@ const nodeSpecSchema = Type.Object({
   kind: kindSchema,
   vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch, cloud and nat default to unmanaged (no vendor)." })),
   simulated: Type.Optional(
-    Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS and VPCS only). Defaults to true for those, outside GNS3." }),
+    Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS, Cisco IOS and VPCS only). Defaults to true for those, outside GNS3." }),
   ),
   mgmt_ip: Type.Optional(Type.String()),
   tags: Type.Optional(Type.Array(Type.String())),
@@ -213,8 +213,6 @@ function buildLink(
 
   const sNode = nodes.find((n) => n.id === sId)!;
   const tNode = nodes.find((n) => n.id === tId)!;
-  const sVendor = sNode.netops?.vendor ?? "";
-  const tVendor = tNode.netops?.vendor ?? "";
 
   const sTaken = takenIfacesByNode.get(sId) ?? [];
   const tTaken = takenIfacesByNode.get(tId) ?? [];
@@ -223,8 +221,8 @@ function buildLink(
   if (sPick?.error || tPick?.error) {
     return { link: null, error: `${spec.source}<->${spec.target}: ${sPick?.error ?? tPick?.error}` };
   }
-  const sIface = sPick ? sPick.name : spec.source_interface ?? nextInterfaceName(sVendor, sTaken);
-  const tIface = tPick ? tPick.name : spec.target_interface ?? nextInterfaceName(tVendor, tTaken);
+  const sIface = sPick ? sPick.name : spec.source_interface ?? nextPort(sNode.netops, sTaken);
+  const tIface = tPick ? tPick.name : spec.target_interface ?? nextPort(tNode.netops, tTaken);
   if (sIface) takenIfacesByNode.set(sId, [...sTaken, sIface]);
   if (tIface) takenIfacesByNode.set(tId, [...tTaken, tIface]);
 

@@ -1,10 +1,10 @@
-import { nextInterfaceName } from "./interfaces";
+import { nextPort } from "./interfaces";
 
 export interface StructuralNodeLike {
   id: string;
   name: string;
   kind: string;
-  netops?: { vendor?: string };
+  netops?: { vendor?: string; simulated?: boolean };
   gns3?: unknown;
   shape?: unknown;
 }
@@ -62,16 +62,14 @@ export function dedupeLinkInterfaces<N extends StructuralNodeLike, L extends Int
     if (src) {
       const taken = bucket(l.source);
       if (taken.has(src)) {
-        const vendor = nodeById.get(l.source)?.netops?.vendor ?? "";
-        src = nextInterfaceName(vendor, [...taken]);
+        src = nextPort(nodeById.get(l.source)?.netops, [...taken]);
       }
       taken.add(src);
     }
     if (tgt) {
       const taken = bucket(l.target);
       if (taken.has(tgt)) {
-        const vendor = nodeById.get(l.target)?.netops?.vendor ?? "";
-        tgt = nextInterfaceName(vendor, [...taken]);
+        tgt = nextPort(nodeById.get(l.target)?.netops, [...taken]);
       }
       taken.add(tgt);
     }

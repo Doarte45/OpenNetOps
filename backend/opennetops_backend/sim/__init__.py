@@ -12,17 +12,17 @@ from dataclasses import dataclass, field
 from types import ModuleType
 from typing import Any, Literal, Optional
 
-from . import vpcs, vyos, vyos_terminal
+from . import ios, vpcs, vyos, vyos_terminal
 from .network import Network, Port
 from .paths import path as probe_path
 
 # Vendor → front end. Only these Vendors may be marked simulated.
-FRONT_ENDS: dict[str, ModuleType] = {"vyos": vyos, "vpcs": vpcs}
+FRONT_ENDS: dict[str, ModuleType] = {"vyos": vyos, "vpcs": vpcs, "cisco_ios": ios}
 # Vendor → its command line for a Terminal session (see run_line).
-TERMINALS = {"vyos": vyos_terminal.run_line, "vpcs": vpcs.run_line}
+TERMINALS = {"vyos": vyos_terminal.run_line, "vpcs": vpcs.run_line, "cisco_ios": ios.run_line}
 # Vendor → what its `?` key answers as you type, for Vendors where `?` asks
 # for help instead of being typed (see complete).
-HELP_KEYS = {"vyos": vyos_terminal.complete}
+HELP_KEYS = {"vyos": vyos_terminal.complete, "cisco_ios": ios.complete}
 
 # Nodes with no Device config that the Simulator treats as an unmanaged
 # switch: GNS3's built-in Ethernet switch and hub import this way.
@@ -102,6 +102,14 @@ def world_from_topology(devices: list[Any], raw: dict[str, Any]) -> World:
         for d in devices
         if d.simulated and d.vendor in FRONT_ENDS
     }
+    vendors = {n.name: n.vendor for n in nodes.values()}
+    links, bridges = _topology_links(raw, vendors)
+    return World(nodes, links, frozenset(bridges))
+
+
+def _topology_links(raw: dict[str, Any], vendors: dict[str, str]) -> tuple[list[tuple[Port, Port]], set[str]]:
+    """The Links between named Nodes, with ports as each front end names
+    them, and the Nodes the Simulator treats as an unmanaged switch."""
     topo = raw.get("topology") if isinstance(raw, dict) else None
     topo = topo if isinstance(topo, dict) else {}
     names: dict[str, str] = {}
@@ -121,8 +129,29 @@ def world_from_topology(devices: list[Any], raw: dict[str, Any]) -> World:
         a, b = names.get(link.get("source")), names.get(link.get("target"))
         ia, ib = link.get("source_interface"), link.get("target_interface")
         if a and b and isinstance(ia, str) and isinstance(ib, str) and ia and ib:
-            links.append(((a, ia), (b, ib)))
-    return World(nodes, links, frozenset(bridges))
+            links.append(((a, _port(vendors, a, ia)), (b, _port(vendors, b, ib))))
+    return links, bridges
+
+
+def unknown_ports(devices: list[Any], raw: dict[str, Any]) -> list[Port]:
+    """Linked ports a Simulated device doesn't have: a front end with fixed
+    ports (IOS's 7200) lists them as `PORTS`."""
+    vendors = {d.name: d.vendor for d in devices if d.simulated and d.vendor in FRONT_ENDS}
+    links, _ = _topology_links(raw, vendors)
+    unknown: list[Port] = []
+    for port in (p for link in links for p in link):
+        fixed = getattr(FRONT_ENDS.get(vendors.get(port[0], "")), "PORTS", None)
+        if fixed is not None and port[1] not in fixed and port not in unknown:
+            unknown.append(port)
+    return unknown
+
+
+def _port(vendors: dict[str, str], device: str, iface: str) -> str:
+    """A Link's port as the Device's front end names it (IOS takes `Fa0/0`
+    for `FastEthernet0/0`)."""
+    fe = FRONT_ENDS.get(vendors.get(device, ""))
+    rename = getattr(fe, "link_iface", None)
+    return rename(iface) if rename else iface
 
 
 @dataclass

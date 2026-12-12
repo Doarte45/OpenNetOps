@@ -44,6 +44,14 @@ describe("unmanaged switch", () => {
   });
 });
 
+describe("unmanaged end host", () => {
+  it("is drawn only, not waiting for an OS", () => {
+    const r = deriveReadiness({ ...node(undefined), kind: "printer" }, []);
+    expect(r.reasons[0]).toMatch(/^Unmanaged — drawn only/);
+    expect(r.reasons[0]).not.toMatch(/joins everything/);
+  });
+});
+
 describe("console readiness", () => {
   it("needs no management IP, and a missing credential is soft where the console may have no login", () => {
     const r = deriveReadiness(consoleNode("cisco_ios"), []);

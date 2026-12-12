@@ -34,7 +34,7 @@ import {
   type OnopsLink,
   type OnopsNode,
 } from "../editor/topologyStore";
-import { DEVICE_BOX } from "../editor/symbols";
+import { DEVICE_BOX } from "../lib/kinds";
 import { SidecarError, type Gns3Template } from "../lib/sidecar";
 import { useGns3 } from "./gns3Store";
 import {

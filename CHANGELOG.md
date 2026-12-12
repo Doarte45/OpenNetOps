@@ -11,6 +11,37 @@ section followed by `docs/ALPHA.md`.
 
 ## [Unreleased]
 
+### Added
+
+- Laptop, IP phone, printer and IoT device in the Endpoints palette. A
+  laptop works like a Computer (a simulated VPCS by default). Phones,
+  printers and IoT devices are drawn as unmanaged End hosts, so they don't
+  ask for an OS. Pick one if you can manage the device. GNS3 projects with
+  laptop, phone or printer symbols now import as those Kinds.
+- Simulated Cisco IOS routers. Pick Cisco IOS as a router's OS and keep it
+  simulated to get a Cisco 7200 that speaks real IOS: user and privileged
+  EXEC, `configure terminal`, `?` help, abbreviations and IOS's own error
+  messages. It models interfaces (addresses, secondaries, shutdown,
+  description, IP MTU), loopbacks, static routes (to a next hop, an
+  interface or Null0, with a distance), ping and traceroute (traced on the
+  canvas), CDP neighbours, and the usual `show` commands, matching the lab's
+  real 7200 output. Links to it take its six ports in order. Simulated Cisco
+  and VyOS routers can share a Topology.
+- OSPF on simulated Cisco IOS routers: `router ospf` with network statements
+  or `ip ospf ... area`, router ID, reference bandwidth, passive interfaces,
+  stub, totally stubby and NSSA areas, area ranges, redistribution of
+  connected and static routes, `default-information originate`, and the
+  interface cost, priority, timers, network type and `mtu-ignore`. `show ip
+  ospf` (with `interface`, `interface brief`, `neighbor` and `neighbor
+  detail`), `show ip protocols` and OSPF routes in `show ip route` print what
+  the lab's 7200 prints. Simulated IOS and VyOS routers become OSPF
+  neighbours with each other.
+- State checks on Cisco IOS routers, real or simulated. They read
+  interfaces (state, addresses, IP MTU, description), the OSPF process,
+  areas, interfaces and neighbours, and run the same link checks as on VyOS,
+  across mixed Cisco and VyOS links too. Ports drawn with short names
+  (`Fa0/0`) match the long ones IOS reports.
+
 ### Changed
 
 - A simulated VyOS router now checks configuration against real VyOS's
@@ -24,6 +55,16 @@ section followed by `docs/ALPHA.md`.
 - The VyOS grammar the Simulator uses is derived from VyOS's source and is
   licensed GPL-2.0-or-later, unlike the rest of OpenNetOps; see
   `THIRD_PARTY_NOTICES.md`.
+- NAT is no longer in the Devices panel. It was GNS3's internet uplink, not
+  a NAT appliance you could configure; give a lab internet access through a
+  Cloud node instead. NAT nodes in saved files and imported GNS3 projects
+  still load as before.
+
+### Fixed
+
+- Check state's summary is written again when the chat runs on Claude Code,
+  Codex or Antigravity. It used to fail with "Couldn't write a summary"
+  unless the chat used an OpenRouter model.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Gns3Template } from "../lib/sidecar";
 import { getGns3Templates } from "./gns3Sync";
 import { vendorLabel } from "../lib/vendors";
+import { templateFitsKind, templatesForKind } from "../lib/kinds";
 
 const LAST_KEY = "gns3.lastTemplateByKind";
 
@@ -27,42 +28,6 @@ function rememberLast(kind: string, templateId: string): void {
   } catch {
     /* best effort */
   }
-}
-
-/** Whether a template suits a canvas symbol kind. */
-export function templateFitsKind(t: Gns3Template, kind: string): boolean {
-  const type = t.template_type ?? "";
-  switch (kind) {
-    case "router":
-      return t.category === "router";
-    case "switch":
-    case "multilayer_switch":
-      return t.category === "switch";
-    case "firewall":
-    case "asa":
-      return t.category === "firewall" || t.kind === "firewall" || t.kind === "asa";
-    case "computer":
-    case "server":
-      // GNS3 files Cloud and NAT under "guest" too.
-      return t.category === "guest" && type !== "cloud" && type !== "nat";
-    case "cloud":
-      return type === "cloud";
-    case "nat":
-      return type === "nat";
-    case "hub":
-      return type === "ethernet_hub";
-    default:
-      return false;
-  }
-}
-
-/** Templates for a symbol kind, best first: ones whose own kind matches the
- *  symbol exactly (VPCS for a VPCS, not Alpine), then the other fits, then
- *  (with `all`) everything else. */
-export function templatesForKind(list: Gns3Template[], kind: string, all = false): Gns3Template[] {
-  const fitting = list.filter((t) => templateFitsKind(t, kind));
-  const ranked = [...fitting.filter((t) => t.kind === kind), ...fitting.filter((t) => t.kind !== kind)];
-  return all ? [...ranked, ...list.filter((t) => !templateFitsKind(t, kind))] : ranked;
 }
 
 export function Gns3TemplatePicker({

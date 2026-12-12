@@ -1,6 +1,6 @@
 import { useStateCheck, type Lens } from "./stateCheckStore";
 import { areaColor } from "./lensColors";
-import { areaLabel } from "./vyos";
+import { areaLabel } from "./areas";
 
 const LENSES: { id: Lens; label: string }[] = [
   { id: "physical", label: "Physical" },

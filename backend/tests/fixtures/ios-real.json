@@ -1,0 +1,909 @@
+{
+ "about": "Captured 2026-12-11 from Cisco 7206VXR (NPE400) IOS 15.2(4)S6 on GNS3 Dynamips, ports Fa0/0, Fa1/0, Fa1/1, Fa2/0, Fa2/1, Gi3/0. Lab: R1 Fa0/0 -- Fa0/0 R2 Fa1/0 -- Fa0/0 R3, each booted from GNS3's ios_base_startup-config. `configs` is what was typed; `factory` is a fresh R1; `base` the three routers once configured; `probes` ping/traceroute after that; `exec_errors`, `config_errors` (R1), `management` (R3, after base) and `help` (R2, `?` pressed after the text) are console transcripts.",
+ "links": [
+  [
+   "R1",
+   "FastEthernet0/0",
+   "R2",
+   "FastEthernet0/0"
+  ],
+  [
+   "R2",
+   "FastEthernet1/0",
+   "R3",
+   "FastEthernet0/0"
+  ]
+ ],
+ "configs": {
+  "R1": [
+   "configure terminal",
+   "interface FastEthernet0/0",
+   " description to R2",
+   " ip address 10.0.12.1 255.255.255.252",
+   " no shutdown",
+   "interface Loopback0",
+   " ip address 1.1.1.1 255.255.255.255",
+   "exit",
+   "ip route 0.0.0.0 0.0.0.0 10.0.12.2",
+   "ip route 172.16.0.0 255.255.0.0 Null0",
+   "ip route 172.17.0.0 255.255.0.0 FastEthernet0/0",
+   "ip route 172.18.0.0 255.255.0.0 10.0.12.2",
+   "ip route 172.18.0.0 255.255.0.0 10.0.12.6",
+   "ip route 172.20.0.0 255.255.0.0 10.0.12.2 200",
+   "interface FastEthernet1/0",
+   " ip address 10.0.15.1 255.255.255.0",
+   " no shutdown",
+   "exit",
+   "ip route 172.19.0.0 255.255.0.0 10.0.15.2",
+   "end"
+  ],
+  "R2": [
+   "configure terminal",
+   "interface FastEthernet0/0",
+   " ip address 10.0.12.2 255.255.255.252",
+   " no shutdown",
+   "interface FastEthernet1/0",
+   " ip address 10.0.23.1 255.255.255.252",
+   " no shutdown",
+   "exit",
+   "ip route 1.1.1.1 255.255.255.255 10.0.12.1",
+   "ip route 3.3.3.3 255.255.255.255 10.0.23.2",
+   "end"
+  ],
+  "R3": [
+   "configure terminal",
+   "interface FastEthernet0/0",
+   " ip address 10.0.23.2 255.255.255.252",
+   " ip address 10.0.33.1 255.255.255.0 secondary",
+   " no shutdown",
+   "interface FastEthernet2/0",
+   " ip address 10.0.99.1 255.255.255.0",
+   " shutdown",
+   "interface Loopback0",
+   " ip address 3.3.3.3 255.255.255.255",
+   "exit",
+   "ip route 0.0.0.0 0.0.0.0 10.0.23.1",
+   "ip route 192.0.2.0 255.255.255.0 10.9.9.9",
+   "end"
+  ]
+ },
+ "factory": {
+  "show running-config": "Building configuration...\n\nCurrent configuration : 1095 bytes\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R1\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface FastEthernet0/0\n no ip address\n shutdown\n duplex full\n!\ninterface FastEthernet1/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+  "show startup-config": "Using 402 out of 522232 bytes!\n!\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\nno service password-encryption\n!\nhostname R1\n!\nip cef\nno ip domain-lookup\nno ip icmp rate-limit unreachable\nip tcp synwait 5\nno cdp log mismatch duplex\n!\nline con 0\n exec-timeout 0 0\n logging synchronous\n privilege level 15\n no login\nline aux 0\n exec-timeout 0 0\n logging synchronous\n privilege level 15\n no login\n!\n!\nend\n",
+  "show version": "Cisco IOS Software, 7200 Software (C7200-ADVENTERPRISEK9-M), Version 15.2(4)S6, RELEASE SOFTWARE (fc1)\n\nROM: ROMMON Emulation Microcode\nBOOTLDR: 7200 Software (C7200-ADVENTERPRISEK9-M), Version 15.2(4)S6, RELEASE SOFTWARE (fc1)\n\nR1 uptime is 0 minutes\nSystem returned to ROM by unknown reload cause - suspect boot_data[BOOT_COUNT] 0x0, BOOT_COUNT 0, BOOTDATA 19\nSystem image file is \"tftp://255.255.255.255/unknown\"\nLast reload reason: Unknown reason\n\nCisco 7206VXR (NPE400) processor (revision A) with 491520K/32768K bytes of memory.\nProcessor board ID 1234567890\nR7000 CPU at 150MHz, Implementation 39, Rev 2.1, 256KB L2 Cache\n6 slot VXR midplane, Version 2.1\n\nLast reset from power-on\n\n5 FastEthernet interfaces\n1 Gigabit Ethernet interface\n509K bytes of NVRAM.\n\n8192K bytes of Flash internal SIMM (Sector size 256K).\nConfiguration register is 0x2102\n",
+  "show ip interface brief": "Interface              IP-Address      OK? Method Status                Protocol\nFastEthernet0/0        unassigned      YES unset  administratively down down    \nFastEthernet1/0        unassigned      YES unset  administratively down down    \nFastEthernet1/1        unassigned      YES unset  administratively down down    \nFastEthernet2/0        unassigned      YES unset  administratively down down    \nFastEthernet2/1        unassigned      YES unset  administratively down down    \nGigabitEthernet3/0     unassigned      YES unset  administratively down down    ",
+  "show interfaces": "FastEthernet0/0 is administratively down, line protocol is down \n  Hardware is DEC21140, address is ca01.00fb.0000 (bia ca01.00fb.0000)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output 00:00:31, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/0 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca01.00fb.001c (bia ca01.00fb.001c)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca01.00fb.001d (bia ca01.00fb.001d)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/0 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca01.00fb.0038 (bia ca01.00fb.0038)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca01.00fb.0039 (bia ca01.00fb.0039)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nGigabitEthernet3/0 is administratively down, line protocol is down \n  Hardware is 82543, address is ca01.00fb.0054 (bia ca01.00fb.0054)\n  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full Duplex, 1000Mbps, link type is auto, media type is SX\n  output flow-control is unsupported, input flow-control is unsupported\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog, 0 multicast, 0 pause input\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier, 0 pause output\n     0 output buffer failures, 0 output buffers swapped out",
+  "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n",
+  "show arp": "",
+  "show cdp neighbors": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone, \n                  D - Remote, C - CVTA, M - Two-port Mac Relay \n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID",
+  "show cdp neighbors detail": "",
+  "show ip interface FastEthernet0/0": "FastEthernet0/0 is administratively down, line protocol is down\n  Internet protocol processing disabled",
+  "show interfaces GigabitEthernet3/0": "GigabitEthernet3/0 is administratively down, line protocol is down \n  Hardware is 82543, address is ca01.00fb.0054 (bia ca01.00fb.0054)\n  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full Duplex, 1000Mbps, link type is auto, media type is SX\n  output flow-control is unsupported, input flow-control is unsupported\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog, 0 multicast, 0 pause input\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier, 0 pause output\n     0 output buffer failures, 0 output buffers swapped out",
+  "show running-config interface FastEthernet0/0": "Building configuration...\n\nCurrent configuration : 71 bytes\n!\ninterface FastEthernet0/0\n no ip address\n shutdown\n duplex full\nend\n",
+  "show privilege": "Current privilege level is 15"
+ },
+ "base": {
+  "R1": {
+   "show running-config": "Building configuration...\n\nCurrent configuration : 1551 bytes\n!\n! Last configuration change at 19:36:09 UTC Fri Dec 11 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R1\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface Loopback0\n ip address 1.1.1.1 255.255.255.255\n!\ninterface FastEthernet0/0\n description to R2\n ip address 10.0.12.1 255.255.255.252\n duplex full\n!\ninterface FastEthernet1/0\n ip address 10.0.15.1 255.255.255.0\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\nip route 0.0.0.0 0.0.0.0 10.0.12.2\nip route 172.16.0.0 255.255.0.0 Null0\nip route 172.17.0.0 255.255.0.0 FastEthernet0/0\nip route 172.18.0.0 255.255.0.0 10.0.12.2\nip route 172.18.0.0 255.255.0.0 10.0.12.6\nip route 172.19.0.0 255.255.0.0 10.0.15.2\nip route 172.20.0.0 255.255.0.0 10.0.12.2 200\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+   "show ip interface brief": "Interface              IP-Address      OK? Method Status                Protocol\nFastEthernet0/0        10.0.12.1       YES manual up                    up      \nFastEthernet1/0        10.0.15.1       YES manual up                    up      \nFastEthernet1/1        unassigned      YES unset  administratively down down    \nFastEthernet2/0        unassigned      YES unset  administratively down down    \nFastEthernet2/1        unassigned      YES unset  administratively down down    \nGigabitEthernet3/0     unassigned      YES unset  administratively down down    \nLoopback0              1.1.1.1         YES manual up                    up      ",
+   "show interfaces": "FastEthernet0/0 is up, line protocol is up \n  Hardware is DEC21140, address is ca01.00fb.0000 (bia ca01.00fb.0000)\n  Description: to R2\n  Internet address is 10.0.12.1/30\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input 00:00:17, output 00:00:04, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     6 packets input, 1296 bytes\n     Received 6 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     11 packets output, 1606 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/0 is up, line protocol is up \n  Hardware is i82543 (Livengood), address is ca01.00fb.001c (bia ca01.00fb.001c)\n  Internet address is 10.0.15.1/24\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     12 packets output, 1680 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca01.00fb.001d (bia ca01.00fb.001d)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/0 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca01.00fb.0038 (bia ca01.00fb.0038)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca01.00fb.0039 (bia ca01.00fb.0039)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nGigabitEthernet3/0 is administratively down, line protocol is down \n  Hardware is 82543, address is ca01.00fb.0054 (bia ca01.00fb.0054)\n  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full Duplex, 1000Mbps, link type is auto, media type is SX\n  output flow-control is unsupported, input flow-control is unsupported\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog, 0 multicast, 0 pause input\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier, 0 pause output\n     0 output buffer failures, 0 output buffers swapped out\nLoopback0 is up, line protocol is up \n  Hardware is Loopback\n  Internet address is 1.1.1.1/32\n  MTU 1514 bytes, BW 8000000 Kbit/sec, DLY 5000 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation LOOPBACK, loopback not set\n  Keepalive set (10 sec)\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/0 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 output buffer failures, 0 output buffers swapped out",
+   "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.12.2 to network 0.0.0.0\n\nS*    0.0.0.0/0 [1/0] via 10.0.12.2\n      1.0.0.0/32 is subnetted, 1 subnets\nC        1.1.1.1 is directly connected, Loopback0\n      10.0.0.0/8 is variably subnetted, 4 subnets, 3 masks\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.1/32 is directly connected, FastEthernet0/0\nC        10.0.15.0/24 is directly connected, FastEthernet1/0\nL        10.0.15.1/32 is directly connected, FastEthernet1/0\nS     172.16.0.0/16 is directly connected, Null0\nS     172.17.0.0/16 is directly connected, FastEthernet0/0\nS     172.18.0.0/16 [1/0] via 10.0.12.2\nS     172.19.0.0/16 [1/0] via 10.0.15.2\nS     172.20.0.0/16 [200/0] via 10.0.12.2",
+   "show ip route static": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.12.2 to network 0.0.0.0\n\nS*    0.0.0.0/0 [1/0] via 10.0.12.2\nS     172.16.0.0/16 is directly connected, Null0\nS     172.17.0.0/16 is directly connected, FastEthernet0/0\nS     172.18.0.0/16 [1/0] via 10.0.12.2\nS     172.19.0.0/16 [1/0] via 10.0.15.2\nS     172.20.0.0/16 [200/0] via 10.0.12.2",
+   "show ip route connected": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.12.2 to network 0.0.0.0\n\n      1.0.0.0/32 is subnetted, 1 subnets\nC        1.1.1.1 is directly connected, Loopback0\n      10.0.0.0/8 is variably subnetted, 4 subnets, 3 masks\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.1/32 is directly connected, FastEthernet0/0\nC        10.0.15.0/24 is directly connected, FastEthernet1/0\nL        10.0.15.1/32 is directly connected, FastEthernet1/0",
+   "show ip route 172.18.0.0": "Routing entry for 172.18.0.0/16\n  Known via \"static\", distance 1, metric 0\n  Routing Descriptor Blocks:\n  * 10.0.12.2\n      Route metric is 0, traffic share count is 1",
+   "show ip route 10.0.12.1": "Routing entry for 10.0.12.1/32\n  Known via \"connected\", distance 0, metric 0 (connected)\n  Routing Descriptor Blocks:\n  * directly connected, via FastEthernet0/0\n      Route metric is 0, traffic share count is 1",
+   "show arp": "Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.12.1               -   ca01.00fb.0000  ARPA   FastEthernet0/0\nInternet  10.0.12.2               0   ca02.0117.0000  ARPA   FastEthernet0/0\nInternet  10.0.15.1               -   ca01.00fb.001c  ARPA   FastEthernet1/0\nInternet  10.0.15.2               0   Incomplete      ARPA   ",
+   "show cdp neighbors": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone, \n                  D - Remote, C - CVTA, M - Two-port Mac Relay \n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\nR2               Fas 0/0           159               R    7206VXR   Fas 0/0",
+   "show cdp neighbors detail": "-------------------------\nDevice ID: R2\nEntry address(es): \n  IP address: 10.0.12.2\nPlatform: Cisco 7206VXR,  Capabilities: Router \nInterface: FastEthernet0/0,  Port ID (outgoing port): FastEthernet0/0\nHoldtime : 159 sec\n\nVersion :\nCisco IOS Software, 7200 Software (C7200-ADVENTERPRISEK9-M), Version 15.2(4)S6, RELEASE SOFTWARE (fc1)\n\nadvertisement version: 2\nDuplex: full\nManagement address(es): \n  IP address: 10.0.12.2\n",
+   "show interfaces Loopback0": "Loopback0 is up, line protocol is up \n  Hardware is Loopback\n  Internet address is 1.1.1.1/32\n  MTU 1514 bytes, BW 8000000 Kbit/sec, DLY 5000 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation LOOPBACK, loopback not set\n  Keepalive set (10 sec)\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/0 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 output buffer failures, 0 output buffers swapped out",
+   "show interfaces FastEthernet0/0": "FastEthernet0/0 is up, line protocol is up \n  Hardware is DEC21140, address is ca01.00fb.0000 (bia ca01.00fb.0000)\n  Description: to R2\n  Internet address is 10.0.12.1/30\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input 00:00:19, output 00:00:05, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     6 packets input, 1296 bytes\n     Received 6 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     11 packets output, 1606 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out",
+   "show ip interface brief | include up": "FastEthernet0/0        10.0.12.1       YES manual up                    up      \nFastEthernet1/0        10.0.15.1       YES manual up                    up      \nLoopback0              1.1.1.1         YES manual up                    up      ",
+   "show running-config | section interface": "interface Loopback0\n ip address 1.1.1.1 255.255.255.255\ninterface FastEthernet0/0\n description to R2\n ip address 10.0.12.1 255.255.255.252\n duplex full\ninterface FastEthernet1/0\n ip address 10.0.15.1 255.255.255.0\n speed auto\n duplex auto\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto",
+   "show running-config interface FastEthernet0/0": "Building configuration...\n\nCurrent configuration : 103 bytes\n!\ninterface FastEthernet0/0\n description to R2\n ip address 10.0.12.1 255.255.255.252\n duplex full\nend\n",
+   "show version | include uptime": "R1 uptime is 2 minutes"
+  },
+  "R2": {
+   "show running-config": "Building configuration...\n\nCurrent configuration : 1269 bytes\n!\n! Last configuration change at 19:36:15 UTC Fri Dec 11 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R2\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface FastEthernet0/0\n ip address 10.0.12.2 255.255.255.252\n duplex full\n!\ninterface FastEthernet1/0\n ip address 10.0.23.1 255.255.255.252\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\nip route 1.1.1.1 255.255.255.255 10.0.12.1\nip route 3.3.3.3 255.255.255.255 10.0.23.2\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+   "show ip interface brief": "Interface              IP-Address      OK? Method Status                Protocol\nFastEthernet0/0        10.0.12.2       YES manual up                    up      \nFastEthernet1/0        10.0.23.1       YES manual up                    up      \nFastEthernet1/1        unassigned      YES unset  administratively down down    \nFastEthernet2/0        unassigned      YES unset  administratively down down    \nFastEthernet2/1        unassigned      YES unset  administratively down down    \nGigabitEthernet3/0     unassigned      YES unset  administratively down down    ",
+   "show interfaces": "FastEthernet0/0 is up, line protocol is up \n  Hardware is DEC21140, address is ca02.0117.0000 (bia ca02.0117.0000)\n  Internet address is 10.0.12.2/30\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input 00:00:24, output 00:00:00, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     3 packets input, 820 bytes\n     Received 2 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     9 packets output, 1476 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/0 is up, line protocol is up \n  Hardware is i82543 (Livengood), address is ca02.0117.001c (bia ca02.0117.001c)\n  Internet address is 10.0.23.1/30\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input 00:00:00, output 00:00:00, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     10 packets input, 1563 bytes\n     Received 8 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     11 packets output, 1605 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca02.0117.001d (bia ca02.0117.001d)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/0 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca02.0117.0038 (bia ca02.0117.0038)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca02.0117.0039 (bia ca02.0117.0039)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nGigabitEthernet3/0 is administratively down, line protocol is down \n  Hardware is 82543, address is ca02.0117.0054 (bia ca02.0117.0054)\n  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full Duplex, 1000Mbps, link type is auto, media type is SX\n  output flow-control is unsupported, input flow-control is unsupported\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog, 0 multicast, 0 pause input\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier, 0 pause output\n     0 output buffer failures, 0 output buffers swapped out",
+   "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      1.0.0.0/32 is subnetted, 1 subnets\nS        1.1.1.1 [1/0] via 10.0.12.1\n      3.0.0.0/32 is subnetted, 1 subnets\nS        3.3.3.3 [1/0] via 10.0.23.2\n      10.0.0.0/8 is variably subnetted, 4 subnets, 2 masks\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.2/32 is directly connected, FastEthernet0/0\nC        10.0.23.0/30 is directly connected, FastEthernet1/0\nL        10.0.23.1/32 is directly connected, FastEthernet1/0",
+   "show ip route static": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      1.0.0.0/32 is subnetted, 1 subnets\nS        1.1.1.1 [1/0] via 10.0.12.1\n      3.0.0.0/32 is subnetted, 1 subnets\nS        3.3.3.3 [1/0] via 10.0.23.2",
+   "show ip route connected": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is not set\n\n      10.0.0.0/8 is variably subnetted, 4 subnets, 2 masks\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.2/32 is directly connected, FastEthernet0/0\nC        10.0.23.0/30 is directly connected, FastEthernet1/0\nL        10.0.23.1/32 is directly connected, FastEthernet1/0",
+   "show ip route 172.18.0.0": "% Network not in table",
+   "show ip route 10.0.12.1": "Routing entry for 10.0.12.0/30\n  Known via \"connected\", distance 0, metric 0 (connected, via interface)\n  Routing Descriptor Blocks:\n  * directly connected, via FastEthernet0/0\n      Route metric is 0, traffic share count is 1",
+   "show arp": "Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.12.1               0   ca01.00fb.0000  ARPA   FastEthernet0/0\nInternet  10.0.12.2               -   ca02.0117.0000  ARPA   FastEthernet0/0\nInternet  10.0.23.1               -   ca02.0117.001c  ARPA   FastEthernet1/0\nInternet  10.0.23.2               0   ca03.0133.0000  ARPA   FastEthernet1/0",
+   "show cdp neighbors": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone, \n                  D - Remote, C - CVTA, M - Two-port Mac Relay \n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\nR3               Fas 1/0           162               R    7206VXR   Fas 0/0\nR1               Fas 0/0           152               R    7206VXR   Fas 0/0",
+   "show cdp neighbors detail": "-------------------------\nDevice ID: R3\nEntry address(es): \n  IP address: 10.0.23.2\n  IP address: 10.0.33.1\nPlatform: Cisco 7206VXR,  Capabilities: Router \nInterface: FastEthernet1/0,  Port ID (outgoing port): FastEthernet0/0\nHoldtime : 162 sec\n\nVersion :\nCisco IOS Software, 7200 Software (C7200-ADVENTERPRISEK9-M), Version 15.2(4)S6, RELEASE SOFTWARE (fc1)\n\nadvertisement version: 2\nDuplex: full\nManagement address(es): \n  IP address: 10.0.23.2\n\n-------------------------\nDevice ID: R1\nEntry address(es): \n  IP address: 10.0.12.1\nPlatform: Cisco 7206VXR,  Capabilities: Router \nInterface: FastEthernet0/0,  Port ID (outgoing port): FastEthernet0/0\nHoldtime : 152 sec\n\nVersion :\nCisco IOS Software, 7200 Software (C7200-ADVENTERPRISEK9-M), Version 15.2(4)S6, RELEASE SOFTWARE (fc1)\n\nadvertisement version: 2\nDuplex: full\nManagement address(es): \n  IP address: 10.0.12.1\n",
+   "show interfaces Loopback0": "show interfaces Loopback0\n                        ^\n% Invalid input detected at '^' marker.\n",
+   "show interfaces FastEthernet0/0": "FastEthernet0/0 is up, line protocol is up \n  Hardware is DEC21140, address is ca02.0117.0000 (bia ca02.0117.0000)\n  Internet address is 10.0.12.2/30\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input 00:00:26, output 00:00:02, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     3 packets input, 820 bytes\n     Received 2 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     9 packets output, 1476 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out",
+   "show ip interface brief | include up": "FastEthernet0/0        10.0.12.2       YES manual up                    up      \nFastEthernet1/0        10.0.23.1       YES manual up                    up      ",
+   "show running-config | section interface": "interface FastEthernet0/0\n ip address 10.0.12.2 255.255.255.252\n duplex full\ninterface FastEthernet1/0\n ip address 10.0.23.1 255.255.255.252\n speed auto\n duplex auto\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto",
+   "show running-config interface FastEthernet0/0": "Building configuration...\n\nCurrent configuration : 84 bytes\n!\ninterface FastEthernet0/0\n ip address 10.0.12.2 255.255.255.252\n duplex full\nend\n",
+   "show version | include uptime": "R2 uptime is 2 minutes"
+  },
+  "R3": {
+   "show running-config": "Building configuration...\n\nCurrent configuration : 1372 bytes\n!\n! Last configuration change at 19:36:23 UTC Fri Dec 11 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\n!\nhostname R3\n!\nboot-start-marker\nboot-end-marker\n!\n!\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\n!\nip tcp synwait-time 5\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface Loopback0\n ip address 3.3.3.3 255.255.255.255\n!\ninterface FastEthernet0/0\n ip address 10.0.33.1 255.255.255.0 secondary\n ip address 10.0.23.2 255.255.255.252\n duplex full\n!\ninterface FastEthernet1/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n ip address 10.0.99.1 255.255.255.0\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\nip route 0.0.0.0 0.0.0.0 10.0.23.1\nip route 192.0.2.0 255.255.255.0 10.9.9.9\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n",
+   "show ip interface brief": "Interface              IP-Address      OK? Method Status                Protocol\nFastEthernet0/0        10.0.23.2       YES manual up                    up      \nFastEthernet1/0        unassigned      YES unset  administratively down down    \nFastEthernet1/1        unassigned      YES unset  administratively down down    \nFastEthernet2/0        10.0.99.1       YES manual administratively down down    \nFastEthernet2/1        unassigned      YES unset  administratively down down    \nGigabitEthernet3/0     unassigned      YES unset  administratively down down    \nLoopback0              3.3.3.3         YES manual up                    up      ",
+   "show interfaces": "FastEthernet0/0 is up, line protocol is up \n  Hardware is DEC21140, address is ca03.0133.0000 (bia ca03.0133.0000)\n  Internet address is 10.0.23.2/30\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input 00:00:23, output 00:00:07, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     1 packets input, 60 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     10 packets output, 1563 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/0 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca03.0133.001c (bia ca03.0133.001c)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet1/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca03.0133.001d (bia ca03.0133.001d)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/0 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca03.0133.0038 (bia ca03.0133.0038)\n  Internet address is 10.0.99.1/24\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nFastEthernet2/1 is administratively down, line protocol is down \n  Hardware is i82543 (Livengood), address is ca03.0133.0039 (bia ca03.0133.0039)\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out\nGigabitEthernet3/0 is administratively down, line protocol is down \n  Hardware is 82543, address is ca03.0133.0054 (bia ca03.0133.0054)\n  MTU 1500 bytes, BW 1000000 Kbit/sec, DLY 10 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full Duplex, 1000Mbps, link type is auto, media type is SX\n  output flow-control is unsupported, input flow-control is unsupported\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog, 0 multicast, 0 pause input\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier, 0 pause output\n     0 output buffer failures, 0 output buffers swapped out\nLoopback0 is up, line protocol is up \n  Hardware is Loopback\n  Internet address is 3.3.3.3/32\n  MTU 1514 bytes, BW 8000000 Kbit/sec, DLY 5000 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation LOOPBACK, loopback not set\n  Keepalive set (10 sec)\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/0 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 output buffer failures, 0 output buffers swapped out",
+   "show ip route": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.23.1 to network 0.0.0.0\n\nS*    0.0.0.0/0 [1/0] via 10.0.23.1\n      3.0.0.0/32 is subnetted, 1 subnets\nC        3.3.3.3 is directly connected, Loopback0\n      10.0.0.0/8 is variably subnetted, 4 subnets, 3 masks\nC        10.0.23.0/30 is directly connected, FastEthernet0/0\nL        10.0.23.2/32 is directly connected, FastEthernet0/0\nC        10.0.33.0/24 is directly connected, FastEthernet0/0\nL        10.0.33.1/32 is directly connected, FastEthernet0/0",
+   "show ip route static": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.23.1 to network 0.0.0.0\n\nS*    0.0.0.0/0 [1/0] via 10.0.23.1",
+   "show ip route connected": "Codes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.23.1 to network 0.0.0.0\n\n      3.0.0.0/32 is subnetted, 1 subnets\nC        3.3.3.3 is directly connected, Loopback0\n      10.0.0.0/8 is variably subnetted, 4 subnets, 3 masks\nC        10.0.23.0/30 is directly connected, FastEthernet0/0\nL        10.0.23.2/32 is directly connected, FastEthernet0/0\nC        10.0.33.0/24 is directly connected, FastEthernet0/0\nL        10.0.33.1/32 is directly connected, FastEthernet0/0",
+   "show ip route 172.18.0.0": "% Network not in table",
+   "show ip route 10.0.12.1": "% Subnet not in table",
+   "show arp": "Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.23.1               0   ca02.0117.001c  ARPA   FastEthernet0/0\nInternet  10.0.23.2               -   ca03.0133.0000  ARPA   FastEthernet0/0\nInternet  10.0.33.1               -   ca03.0133.0000  ARPA   FastEthernet0/0",
+   "show cdp neighbors": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone, \n                  D - Remote, C - CVTA, M - Two-port Mac Relay \n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID",
+   "show cdp neighbors detail": "",
+   "show interfaces Loopback0": "Loopback0 is up, line protocol is up \n  Hardware is Loopback\n  Internet address is 3.3.3.3/32\n  MTU 1514 bytes, BW 8000000 Kbit/sec, DLY 5000 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation LOOPBACK, loopback not set\n  Keepalive set (10 sec)\n  Last input never, output never, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/0 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     0 packets input, 0 bytes, 0 no buffer\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored, 0 abort\n     0 packets output, 0 bytes, 0 underruns\n     0 output errors, 0 collisions, 0 interface resets\n     0 unknown protocol drops\n     0 output buffer failures, 0 output buffers swapped out",
+   "show interfaces FastEthernet0/0": "FastEthernet0/0 is up, line protocol is up \n  Hardware is DEC21140, address is ca03.0133.0000 (bia ca03.0133.0000)\n  Internet address is 10.0.23.2/30\n  MTU 1500 bytes, BW 100000 Kbit/sec, DLY 100 usec, \n     reliability 255/255, txload 1/255, rxload 1/255\n  Encapsulation ARPA, loopback not set\n  Keepalive set (10 sec)\n  Full-duplex, 100Mb/s, 100BaseTX/FX\n  ARP type: ARPA, ARP Timeout 04:00:00\n  Last input 00:00:25, output 00:00:09, output hang never\n  Last clearing of \"show interface\" counters never\n  Input queue: 0/75/0/0 (size/max/drops/flushes); Total output drops: 0\n  Queueing strategy: fifo\n  Output queue: 0/40 (size/max)\n  5 minute input rate 0 bits/sec, 0 packets/sec\n  5 minute output rate 0 bits/sec, 0 packets/sec\n     1 packets input, 60 bytes\n     Received 0 broadcasts (0 IP multicasts)\n     0 runts, 0 giants, 0 throttles \n     0 input errors, 0 CRC, 0 frame, 0 overrun, 0 ignored\n     0 watchdog\n     0 input packets with dribble condition detected\n     10 packets output, 1563 bytes, 0 underruns\n     0 output errors, 0 collisions, 1 interface resets\n     0 unknown protocol drops\n     0 babbles, 0 late collision, 0 deferred\n     0 lost carrier, 0 no carrier\n     0 output buffer failures, 0 output buffers swapped out",
+   "show ip interface brief | include up": "FastEthernet0/0        10.0.23.2       YES manual up                    up      \nLoopback0              3.3.3.3         YES manual up                    up      ",
+   "show running-config | section interface": "interface Loopback0\n ip address 3.3.3.3 255.255.255.255\ninterface FastEthernet0/0\n ip address 10.0.33.1 255.255.255.0 secondary\n ip address 10.0.23.2 255.255.255.252\n duplex full\ninterface FastEthernet1/0\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/0\n ip address 10.0.99.1 255.255.255.0\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto",
+   "show running-config interface FastEthernet0/0": "Building configuration...\n\nCurrent configuration : 130 bytes\n!\ninterface FastEthernet0/0\n ip address 10.0.33.1 255.255.255.0 secondary\n ip address 10.0.23.2 255.255.255.252\n duplex full\nend\n",
+   "show version | include uptime": "R3 uptime is 2 minutes"
+  }
+ },
+ "cdp_R2_after_management": {
+  "show cdp neighbors": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone, \n                  D - Remote, C - CVTA, M - Two-port Mac Relay \n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\nR3.lab2.local    Fas 1/0           124               R    7206VXR   Fas 0/0\nR1               Fas 0/0           151               R    7206VXR   Fas 0/0",
+  "show cdp neighbors detail": "-------------------------\nDevice ID: R3.lab2.local\nEntry address(es): \n  IP address: 10.0.23.2\n  IP address: 10.0.33.1\nPlatform: Cisco 7206VXR,  Capabilities: Router \nInterface: FastEthernet1/0,  Port ID (outgoing port): FastEthernet0/0\nHoldtime : 124 sec\n\nVersion :\nCisco IOS Software, 7200 Software (C7200-ADVENTERPRISEK9-M), Version 15.2(4)S6, RELEASE SOFTWARE (fc1)\n\nadvertisement version: 2\nDuplex: full\nManagement address(es): \n  IP address: 10.0.23.2\n\n-------------------------\nDevice ID: R1\nEntry address(es): \n  IP address: 10.0.12.1\nPlatform: Cisco 7206VXR,  Capabilities: Router \nInterface: FastEthernet0/0,  Port ID (outgoing port): FastEthernet0/0\nHoldtime : 151 sec\n\nVersion :\nCisco IOS Software, 7200 Software (C7200-ADVENTERPRISEK9-M), Version 15.2(4)S6, RELEASE SOFTWARE (fc1)\n\nadvertisement version: 2\nDuplex: full\nManagement address(es): \n  IP address: 10.0.12.1\n",
+  "show cdp neighbors FastEthernet1/0": "Capability Codes: R - Router, T - Trans Bridge, B - Source Route Bridge\n                  S - Switch, H - Host, I - IGMP, r - Repeater, P - Phone, \n                  D - Remote, C - CVTA, M - Two-port Mac Relay \n\nDevice ID        Local Intrfce     Holdtme    Capability  Platform  Port ID\nR3.lab2.local    Fas 1/0           123               R    7206VXR   Fas 0/0",
+  "show ip interface FastEthernet0/0": "FastEthernet0/0 is up, line protocol is up\n  Internet address is 10.0.12.2/30\n  Broadcast address is 255.255.255.255\n  Address determined by setup command\n  MTU is 1500 bytes\n  Helper address is not set\n  Directed broadcast forwarding is disabled\n  Outgoing access list is not set\n  Inbound  access list is not set\n  Proxy ARP is enabled\n  Local Proxy ARP is disabled\n  Security level is default\n  Split horizon is enabled\n  ICMP redirects are always sent\n  ICMP unreachables are always sent\n  ICMP mask replies are never sent\n  IP fast switching is enabled\n  IP Flow switching is disabled\n  IP CEF switching is enabled\n  IP CEF switching turbo vector\n  IP CEF turbo switching turbo vector\n  Associated unicast routing topologies:\n        Topology \"base\", operation state is UP\n  IP multicast fast switching is enabled\n  IP multicast distributed fast switching is disabled\n  IP route-cache flags are Fast, CEF\n  Router Discovery is disabled\n  IP output packet accounting is disabled\n  IP access violation accounting is disabled\n  TCP/IP header compression is disabled\n  RTP/IP header compression is disabled\n  Probe proxy name replies are disabled\n  Policy routing is disabled\n  Network address translation is disabled\n  BGP Policy Mapping is disabled\n  Input features: MCI Check\n  WCCP Redirect outbound is disabled\n  WCCP Redirect inbound is disabled\n  WCCP Redirect exclude is disabled",
+  "show ip interface": "FastEthernet0/0 is up, line protocol is up\n  Internet address is 10.0.12.2/30\n  Broadcast address is 255.255.255.255\n  Address determined by setup command\n  MTU is 1500 bytes\n  Helper address is not set\n  Directed broadcast forwarding is disabled\n  Outgoing access list is not set\n  Inbound  access list is not set\n  Proxy ARP is enabled\n  Local Proxy ARP is disabled\n  Security level is default\n  Split horizon is enabled\n  ICMP redirects are always sent\n  ICMP unreachables are always sent\n  ICMP mask replies are never sent\n  IP fast switching is enabled\n  IP Flow switching is disabled\n  IP CEF switching is enabled\n  IP CEF switching turbo vector\n  IP CEF turbo switching turbo vector\n  Associated unicast routing topologies:\n        Topology \"base\", operation state is UP\n  IP multicast fast switching is enabled\n  IP multicast distributed fast switching is disabled\n  IP route-cache flags are Fast, CEF\n  Router Discovery is disabled\n  IP output packet accounting is disabled\n  IP access violation accounting is disabled\n  TCP/IP header compression is disabled\n  RTP/IP header compression is disabled\n  Probe proxy name replies are disabled\n  Policy routing is disabled\n  Network address translation is disabled\n  BGP Policy Mapping is disabled\n  Input features: MCI Check\n  WCCP Redirect outbound is disabled\n  WCCP Redirect inbound is disabled\n  WCCP Redirect exclude is disabled\nFastEthernet1/0 is up, line protocol is up\n  Internet address is 10.0.23.1/30\n  Broadcast address is 255.255.255.255\n  Address determined by setup command\n  MTU is 1500 bytes\n  Helper address is not set\n  Directed broadcast forwarding is disabled\n  Outgoing access list is not set\n  Inbound  access list is not set\n  Proxy ARP is enabled\n  Local Proxy ARP is disabled\n  Security level is default\n  Split horizon is enabled\n  ICMP redirects are always sent\n  ICMP unreachables are always sent\n  ICMP mask replies are never sent\n  IP fast switching is enabled\n  IP Flow switching is disabled\n  IP CEF switching is enabled\n  IP CEF switching turbo vector\n  IP CEF turbo switching turbo vector\n  Associated unicast routing topologies:\n        Topology \"base\", operation state is UP\n  IP multicast fast switching is enabled\n  IP multicast distributed fast switching is disabled\n  IP route-cache flags are Fast, CEF\n  Router Discovery is disabled\n  IP output packet accounting is disabled\n  IP access violation accounting is disabled\n  TCP/IP header compression is disabled\n  RTP/IP header compression is disabled\n  Probe proxy name replies are disabled\n  Policy routing is disabled\n  Network address translation is disabled\n  BGP Policy Mapping is disabled\n  Input features: MCI Check\n  WCCP Redirect outbound is disabled\n  WCCP Redirect inbound is disabled\n  WCCP Redirect exclude is disabled\nFastEthernet1/1 is administratively down, line protocol is down\n  Internet protocol processing disabled\nFastEthernet2/0 is administratively down, line protocol is down\n  Internet protocol processing disabled\nFastEthernet2/1 is administratively down, line protocol is down\n  Internet protocol processing disabled\nGigabitEthernet3/0 is administratively down, line protocol is down\n  Internet protocol processing disabled",
+  "show interfaces description": "Interface                      Status         Protocol Description\nFa0/0                          up             up       \nFa1/0                          up             up       \nFa1/1                          admin down     down     \nFa2/0                          admin down     down     \nFa2/1                          admin down     down     \nGi3/0                          admin down     down     "
+ },
+ "probes": {
+  "R1": {
+   "ping 10.0.12.2": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.0.12.2, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 16/19/20 ms",
+   "ping 3.3.3.3": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 3.3.3.3, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 28/40/60 ms",
+   "ping 3.3.3.3 source Loopback0": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 3.3.3.3, timeout is 2 seconds:\nPacket sent with a source address of 1.1.1.1 \n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 40/44/60 ms",
+   "ping 3.3.3.3 source 1.1.1.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 3.3.3.3, timeout is 2 seconds:\nPacket sent with a source address of 1.1.1.1 \n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 24/35/52 ms",
+   "ping 3.3.3.3 repeat 2": "Type escape sequence to abort.\nSending 2, 100-byte ICMP Echos to 3.3.3.3, timeout is 2 seconds:\n!!\nSuccess rate is 100 percent (2/2), round-trip min/avg/max = 12/20/28 ms",
+   "ping 3.3.3.3 size 200": "Type escape sequence to abort.\nSending 5, 200-byte ICMP Echos to 3.3.3.3, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 24/28/32 ms",
+   "ping 3.3.3.3 repeat 3 size 300 source Loopback0": "Type escape sequence to abort.\nSending 3, 300-byte ICMP Echos to 3.3.3.3, timeout is 2 seconds:\nPacket sent with a source address of 1.1.1.1 \n!!!\nSuccess rate is 100 percent (3/3), round-trip min/avg/max = 40/54/64 ms",
+   "ping 1.1.1.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 1.1.1.1, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 1/1/1 ms",
+   "ping 10.0.12.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.0.12.1, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 1/1/1 ms",
+   "ping 10.0.12.3": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.0.12.3, timeout is 2 seconds:\n\nReply to request 0 from 10.0.12.2, 20 ms\nReply to request 1 from 10.0.12.2, 16 ms\nReply to request 2 from 10.0.12.2, 12 ms\nReply to request 3 from 10.0.12.2, 8 ms\nReply to request 4 from 10.0.12.2, 12 ms",
+   "ping 10.0.15.9": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.0.15.9, timeout is 2 seconds:\n.....\nSuccess rate is 0 percent (0/5)",
+   "ping 10.77.0.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.77.0.1, timeout is 2 seconds:\nUUUUU\nSuccess rate is 0 percent (0/5)",
+   "ping 172.16.0.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 172.16.0.1, timeout is 2 seconds:\n.....\nSuccess rate is 0 percent (0/5)",
+   "ping 3.3.3.3 source 9.9.9.9": "% Invalid source address- IP address not on any of our up interfaces",
+   "ping 3.3.3.3 source FastEthernet2/0": "% Invalid source interface - IP not enabled or interface is down",
+   "traceroute 3.3.3.3": "Type escape sequence to abort.\nTracing the route to 3.3.3.3\nVRF info: (vrf in name/id, vrf out name/id)\n  1 10.0.12.2 8 msec 8 msec 12 msec\n  2 10.0.23.2 28 msec 28 msec 40 msec",
+   "traceroute 10.0.12.2": "Type escape sequence to abort.\nTracing the route to 10.0.12.2\nVRF info: (vrf in name/id, vrf out name/id)\n  1 10.0.12.2 4 msec 8 msec 12 msec",
+   "traceroute 10.77.0.1": "Type escape sequence to abort.\nTracing the route to 10.77.0.1\nVRF info: (vrf in name/id, vrf out name/id)\n  1 10.0.12.2 8 msec 8 msec 12 msec\n  2 10.0.12.2 !H  !H  !H ",
+   "traceroute 1.1.1.1": "Type escape sequence to abort.\nTracing the route to 1.1.1.1\nVRF info: (vrf in name/id, vrf out name/id)\n  1 1.1.1.1 0 msec 0 msec 0 msec",
+   "traceroute 3.3.3.3 source Loopback0": "Type escape sequence to abort.\nTracing the route to 3.3.3.3\nVRF info: (vrf in name/id, vrf out name/id)\n  1 10.0.12.2 8 msec 8 msec 12 msec\n  2 10.0.23.2 28 msec 28 msec 32 msec",
+   "traceroute 172.16.0.1": "Type escape sequence to abort.\nTracing the route to 172.16.0.1\nVRF info: (vrf in name/id, vrf out name/id)\n  1  *  *  * \n  2  *  *  * \n  3  *  *  * \n  4  *  *  * \n  5  *  *  * \n  6  *  *  * \n  7  *  *  * \n  8  *  *  * \n  9  *  *  * \n 10  *  *  * \n 11  *  *  * \n 12  *  *  * \n 13  *  *  * \n 14  *  *  * \n 15  *  *  * \n 16  *  *  * \n 17  *  *  * \n 18  *  *  * \n 19  *  *  * \n 20  *  *  * \n 21  *  *  * \n 22  *  *  * \n 23  *  *  * \n 24  *  *  * \n 25  *  *  * \n 26  *  *  * \n 27  *  *  * \n 28  *  *  * \n 29  *  *  * \n 30  *  *  * ",
+   "show arp": "Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.12.1               -   ca01.00fb.0000  ARPA   FastEthernet0/0\nInternet  10.0.12.2               6   ca02.0117.0000  ARPA   FastEthernet0/0\nInternet  10.0.15.1               -   ca01.00fb.001c  ARPA   FastEthernet1/0\nInternet  10.0.15.2               0   Incomplete      ARPA   "
+  },
+  "R2": {
+   "ping 10.77.0.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.77.0.1, timeout is 2 seconds:\n.....\nSuccess rate is 0 percent (0/5)",
+   "ping 10.0.12.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.0.12.1, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 8/13/20 ms",
+   "traceroute 10.77.0.1": "Type escape sequence to abort.\nTracing the route to 10.77.0.1\nVRF info: (vrf in name/id, vrf out name/id)\n  1  *  *  * \n  2  *  *  * \n  3  *  *  * \n  4  *  *  * \n  5  *  *  * \n  6  *  *  * \n  7  *  *  * \n  8  *  *  * \n  9  *  *  * \n 10  *  *  * \n 11  *  *  * \n 12  *  *  * \n 13  *  *  * \n 14  *  *  * \n 15  *  *  * \n 16  *  *  * \n 17  *  *  * \n 18  *  *  * \n 19  *  *  * \n 20  *  *  * \n 21  *  *  * \n 22  *  *  * \n 23  *  *  * \n 24  *  *  * \n 25  *  *  * \n 26  *  *  * \n 27  *  *  * \n 28  *  *  * \n 29  *  *  * \n 30  *  *  * ",
+   "show arp": "Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.12.1               5   ca01.00fb.0000  ARPA   FastEthernet0/0\nInternet  10.0.12.2               -   ca02.0117.0000  ARPA   FastEthernet0/0\nInternet  10.0.23.1               -   ca02.0117.001c  ARPA   FastEthernet1/0\nInternet  10.0.23.2               5   ca03.0133.0000  ARPA   FastEthernet1/0"
+  },
+  "R3": {
+   "ping 1.1.1.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 1.1.1.1, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 40/53/76 ms",
+   "ping 1.1.1.1 source Loopback0": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 1.1.1.1, timeout is 2 seconds:\nPacket sent with a source address of 3.3.3.3 \n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 28/39/60 ms",
+   "ping 192.0.2.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 192.0.2.1, timeout is 2 seconds:\nUUUUU\nSuccess rate is 0 percent (0/5)",
+   "ping 10.0.33.1": "Type escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 10.0.33.1, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 1/1/1 ms",
+   "traceroute 1.1.1.1": "Type escape sequence to abort.\nTracing the route to 1.1.1.1\nVRF info: (vrf in name/id, vrf out name/id)\n  1 10.0.23.1 16 msec 20 msec 20 msec\n  2 10.0.12.1 20 msec 28 msec 32 msec",
+   "traceroute 192.0.2.1": "Type escape sequence to abort.\nTracing the route to 192.0.2.1\nVRF info: (vrf in name/id, vrf out name/id)\n  1 10.0.23.1 12 msec 20 msec 20 msec\n  2 10.0.23.1 !H  !H  !H ",
+   "show arp": "Protocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.23.1               1   ca02.0117.001c  ARPA   FastEthernet0/0\nInternet  10.0.23.2               -   ca03.0133.0000  ARPA   FastEthernet0/0\nInternet  10.0.33.1               -   ca03.0133.0000  ARPA   FastEthernet0/0"
+  }
+ },
+ "exec_errors": [
+  [
+   "terminal length 0",
+   "terminal length 0\nR1#"
+  ],
+  [
+   "disable",
+   "disable\nR1>"
+  ],
+  [
+   "show privilege",
+   "show privilege\nCurrent privilege level is 1\nR1>"
+  ],
+  [
+   "show ip interface brief",
+   "show ip interface brief\nInterface              IP-Address      OK? Method Status                Protocol\nFastEthernet0/0        10.0.12.1       YES manual up                    up      \nFastEthernet1/0        10.0.15.1       YES manual up                    up      \nFastEthernet1/1        unassigned      YES unset  administratively down down    \nFastEthernet2/0        unassigned      YES unset  administratively down down    \nFastEthernet2/1        unassigned      YES unset  administratively down down    \nGigabitEthernet3/0     unassigned      YES unset  administratively down down    \nLoopback0              1.1.1.1         YES manual up                    up      \nR1>"
+  ],
+  [
+   "show running-config",
+   "show running-config\nshow running-config\n      ^\n% Invalid input detected at '^' marker.\n\nR1>"
+  ],
+  [
+   "configure terminal",
+   "configure terminal\nconfigure terminal\n   ^\n% Invalid input detected at '^' marker.\n\nR1>"
+  ],
+  [
+   "ping 3.3.3.3",
+   "ping 3.3.3.3\nType escape sequence to abort.\nSending 5, 100-byte ICMP Echos to 3.3.3.3, timeout is 2 seconds:\n!!!!!\nSuccess rate is 100 percent (5/5), round-trip min/avg/max = 60/81/96 ms\nR1>"
+  ],
+  [
+   "traceroute 3.3.3.3",
+   "traceroute 3.3.3.3\nType escape sequence to abort.\nTracing the route to 3.3.3.3\nVRF info: (vrf in name/id, vrf out name/id)\n  1 10.0.12.2 24 msec 32 msec 28 msec\n  2 10.0.23.2 88 msec 100 msec 92 msec\nR1>"
+  ],
+  [
+   "show ip route",
+   "show ip route\nCodes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.12.2 to network 0.0.0.0\n\nS*    0.0.0.0/0 [1/0] via 10.0.12.2\n      1.0.0.0/32 is subnetted, 1 subnets\nC        1.1.1.1 is directly connected, Loopback0\n      10.0.0.0/8 is variably subnetted, 4 subnets, 3 masks\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.1/32 is directly connected, FastEthernet0/0\nC        10.0.15.0/24 is directly connected, FastEthernet1/0\nL        10.0.15.1/32 is directly connected, FastEthernet1/0\nS     172.16.0.0/16 is directly connected, Null0\nS     172.17.0.0/16 is directly connected, FastEthernet0/0\nS     172.18.0.0/16 [1/0] via 10.0.12.2\nS     172.19.0.0/16 [1/0] via 10.0.15.2\nS     172.20.0.0/16 [200/0] via 10.0.12.2\nR1>"
+  ],
+  [
+   "show arp",
+   "show arp\nProtocol  Address          Age (min)  Hardware Addr   Type   Interface\nInternet  10.0.12.1               -   ca01.00fb.0000  ARPA   FastEthernet0/0\nInternet  10.0.12.2              11   ca02.0117.0000  ARPA   FastEthernet0/0\nInternet  10.0.15.1               -   ca01.00fb.001c  ARPA   FastEthernet1/0\nR1>"
+  ],
+  [
+   "enable",
+   "enable\nR1#"
+  ],
+  [
+   "show privilege",
+   "show privilege\nCurrent privilege level is 15\nR1#"
+  ],
+  [
+   "sh ip int br",
+   "sh ip int br\nInterface              IP-Address      OK? Method Status                Protocol\nFastEthernet0/0        10.0.12.1       YES manual up                    up      \nFastEthernet1/0        10.0.15.1       YES manual up                    up      \nFastEthernet1/1        unassigned      YES unset  administratively down down    \nFastEthernet2/0        unassigned      YES unset  administratively down down    \nFastEthernet2/1        unassigned      YES unset  administratively down down    \nGigabitEthernet3/0     unassigned      YES unset  administratively down down    \nLoopback0              1.1.1.1         YES manual up                    up      \nR1#"
+  ],
+  [
+   "show ip rout",
+   "show ip rout\nCodes: L - local, C - connected, S - static, R - RIP, M - mobile, B - BGP\n       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area \n       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2\n       E1 - OSPF external type 1, E2 - OSPF external type 2\n       i - IS-IS, su - IS-IS summary, L1 - IS-IS level-1, L2 - IS-IS level-2\n       ia - IS-IS inter area, * - candidate default, U - per-user static route\n       o - ODR, P - periodic downloaded static route, H - NHRP, l - LISP\n       + - replicated route, % - next hop override\n\nGateway of last resort is 10.0.12.2 to network 0.0.0.0\n\nS*    0.0.0.0/0 [1/0] via 10.0.12.2\n      1.0.0.0/32 is subnetted, 1 subnets\nC        1.1.1.1 is directly connected, Loopback0\n      10.0.0.0/8 is variably subnetted, 4 subnets, 3 masks\nC        10.0.12.0/30 is directly connected, FastEthernet0/0\nL        10.0.12.1/32 is directly connected, FastEthernet0/0\nC        10.0.15.0/24 is directly connected, FastEthernet1/0\nL        10.0.15.1/32 is directly connected, FastEthernet1/0\nS     172.16.0.0/16 is directly connected, Null0\nS     172.17.0.0/16 is directly connected, FastEthernet0/0\nS     172.18.0.0/16 [1/0] via 10.0.12.2\nS     172.19.0.0/16 [1/0] via 10.0.15.2\nS     172.20.0.0/16 [200/0] via 10.0.12.2\nR1#"
+  ],
+  [
+   "show ip foo",
+   "show ip foo\nshow ip foo\n         ^\n% Invalid input detected at '^' marker.\n\nR1#"
+  ],
+  [
+   "s",
+   "s\n% Type \"show ?\" for a list of subcommands\nR1#"
+  ],
+  [
+   "show",
+   "show\n% Type \"show ?\" for a list of subcommands\nR1#"
+  ],
+  [
+   "show ip",
+   "show ip\nshow ip\n% Incomplete command.\n\nR1#"
+  ],
+  [
+   "foo",
+   "foo\nfoo\n  ^\n% Invalid input detected at '^' marker.\n\nR1#"
+  ],
+  [
+   "ping 3.3.3.3 foo",
+   "ping 3.3.3.3 foo\nping 3.3.3.3 foo\n             ^\n% Invalid input detected at '^' marker.\n\nR1#"
+  ],
+  [
+   "ping 3.3.3.3 repeat 0",
+   "ping 3.3.3.3 repeat 0\nping 3.3.3.3 repeat 0\n                    ^\n% Invalid input detected at '^' marker.\n\nR1#"
+  ],
+  [
+   "ping 3.3.3.3 size 20000",
+   "ping 3.3.3.3 size 20000\nping 3.3.3.3 size 20000\n                      ^\n% Invalid input detected at '^' marker.\n\nR1#"
+  ],
+  [
+   "ping 300.1.1.1",
+   "ping 300.1.1.1\n% Unrecognized host or address, or protocol not running.\n\nR1#"
+  ],
+  [
+   "show interfaces FastEthernet9/0",
+   "show interfaces FastEthernet9/0\nshow interfaces FastEthernet9/0\n                            ^\n% Invalid input detected at '^' marker.\n\nR1#"
+  ],
+  [
+   "show interfaces fa0/0 | include line",
+   "show interfaces fa0/0 | include line\nFastEthernet0/0 is up, line protocol is up \nR1#"
+  ],
+  [
+   "show ip route 99.0.0.0",
+   "show ip route 99.0.0.0\n% Network not in table\nR1#"
+  ],
+  [
+   "show ip route 172.18.0.0 255.255.0.0",
+   "show ip route 172.18.0.0 255.255.0.0\nRouting entry for 172.18.0.0/16\n  Known via \"static\", distance 1, metric 0\n  Routing Descriptor Blocks:\n  * 10.0.12.2\n      Route metric is 0, traffic share count is 1\nR1#"
+  ],
+  [
+   "show running-config | include ip route",
+   "show running-config | include ip route\nip route 0.0.0.0 0.0.0.0 10.0.12.2\nip route 172.16.0.0 255.255.0.0 Null0\nip route 172.17.0.0 255.255.0.0 FastEthernet0/0\nip route 172.18.0.0 255.255.0.0 10.0.12.2\nip route 172.18.0.0 255.255.0.0 10.0.12.6\nip route 172.19.0.0 255.255.0.0 10.0.15.2\nip route 172.20.0.0 255.255.0.0 10.0.12.2 200\nR1#"
+  ],
+  [
+   "show running-config | begin interface",
+   "show running-config | begin interface\ninterface Loopback0\n ip address 1.1.1.1 255.255.255.255\n!\ninterface FastEthernet0/0\n description to R2\n ip address 10.0.12.1 255.255.255.252\n duplex full\n!\ninterface FastEthernet1/0\n ip address 10.0.15.1 255.255.255.0\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\nip route 0.0.0.0 0.0.0.0 10.0.12.2\nip route 172.16.0.0 255.255.0.0 Null0\nip route 172.17.0.0 255.255.0.0 FastEthernet0/0\nip route 172.18.0.0 255.255.0.0 10.0.12.2\nip route 172.18.0.0 255.255.0.0 10.0.12.6\nip route 172.19.0.0 255.255.0.0 10.0.15.2\nip route 172.20.0.0 255.255.0.0 10.0.12.2 200\n!\n!\n!\n!\ncontrol-plane\n!\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\n!\n!\nend\n\nR1#"
+  ],
+  [
+   "show running-config | exclude !",
+   "show running-config | exclude !\nBuilding configuration...\n\nCurrent configuration : 1551 bytes\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\nhostname R1\nboot-start-marker\nboot-end-marker\nno aaa new-model\nno ip icmp rate-limit unreachable\nno ip domain lookup\nip cef\nno ipv6 cef\nmultilink bundle-name authenticated\nip tcp synwait-time 5\ninterface Loopback0\n ip address 1.1.1.1 255.255.255.255\ninterface FastEthernet0/0\n description to R2\n ip address 10.0.12.1 255.255.255.252\n duplex full\ninterface FastEthernet1/0\n ip address 10.0.15.1 255.255.255.0\n speed auto\n duplex auto\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/0\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\nip forward-protocol nd\nno ip http server\nno ip http secure-server\nip route 0.0.0.0 0.0.0.0 10.0.12.2\nip route 172.16.0.0 255.255.0.0 Null0\nip route 172.17.0.0 255.255.0.0 FastEthernet0/0\nip route 172.18.0.0 255.255.0.0 10.0.12.2\nip route 172.18.0.0 255.255.0.0 10.0.12.6\nip route 172.19.0.0 255.255.0.0 10.0.15.2\nip route 172.20.0.0 255.255.0.0 10.0.12.2 200\ncontrol-plane\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login\nend\n\nR1#"
+  ],
+  [
+   "show ip route | include via",
+   "show ip route | include via\nS*    0.0.0.0/0 [1/0] via 10.0.12.2\nS     172.18.0.0/16 [1/0] via 10.0.12.2\nS     172.19.0.0/16 [1/0] via 10.0.15.2\nS     172.20.0.0/16 [200/0] via 10.0.12.2\nR1#"
+  ],
+  [
+   "write memory",
+   "write memory\nWarning: Attempting to overwrite an NVRAM configuration previously written\nby a different version of the system image.\nOverwrite the previous NVRAM configuration?[confirm]"
+  ],
+  [
+   "copy running-config startup-config",
+   "c\nNo action taken because command was not confirmed\nR1#opy running-config startup-config\nopy running-config startup-config\n^\n% Invalid input detected at '^' marker.\n\nR1#"
+  ],
+  [
+   "exit",
+   "exit\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nR1 con0 is now available\n\n\n\n\n\nPress RETURN to get started.\n\n\n\n\n\n\n"
+  ]
+ ],
+ "config_errors": [
+  [
+   "terminal length 0",
+   "terminal length 0\nR1#"
+  ],
+  [
+   "c",
+   "c\n% Ambiguous command:  \"c\"\nR1#"
+  ],
+  [
+   "co",
+   "co\n% Ambiguous command:  \"co\"\nR1#"
+  ],
+  [
+   "conf t",
+   "conf t\nEnter configuration commands, one per line.  End with CNTL/Z.\nR1(config)#"
+  ],
+  [
+   "interface FastEthernet9/0",
+   "interface FastEthernet9/0\n                                 ^\n% Invalid input detected at '^' marker.\n\nR1(config)#"
+  ],
+  [
+   "interface fa",
+   "interface fa\n% Incomplete command.\n\nR1(config)#"
+  ],
+  [
+   "interface fa1/1",
+   "interface fa1/1\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.12.5 255.255.255.0",
+   "ip address 10.0.12.5 255.255.255.0\n% 10.0.12.0 overlaps with FastEthernet0/0\n% 10.0.12.0 overlaps with FastEthernet0/0\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.12.5",
+   "ip address 10.0.12.5\n% Incomplete command.\n\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.77.1 255.0.255.0",
+   "ip address 10.0.77.1 255.0.255.0\nBad mask 0xFF00FF00 for address 10.0.77.1\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.77.0 255.255.255.0",
+   "ip address 10.0.77.0 255.255.255.0\nBad mask /24 for address 10.0.77.0\nR1(config-if)#"
+  ],
+  [
+   "ip address 224.0.0.1 255.255.255.0",
+   "ip address 224.0.0.1 255.255.255.0\nNot a valid host address - 224.0.0.1\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.77.255 255.255.255.0",
+   "ip address 10.0.77.255 255.255.255.0\nBad mask /24 for address 10.0.77.255\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.77.1 255.255.255.0 secondary",
+   "ip address 10.0.77.1 255.255.255.0 secondary\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.78.1 255.255.255.0",
+   "ip address 10.0.78.1 255.255.255.0\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.79.1 255.255.255.0 secondary",
+   "ip address 10.0.79.1 255.255.255.0 secondary\nR1(config-if)#"
+  ],
+  [
+   "mtu 100",
+   "mtu 100\n                  ^\n% Invalid input detected at '^' marker.\n\nR1(config-if)#"
+  ],
+  [
+   "mtu 1600",
+   "mtu 1600\n                     ^\n% Invalid input detected at '^' marker.\n\nR1(config-if)#"
+  ],
+  [
+   "mtu 1400",
+   "mtu 1400\n                  ^\n% Invalid input detected at '^' marker.\n\nR1(config-if)#"
+  ],
+  [
+   "ip mtu 1400",
+   "ip mtu 1400\nR1(config-if)#"
+  ],
+  [
+   "description  a  b",
+   "description  a  b\nR1(config-if)#"
+  ],
+  [
+   "no shutdown",
+   "no shutdown\nR1(config-if)#"
+  ],
+  [
+   "shutdown",
+   "shutdown\nR1(config-if)#"
+  ],
+  [
+   "no ip address 10.0.77.1 255.255.255.0 secondary",
+   "no ip address 10.0.77.1 255.255.255.0 secondary\nR1(config-if)#"
+  ],
+  [
+   "no ip address 10.0.12.99 255.255.255.0",
+   "no ip address 10.0.12.99 255.255.255.0\nMust delete secondary before deleting primary\nR1(config-if)#"
+  ],
+  [
+   "no description",
+   "no description\nR1(config-if)#"
+  ],
+  [
+   "no mtu",
+   "no mtu\nR1(config-if)#"
+  ],
+  [
+   "do show ip interface brief",
+   "do show ip interface brief\nInterface              IP-Address      OK? Method Status                Protocol\nFastEthernet0/0        10.0.12.1       YES manual up                    up      \nFastEthernet1/0        10.0.15.1       YES manual up                    up      \nFastEthernet1/1        10.0.78.1       YES manual administratively down down    \nFastEthernet2/0        unassigned      YES unset  administratively down down    \nFastEthernet2/1        unassigned      YES unset  administratively down down    \nGigabitEthernet3/0     unassigned      YES unset  administratively down down    \nLoopback0              1.1.1.1         YES manual up                    up      \nR1(config-if)#"
+  ],
+  [
+   "show ip interface brief",
+   "show ip interface brief\n                ^\n% Invalid input detected at '^' marker.\n\nR1(config-if)#"
+  ],
+  [
+   "exit",
+   "exit\nR1(config)#"
+  ],
+  [
+   "interface Loopback5",
+   "interface Loopback5\nR1(config-if)#"
+  ],
+  [
+   "ip address 10.0.15.1 255.255.255.0",
+   "ip address 10.0.15.1 255.255.255.0\n% 10.0.15.0 overlaps with FastEthernet1/0\nR1(config-if)#"
+  ],
+  [
+   "ip address 5.5.5.5 255.255.255.255",
+   "ip address 5.5.5.5 255.255.255.255\nR1(config-if)#"
+  ],
+  [
+   "exit",
+   "exit\nR1(config)#"
+  ],
+  [
+   "no interface Loopback5",
+   "no interface Loopback5\nR1(config)#"
+  ],
+  [
+   "no interface FastEthernet1/1",
+   "no interface FastEthernet1/1\n% Removal of physical interfaces is not permitted\nR1(config)#"
+  ],
+  [
+   "ip route 10.1.1.1 255.255.255.0 10.0.12.2",
+   "ip route 10.1.1.1 255.255.255.0 10.0.12.2\n%Inconsistent address and mask\nR1(config)#"
+  ],
+  [
+   "ip route 10.1.0.0 255.255.0.0",
+   "ip route 10.1.0.0 255.255.0.0\n% Incomplete command.\n\nR1(config)#"
+  ],
+  [
+   "ip route 10.1.0.0 255.255.0.0 10.0.12.1",
+   "ip route 10.1.0.0 255.255.0.0 10.0.12.1\n%Invalid next hop address (it's this router)\nR1(config)#"
+  ],
+  [
+   "ip route 10.1.0.0 255.255.0.0 10.0.12.2 300",
+   "ip route 10.1.0.0 255.255.0.0 10.0.12.2 300\n                                                     ^\n% Invalid input detected at '^' marker.\n\nR1(config)#"
+  ],
+  [
+   "ip route 10.1.0.0 255.255.0.0 Loopback9",
+   "ip route 10.1.0.0 255.255.0.0 Loopback9\n                                                 ^\n% Invalid input detected at '^' marker.\n\nR1(config)#"
+  ],
+  [
+   "ip route 10.1.0.0 255.255.0.0 FastEthernet0/0 10.0.12.2",
+   "ip route 10.1.0.0 255.255.0.0 FastEthernet0/0 10.0.12.2\nR1(config)#"
+  ],
+  [
+   "no ip route 10.1.0.0 255.255.0.0 FastEthernet0/0 10.0.12.2",
+   "no ip route 10.1.0.0 255.255.0.0 FastEthernet0/0 10.0.12.2\nR1(config)#"
+  ],
+  [
+   "no ip route 99.0.0.0 255.0.0.0 10.0.12.2",
+   "no ip route 99.0.0.0 255.0.0.0 10.0.12.2\n%No matching route to delete\nR1(config)#"
+  ],
+  [
+   "hostname 9bad",
+   "hostname 9bad\n9bad(config)#"
+  ],
+  [
+   "hostname bad_name",
+   "hostname bad_name\nbad_name(config)#"
+  ],
+  [
+   "hostname bad.name",
+   "hostname bad.name\nbad.name(config)#"
+  ],
+  [
+   "hostname R1-x",
+   "hostname R1-x\nR1-x(config)#"
+  ],
+  [
+   "hostname R1",
+   "hostname R1\nR1(config)#"
+  ],
+  [
+   "no shutdown",
+   "no shutdown\n                ^\n% Invalid input detected at '^' marker.\n\nR1(config)#"
+  ],
+  [
+   "foo",
+   "foo\n             ^\n% Invalid input detected at '^' marker.\n\nR1(config)#"
+  ],
+  [
+   "end",
+   "end\nR1#"
+  ],
+  [
+   "show running-config | section FastEthernet1/1",
+   "show running-config | section FastEthernet1/1\ninterface FastEthernet1/1\n ip address 10.0.79.1 255.255.255.0 secondary\n ip address 10.0.78.1 255.255.255.0\n ip mtu 1400\n shutdown\n speed auto\n duplex auto\nR1#"
+  ]
+ ],
+ "management": [
+  [
+   "configure terminal",
+   "configure terminal\nEnter configuration commands, one per line.  End with CNTL/Z.\nR3(config)#"
+  ],
+  [
+   "enable secret cisco",
+   "enable secret cisco\nR3(config)#"
+  ],
+  [
+   "username admin privilege 15 secret cisco",
+   "username admin privilege 15 secret cisco\nR3(config)#"
+  ],
+  [
+   "username bob secret pass",
+   "username bob secret pass\nR3(config)#"
+  ],
+  [
+   "ip domain-name lab.local",
+   "ip domain-name lab.local\nR3(config)#"
+  ],
+  [
+   "ip domain name lab2.local",
+   "ip domain name lab2.local\nR3(config)#"
+  ],
+  [
+   "banner motd ^Authorized access only^",
+   "banner motd ^Authorized access only^\nR3(config)#"
+  ],
+  [
+   "line vty 0 4",
+   "line vty 0 4\nR3(config-line)#"
+  ],
+  [
+   "login local",
+   "login local\nR3(config-line)#"
+  ],
+  [
+   "transport input ssh",
+   "transport input ssh\nR3(config-line)#"
+  ],
+  [
+   "exit",
+   "exit\nR3(config)#"
+  ],
+  [
+   "ip ssh version 2",
+   "ip ssh version 2\nPlease create RSA keys to enable SSH (and of atleast 768 bits for SSH v2).\nR3(config)#"
+  ],
+  [
+   "crypto key generate rsa modulus 1024",
+   "crypto key generate rsa modulus 1024\nThe name for the keys will be: R3.lab2.local\n\n% The key modulus size is 1024 bits\n% Generating 1024 bit RSA keys, keys will be non-exportable...\n[OK] (elapsed time was 1 seconds)\n\nR3(config)#"
+  ],
+  [
+   "service password-encryption",
+   "service password-encryption\nR3(config)#"
+  ],
+  [
+   "end",
+   "end\nR3#"
+  ],
+  [
+   "show running-config",
+   "show running-config\nBuilding configuration...\n\nCurrent configuration : 1675 bytes\n!\n! Last configuration change at 19:53:20 UTC Fri Dec 11 2026\n!\nversion 15.2\nservice timestamps debug datetime msec\nservice timestamps log datetime msec\nservice password-encryption\n!\nhostname R3\n!\nboot-start-marker\nboot-end-marker\n!\n!\nenable secret 5 $1$rVs4$yQjcayqgcxzWK98MlW7EB.\n!\nno aaa new-model\nno ip icmp rate-limit unreachable\n!\n!\n!\n!\n!\n!\nno ip domain lookup\nip domain name lab2.local\nip cef\nno ipv6 cef\n!\n!\nmultilink bundle-name authenticated\n!\n!\n!\n!\n!\n!\n!\nusername admin privilege 15 secret 5 $1$2E.8$eU0nlOewhcOvau/1RinZa/\nusername bob secret 5 $1$V3yr$BrWttITDdNL5JVQrEMJxI.\n!\n!\n!\n!\n!\nip tcp synwait-time 5\nip ssh version 2\n! \n!\n!\n!\n!\n!\n!\n!\n!\ninterface Loopback0\n ip address 3.3.3.3 255.255.255.255\n!\ninterface FastEthernet0/0\n ip address 10.0.33.1 255.255.255.0 secondary\n ip address 10.0.23.2 255.255.255.252\n duplex full\n!\ninterface FastEthernet1/0\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet1/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/0\n ip address 10.0.99.1 255.255.255.0\n shutdown\n speed auto\n duplex auto\n!\ninterface FastEthernet2/1\n no ip address\n shutdown\n speed auto\n duplex auto\n!\ninterface GigabitEthernet3/0\n no ip address\n shutdown\n negotiation auto\n!\nip forward-protocol nd\n!\n!\nno ip http server\nno ip http secure-server\nip route 0.0.0.0 0.0.0.0 10.0.23.1\nip route 192.0.2.0 255.255.255.0 10.9.9.9\n!\n!\n!\n!\ncontrol-plane\n!\nbanner motd ^CAuthorized access only^C\n!\nline con 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline aux 0\n exec-timeout 0 0\n privilege level 15\n logging synchronous\n stopbits 1\nline vty 0 4\n login local\n transport input ssh\n!\n!\nend\n\nR3#"
+  ]
+ ],
+ "help": [
+  [
+   "terminal length 0",
+   "terminal length 0\nR2#"
+  ],
+  [
+   "terminal width 0",
+   "terminal width 0\nR2#"
+  ],
+  [
+   "disable",
+   "disable\nR2>"
+  ],
+  [
+   "?",
+   "?\nExec commands:\n  access-enable\n  access-profile\n  atmdx\n  attach\n  clear\n  connect\n  crypto\n  disable\n  disconnect\n  do-exec\n  enable\n  exit\n  help\n  lat\n  lig\n  lock\n  login\n  logout\n  mrinfo\n  mstat\n  mtrace\n  name-connection\n  pad\n  ping\n  ppp\n  release\n  renew\n  resume\n  rlogin\n  routing-context\n  set\n  show\n  slip\n  ssh\n  systat\n  tclquit\n  tdm\n  telnet\n  terminal\n  traceroute\n  tunnel\n  udptn\n  where\n  x28\n  x3\n  xremote\n\nR2>"
+  ],
+  [
+   "show ?",
+   "?\n  aaa\n  acircuit\n  adjacency\n  alps\n  ancp\n  aps\n  arp\n  auto\n  backup\n  bfd\n  bgp\n  bootflash:\n  bootvar\n  c7200\n  calendar\n  call\n  call-home\n  capability\n  cca\n  cdapi\n  class-map\n  clock\n  cns\n  compress\n  connection\n  context\n  controllers\n  cops\n  crypto\n  dampening\n  device-sensor\n  dialer\n  disk0:\n  disk1:\n  drip\n  dss\n  eigrp\n  event-manager\n  exception\n  facility-alarm\n  flash:\n  flow-sampler\n  format\n  fras-host\n  funi\n  hosts\n  hw-module\n  if-mgr\n  ima\n  inventory\n  ip\n  ipam\n  ipc\n  ipv6\n  kerberos\n  kron\n  l2vpn\n  lisp\n  location\n  login\n  management\n  memory\n  microcode\n  mls\n  modemcap\n  mpls\n  mtm\n  ncia\n  odm-format\n  ospfv3\n  parser\n  policy-map\n  ppp\n  pppoe\n  qbm\n  radius\n  rbscp\n  resource-group\n  rmon\n  rom-monitor\n  route-tag\n  sasl\n  service-routing\n  sessions\n  sgbp\n  slot0:\n  slot1:\n  snmp\n  srcp\n  srp\n  ssh\n  subscriber\n  syscon\n  tacacs\n  tdm\n  template\n  terminal\n  test_rib_access\n  time-range\n  topology\n  upgrade\n  users\n  vc-group\n  version\n  vfi\n  vnet\n  vpdn\n  vrf\n  vrrp\n  vrrs\n  warm-reboot\n  wsma\n  xconnect\n  xos\n  xsd-format\n\nR2>show "
+  ],
+  [
+   "show ip ?",
+   "?\n  accounting\n  aliases\n  arp\n  as-path-access-list\n  bgp\n  cache\n  casa\n  cef\n  dfp\n  dhcp\n  drp\n  eigrp\n  explicit-paths\n  extcommunity-list\n  flow\n  helper-address\n  http\n  icmp\n  igmp\n  interface\n  irdp\n  lisp\n  local\n  masks\n  mfib\n  mobile\n  mrib\n  mrm\n  mroute\n  msdp\n  multicast\n  nhrp\n  ospf\n  pgm\n  pim\n  policy\n  policy-list\n  portbundle\n  prefix-list\n  protocols\n  redirects\n  rip\n  route\n  rpf\n  rsvp\n  rtp\n  sap\n  sla\n  sockets\n  ssh\n  static\n  subscriber\n  tcp\n  traffic\n  vrf\n\nR2>show ip "
+  ],
+  [
+   "enable",
+   "enable\nR2#"
+  ],
+  [
+   "?",
+   "?\nExec commands:\n  access-enable\n  access-profile\n  access-template\n  alps\n  archive\n  atmdx\n  attach\n  auto\n  beep\n  bfe\n  calendar\n  call-home\n  cd\n  chkflash\n  clear\n  clock\n  cns\n  configure\n  connect\n  connectedapps\n  copy\n  crypto\n  debug\n  delete\n  dir\n  disable\n  disconnect\n  do-exec\n  enable\n  erase\n  event\n  exit\n  format\n  fsck\n  help\n  hw-module\n  if-mgr\n  isdn\n  l2vpn\n  lat\n  lig\n  lock\n  logging\n  login\n  logout\n  microcode\n  mkdir\n  monitor\n  more\n  mpls\n  mrinfo\n  mrm\n  mstat\n  mtrace\n  name-connection\n  ncia\n  no\n  pad\n  partition\n  ping\n  ppp\n  pwd\n  release\n  reload\n  rename\n  renew\n  restart\n  resume\n  rlogin\n  rmdir\n  routing-context\n  rsh\n  sdlc\n  send\n  set\n  setup\n  show\n  slip\n  snmp\n  spec-file\n  squeeze\n  ssh\n  start-chat\n  systat\n  tarp\n  tclquit\n  tclsh\n  tdm\n  telnet\n  terminal\n  test\n  traceroute\n  tunnel\n  udptn\n  undebug\n  undelete\n  upgrade\n  verify\n  where\n  which-route\n  write\n  x28\n  x3\n  xconnect\n  xremote\n\nR2#"
+  ],
+  [
+   "sh?",
+   "?\nshow  \n\nR2#sh"
+  ],
+  [
+   "show i?",
+   "?\nidb         idmgr      if-mgr  ima\ninterfaces  inventory  ip      ipam\nipc         ipv6       isis    \n\nR2#show i"
+  ],
+  [
+   "show ?",
+   "?\n  aaa\n  access-expression\n  access-lists\n  acircuit\n  adjacency\n  aliases\n  alignment\n  alps\n  ancp\n  apollo\n  appletalk\n  aps\n  arap\n  archive\n  arp\n  async\n  auto\n  backup\n  beep\n  bfd\n  bgp\n  bootflash:\n  bootvar\n  bridge\n  bsc\n  bstun\n  buffers\n  c7200\n  calendar\n  call\n  call-home\n  capability\n  cca\n  cdapi\n  cdp\n  cef\n  class-map\n  clns\n  clock\n  cls\n  cns\n  compress\n  configuration\n  connectedapps\n  connection\n  context\n  controllers\n  cops\n  crypto\n  dampening\n  data-corruption\n  database\n  debugging\n  decnet\n  derived-config\n  device-sensor\n  dhcp\n  diag\n  dialer\n  disk0:\n  disk1:\n  dlsw\n  dmvpn\n  dnsix\n  drip\n  dspu\n  dss\n  dwnld_mgr\n  dxi\n  eap\n  ecc\n  eigrp\n  entry\n  environment\n  event\n  event-manager\n  exception\n  facility-alarm\n  file\n  flash:\n  flow\n  flow-sampler\n  format\n  frame-relay\n  fras\n  fras-host\n  funi\n  glbp\n  history\n  hosts\n  html\n  hw-module\n  idb\n  idmgr\n  if-mgr\n  ima\n  interfaces\n  inventory\n  ip\n  ipam\n  ipc\n  ipv6\n  isis\n  kerberos\n  key\n  kron\n  l2vpn\n  l3vpn\n  lat\n  line\n  lisp\n  llc2\n  lnm\n  local-ack\n  location\n  logging\n  login\n  management\n  memory\n  mfib\n  microcode\n  mls\n  modemcap\n  monitor\n  mpls\n  mtm\n  nbf\n  ncia\n  netbios-cache\n  netconf\n  network-clocks\n  nhrp\n  nmsp\n  node\n  ntp\n  object-group\n  odm-format\n  ospfv3\n  parser\n  pas\n  pci\n  persistent\n  pfr\n  platform\n  policy-manager\n  policy-map\n  ppp\n  pppatm\n  pppoe\n  privilege\n  processes\n  protocols\n  qbm\n  qllc\n  radius\n  radius-proxy\n  rbscp\n  redirect\n  region\n  registry\n  reload\n  resource\n  resource-group\n  rhosts\n  rib\n  rif\n  rmon\n  rom-monitor\n  route-map\n  route-tag\n  running-config\n  sampler\n  sasl\n  sdllc\n  service-routing\n  services\n  sessions\n  sgbp\n  sgi\n  slot0:\n  slot1:\n  smf\n  smrp\n  sna\n  snapshot\n  snmp\n  source-bridge\n  spanning-tree\n  srcp\n  srp\n  ssh\n  ssm\n  stacks\n  standby\n  startup-config\n  stun\n  subscriber\n  subscriber-policy\n  subsys\n  syscon\n  tacacs\n  tarp\n  tcp\n  tdm\n  tech-support\n  template\n  terminal\n  test_rib_access\n  time-range\n  topology\n  track\n  translate\n  tunnel\n  upgrade\n  users\n  vc-group\n  version\n  vfi\n  vines\n  vlan-range\n  vlans\n  vnet\n  vpdn\n  vrf\n  vrrp\n  vrrs\n  vtemplate\n  warm-reboot\n  whoami\n  wsma\n  x25\n  x29\n  xconnect\n  xos\n  xremote\n  xsd-format\n\nR2#show "
+  ],
+  [
+   "show ip ?",
+   "?\n  access-lists\n  accounting\n  aliases\n  arp\n  as-path-access-list\n  bgp\n  cache\n  casa\n  cef\n  community-list\n  dfp\n  dhcp\n  drp\n  eigrp\n  explicit-paths\n  extcommunity-list\n  flow\n  helper-address\n  http\n  icmp\n  igmp\n  interface\n  irdp\n  lisp\n  local\n  masks\n  mfib\n  mobile\n  mrib\n  mrm\n  mroute\n  msdp\n  multicast\n  nat\n  nbar\n  nhrp\n  ospf\n  pgm\n  pim\n  policy\n  policy-list\n  portbundle\n  prefix-list\n  protocols\n  redirects\n  rib\n  rip\n  route\n  rpf\n  rsvp\n  rtp\n  sap\n  sctp\n  sla\n  sockets\n  ssh\n  static\n  subscriber\n  tcp\n  traffic\n  traffic-export\n  trigger-authentication\n  vrf\n  wccp\n\nR2#show ip "
+  ],
+  [
+   "show ip route ?",
+   "?\n  Hostname or A.B.C.D\n  bgp\n  connected\n  dhcp\n  eigrp\n  isis\n  lisp\n  list\n  loops\n  mobile\n  multicast\n  next-hop-override\n  nhrp\n  odr\n  ospf\n  ospfv3\n  profile\n  repair-paths\n  rip\n  static\n  summary\n  supernets-only\n  tag\n  topology\n  track-table\n  vrf\n  |\n  <cr>\n\nR2#show ip route "
+  ],
+  [
+   "show ip route 10.0.0.0 ?",
+   "?\n  A.B.C.D\n  longer-prefixes\n  |\n  <cr>\n\nR2#show ip route 10.0.0.0 "
+  ],
+  [
+   "show ip interface ?",
+   "?\n  ACR\n  ATM-ACR\n  Analysis-Module\n  Async\n  Auto-Template\n  BVI\n  CDMA-Ix\n  CEM-ACR\n  CTunnel\n  Container\n  Dialer\n  EsconPhy\n  FastEthernet\n  Fcpa\n  Filter\n  Filtergroup\n  GMPLS\n  GigabitEthernet\n  IMA-ACR\n  LISP\n  LongReachEthernet\n  Loopback\n  Lspvif\n  MFR\n  Multilink\n  NVI\n  Null\n  Port-channel\n  Portgroup\n  Pos-channel\n  SBC\n  SONET_ACR\n  SSLVPN-VIF\n  SYSCLOCK\n  Service-Engine\n  Tunnel\n  Vif\n  Vir-cem-ACR\n  Virtual-PPP\n  Virtual-Template\n  Virtual-TokenRing\n  Vlan\n  brief\n  multiservice\n  vasileft\n  vasiright\n  voaBypassIn\n  voaBypassOut\n  voaFilterIn\n  voaFilterOut\n  voaIn\n  voaOut\n  |\n  <cr>\n\nR2#show ip interface "
+  ],
+  [
+   "show interfaces ?",
+   "?\n  ACR\n  ATM-ACR\n  Analysis-Module\n  Async\n  Auto-Template\n  BVI\n  CDMA-Ix\n  CEM-ACR\n  CTunnel\n  Container\n  Dialer\n  EsconPhy\n  FastEthernet\n  Fcpa\n  Filter\n  Filtergroup\n  GMPLS\n  GigabitEthernet\n  IMA-ACR\n  LISP\n  LongReachEthernet\n  Loopback\n  Lspvif\n  MFR\n  Multilink\n  NVI\n  Null\n  Port-channel\n  Portgroup\n  Pos-channel\n  SBC\n  SONET_ACR\n  SSLVPN-VIF\n  SYSCLOCK\n  Service-Engine\n  Tunnel\n  Vif\n  Vir-cem-ACR\n  Virtual-PPP\n  Virtual-Template\n  Virtual-TokenRing\n  Vlan\n  accounting\n  counters\n  crb\n  dampening\n  description\n  history\n  irb\n  mac-accounting\n  mpls-exp\n  multiservice\n  precedence\n  pseudowire\n  rate-limit\n  stats\n  summary\n  vasileft\n  vasiright\n  voaBypassIn\n  voaBypassOut\n  voaFilterIn\n  voaFilterOut\n  voaIn\n  voaOut\n  |\n  <cr>\n\nR2#show interfaces "
+  ],
+  [
+   "show interfaces FastEthernet0/0 ?",
+   "?\n  accounting\n  controller\n  counters\n  crb\n  dampening\n  description\n  history\n  irb\n  mac-accounting\n  monitor\n  mpls-exp\n  precedence\n  rate-limit\n  stats\n  summary\n  |\n  <cr>\n\nR2#show interfaces FastEthernet0/0 "
+  ],
+  [
+   "show cdp ?",
+   "?\n  entry\n  interface\n  neighbors\n  tlv\n  traffic\n  |\n  <cr>\n\nR2#show cdp "
+  ],
+  [
+   "show cdp neighbors ?",
+   "?\n  ACR\n  ATM-ACR\n  Analysis-Module\n  Async\n  Auto-Template\n  BVI\n  CDMA-Ix\n  CEM-ACR\n  CTunnel\n  Container\n  Dialer\n  EsconPhy\n  FastEthernet\n  Fcpa\n  Filter\n  Filtergroup\n  GMPLS\n  GigabitEthernet\n  IMA-ACR\n  LISP\n  LongReachEthernet\n  Lspvif\n  MFR\n  Multilink\n  NVI\n  Port-channel\n  Portgroup\n  Pos-channel\n  SBC\n  SONET_ACR\n  SSLVPN-VIF\n  SYSCLOCK\n  Service-Engine\n  Tunnel\n  Vif\n  Vir-cem-ACR\n  Virtual-PPP\n  Virtual-Template\n  Virtual-TokenRing\n  Vlan\n  detail\n  multiservice\n  vasileft\n  vasiright\n  voaBypassIn\n  voaBypassOut\n  voaFilterIn\n  voaFilterOut\n  voaIn\n  voaOut\n  |\n  <cr>\n\nR2#show cdp neighbors "
+  ],
+  [
+   "show running-config ?",
+   "?\n  aaa\n  all\n  brief\n  class-map\n  flow\n  full\n  interface\n  linenum\n  map-class\n  partition\n  policy-map\n  view\n  vnet\n  vrf\n  |\n  <cr>\n\nR2#show running-config "
+  ],
+  [
+   "show ip route | ?",
+   "?\n  append\n  begin\n  count\n  exclude\n  format\n  include\n  redirect\n  section\n  tee\n\nR2#show ip route | "
+  ],
+  [
+   "show ip route | include ?",
+   "?\n  LINE\n\nR2#show ip route | include "
+  ],
+  [
+   "show arp ?",
+   "?\n  A.B.C.D\n  ACR\n  ATM-ACR\n  Analysis-Module\n  Async\n  Auto-Template\n  BVI\n  CDMA-Ix\n  CEM-ACR\n  CTunnel\n  Container\n  Dialer\n  EsconPhy\n  FastEthernet\n  Fcpa\n  Filter\n  Filtergroup\n  GMPLS\n  GigabitEthernet\n  IMA-ACR\n  LISP\n  LongReachEthernet\n  Loopback\n  Lspvif\n  MFR\n  Multilink\n  NVI\n  Null\n  Port-channel\n  Portgroup\n  Pos-channel\n  SBC\n  SONET_ACR\n  SSLVPN-VIF\n  SYSCLOCK\n  Service-Engine\n  Tunnel\n  Vif\n  Vir-cem-ACR\n  Virtual-PPP\n  Virtual-Template\n  Virtual-TokenRing\n  Vlan\n  alias\n  application\n  detail\n  dynamic\n  incomplete\n  interface\n  multiservice\n  static\n  summary\n  vasileft\n  vasiright\n  voaBypassIn\n  voaBypassOut\n  voaFilterIn\n  voaFilterOut\n  voaIn\n  voaOut\n  vrf\n  |\n  <cr>\n\nR2#show arp "
+  ],
+  [
+   "show version ?",
+   "?\n  |\n  <cr>\n\nR2#show version "
+  ],
+  [
+   "ping ?",
+   "?\n  WORD\n  ancp\n  apollo\n  appletalk\n  atm\n  clns\n  decnet\n  ip\n  ipv6\n  mpls\n  srb\n  tag\n  vines\n  xns\n  <cr>\n\nR2#ping "
+  ],
+  [
+   "ping 3.3.3.3 ?",
+   "?\n  data\n  df-bit\n  repeat\n  size\n  source\n  timeout\n  tos\n  validate\n  <cr>\n\nR2#ping 3.3.3.3 "
+  ],
+  [
+   "ping 3.3.3.3 source ?",
+   "?\n  A.B.C.D\n  ACR\n  ATM-ACR\n  Analysis-Module\n  Async\n  Auto-Template\n  BVI\n  CDMA-Ix\n  CEM-ACR\n  CTunnel\n  Container\n  Dialer\n  EsconPhy\n  FastEthernet\n  Fcpa\n  Filter\n  Filtergroup\n  GMPLS\n  GigabitEthernet\n  IMA-ACR\n  LISP\n  LongReachEthernet\n  Loopback\n  Lspvif\n  MFR\n  Multilink\n  NVI\n  Null\n  Port-channel\n  Portgroup\n  Pos-channel\n  SBC\n  SONET_ACR\n  SSLVPN-VIF\n  SYSCLOCK\n  Service-Engine\n  Tunnel\n  Vif\n  Vir-cem-ACR\n  Virtual-PPP\n  Virtual-Template\n  Virtual-TokenRing\n  Vlan\n  multiservice\n  vasileft\n  vasiright\n  voaBypassIn\n  voaBypassOut\n  voaFilterIn\n  voaFilterOut\n  voaIn\n  voaOut\n\nR2#ping 3.3.3.3 source "
+  ],
+  [
+   "ping 3.3.3.3 repeat ?",
+   "?\n  <1-2147483647>\n\nR2#ping 3.3.3.3 repeat "
+  ],
+  [
+   "ping 3.3.3.3 size ?",
+   "?\n  <36-18024>\n\nR2#ping 3.3.3.3 size "
+  ],
+  [
+   "traceroute ?",
+   "?\n  WORD\n  aaa\n  appletalk\n  clns\n  ip\n  ipv6\n  ipx\n  mpls\n  <cr>\n\nR2#traceroute "
+  ],
+  [
+   "traceroute 3.3.3.3 ?",
+   "?\n  numeric\n  port\n  probe\n  source\n  timeout\n  ttl\n  <cr>\n\nR2#traceroute 3.3.3.3 "
+  ],
+  [
+   "configure ?",
+   "?\n  confirm\n  memory\n  network\n  overwrite-network\n  replace\n  revert\n  terminal\n  <cr>\n\nR2#configure "
+  ],
+  [
+   "write ?",
+   "?\n  core\n  erase\n  memory\n  mib-data\n  network\n  terminal\n  <cr>\n\nR2#write "
+  ],
+  [
+   "terminal ?",
+   "?\n  autohangup\n  autoselect\n  data-character-bits\n  databits\n  default\n  dispatch-character\n  dispatch-timeout\n  domain-lookup\n  download\n  editing\n  escape-character\n  exec\n  exec-character-bits\n  flowcontrol\n  full-help\n  help\n  history\n  hold-character\n  international\n  ip\n  ipv6\n  lat\n  length\n  monitor\n  no\n  notify\n  padding\n  parity\n  prc\n  rxspeed\n  shell\n  special-character-bits\n  speed\n  start-character\n  stop-character\n  stopbits\n  telnet\n  terminal-type\n  transport\n  txspeed\n  width\n\nR2#terminal "
+  ],
+  [
+   "configure terminal",
+   "configure terminal\nEnter configuration commands, one per line.  End with CNTL/Z.\nR2(config)#"
+  ],
+  [
+   "?",
+   "?\nConfigure commands:\n  aaa\n  access-list\n  alias\n  alps\n  ancp\n  apollo\n  appletalk\n  arap\n  archive\n  arp\n  async-bootp\n  auto\n  banner\n  bba-group\n  beep\n  bfd\n  bfd-template\n  boot\n  bridge\n  bstun\n  buffers\n  busy-message\n  call\n  call-history-mib\n  call-home\n  cdp\n  cef\n  chat-script\n  class-map\n  clns\n  clock\n  cns\n  config-register\n  configuration\n  connect\n  connectedapps\n  control-plane\n  cops\n  crypto\n  decnet\n  default\n  default-value\n  define\n  device-sensor\n  dialer\n  dialer-list\n  dlsw\n  dnsix-dmdp\n  dnsix-nat\n  do-exec\n  downward-compatible-config\n  dspint\n  dspu\n  eap\n  enable\n  end\n  ethernet\n  event\n  exception\n  exit\n  file\n  flow\n  flow-sampler-map\n  format\n  frame-relay\n  global-address-family\n  help\n  hostname\n  hw-module\n  hw-module\n  interface\n  ip\n  ipc\n  ipv6\n  isis\n  kerberos\n  key\n  kron\n  l2\n  l2tp\n  l2tp-class\n  l2vpn\n  l3vpn\n  lat\n  li-view\n  line\n  lnm\n  locaddr-priority-list\n  location\n  logging\n  login\n  login-string\n  map-class\n  map-list\n  memory\n  memory-size\n  menu\n  microcode\n  mls\n  modemcap\n  monitor\n  mop\n  mpls\n  multilink\n  ncia\n  netbios\n  netconf\n  network-clock-select\n  nmsp\n  no\n  ntp\n  object-group\n  parser\n  password\n  pfr\n  pfr-map\n  policy-map\n  policy-peer\n  ppp\n  privilege\n  process\n  process-max-time\n  prompt\n  pseudowire-class\n  pseudowire-static-oam\n  qos\n  rbe\n  redirect\n  regexp\n  resource\n  resource-group\n  resume-string\n  rif\n  rlogin\n  rmon\n  route-map\n  route-tag\n  router\n  rsrb\n  sampler\n  sap-priority-list\n  sasl\n  scheduler\n  scripting\n  security\n  service\n  service-policy\n  service-routing\n  sgbp\n  sgi\n  shell\n  smrp\n  sna\n  snmp\n  snmp-server\n  source-bridge\n  srcp\n  stacks\n  standby\n  state-machine\n  stun\n  subscriber\n  subscriber-policy\n  syscon\n  tacacs-server\n  tarp\n  template\n  terminal-queue\n  tftp-server\n  time-range\n  track\n  translate\n  upgrade\n  username\n  vc-group\n  vines\n  virtual-profile\n  virtual-template\n  vlan\n  vpdn\n  vpdn-group\n  vpdn-template\n  vrf\n  vrrs\n  vty-async\n  warm-reboot\n  wsma\n  x25\n  x29\n  xconnect\n  xremote\n\nR2(config)#"
+  ],
+  [
+   "interface ?",
+   "?\n  ACR\n  ATM-ACR\n  Analysis-Module\n  Async\n  Auto-Template\n  BVI\n  CDMA-Ix\n  CEM-ACR\n  CTunnel\n  Container\n  Dialer\n  EsconPhy\n  FastEthernet\n  Fcpa\n  Filter\n  Filtergroup\n  GMPLS\n  GigabitEthernet\n  Group-Async\n  IMA-ACR\n  LISP\n  LongReachEthernet\n  Loopback\n  Lspvif\n  MFR\n  Multilink\n  NVI\n  Null\n  Port-channel\n  Portgroup\n  Pos-channel\n  SBC\n  SONET_ACR\n  SSLVPN-VIF\n  SYSCLOCK\n  Service-Engine\n  Tunnel\n  Vif\n  Vir-cem-ACR\n  Virtual-PPP\n  Virtual-Template\n  Virtual-TokenRing\n  Vlan\n  multiservice\n  pseudowire\n  range\n  vasileft\n  vasiright\n  voaBypassIn\n  voaBypassOut\n  voaFilterIn\n  voaFilterOut\n  voaIn\n  voaOut\n\nR2(config)#interface "
+  ],
+  [
+   "ip ?",
+   "?\nGlobal IP configuration subcommands:\n  access-list\n  accounting-list\n  accounting-threshold\n  accounting-transits\n  address-pool\n  alias\n  arp\n  as-path\n  bgp-community\n  bootp\n  casa\n  cef\n  classless\n  community-list\n  default-gateway\n  default-network\n  dhcp\n  dhcp-client\n  dhcp-relay\n  dhcp-server\n  domain\n  domain-list\n  domain-lookup\n  domain-name\n  drp\n  explicit-path\n  extcommunity-list\n  finger\n  flow-aggregation\n  flow-cache\n  flow-capture\n  flow-egress\n  flow-export\n  flow-top-talkers\n  forward-protocol\n  ftp\n  gdp\n  gratuitous-arps\n  host\n  host-routing\n  hostname\n  hp-host\n  http\n  icmp\n  identd\n  igmp\n  kerberos\n  local\n  mfib\n  mobile\n  mrm\n  mroute\n  msdp\n  multicast\n  multicast-routing\n  name-server\n  nat\n  nbar\n  options\n  ospf\n  pgm\n  pim\n  policy-list\n  portbundle\n  prefix-list\n  radius\n  rcmd\n  reflexive-list\n  route\n  routing\n  rsvp\n  rtcp\n  sap\n  scp\n  security\n  sla\n  source-route\n  ssh\n  sticky-arp\n  subnet-zero\n  subscriber\n  tacacs\n  tcp\n  telnet\n  tftp\n  traffic-export\n  trigger-authentication\n  udptn\n  verify\n  vrf\n  wccp\n\nR2(config)#ip "
+  ],
+  [
+   "ip route ?",
+   "?\n  A.B.C.D\n  profile\n  static\n  topology\n  vrf\n\nR2(config)#ip route "
+  ],
+  [
+   "ip route 10.0.0.0 ?",
+   "?\n  A.B.C.D\n\nR2(config)#ip route 10.0.0.0 "
+  ],
+  [
+   "ip route 10.0.0.0 255.0.0.0 ?",
+   "?\n  A.B.C.D\n  ACR\n  ATM-ACR\n  Analysis-Module\n  Async\n  Auto-Template\n  BVI\n  CDMA-Ix\n  CEM-ACR\n  CTunnel\n  Container\n  DHCP\n  Dialer\n  EsconPhy\n  FastEthernet\n  Fcpa\n  Filter\n  Filtergroup\n  GMPLS\n  GigabitEthernet\n  IMA-ACR\n  LISP\n  LongReachEthernet\n  Loopback\n  Lspvif\n  MFR\n  Multilink\n  NVI\n  Null\n  Port-channel\n  Portgroup\n  Pos-channel\n  SBC\n  SONET_ACR\n  SSLVPN-VIF\n  SYSCLOCK\n  Service-Engine\n  Tunnel\n  Vif\n  Vir-cem-ACR\n  Virtual-PPP\n  Virtual-TokenRing\n  Vlan\n  multiservice\n  vasileft\n  vasiright\n  voaBypassIn\n  voaBypassOut\n  voaFilterIn\n  voaFilterOut\n  voaIn\n  voaOut\n\nR2(config)#ip route 10.0.0.0 255.0.0.0 "
+  ],
+  [
+   "ip route 10.0.0.0 255.0.0.0 10.0.12.1 ?",
+   "?\n  <1-255>\n  multicast\n  name\n  permanent\n  tag\n  track\n  <cr>\n\nR2(config)#ip route 10.0.0.0 255.0.0.0 10.0.12.1 "
+  ],
+  [
+   "ip route 10.0.0.0 255.0.0.0 10.0.12.1 5 ?",
+   "?\n  multicast\n  name\n  permanent\n  tag\n  track\n  <cr>\n\nR2(config)#ip route 10.0.0.0 255.0.0.0 10.0.12.1 5 "
+  ],
+  [
+   "hostname ?",
+   "?\n  WORD\n\nR2(config)#hostname "
+  ],
+  [
+   "no ?",
+   "?\n  aaa\n  access-list\n  alias\n  alps\n  ancp\n  apollo\n  appletalk\n  arap\n  archive\n  arp\n  async-bootp\n  auto\n  banner\n  bba-group\n  beep\n  bfd\n  bfd-template\n  boot\n  bridge\n  bstun\n  buffers\n  busy-message\n  call\n  call-history-mib\n  call-home\n  cdp\n  cef\n  chat-script\n  class-map\n  clns\n  clock\n  cns\n  config-register\n  configuration\n  connect\n  connectedapps\n  control-plane\n  cops\n  crypto\n  decnet\n  default-value\n  define\n  device-sensor\n  dialer\n  dialer-list\n  dlsw\n  dnsix-dmdp\n  dnsix-nat\n  do-exec\n  downward-compatible-config\n  dspint\n  dspu\n  eap\n  enable\n  end\n  ethernet\n  event\n  exception\n  exit\n  file\n  flow\n  flow-sampler-map\n  format\n  frame-relay\n  global-address-family\n  hostname\n  hw-module\n  hw-module\n  interface\n  ip\n  ipc\n  ipv6\n  isis\n  kerberos\n  key\n  kron\n  l2\n  l2tp\n  l2tp-class\n  l2vpn\n  l3vpn\n  lat\n  li-view\n  line\n  lnm\n  locaddr-priority-list\n  location\n  logging\n  login\n  login-string\n  map-class\n  map-list\n  memory\n  memory-size\n  menu\n  microcode\n  mls\n  modemcap\n  monitor\n  mop\n  mpls\n  multilink\n  ncia\n  netbios\n  netconf\n  network-clock-select\n  nmsp\n  ntp\n  object-group\n  parser\n  password\n  pfr\n  pfr-map\n  policy-map\n  policy-peer\n  ppp\n  privilege\n  process\n  process-max-time\n  prompt\n  pseudowire-class\n  pseudowire-static-oam\n  qos\n  rbe\n  redirect\n  regexp\n  resource\n  resource-group\n  resume-string\n  rif\n  rlogin\n  rmon\n  route-map\n  route-tag\n  router\n  rsrb\n  sampler\n  sap-priority-list\n  sasl\n  scheduler\n  scripting\n  security\n  service\n  service-policy\n  service-routing\n  sgbp\n  sgi\n  shell\n  smrp\n  sna\n  snmp\n  snmp-server\n  source-bridge\n  srcp\n  stacks\n  standby\n  state-machine\n  stun\n  subscriber\n  subscriber-policy\n  syscon\n  tacacs-server\n  tarp\n  template\n  terminal-queue\n  tftp-server\n  time-range\n  track\n  translate\n  upgrade\n  username\n  vc-group\n  vines\n  virtual-profile\n  virtual-template\n  vlan\n  vpdn\n  vpdn-group\n  vpdn-template\n  vrf\n  vrrs\n  vty-async\n  warm-reboot\n  wsma\n  x25\n  x29\n  xconnect\n  xremote\n\nR2(config)#no "
+  ],
+  [
+   "enable ?",
+   "?\n  last-resort\n  password\n  secret\n  use-tacacs\n\nR2(config)#enable "
+  ],
+  [
+   "enable secret ?",
+   "?\n  0\n  5\n  LINE\n  level\n\nR2(config)#enable secret "
+  ],
+  [
+   "username ?",
+   "?\n  WORD\n\nR2(config)#username "
+  ],
+  [
+   "username admin ?",
+   "?\n  aaa\n  access-class\n  autocommand\n  callback-dialstring\n  callback-line\n  callback-rotary\n  dnis\n  nocallback-verify\n  noescape\n  nohangup\n  nopassword\n  one-time\n  password\n  privilege\n  secret\n  user-maxlinks\n  view\n  <cr>\n\nR2(config)#username admin "
+  ],
+  [
+   "username admin secret ?",
+   "?\n  0\n  5\n  LINE\n\nR2(config)#username admin secret "
+  ],
+  [
+   "banner ?",
+   "?\n  LINE\n  config-save\n  exec\n  incoming\n  login\n  motd\n  prompt-timeout\n  slip-ppp\n\nR2(config)#banner "
+  ],
+  [
+   "line ?",
+   "?\n  <0-6>\n  aux\n  console\n  vty\n\nR2(config)#line "
+  ],
+  [
+   "line vty ?",
+   "?\n  <0-1869>\n\nR2(config)#line vty "
+  ],
+  [
+   "do ?",
+   "?\n  access-enable\n  access-profile\n  access-template\n  alps\n  archive\n  atmdx\n  attach\n  auto\n  beep\n  bfe\n  calendar\n  call-home\n  cd\n  chkflash\n  clear\n  clock\n  cns\n  connect\n  connectedapps\n  copy\n  crypto\n  debug\n  delete\n  dir\n  disconnect\n  erase\n  event\n  exit\n  format\n  fsck\n  help\n  hw-module\n  if-mgr\n  isdn\n  l2vpn\n  lat\n  lig\n  lock\n  logging\n  login\n  logout\n  microcode\n  mkdir\n  monitor\n  more\n  mpls\n  mrinfo\n  mrm\n  mstat\n  mtrace\n  name-connection\n  ncia\n  no\n  pad\n  partition\n  ping\n  ppp\n  pwd\n  release\n  reload\n  rename\n  renew\n  restart\n  resume\n  rlogin\n  rmdir\n  routing-context\n  rsh\n  sdlc\n  send\n  set\n  setup\n  show\n  slip\n  snmp\n  spec-file\n  squeeze\n  ssh\n  start-chat\n  systat\n  tarp\n  tclquit\n  tclsh\n  tdm\n  telnet\n  terminal\n  test\n  traceroute\n  tunnel\n  udptn\n  undebug\n  undelete\n  upgrade\n  verify\n  where\n  which-route\n  write\n  x28\n  x3\n  xconnect\n  xremote\n\nR2(config)#do "
+  ],
+  [
+   "service ?",
+   "?\n  alignment\n  call-home\n  compress-config\n  config\n  counters\n  dhcp\n  disable-ip-fast-frag\n  exec-callback\n  exec-wait\n  finger\n  hide-telnet-addresses\n  linenumber\n  nagle\n  old-slip-prompts\n  pad\n  password-encryption\n  prompt\n  pt-vty-logging\n  sequence-numbers\n  slave-log\n  tcp-keepalives-in\n  tcp-keepalives-out\n  tcp-small-servers\n  telnet-zeroidle\n  timestamps\n  udp-small-servers\n\nR2(config)#service "
+  ],
+  [
+   "ip domain-name ?",
+   "?\n  WORD\n  vrf\n\nR2(config)#ip domain-name "
+  ],
+  [
+   "ip ssh ?",
+   "?\n  authentication-retries\n  break-string\n  dh\n  dscp\n  logging\n  maxstartups\n  port\n  precedence\n  pubkey-chain\n  rsa\n  source-interface\n  stricthostkeycheck\n  time-out\n  version\n\nR2(config)#ip ssh "
+  ],
+  [
+   "crypto key generate rsa ?",
+   "?\n  encryption\n  exportable\n  general-keys\n  label\n  modulus\n  on\n  redundancy\n  signature\n  storage\n  usage-keys\n  <cr>\n\nR2(config)#crypto key generate rsa "
+  ],
+  [
+   "interface FastEthernet0/0",
+   "interface FastEthernet0/0\nR2(config-if)#"
+  ],
+  [
+   "?",
+   "?\nInterface configuration commands:\n  aaa\n  access-expression\n  ancp\n  apollo\n  appletalk\n  arp\n  backup\n  bandwidth\n  bfd\n  bgp-policy\n  bridge-group\n  carrier-delay\n  cdp\n  channel-group\n  clns\n  cmns\n  crypto\n  dampening\n  decnet\n  default\n  delay\n  description\n  dlsw\n  dot1q\n  dspu\n  duplex\n  exit\n  fallback-pool\n  flow-sampler\n  fras\n  full-duplex\n  glbp\n  half-duplex\n  help\n  history\n  hold-queue\n  ip\n  ipv6\n  isis\n  iso-igrp\n  keepalive\n  lan-name\n  lat\n  llc2\n  load-interval\n  locaddr-priority\n  location\n  logging\n  loopback\n  mac-address\n  media-type\n  medium\n  member\n  mls\n  mop\n  mpls\n  mtu\n  netbios\n  no\n  ntp\n  ospfv3\n  pppoe\n  pppoe-client\n  rate-limit\n  rmon\n  sap-priority\n  service-policy\n  shutdown\n  smrp\n  sna\n  snapshot\n  snmp\n  source\n  standby\n  tarp\n  timeout\n  topology\n  transmit-interface\n  tx-ring-limit\n  vines\n  vlan-id\n  vlan-range\n  vnet\n  vpdn\n  vrf\n  vrrp\n  xconnect\n\nR2(config-if)#"
+  ],
+  [
+   "ip ?",
+   "?\nInterface IP configuration subcommands:\n  access-group\n  accounting\n  address\n  authentication\n  bandwidth-percent\n  bgp\n  broadcast-address\n  cef\n  cgmp\n  dampening-change\n  dampening-interval\n  dhcp\n  directed-broadcast\n  flow\n  header-compression\n  hello-interval\n  helper-address\n  hold-time\n  idle-group\n  igmp\n  information-reply\n  irdp\n  lisp\n  load-sharing\n  local-proxy-arp\n  mask-reply\n  mfib\n  mobile\n  mrm\n  mroute-cache\n  mtu\n  multicast\n  nat\n  nbar\n  next-hop-self\n  ospf\n  pgm\n  pim\n  policy\n  portbundle\n  probe\n  proxy-arp\n  rarp-server\n  redirects\n  rgmp\n  rip\n  route-cache\n  router\n  rsvp\n  rtp\n  sap\n  security\n  service\n  split-horizon\n  sticky-arp\n  subscriber\n  summary-address\n  tcp\n  topology-accounting\n  traffic-export\n  unnumbered\n  unreachables\n  urd\n  verify\n  vrf\n  wccp\n\nR2(config-if)#ip "
+  ],
+  [
+   "ip address ?",
+   "?\n  A.B.C.D\n  dhcp\n  pool\n\nR2(config-if)#ip address "
+  ],
+  [
+   "ip address 10.0.0.1 ?",
+   "?\n  A.B.C.D\n\nR2(config-if)#ip address 10.0.0.1 "
+  ],
+  [
+   "ip address 10.0.0.1 255.0.0.0 ?",
+   "?\n  secondary\n  <cr>\n\nR2(config-if)#ip address 10.0.0.1 255.0.0.0 "
+  ],
+  [
+   "description ?",
+   "?\n  LINE\n\nR2(config-if)#description "
+  ],
+  [
+   "shutdown ?",
+   "?\n  <cr>\n\nR2(config-if)#shutdown "
+  ],
+  [
+   "no ?",
+   "?\n  aaa\n  access-expression\n  ancp\n  apollo\n  appletalk\n  arp\n  backup\n  bandwidth\n  bfd\n  bgp-policy\n  bridge-group\n  carrier-delay\n  cdp\n  channel-group\n  clns\n  cmns\n  crypto\n  dampening\n  decnet\n  delay\n  description\n  dlsw\n  dot1q\n  dspu\n  duplex\n  fallback-pool\n  flow-sampler\n  fras\n  full-duplex\n  glbp\n  half-duplex\n  history\n  hold-queue\n  ip\n  ipv6\n  isis\n  iso-igrp\n  keepalive\n  lan-name\n  lat\n  llc2\n  load-interval\n  locaddr-priority\n  location\n  logging\n  loopback\n  mac-address\n  media-type\n  medium\n  member\n  mls\n  mop\n  mpls\n  mtu\n  netbios\n  ntp\n  ospfv3\n  pppoe\n  pppoe-client\n  rate-limit\n  rmon\n  sap-priority\n  service-policy\n  shutdown\n  smrp\n  sna\n  snapshot\n  snmp\n  source\n  standby\n  tarp\n  timeout\n  topology\n  transmit-interface\n  tx-ring-limit\n  vines\n  vlan-id\n  vlan-range\n  vnet\n  vpdn\n  vrf\n  vrrp\n  xconnect\n\nR2(config-if)#no "
+  ],
+  [
+   "ip mtu ?",
+   "?\n  <68-1500>\n\nR2(config-if)#ip mtu "
+  ],
+  [
+   "exit",
+   "exit\nR2(config)#"
+  ],
+  [
+   "line vty 0 4",
+   "line vty 0 4\nR2(config-line)#"
+  ],
+  [
+   "?",
+   "?\nLine configuration commands:\n  absolute-timeout\n  access-class\n  activation-character\n  arap\n  autobaud\n  autocommand\n  autocommand-options\n  autohangup\n  autoselect\n  buffer-length\n  data-character-bits\n  databits\n  default\n  disconnect-character\n  dispatch-character\n  dispatch-machine\n  dispatch-timeout\n  domain-lookup\n  editing\n  escape-character\n  exec\n  exec-banner\n  exec-character-bits\n  exec-timeout\n  exit\n  flowcontrol\n  flush-at-activation\n  full-help\n  help\n  history\n  hold-character\n  insecure\n  international\n  ip\n  ipv6\n  lat\n  length\n  location\n  lockable\n  logging\n  login\n  logout-warning\n  modem\n  monitor\n  motd-banner\n  no\n  notify\n  ntp\n  padding\n  parity\n  password\n  prc\n  private\n  privilege\n  refuse-message\n  rotary\n  rxspeed\n  script\n  session-disconnect-warning\n  session-limit\n  session-timeout\n  special-character-bits\n  speed\n  start-character\n  stop-character\n  stopbits\n  telnet\n  terminal-type\n  timeout\n  transport\n  txspeed\n  vacant-message\n  width\n  x25\n\nR2(config-line)#"
+  ],
+  [
+   "transport input ?",
+   "?\n  all\n  lat\n  mop\n  nasi\n  none\n  pad\n  rlogin\n  ssh\n  telnet\n  udptn\n  v120\n\nR2(config-line)#transport input "
+  ],
+  [
+   "login ?",
+   "?\n  local\n  <cr>\n\nR2(config-line)#login "
+  ],
+  [
+   "end",
+   "end\nR2#"
+  ]
+ ]
+}

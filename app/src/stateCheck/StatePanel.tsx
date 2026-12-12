@@ -5,7 +5,8 @@ import { useTopology } from "../editor/topologyStore";
 import { useCanvasHighlight } from "../editor/canvasHighlight";
 import { Markdown } from "../agent/Markdown";
 import { runStateCheck, useStateCheck, writeSummary } from "./stateCheckStore";
-import { areaLabel } from "./vyos";
+import { areaLabel, ifaceKey } from "./areas";
+import { SUPPORTED_LABEL } from "./profiles";
 import type { DeviceResult, Finding, Health, Snapshot } from "./types";
 
 const SEV_WORD = { err: "error", warn: "warning", info: "note" } as const;
@@ -72,7 +73,7 @@ export function StatePanel({ header, sidecar, runner, onAskAgent }: Props) {
           <p className="hint">
             Runs read-only show commands on every running device, compares both ends of each link
             (state, addressing, MTU, OSPF areas and adjacencies) and summarizes what it finds. The
-            results show on the canvas too. VyOS only for now.
+            results show on the canvas too. {SUPPORTED_LABEL} only for now.
           </p>
         )}
 
@@ -240,8 +241,8 @@ function DeviceBody({ d }: { d: DeviceResult }) {
           </thead>
           <tbody>
             {rows.map((i) => {
-              const o = f.ospf?.interfaces.find((x) => x.name === i.name);
-              const nbrs = f.ospf?.neighbors.filter((n) => n.iface === i.name) ?? [];
+              const o = f.ospf?.interfaces.find((x) => ifaceKey(x.name) === ifaceKey(i.name));
+              const nbrs = f.ospf?.neighbors.filter((n) => ifaceKey(n.iface) === ifaceKey(i.name)) ?? [];
               const st = i.adminUp === false ? "admin-down" : i.operUp ? "up" : "down";
               return (
                 <tr key={i.name}>

@@ -8,7 +8,7 @@ import {
   type OnopsNode,
   type TopologyState,
 } from "../editor/topologyStore";
-import { DEVICE_BOX, PLACEABLE_SYMBOLS, symbolByKind } from "../editor/symbols";
+import { DEVICE_BOX, PLACEABLE_KINDS, kindInfo, templateFitsKind, templatesForKind } from "../lib/kinds";
 import {
   centroidOf,
   layoutNodes,
@@ -18,13 +18,12 @@ import {
   type LayoutDirection,
   type PositionHint,
 } from "../editor/autoLayout";
-import { nextInterfaceName } from "../editor/interfaces";
+import { nextPort } from "../editor/interfaces";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import type { OperationRunner } from "./operationRunner";
 import { formatTopology, type TopologyView } from "./topologyView";
 import { useGns3 } from "../gns3/gns3Store";
 import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
-import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
 import { runStateCheck, useStateCheck } from "../stateCheck/stateCheckStore";
 import { snapshotDigest } from "../stateCheck/digest";
@@ -122,17 +121,17 @@ export interface StateCheckDetails {
 // One literal per palette kind; typed as a plain string since the list is built at runtime.
 const kindSchema = Type.Unsafe<string>(
   Type.Union(
-    PLACEABLE_SYMBOLS.map((s) => Type.Literal(s.kind)),
-    { description: "Device kind. One of: " + PLACEABLE_SYMBOLS.map((s) => s.kind).join(", ") },
+    PLACEABLE_KINDS.map((s) => Type.Literal(s.kind)),
+    { description: "Device kind. One of: " + PLACEABLE_KINDS.map((s) => s.kind).join(", ") },
   ),
 );
 
 const nodeSpecSchema = Type.Object({
   name: Type.String({ description: "Unique node name (e.g. 'spine-1', 'core-r1')" }),
   kind: kindSchema,
-  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch, cloud and nat default to unmanaged (no vendor)." })),
+  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch and cloud default to unmanaged (no vendor)." })),
   simulated: Type.Optional(
-    Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS and VPCS only). Defaults to true for those, outside GNS3." }),
+    Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS, Cisco IOS and VPCS only). Defaults to true for those, outside GNS3." }),
   ),
   mgmt_ip: Type.Optional(Type.String()),
   tags: Type.Optional(Type.Array(Type.String())),
@@ -167,7 +166,7 @@ type NodeSpec = Static<typeof nodeSpecSchema>;
 type LinkSpec = Static<typeof linkSpecSchema>;
 
 function buildNode(spec: NodeSpec): OnopsNode {
-  const sym = symbolByKind(spec.kind);
+  const sym = kindInfo(spec.kind);
   const nodeType = sym?.nodeType ?? "router";
   const vendor = spec.vendor ?? sym?.defaultVendor;
   const simulated = (spec.simulated ?? true) && canSimulate(vendor ?? undefined);
@@ -213,8 +212,6 @@ function buildLink(
 
   const sNode = nodes.find((n) => n.id === sId)!;
   const tNode = nodes.find((n) => n.id === tId)!;
-  const sVendor = sNode.netops?.vendor ?? "";
-  const tVendor = tNode.netops?.vendor ?? "";
 
   const sTaken = takenIfacesByNode.get(sId) ?? [];
   const tTaken = takenIfacesByNode.get(tId) ?? [];
@@ -223,8 +220,8 @@ function buildLink(
   if (sPick?.error || tPick?.error) {
     return { link: null, error: `${spec.source}<->${spec.target}: ${sPick?.error ?? tPick?.error}` };
   }
-  const sIface = sPick ? sPick.name : spec.source_interface ?? nextInterfaceName(sVendor, sTaken);
-  const tIface = tPick ? tPick.name : spec.target_interface ?? nextInterfaceName(tVendor, tTaken);
+  const sIface = sPick ? sPick.name : spec.source_interface ?? nextPort(sNode.netops, sTaken);
+  const tIface = tPick ? tPick.name : spec.target_interface ?? nextPort(tNode.netops, tTaken);
   if (sIface) takenIfacesByNode.set(sId, [...sTaken, sIface]);
   if (tIface) takenIfacesByNode.set(tId, [...tTaken, tIface]);
 
@@ -894,7 +891,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       "likely cause), duplicate router IDs, areas cut off from area 0. Read-only; the results also " +
       "appear on the user's canvas. Returns per-device facts and the findings. Prefer this over " +
       "run_commands for 'what's the state of the network' or 'why doesn't X work' questions. " +
-      "VyOS devices only for now.",
+      "VyOS and Cisco IOS devices only for now.",
     parameters: checkStateParams,
     execute: async (_toolCallId, params: Static<typeof checkStateParams>) => {
       const latest = useStateCheck.getState().snapshot;

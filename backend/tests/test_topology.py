@@ -148,7 +148,7 @@ def test_get_unknown_name_still_raises() -> None:
     ("netops", "indexed", "code"),
     [
         ({"vendor": "cisco_ios", "mgmt_ip": "10.0.0.2"}, False, "missing_credential"),
-        ({"vendor": "cisco_ios", "simulated": True}, False, "simulation_unsupported"),
+        ({"vendor": "arista_eos", "simulated": True}, False, "simulation_unsupported"),
         (
             {"vendor": "cisco_ios", "mgmt_ip": "10.0.0.3", "credential_ref": "c", "mgmt_port": "x"},
             True,

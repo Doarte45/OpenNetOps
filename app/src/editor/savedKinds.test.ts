@@ -52,6 +52,10 @@ describe("inferKindFromNodeType", () => {
     expect(inferKindFromNodeType("vpcs")).toBe("computer");
     expect(inferKindFromNodeType(undefined)).toBe("router");
   });
+  it("reads a GNS3 hub as a Hub and a firewall as a Firewall, not an ASA", () => {
+    expect(inferKindFromNodeType("ethernet_hub")).toBe("hub");
+    expect(inferKindFromNodeType("firewall")).toBe("firewall");
+  });
 });
 
 describe("opening a file saved with the VPCS Kind", () => {

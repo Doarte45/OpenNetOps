@@ -48,7 +48,7 @@ export const updateNodeParams = Type.Object({
   patch: Type.Object({
     new_name: Type.Optional(Type.String()),
     vendor: Type.Optional(Type.String()),
-    simulated: Type.Optional(Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS and VPCS only)" })),
+    simulated: Type.Optional(Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS, Cisco IOS and VPCS only)" })),
     mgmt_ip: Type.Optional(Type.String()),
     tags: Type.Optional(Type.Array(Type.String())),
   }),

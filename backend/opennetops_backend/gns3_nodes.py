@@ -121,6 +121,7 @@ def detect_vendor(
     return None, "could not recognise the OS from the image or template name"
 
 
+# Every Kind named here must be in app/src/lib/kinds.ts (kinds.test.ts checks).
 _DIRECT_KINDS = {
     "ethernet_switch": "switch",
     "ethernet_hub": "hub",
@@ -156,7 +157,13 @@ def kind_for(node: dict[str, Any], template: Optional[dict[str, Any]]) -> str:
         return "router"
     if "server" in symbol:
         return "server"
-    if any(k in symbol for k in ("client", "computer", "pc", "host", "guest", "laptop")):
+    if "laptop" in symbol:
+        return "laptop"
+    if "phone" in symbol:
+        return "ip_phone"
+    if "printer" in symbol:
+        return "printer"
+    if any(k in symbol for k in ("client", "computer", "pc", "host", "guest")):
         return "computer"
     category = (template or {}).get("category")
     return _CATEGORY_KINDS.get(category or "", "router")

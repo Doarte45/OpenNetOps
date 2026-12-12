@@ -24,6 +24,9 @@ class StaticRoute:
     next_hop: Optional[IPv4Address] = None
     iface: Optional[str] = None
     blackhole: bool = False
+    # Administrative distance: of two routes to the same prefix, the lower
+    # one is used.
+    distance: int = 1
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,9 @@ class OspfIface:
     network: Optional[str] = None  # "point-to-point", or None for the default
     passive: bool = False
     mtu_ignore: bool = False
+    # A loopback advertises its subnet instead of a host route (IOS, with
+    # `ip ospf network point-to-point`).
+    loopback_subnet: bool = False
 
 
 @dataclass(frozen=True)
@@ -62,8 +68,18 @@ class OspfConfig:
     interfaces: dict[str, OspfIface] = field(default_factory=dict)
     areas: dict[str, OspfArea] = field(default_factory=dict)
     redistribute: frozenset[str] = frozenset()  # "connected", "static"
+    # Of those, the ones that take only classful networks (IOS without
+    # `subnets`).
+    classful_only: frozenset[str] = frozenset()
+    # An MTU mismatch leaves this router in ExStart even when it is the end
+    # whose packets were refused (IOS); FRR moves on to Exchange.
+    mtu_exstart: bool = False
     # default-information originate: (always, metric, metric-type), or None.
     default_originate: Optional[tuple[bool, int, int]] = None
+    # The route tag on that default (IOS tags it 1; FRR 0).
+    default_tag: int = 0
+    # Hellos carry link-local signalling, the L-bit neighbours see (IOS).
+    lls: bool = False
 
 
 @dataclass
@@ -74,6 +90,12 @@ class DeviceState:
     # Routers forward; hosts (a VPCS) drop traffic that isn't for them.
     forwarding: bool = True
     ospf: Optional[OspfConfig] = None
+    # An interface that is up has carrier even with no Link (Dynamips ports
+    # never lose it), instead of only when linked.
+    carrier_unlinked: bool = False
+    # A static route's next hop may resolve through the default route (FRR
+    # does; IOS doesn't).
+    resolve_via_default: bool = True
 
 
 @dataclass(frozen=True)

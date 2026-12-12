@@ -7,6 +7,7 @@
  * only sees current Kinds and Vendors.
  */
 
+import { KINDS, isUnmanagedKind } from "../lib/kinds";
 import { simulatedVendorFor } from "../lib/simulation";
 
 interface SavedNetops {
@@ -14,32 +15,11 @@ interface SavedNetops {
   simulated?: boolean;
 }
 
-/** Kinds whose `fake` Device becomes an unmanaged node (no Device at all). */
-const UNMANAGED_KINDS = ["switch", "hub", "cloud", "nat"];
-
-/** The Kind for a node saved before Kinds were stored, from its node_type. */
+/** The Kind for a node saved before Kinds were stored, from its node_type.
+ *  Earlier entries win (a `firewall` node is a Firewall, not an ASA). */
 export function inferKindFromNodeType(nodeType: string | undefined): string {
-  switch (nodeType) {
-    case "ethernet_switch":
-      return "switch";
-    case "multilayer_switch":
-      return "multilayer_switch";
-    case "vpcs":
-      return "computer";
-    case "server":
-      return "server";
-    case "cloud":
-      return "cloud";
-    case "nat":
-      return "nat";
-    case "firewall":
-      return "firewall";
-    case "hub":
-    case "ethernet_hub":
-      return "hub";
-    default:
-      return "router";
-  }
+  const match = KINDS.find((k) => k.nodeType === nodeType || k.legacyNodeTypes?.includes(nodeType ?? ""));
+  return match?.kind ?? "router";
 }
 
 /** Bring a saved node's Kind and Device config up to date. */
@@ -59,7 +39,7 @@ export function migrateSavedKind<N extends SavedNetops>(
  */
 export function migrateFake<N extends SavedNetops>(kind: string, netops: N | undefined): N | undefined {
   if (netops?.vendor !== "fake") return netops;
-  if (UNMANAGED_KINDS.includes(kind)) return undefined;
+  if (isUnmanagedKind(kind)) return undefined;
   return { ...netops, vendor: simulatedVendorFor(kind), simulated: true };
 }
 

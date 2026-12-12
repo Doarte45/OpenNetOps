@@ -83,3 +83,30 @@ def test_show_version_says_the_device_is_simulated():
     out = show_version("r1")
     assert "it is not VyOS" in out
     assert "registered trademark of VyOS Networks" in out
+
+
+# Leaf names that look secret but hold settings or references, not secrets.
+NOT_SECRETS = {
+    "disable-password-authentication", "disable-rekey", "hostkey-algorithm", "key-exchange", "key-name",
+    "keyboard-layout", "local-block-keyword", "local-key", "password-protected",
+    "pubkey-accepted-algorithm", "public-key", "remote-key", "rsa-key-size",
+    "secret-length", "secret-type",
+}
+
+
+def test_every_secret_looking_leaf_is_masked_or_known_safe():
+    import re
+
+    from opennetops_backend.sim.vyos_config import SECRET_LEAVES
+
+    found: set[str] = set()
+
+    def walk(node, name):
+        if node.get("k") == "l" and re.search(r"secret|passw|key", name):
+            found.add(name)
+        for k, c in node.get("c", {}).items():
+            walk(c, k)
+
+    for top in vyos_grammar.top_names():
+        walk(vyos_grammar._top(top), top)
+    assert found - SECRET_LEAVES - NOT_SECRETS == set()

@@ -3,6 +3,7 @@ trees. Help texts are OpenNetOps' own; the words are real IOS's (tests/fixtures/
 
 from __future__ import annotations
 
+from . import ios_ospf_grammar as OG
 from . import ios_words as W
 from .ios_cli import Node, kw, val
 
@@ -66,6 +67,7 @@ def _route() -> Node:
         "route",
         "Routes this router knows",
         kw("connected", "Directly attached networks", pipe=True, **RUNS),
+        OG.route_ospf(),
         kw("static", "Routes set by hand", pipe=True, **RUNS),
         val(
             "ip", "Hostname or A.B.C.D", "Show routes covering this network",
@@ -86,6 +88,7 @@ def _show(privileged: bool) -> Node:
             _iface("iface", "", pipe=True, **RUNS),
             pipe=True, **RUNS,
         ),
+        *(OG.show_ip() if privileged else ()),
         _route(),
     ]
     words = [
@@ -243,6 +246,7 @@ def config_tree() -> Node:
         kw("hostname", "Name of this router", **RUNS),
         kw("interface", "Change an interface's settings", _iface("iface", "", **RUNS)),
         _config_ip(True),
+        OG.router(),
         kw("service", "Turn router services on or off", kw("password-encryption", "Store passwords encoded", **RUNS), others=W.SERVICE, closed=True),
         kw("username", "Add or change a local user", val("word", "WORD", "Name of the user", example="admin", **RUNS)),
         others=W.CONFIG_NO, closed=True,
@@ -258,6 +262,7 @@ def config_tree() -> Node:
         _config_ip(False),
         kw("line", "Change a console or remote-login line", kw("aux", "The AUX port", val("int:0-0", "<0-0>", "First line", example="0", **RUNS)), kw("console", "The console port", val("int:0-0", "<0-0>", "First line", example="0", **RUNS)), kw("vty", "Remote-login (Telnet/SSH) lines", line_no)),
         no,
+        OG.router(),
         kw("service", "Turn router services on or off", kw("password-encryption", "Store passwords encoded", **RUNS), others=W.SERVICE, closed=True),
         _username(),
     ), others=W.CONFIG, closed=True)
@@ -278,11 +283,11 @@ def interface_tree() -> Node:
     return Node("", children=(
         kw("description", "Note about this interface", val("line", "LINE", "Note text, up to 200 characters", example="uplink", **RUNS)),
         kw("exit", "Leave interface configuration", **RUNS),
-        kw("ip", "IP settings for this interface", address, mtu, others=W.IF_IP, closed=True),
+        kw("ip", "IP settings for this interface", address, mtu, OG.ip_ospf(False), others=W.IF_IP, closed=True),
         kw(
             "no", "Undo a setting",
             kw("description", "Note about this interface", **RUNS),
-            kw("ip", "IP settings for this interface", no_address, kw("mtu", "Largest IP packet sent", **RUNS), others=W.IF_IP, closed=True),
+            kw("ip", "IP settings for this interface", no_address, kw("mtu", "Largest IP packet sent", **RUNS), OG.ip_ospf(True), others=W.IF_IP, closed=True),
             kw("shutdown", "Turn this interface off", **RUNS),
             others=W.IF_NO, closed=True,
         ),
@@ -316,3 +321,4 @@ def line_tree() -> Node:
 CONFIG = config_tree()
 INTERFACE = interface_tree()
 LINE = line_tree()
+ROUTER = OG.router_tree()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { layoutNodes, layoutWithHints } from "./autoLayout";
 import type { OnopsLink, OnopsNode } from "./topologyStore";
-import { DEVICE_BOX } from "./symbols";
+import { DEVICE_BOX } from "../lib/kinds";
 
 function dev(id: string, kind = "router", x = 0, y = 0): OnopsNode {
   return { id, name: id, kind, node_type: "router", x, y };

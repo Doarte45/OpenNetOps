@@ -1,28 +1,11 @@
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { PALETTE_GROUPS } from "../lib/kinds";
 import { PLACEABLE_SYMBOLS } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { IconSearch } from "../ui/icons";
 import { DeviceIcon } from "./DeviceIcon";
 
 export const PALETTE_DRAG_MIME = "application/x-onops-kind";
-
-/** Palette sections, in display order. Kinds not listed fall into "Other". */
-const GROUPS: { label: string; kinds: string[] }[] = [
-  { label: "Routing & switching", kinds: ["router", "switch", "multilayer_switch"] },
-  { label: "Security", kinds: ["firewall", "asa"] },
-  { label: "Endpoints & external", kinds: ["computer", "server", "cloud"] },
-];
-
-const DESCRIPTION: Record<string, string> = {
-  router: "Layer 3 routing",
-  switch: "Layer 2 switching",
-  multilayer_switch: "Switching + routing",
-  firewall: "Stateful filtering",
-  asa: "Cisco ASA appliance",
-  computer: "End host: Linux, Windows or VPCS",
-  server: "Server: Linux or Windows",
-  cloud: "External network",
-};
 
 export function NodePalette({ header }: { header: ReactNode }) {
   const setToolMode = useTopology((s) => s.setToolMode);
@@ -40,15 +23,12 @@ export function NodePalette({ header }: { header: ReactNode }) {
 
   const sections = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const match = (kind: string) => {
-      const s = PLACEABLE_SYMBOLS.find((x) => x.kind === kind);
-      return !!s && (!q || s.label.toLowerCase().includes(q) || (DESCRIPTION[kind] ?? "").toLowerCase().includes(q));
-    };
-    const listed = new Set(GROUPS.flatMap((g) => g.kinds));
-    const groups = [...GROUPS, { label: "Other", kinds: PLACEABLE_SYMBOLS.map((s) => s.kind).filter((k) => !listed.has(k)) }];
-    return groups
-      .map((g) => ({ label: g.label, items: g.kinds.filter(match).map((k) => PLACEABLE_SYMBOLS.find((s) => s.kind === k)!) }))
-      .filter((g) => g.items.length > 0);
+    const match = (s: (typeof PLACEABLE_SYMBOLS)[number]) =>
+      !q || s.label.toLowerCase().includes(q) || s.description.toLowerCase().includes(q);
+    return PALETTE_GROUPS.map((label) => ({
+      label,
+      items: PLACEABLE_SYMBOLS.filter((s) => s.group === label && match(s)),
+    })).filter((g) => g.items.length > 0);
   }, [query]);
 
   return (
@@ -79,7 +59,7 @@ export function NodePalette({ header }: { header: ReactNode }) {
                 <DeviceIcon sym={s} />
                 <span className="palette-item-text">
                   <span className="palette-item-label">{s.label}</span>
-                  <span className="palette-item-desc">{DESCRIPTION[s.kind] ?? s.nodeType}</span>
+                  <span className="palette-item-desc">{s.description}</span>
                 </span>
               </div>
             ))}

@@ -8,7 +8,7 @@ import {
   type OnopsNode,
   type TopologyState,
 } from "../editor/topologyStore";
-import { DEVICE_BOX, PLACEABLE_SYMBOLS, symbolByKind } from "../editor/symbols";
+import { DEVICE_BOX, PLACEABLE_KINDS, kindInfo, templateFitsKind, templatesForKind } from "../lib/kinds";
 import {
   centroidOf,
   layoutNodes,
@@ -24,7 +24,6 @@ import type { OperationRunner } from "./operationRunner";
 import { formatTopology, type TopologyView } from "./topologyView";
 import { useGns3 } from "../gns3/gns3Store";
 import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
-import { templateFitsKind, templatesForKind } from "../gns3/Gns3TemplatePicker";
 import type { Gns3Template } from "../lib/sidecar";
 import { runStateCheck, useStateCheck } from "../stateCheck/stateCheckStore";
 import { snapshotDigest } from "../stateCheck/digest";
@@ -122,8 +121,8 @@ export interface StateCheckDetails {
 // One literal per palette kind; typed as a plain string since the list is built at runtime.
 const kindSchema = Type.Unsafe<string>(
   Type.Union(
-    PLACEABLE_SYMBOLS.map((s) => Type.Literal(s.kind)),
-    { description: "Device kind. One of: " + PLACEABLE_SYMBOLS.map((s) => s.kind).join(", ") },
+    PLACEABLE_KINDS.map((s) => Type.Literal(s.kind)),
+    { description: "Device kind. One of: " + PLACEABLE_KINDS.map((s) => s.kind).join(", ") },
   ),
 );
 
@@ -167,7 +166,7 @@ type NodeSpec = Static<typeof nodeSpecSchema>;
 type LinkSpec = Static<typeof linkSpecSchema>;
 
 function buildNode(spec: NodeSpec): OnopsNode {
-  const sym = symbolByKind(spec.kind);
+  const sym = kindInfo(spec.kind);
   const nodeType = sym?.nodeType ?? "router";
   const vendor = spec.vendor ?? sym?.defaultVendor;
   const simulated = (spec.simulated ?? true) && canSimulate(vendor ?? undefined);

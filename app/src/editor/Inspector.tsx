@@ -17,7 +17,7 @@ import { rememberTemplateDefault } from "../gns3/templateDefaults";
 import { useGns3 } from "../gns3/gns3Store";
 import { useCredentialRefs } from "./credentialRefsStore";
 import { confirmGns3Removal, freeGns3Ports, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
-import { templatesForKind } from "../gns3/Gns3TemplatePicker";
+import { templatesForKind } from "../lib/kinds";
 import type { Gns3Template } from "../lib/sidecar";
 import { VendorSelect } from "./VendorSelect";
 import { ConnectionFields } from "./ConnectionFields";

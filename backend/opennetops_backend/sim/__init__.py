@@ -25,8 +25,9 @@ TERMINALS = {"vyos": vyos_terminal.run_line, "vpcs": vpcs.run_line, "cisco_ios":
 HELP_KEYS = {"vyos": vyos_terminal.complete, "cisco_ios": ios.complete}
 
 # Nodes with no Device config that the Simulator treats as an unmanaged
-# switch: GNS3's built-in Ethernet switch and hub import this way.
-BRIDGE_KINDS = {"switch"}
+# switch: GNS3's built-in Ethernet switch and hub import this way. Mirrors
+# the Kinds marked `bridges` in app/src/lib/kinds.ts (kinds.test.ts checks).
+BRIDGE_KINDS = {"switch", "hub"}
 BRIDGE_NODE_TYPES = {"ethernet_switch", "ethernet_hub"}
 SIMULATED_VENDORS = frozenset(FRONT_ENDS)
 

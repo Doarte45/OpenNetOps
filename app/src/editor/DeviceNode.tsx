@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { DEVICE_BOX, symbolByKind } from "./symbols";
+import { DEVICE_BOX } from "../lib/kinds";
+import { symbolByKind } from "./symbols";
 import { useTopology } from "./topologyStore";
 import { statusClass, statusLabel, type ReadinessStatus } from "./readiness";
 import { useRuntimeStatus } from "../agent/runtimeStatusStore";

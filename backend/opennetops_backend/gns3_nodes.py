@@ -121,6 +121,7 @@ def detect_vendor(
     return None, "could not recognise the OS from the image or template name"
 
 
+# Every Kind named here must be in app/src/lib/kinds.ts (kinds.test.ts checks).
 _DIRECT_KINDS = {
     "ethernet_switch": "switch",
     "ethernet_hub": "hub",

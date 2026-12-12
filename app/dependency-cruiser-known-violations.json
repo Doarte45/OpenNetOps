@@ -96,7 +96,7 @@
         "name": "src/editor/autoLayout.ts",
         "dependencyTypes": [
           "local",
-          "import"
+          "dynamic-import"
         ]
       }
     ]
@@ -246,20 +246,6 @@
   {
     "type": "dependency",
     "from": "src/agent/tools.ts",
-    "to": "src/editor/symbols.ts",
-    "unresolvedTo": "../editor/symbols",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-cross-feature"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/agent/tools.ts",
     "to": "src/editor/topologyStore.ts",
     "unresolvedTo": "../editor/topologyStore",
     "dependencyTypes": [
@@ -290,20 +276,6 @@
     "from": "src/agent/tools.ts",
     "to": "src/gns3/gns3Sync.ts",
     "unresolvedTo": "../gns3/gns3Sync",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-cross-feature"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/agent/tools.ts",
-    "to": "src/gns3/Gns3TemplatePicker.tsx",
-    "unresolvedTo": "../gns3/Gns3TemplatePicker",
     "dependencyTypes": [
       "local",
       "import"
@@ -526,20 +498,6 @@
   {
     "type": "dependency",
     "from": "src/editor/Inspector.tsx",
-    "to": "src/gns3/Gns3TemplatePicker.tsx",
-    "unresolvedTo": "../gns3/Gns3TemplatePicker",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-cross-feature"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/editor/Inspector.tsx",
     "to": "src/gns3/templateDefaults.ts",
     "unresolvedTo": "../gns3/templateDefaults",
     "dependencyTypes": [
@@ -599,20 +557,6 @@
     "from": "src/gns3/gns3Sync.test.ts",
     "to": "src/editor/topologyStore.ts",
     "unresolvedTo": "../editor/topologyStore",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-cross-feature"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/gns3/gns3Sync.ts",
-    "to": "src/editor/symbols.ts",
-    "unresolvedTo": "../editor/symbols",
     "dependencyTypes": [
       "local",
       "import"

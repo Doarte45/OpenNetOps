@@ -1,22 +1,14 @@
 /**
- * Catalog of network device kinds: their icons, and which ones the user can
- * drop onto the canvas.
+ * Each Kind's icon. What a Kind is and does lives in the Kind registry
+ * (lib/kinds.ts); this adds how it is drawn.
  *
  * The SVG assets are original in-repo duotone icons (see
  * `src/assets/symbols/`), so there are no third-party licensing strings. They
  * are drawn in dark-theme colors; LIGHT_COLORS recolors them for light.
- * Each entry maps a short identifier to its symbol, the default `node_type`,
- * and the Device a freshly dropped node becomes: a Simulated device where the
- * Simulator can stand in, so a new lab works offline at once; nothing (an
- * unmanaged node) for switches, hubs, clouds and NAT, like GNS3's built-ins.
- *
- * A load-only kind (the hub) is never placed new, since an Unmanaged switch
- * does everything it does here. It stays so saved files and imported GNS3
- * projects keep their hubs, and a GNS3 `ethernet_hub` isn't turned into a
- * switch behind the user's back.
  */
 
 import type { NetopsConfig } from "../types/netops";
+import { KINDS, type KindInfo } from "../lib/kinds";
 import type { Theme } from "../types/theme";
 
 import routerSvg from "../assets/symbols/router.svg?raw";
@@ -46,119 +38,30 @@ function art(svg: string): Record<Theme, string> {
   return { dark: dataUrl(svg), light: dataUrl(light) };
 }
 
-export interface SymbolKind {
-  kind: string; // short id stored in the topology
-  label: string; // human label in the palette
-  nodeType: string; // mapped to the legacy GNS3 node_type field
+export interface SymbolKind extends KindInfo {
   symbol: Record<Theme, string>; // the icon's URL in each theme
-  /** null: not a Device (an unmanaged switch, hub, cloud or NAT). */
-  defaultVendor: string | null;
-  /** Whether the default Device is a Simulated device. */
-  simulated?: boolean;
   /** Width/height in canvas pixels. */
   size: number;
-  /** Only read from saved files and GNS3 projects: not in the palette, and
-   *  the agent can't create one. */
-  loadOnly?: boolean;
 }
 
-/** Every device occupies the same square on the canvas, whatever its icon
- *  size, so names share a baseline and links meet the icon's centre. */
-export const DEVICE_BOX = 64;
+/** Each Kind's icon and its size on the canvas. */
+const ICONS: Record<string, { svg: string; size: number }> = {
+  router: { svg: routerSvg, size: 60 },
+  switch: { svg: switchSvg, size: 54 },
+  multilayer_switch: { svg: multilayerSvg, size: 56 },
+  firewall: { svg: firewallSvg, size: 54 },
+  asa: { svg: asaSvg, size: 54 },
+  nat: { svg: natSvg, size: 52 },
+  computer: { svg: computerSvg, size: 46 },
+  server: { svg: serverSvg, size: 50 },
+  cloud: { svg: cloudSvg, size: 56 },
+  hub: { svg: hubSvg, size: 48 },
+};
 
-export const SYMBOLS: SymbolKind[] = [
-  {
-    kind: "router",
-    label: "Router",
-    nodeType: "router",
-    symbol: art(routerSvg),
-    defaultVendor: "vyos",
-    simulated: true,
-    size: 60,
-  },
-  {
-    kind: "switch",
-    label: "Switch",
-    nodeType: "ethernet_switch",
-    symbol: art(switchSvg),
-    defaultVendor: null,
-    size: 54,
-  },
-  {
-    kind: "multilayer_switch",
-    label: "L3 Switch",
-    nodeType: "multilayer_switch",
-    symbol: art(multilayerSvg),
-    defaultVendor: "vyos",
-    simulated: true,
-    size: 56,
-  },
-  {
-    kind: "firewall",
-    label: "Firewall",
-    nodeType: "firewall",
-    symbol: art(firewallSvg),
-    defaultVendor: "vyos",
-    simulated: true,
-    size: 54,
-  },
-  {
-    kind: "asa",
-    label: "ASA",
-    nodeType: "firewall",
-    symbol: art(asaSvg),
-    defaultVendor: "cisco_asa",
-    size: 54,
-  },
-  {
-    kind: "cloud",
-    label: "Cloud",
-    nodeType: "cloud",
-    symbol: art(cloudSvg),
-    defaultVendor: null,
-    size: 56,
-  },
-  {
-    kind: "nat",
-    label: "NAT",
-    nodeType: "nat",
-    symbol: art(natSvg),
-    defaultVendor: null,
-    size: 52,
-    // GNS3's internet uplink, not a NAT appliance: it only means something
-    // in a GNS3 project, so it comes in only with one.
-    loadOnly: true,
-  },
-  {
-    kind: "computer",
-    label: "Computer",
-    nodeType: "vpcs",
-    symbol: art(computerSvg),
-    defaultVendor: "vpcs",
-    simulated: true,
-    size: 46,
-  },
-  {
-    kind: "server",
-    label: "Server",
-    nodeType: "server",
-    symbol: art(serverSvg),
-    defaultVendor: "linux",
-    size: 50,
-  },
-  {
-    kind: "hub",
-    label: "Hub",
-    nodeType: "hub",
-    symbol: art(hubSvg),
-    defaultVendor: null,
-    size: 48,
-    loadOnly: true,
-  },
-];
+export const SYMBOLS: SymbolKind[] = KINDS.map((k) => ({ ...k, symbol: art(ICONS[k.kind].svg), size: ICONS[k.kind].size }));
 
 /** The kinds the user (or the agent) can add to a Topology. */
-export const PLACEABLE_SYMBOLS: SymbolKind[] = SYMBOLS.filter((s) => !s.loadOnly);
+export const PLACEABLE_SYMBOLS: SymbolKind[] = SYMBOLS.filter((s) => s.group !== null);
 
 const SYMBOLS_BY_KIND = new Map(SYMBOLS.map((s) => [s.kind, s]));
 
@@ -167,7 +70,7 @@ export function symbolByKind(kind: string): SymbolKind | undefined {
 }
 
 /** The netops block a freshly dropped node of this kind gets. */
-export function defaultNetops(sym: SymbolKind | undefined): NetopsConfig | undefined {
+export function defaultNetops(sym: KindInfo | undefined): NetopsConfig | undefined {
   if (!sym?.defaultVendor) return undefined;
   return { vendor: sym.defaultVendor, mgmt_ip: "", ...(sym.simulated ? { simulated: true } : {}) };
 }

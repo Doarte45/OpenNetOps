@@ -133,6 +133,14 @@ def test_a_switch_with_a_device_config_is_not_a_bridge() -> None:
     assert out.splitlines()[-1] == "% [simulated] path leaves the simulation at SW1"
 
 
+def test_a_hub_drawn_on_the_canvas_bridges_like_a_switch() -> None:
+    # Only a GNS3 import gives a hub the ethernet_hub node_type; one saved by
+    # the app carries its Kind and node_type "hub".
+    hub = {"node_id": "SW1", "name": "SW1", "kind": "hub", "node_type": "hub"}
+    t = _store(REAL["scenarios"]["all-configured"]["configs"], switch=hub)
+    assert "timeout" not in _show(t, "PC1", "ping 10.0.1.11 -c 1")
+
+
 def test_hosts_do_not_forward() -> None:
     # R1 routing 10.9.0.0/16 to PC3 doesn't make PC3 a router.
     cfg = dict(REAL["scenarios"]["all-configured"]["configs"])

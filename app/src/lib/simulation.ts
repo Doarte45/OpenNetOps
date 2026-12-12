@@ -3,6 +3,7 @@
  * connection (see docs/adr/0001-network-simulator.md).
  */
 
+import { isHostKind } from "./kinds";
 import { vendorLabel } from "./vendors";
 
 /** Vendors the Simulator can stand in for. Mirrors SIMULATED_VENDORS in the
@@ -17,7 +18,7 @@ export function canSimulate(vendor: string | undefined): boolean {
 /** The simulated Vendor that suits a Kind: a VPCS for an End host, VyOS for
  *  everything that routes. */
 export function simulatedVendorFor(kind: string): string {
-  return kind === "computer" || kind === "server" ? "vpcs" : "vyos";
+  return isHostKind(kind) ? "vpcs" : "vyos";
 }
 
 /** Why a Device can't be marked simulated, or null if it can. */

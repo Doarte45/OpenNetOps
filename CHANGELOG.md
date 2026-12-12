@@ -49,6 +49,12 @@ section followed by `docs/ALPHA.md`.
   Cloud node instead. NAT nodes in saved files and imported GNS3 projects
   still load as before.
 
+### Fixed
+
+- Check state's summary is written again when the chat runs on Claude Code,
+  Codex or Antigravity. It used to fail with "Couldn't write a summary"
+  unless the chat used an OpenRouter model.
+
 ## [0.2.0-alpha.2] - 2026-12-10
 
 ### Added

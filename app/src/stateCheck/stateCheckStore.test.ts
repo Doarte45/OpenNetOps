@@ -4,7 +4,7 @@ import { useRuntimeStatus } from "../agent/runtimeStatusStore";
 import { recordOperation, useOperationHistory } from "../agent/operationHistoryStore";
 import { createOperationRunner } from "../agent/operationRunner";
 import { useGns3 } from "../gns3/gns3Store";
-import { resetStateCheck, runStateCheck, useStateCheck } from "./stateCheckStore";
+import { resetStateCheck, runStateCheck, useStateCheck, writeSummary } from "./stateCheckStore";
 import { IOS_COMMANDS } from "./ios";
 import { VYOS_COMMANDS } from "./vyos";
 
@@ -253,5 +253,24 @@ describe("runStateCheck per vendor", () => {
       reason:
         "No state check for juniper_junos yet (VyOS and Cisco IOS only for now)",
     });
+  });
+});
+
+describe("writeSummary", () => {
+  it("writes the summary through a CLI harness, not OpenRouter", async () => {
+    const asked: unknown[] = [];
+    const win = globalThis as unknown as { window: { api: Record<string, unknown> } };
+    win.window.api.claude = {
+      complete: async (req: unknown) => {
+        asked.push(req);
+        return { text: "All good.", usage: { input: 0, output: 0, cost: 0 } };
+      },
+    };
+    const s = gatedSidecar();
+    s.release();
+    const snap = await runStateCheck(opts(s.sidecar));
+    await writeSummary(s.sidecar, snap!, { harness: "claude", id: "sonnet" });
+    expect(asked).toHaveLength(1);
+    expect(useStateCheck.getState().summary).toEqual({ status: "ready", text: "All good." });
   });
 });

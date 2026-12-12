@@ -17,6 +17,7 @@ import { snapshotDigest, SUMMARY_SYSTEM_PROMPT } from "./digest";
 import { STATE_PROFILES, SUPPORTED_LABEL } from "./profiles";
 import type { DeviceResult, Snapshot } from "./types";
 import { isEndHost } from "../lib/hosts";
+import type { AgentHarness } from "../types/harness";
 
 export type Lens = "physical" | "health" | "ospf";
 export type DeviceProgress = "pending" | "running" | "done" | "failed";
@@ -227,14 +228,32 @@ async function doRun(opts: RunOptions, loadSeq: number): Promise<Snapshot | null
   return snapshot;
 }
 
+/** The model a summary is written with, and the harness it belongs to. */
+export interface SummaryModel {
+  harness: AgentHarness;
+  id: string;
+}
+
+/** The chat's current model. A CLI harness's id ("sonnet") means nothing to
+ *  OpenRouter, so the call has to go through that harness's CLI. */
+function activeModel(): SummaryModel {
+  const { harness, selectedModel } = useModels.getState();
+  return { harness, id: selectedModel.id };
+}
+
 /** (Re)write the LLM summary for the current snapshot. */
-export async function writeSummary(sidecar: SidecarClient, snapshot: Snapshot): Promise<void> {
+export async function writeSummary(
+  sidecar: SidecarClient,
+  snapshot: Snapshot,
+  model: SummaryModel = activeModel(),
+): Promise<void> {
   const { nodes, links } = useTopology.getState();
   useStateCheck.setState({ summary: { status: "loading", text: null } });
   const result = await sidecarComplete(
     sidecar,
     {
-      model: useModels.getState().selectedModel.id,
+      model: model.id,
+      harness: model.harness,
       system: SUMMARY_SYSTEM_PROMPT,
       user: snapshotDigest(snapshot, nodes, links),
       maxTokens: 2000,

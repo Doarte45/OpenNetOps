@@ -9,7 +9,7 @@ export const PALETTE_DRAG_MIME = "application/x-onops-kind";
 /** Palette sections, in display order. Kinds not listed fall into "Other". */
 const GROUPS: { label: string; kinds: string[] }[] = [
   { label: "Routing & switching", kinds: ["router", "switch", "multilayer_switch"] },
-  { label: "Security", kinds: ["firewall", "asa", "nat"] },
+  { label: "Security", kinds: ["firewall", "asa"] },
   { label: "Endpoints & external", kinds: ["computer", "server", "cloud"] },
 ];
 
@@ -19,7 +19,6 @@ const DESCRIPTION: Record<string, string> = {
   multilayer_switch: "Switching + routing",
   firewall: "Stateful filtering",
   asa: "Cisco ASA appliance",
-  nat: "Address translation",
   computer: "End host: Linux, Windows or VPCS",
   server: "Server: Linux or Windows",
   cloud: "External network",

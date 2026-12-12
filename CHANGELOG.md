@@ -23,6 +23,13 @@ section followed by `docs/ALPHA.md`.
   real 7200 output. Links to it take its six ports in order. Simulated Cisco
   and VyOS routers can share a Topology. OSPF on simulated IOS comes later.
 
+### Changed
+
+- NAT is no longer in the Devices panel. It was GNS3's internet uplink, not
+  a NAT appliance you could configure; give a lab internet access through a
+  Cloud node instead. NAT nodes in saved files and imported GNS3 projects
+  still load as before.
+
 ## [0.2.0-alpha.2] - 2026-12-10
 
 ### Added

@@ -6,6 +6,11 @@ describe("load-only kinds", () => {
     expect(PLACEABLE_SYMBOLS.map((s) => s.kind)).not.toContain("hub");
     expect(symbolByKind("hub")?.label).toBe("Hub");
   });
+
+  it("can't place a new NAT, but still draws one from a GNS3 project", () => {
+    expect(PLACEABLE_SYMBOLS.map((s) => s.kind)).not.toContain("nat");
+    expect(symbolByKind("nat")?.label).toBe("NAT");
+  });
 });
 
 describe("light icons", () => {

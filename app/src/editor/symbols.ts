@@ -125,6 +125,9 @@ export const SYMBOLS: SymbolKind[] = [
     symbol: art(natSvg),
     defaultVendor: null,
     size: 52,
+    // GNS3's internet uplink, not a NAT appliance: it only means something
+    // in a GNS3 project, so it comes in only with one.
+    loadOnly: true,
   },
   {
     kind: "computer",

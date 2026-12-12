@@ -130,7 +130,7 @@ const kindSchema = Type.Unsafe<string>(
 const nodeSpecSchema = Type.Object({
   name: Type.String({ description: "Unique node name (e.g. 'spine-1', 'core-r1')" }),
   kind: kindSchema,
-  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch, cloud and nat default to unmanaged (no vendor)." })),
+  vendor: Type.Optional(Type.String({ description: "Vendor id (e.g. 'vyos', 'cisco_ios', 'arista_eos'; 'vpcs' for a GNS3 Virtual PC on a computer). Defaults from kind: a simulated VyOS router or VPCS computer; switch and cloud default to unmanaged (no vendor)." })),
   simulated: Type.Optional(
     Type.Boolean({ description: "Whether the Simulator answers its commands (VyOS, Cisco IOS and VPCS only). Defaults to true for those, outside GNS3." }),
   ),

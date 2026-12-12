@@ -48,7 +48,11 @@ async function start() {
     const link = (e.target as Element | null)?.closest?.(".md-link");
     const href = link?.getAttribute("title");
     if (!href?.startsWith(PROMPT_LINK)) return;
-    useComposerBridge.getState().prefill(decodeURIComponent(href.slice(PROMPT_LINK.length)));
+    try {
+      useComposerBridge.getState().prefill(decodeURIComponent(href.slice(PROMPT_LINK.length)));
+    } catch {
+      // A malformed link (a stray "%"): leave the composer as it is.
+    }
   });
 
   useTopology.getState().loadFromJSON(JSON.parse(example), DEMO_PATH);

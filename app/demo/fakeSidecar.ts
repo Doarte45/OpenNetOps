@@ -8,7 +8,7 @@
 // until the visitor presses Reset demo: the same ping is answered with the
 // failing recording before it and the succeeding one after.
 import { SUMMARY_SYSTEM_PROMPT } from "../src/stateCheck/digest";
-import { FIX_LINE, reply, STATE_SUMMARY, type ChatBody, type Turn } from "./scenarios";
+import { reply, STATE_SUMMARY, type ChatBody, type Turn } from "./scenarios";
 import recorded from "./devices.json";
 
 export const DEMO_PORT = 1;
@@ -23,17 +23,13 @@ export interface Recording {
 }
 const recordings = recorded as Recording[];
 
-interface TopologyDoc {
-  topology?: { nodes?: Array<{ name: string; netops?: { sim_config?: string[] } }> };
-}
-/** The Topology the app last sent (it sends every change, debounced). */
-let current: TopologyDoc | null = null;
+type Batch = { device: string; mode: string; commands: string[] };
 
-/** Whether Branch2 has the fix, in the Topology the app last sent. */
-export function isFixed(doc: TopologyDoc | null): boolean {
-  const branch2 = doc?.topology?.nodes?.find((n) => n.name === "Branch2");
-  return !!branch2?.netops?.sim_config?.some((line) => line.trim() === FIX_LINE);
-}
+/** Whether the fix Scenario's commit has run. Set when its config Batch is
+ *  answered, as the recorder marks it, rather than read from the Topology the
+ *  app sends (debounced, so a request right after the commit could miss it).
+ *  Reset demo reloads the page, which clears it. */
+let fixed = false;
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -45,14 +41,19 @@ function completion(turn: Turn, n: number): Response {
     enc.encode(
       `data: ${JSON.stringify({ id: "demo", object: "chat.completion.chunk", created: 0, model: "demo", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`,
     );
+  // Stop cancels the stream; stop enqueuing then (enqueue would throw).
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     async start(c) {
       await sleep(500);
+      if (cancelled) return;
       c.enqueue(chunk({ role: "assistant", content: "" }));
       for (const word of turn.text.split(/(?<= )/)) {
+        if (cancelled) return;
         c.enqueue(chunk({ content: word }));
         await sleep(24);
       }
+      if (cancelled) return;
       if (turn.call) {
         const fn = { name: turn.call.name, arguments: JSON.stringify(turn.call.args) };
         c.enqueue(chunk({ tool_calls: [{ index: 0, id: `call_${n}`, type: "function", function: fn }] }));
@@ -61,6 +62,9 @@ function completion(turn: Turn, n: number): Response {
       c.enqueue(enc.encode("data: [DONE]\n\n"));
       c.close();
     },
+    cancel() {
+      cancelled = true;
+    },
   });
   return new Response(stream, { headers: { "content-type": "text/event-stream" } });
 }
@@ -68,7 +72,7 @@ function completion(turn: Turn, n: number): Response {
 const OFF_SCRIPT = "(This command isn't part of the demo. Download OpenNetOps to run it on the Simulator.)";
 
 /** A command the demo can't answer: say why instead of failing. */
-function offScript(batches: Array<{ device: string; mode: string; commands: string[] }>) {
+function offScript(batches: Batch[]) {
   return batches.map((b) => ({
     device: b.device,
     mode: b.mode,
@@ -85,14 +89,14 @@ async function answer(path: string, body: unknown): Promise<Response> {
     case "/vendors":
       return json({ vendors: ["vyos", "vpcs", "cisco_ios", "arista_eos", "mikrotik_routeros", "juniper_junos", "linux"] });
     case "/topology": {
-      current = (body as { document?: TopologyDoc }).document ?? null;
-      return json({ devices_indexed: current?.topology?.nodes?.length ?? 0, warnings: [] });
+      const doc = (body as { document?: { topology?: { nodes?: unknown[] } } }).document;
+      return json({ devices_indexed: doc?.topology?.nodes?.length ?? 0, warnings: [] });
     }
     case "/creds":
       return json({ refs: [] });
     case "/v1/chat/completions": {
       const chat = body as ChatBody & { stream?: boolean };
-      if (chat.stream) return completion(reply(chat, isFixed(current)), chat.messages?.length ?? 0);
+      if (chat.stream) return completion(reply(chat, fixed), chat.messages?.length ?? 0);
       // One-shot side calls (sidecarComplete): the State panel's summary,
       // or a Thread's title.
       const system = chat.messages?.find((m) => m.role === "system")?.content;
@@ -102,10 +106,10 @@ async function answer(path: string, body: unknown): Promise<Response> {
     }
     case "/execute":
     case "/execute/stream": {
-      const batches = (body as { batches: Array<{ device: string; mode: string; commands: string[] }> }).batches;
+      const batches = (body as { batches: Batch[] }).batches;
       const key = JSON.stringify(body);
-      const fixed = isFixed(current);
       const hit = recordings.find((r) => r.path === path && r.fixed === fixed && JSON.stringify(r.request) === key);
+      if (hit && batches.some((b) => b.mode === "config")) fixed = true;
       await sleep(700);
       if (path === "/execute") return json(hit ? hit.response : { batches: offScript(batches) });
       const lines = hit

@@ -148,8 +148,6 @@ export function scenarioFor(text: string): Scenario | undefined {
 
 /** The Scenario that changes the network: it ends with Branch2 fixed. */
 export const FIX = fix;
-/** Branch2's line the fix adds, to tell a fixed Topology from the example. */
-export const FIX_LINE = "set protocols static route 0.0.0.0/0 next-hop 10.0.13.1";
 
 /** Every batch list the Scenarios run, in order: what the recorder must
  *  capture and the fake sidecar answers. */

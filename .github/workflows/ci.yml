@@ -9,9 +9,11 @@
 # The changes job sorts the changed files (scripts/ci-changes.sh). When none
 # touch the app or backend (docs, the project site), check runs only
 # `check.sh --repo` (forbidden files, secret scan) and windows is skipped.
+# The project site builds in its own site job, only when site/ or the app
+# files it uses change; check.sh's site step is skipped in CI for that.
 # check and windows are required checks: a skipped job counts as passed, and
 # a workflow skipped with `paths-ignore` would leave them pending forever, so
-# the gating lives in the jobs. If changes fails, both run in full.
+# the gating lives in the jobs. If changes fails, all three run.
 name: ci
 
 on:
@@ -31,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.scope.outputs.app }}
+      site: ${{ steps.scope.outputs.site }}
     steps:
       # Two commits: a pull request's merge commit and its base, or a push to
       # main and its parent (main takes squash merges, one commit each).
@@ -60,6 +63,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       APP: ${{ needs.changes.outputs.app != 'false' }}
+      # The site job builds the project site.
+      CHECK_SKIP_SITE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,7 +89,6 @@ jobs:
           cache: npm
           cache-dependency-path: |
             app/package-lock.json
-            site/package-lock.json
             tools/quality/package-lock.json
 
       - name: Install uv
@@ -96,15 +100,32 @@ jobs:
         working-directory: app
         run: npm ci
 
-      # The checkout is shallow, so check.sh can't tell whether site/ changed
-      # and always builds the site.
-      - name: Site install
-        working-directory: site
-        run: npm ci
-
       - name: scripts/check.sh
         if: env.APP == 'true'
         run: bash scripts/check.sh
+
+  # The project site (site/): type check and build. Not a required check.
+  site:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.site != 'false' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
 
   # The tests only, as release.yml's Windows job runs them, so a Windows-only
   # break shows up on the pull request instead of at release time.

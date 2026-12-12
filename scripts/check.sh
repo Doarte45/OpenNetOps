@@ -136,8 +136,9 @@ app_deps()      { need_app_modules && cd "$APP" && node "$ROOT/tools/quality/dep
 size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
 # The project site (site/) builds only in full mode, and only when it or what
 # it takes from app/ (theme tokens, symbols, icon) differs from origin/main, so
-# app-only work doesn't pay for it. Without origin/main (a shallow CI checkout)
-# it always builds.
+# app-only work doesn't pay for it. Without origin/main it always builds.
+# CI sets CHECK_SKIP_SITE=1: the site has its own job there (ci.yml), and
+# scripts/ci-changes.sh matches the same paths as SITE_INPUTS_RE.
 SITE_INPUTS_RE='^(site/|app/src/theme/|app/src/assets/symbols/|app/src/editor/symbols\.ts|app/build/icon\.png)'
 site_changed() {
   local base
@@ -149,6 +150,7 @@ site_changed() {
   grep -qE "$SITE_INPUTS_RE" <<<"$files"
 }
 site_check() {
+  if [[ ${CHECK_SKIP_SITE:-} == 1 ]]; then echo "NOTE: CHECK_SKIP_SITE=1, so the site build was skipped (CI builds it in its own site job)"; return 0; fi
   if ! site_changed; then echo "NOTE: site/ and its app inputs are unchanged, so the site build was skipped"; return 0; fi
   [[ -d "$SITE/node_modules" ]] || { echo "site/node_modules missing: run 'npm ci' in site/"; return 1; }
   cd "$SITE" && npm run --silent check && npm run --silent build

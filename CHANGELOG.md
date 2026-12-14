@@ -54,6 +54,10 @@ section followed by `docs/ALPHA.md`.
 - Check state's summary is written again when the chat runs on Claude Code,
   Codex or Antigravity. It used to fail with "Couldn't write a summary"
   unless the chat used an OpenRouter model.
+- The GNS3 bar's Start all and Stop all buttons no longer break onto two
+  lines when the canvas is narrow.
+- The inspector's status (such as "Missing credential") stays on one line
+  in a narrow inspector, instead of wrapping word by word.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

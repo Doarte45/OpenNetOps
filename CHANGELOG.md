@@ -44,6 +44,10 @@ section followed by `docs/ALPHA.md`.
 
 ### Changed
 
+- The simulated Cisco router's `show version` no longer prints Cisco's
+  notices or a real serial number, and its `?` help describes each command
+  in OpenNetOps' own words. Commands, abbreviations and output formats are
+  unchanged.
 - NAT is no longer in the Devices panel. It was GNS3's internet uplink, not
   a NAT appliance you could configure; give a lab internet access through a
   Cloud node instead. NAT nodes in saved files and imported GNS3 projects
@@ -57,6 +61,10 @@ section followed by `docs/ALPHA.md`.
 - In the light theme, the Claude Code, Codex and Antigravity tags and agent
   chip are easier to read: their text was a pale tint meant for the dark
   theme.
+- The GNS3 bar's Start all and Stop all buttons no longer break onto two
+  lines when the canvas is narrow.
+- The inspector's status (such as "Missing credential") stays on one line
+  in a narrow inspector, instead of wrapping word by word.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

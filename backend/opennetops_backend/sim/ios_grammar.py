@@ -1,5 +1,6 @@
 """The commands a simulated IOS router answers, mode by mode, as ios_cli
-trees. Help texts are OpenNetOps' own; the words are real IOS's (tests/fixtures/ios-real.json)."""
+trees. The words each mode takes are real IOS's (tests/fixtures/ios-real.json);
+the help texts are OpenNetOps' own."""
 
 from __future__ import annotations
 
@@ -171,7 +172,8 @@ EXEC = exec_tree(True)
 # ---- configuration -----------------------------------------------------------
 
 _DISTANCE = val("int:1-255", "<1-255>", "Administrative distance of the route", example="200", **RUNS)
-_NEXT_HOP = val("ip", "A.B.C.D", "Next-hop address", _DISTANCE, example="10.0.0.2", **RUNS)
+NEXT_HOP_HELP = "Next-hop address"  # ios_apply finds the next hop by it
+_NEXT_HOP = val("ip", "A.B.C.D", NEXT_HOP_HELP, _DISTANCE, example="10.0.0.2", **RUNS)
 
 
 def _ip_route(negate: bool) -> Node:

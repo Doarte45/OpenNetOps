@@ -1,5 +1,5 @@
-"""Fixed text a simulated Cisco 7200 prints, as the lab 7200 printed it
-(tests/fixtures/ios-real.json). `{name}`-style fields are filled in with
+"""Fixed text a simulated Cisco 7200 prints, in the lab 7200's formats
+(tests/fixtures/ios-real.json), less Cisco's notices and the lab's serial. `{name}`-style fields are filled in with
 str.replace; a trailing space is written \x20."""
 
 from __future__ import annotations
@@ -15,19 +15,12 @@ System returned to ROM by unknown reload cause - suspect boot_data[BOOT_COUNT] 0
 System image file is "tftp://255.255.255.255/unknown"
 Last reload reason: Unknown reason
 
-
-
-
 Cisco 7206VXR (NPE400) processor (revision A) with 491520K/32768K bytes of memory.
 Processor board ID 1234567890
 R7000 CPU at 150MHz, Implementation 39, Rev 2.1, 256KB L2 Cache
 6 slot VXR midplane, Version 2.1
 
 Last reset from power-on
-
-
-
-
 
 5 FastEthernet interfaces
 1 Gigabit Ethernet interface

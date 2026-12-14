@@ -138,18 +138,15 @@ def test_neighbour_after_management_matches_real(world: sim.World) -> None:
         assert _norm(_show(world, "R2", cmd)) == _norm(real), cmd
 
 
-def _help_rows(text: str) -> dict[str, str]:
-    rows = {}
-    for line in text.split("\n"):
-        m = re.match(r"^  (\S+)(?:\s{2,}(.*))?$", line)
-        if m:
-            rows[m.group(1)] = (m.group(2) or "").rstrip()
-    return rows
+def _help_words(text: str) -> set[str]:
+    """The words a `?` listing offers. Only words are compared: the
+    descriptions are OpenNetOps' own, and the capture keeps none."""
+    return {m.group(1) for m in re.finditer(r"^  (\S+)", text, re.M)}
 
 
-def test_help_rows_are_real_iose(world: sim.World) -> None:
-    """Every row `?` prints is a row real IOS printed for the same line
-    (it prints fewer: only what the Simulator models)."""
+def test_help_words_are_real_ios(world: sim.World) -> None:
+    """Every word `?` offers is a word real IOS offered for the same line
+    (it offers fewer: only what the Simulator models)."""
     state: dict = {"mode": "exec"}
     checked = 0
     for line, raw in REAL["help"]:
@@ -162,9 +159,7 @@ def test_help_rows_are_real_iose(world: sim.World) -> None:
         if text and not text.endswith(" "):
             assert set(got.split()) <= set(real_body.split()), line
         else:
-            real = _help_rows(real_body)
-            for word, help_ in _help_rows(got).items():
-                assert real.get(word) == help_, (line, word)
+            assert _help_words(got) <= _help_words(real_body), (line, _help_words(got) - _help_words(real_body))
         checked += 1
     assert checked > 50
 
@@ -266,7 +261,7 @@ def test_do_runs_exec_commands_from_configuration(world: sim.World) -> None:
 
 def test_help_key_and_abbreviations(world: sim.World) -> None:
     assert sim.complete(world, "R1", {"mode": "exec"}, "sh?".rstrip("?")) == "show  \n"
-    assert "  route      IP routing table" in sim.complete(world, "R1", {"mode": "exec"}, "sh ip ")
+    assert "  route      Routes this router knows" in sim.complete(world, "R1", {"mode": "exec"}, "sh ip ")
     out = _show(world, "R1", "sh ip ro 172.18.0.0")
     assert out.startswith("Routing entry for 172.18.0.0/16")
 

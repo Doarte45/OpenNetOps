@@ -98,3 +98,6 @@ problems as described in [SECURITY.md](SECURITY.md).
 [MIT](LICENSE). Bundled third-party code, such as Anthropic's Claude Agent
 SDK, keeps its own terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 OpenNetOps is not affiliated with or endorsed by Anthropic.
+
+Cisco and IOS are trademarks of Cisco Systems, Inc.; OpenNetOps is not
+affiliated with or endorsed by Cisco.

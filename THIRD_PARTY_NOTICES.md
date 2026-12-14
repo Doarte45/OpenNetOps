@@ -558,3 +558,12 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 <!-- END electron-updater -->
+
+## Trademarks
+
+The Simulator answers like a Cisco IOS router so that labs and State checks
+can run without one. It uses the same commands and output formats, in
+OpenNetOps' own wording, and ships no Cisco software or text.
+
+Cisco and IOS are trademarks of Cisco Systems, Inc.; OpenNetOps is not
+affiliated with or endorsed by Cisco.

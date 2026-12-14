@@ -186,18 +186,15 @@ def test_configuration_transcript_matches_real(scenario_worlds: dict[str, sim.Wo
         prompt = nxt.strip()
 
 
-def _help_rows(text: str) -> dict[str, str]:
-    rows = {}
-    for line in text.split("\n"):
-        m = re.match(r"^  (\S+)(?:\s{2,}(.*))?$", line)
-        if m:
-            rows[m.group(1)] = (m.group(2) or "").rstrip()
-    return rows
+def _help_words(text: str) -> set[str]:
+    """The words a `?` listing offers. Only words are compared: the
+    descriptions are OpenNetOps' own, and the capture keeps none."""
+    return {m.group(1) for m in re.finditer(r"^  (\S+)", text, re.M)}
 
 
-def test_help_rows_are_real_ios(scenario_worlds: dict[str, sim.World]) -> None:
-    """Every row `?` prints for OSPF lines is a row real IOS printed for the
-    same line (it prints fewer: only what the Simulator models)."""
+def test_help_words_are_real_ios(scenario_worlds: dict[str, sim.World]) -> None:
+    """Every word `?` offers for OSPF lines is a word real IOS offered for
+    the same line (it offers fewer: only what the Simulator models)."""
     world = scenario_worlds[REAL["scenarios"][-1]["name"]]
     state: dict = {"mode": "exec"}
     checked = 0
@@ -213,9 +210,7 @@ def test_help_rows_are_real_ios(scenario_worlds: dict[str, sim.World]) -> None:
         if text and not text.endswith(" "):
             assert set(got.split()) <= set(real_body.split()), line
         else:
-            real = _help_rows(real_body)
-            for word, help_ in _help_rows(got).items():
-                assert real.get(word) == help_, (line, word, help_)
+            assert _help_words(got) <= _help_words(real_body), (line, _help_words(got) - _help_words(real_body))
         checked += 1
     assert checked > 60
 

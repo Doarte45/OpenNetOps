@@ -365,7 +365,7 @@ def _cdp_detail(e) -> str:
         "Holdtime : 150 sec",
         "",
         "Version :",
-        *T.VERSION.split("\n")[:4],
+        T.VERSION.split("\n")[0],
         "",
         "advertisement version: 2",
         "Duplex: full",

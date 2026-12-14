@@ -44,6 +44,10 @@ section followed by `docs/ALPHA.md`.
 
 ### Changed
 
+- The simulated Cisco router's `show version` no longer prints Cisco's
+  notices or a real serial number, and its `?` help describes each command
+  in OpenNetOps' own words. Commands, abbreviations and output formats are
+  unchanged.
 - NAT is no longer in the Devices panel. It was GNS3's internet uplink, not
   a NAT appliance you could configure; give a lab internet access through a
   Cloud node instead. NAT nodes in saved files and imported GNS3 projects

@@ -1,6 +1,7 @@
 """The OSPF commands a simulated IOS router answers, as ios_cli trees: `router
 ospf` and its mode, the interfaces' `ip ospf` lines, and `show ip ospf`.
-Help texts are OpenNetOps' own; the words are real IOS's (tests/fixtures/ios-ospf-real.json)."""
+The words each mode takes are real IOS's (tests/fixtures/ios-ospf-real.json);
+the help texts are OpenNetOps' own."""
 
 from __future__ import annotations
 
@@ -15,11 +16,16 @@ def _iface(kind: str = "iface", *children: Node, **kwargs) -> Node:
     return val(kind, "INTERFACE", "", *children, example="FastEthernet0/0", **kwargs)
 
 
+# ios_ospf_apply finds the area in a Match by these.
+AREA_NUMBER_HELP = "Area as a number"
+AREA_DOTTED_HELP = "Area in dotted form"
+
+
 def _area(*children: Node, **kwargs) -> tuple[Node, Node]:
     """An area, as a number or dotted: both forms take the same words after."""
     return (
-        val("int:0-4294967295", "<0-4294967295>", "Area as a number", *children, example="1", **kwargs),
-        val("ip", "A.B.C.D", "Area in dotted form", *children, example="0.0.0.1", **kwargs),
+        val("int:0-4294967295", "<0-4294967295>", AREA_NUMBER_HELP, *children, example="1", **kwargs),
+        val("ip", "A.B.C.D", AREA_DOTTED_HELP, *children, example="0.0.0.1", **kwargs),
     )
 
 
@@ -198,4 +204,4 @@ def show_ip() -> tuple[Node, ...]:
 
 
 def route_ospf() -> Node:
-    return kw("ospf", "Link-state routing (OSPF)", _pid("OSPF process number", **PIPE), **PIPE)
+    return kw("ospf", "Routes learned by OSPF", _pid("OSPF process number", **PIPE), **PIPE)

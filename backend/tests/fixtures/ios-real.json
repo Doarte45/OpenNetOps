@@ -1,5 +1,5 @@
 {
- "about": "Captured 2026-12-11 from Cisco 7206VXR (NPE400) IOS 15.2(4)S6 on GNS3 Dynamips, ports Fa0/0, Fa1/0, Fa1/1, Fa2/0, Fa2/1, Gi3/0. Lab: R1 Fa0/0 -- Fa0/0 R2 Fa1/0 -- Fa0/0 R3, each booted from GNS3's ios_base_startup-config. `configs` is what was typed; `factory` is a fresh R1; `base` the three routers once configured; `probes` ping/traceroute after that; `exec_errors`, `config_errors` (R1), `management` (R3, after base) and `help` (R2, `?` pressed after the text) are console transcripts.",
+ "about": "Captured 2026-12-11 from Cisco 7206VXR (NPE400) IOS 15.2(4)S6 on GNS3 Dynamips, ports Fa0/0, Fa1/0, Fa1/1, Fa2/0, Fa2/1, Gi3/0. Lab: R1 Fa0/0 -- Fa0/0 R2 Fa1/0 -- Fa0/0 R3, each booted from GNS3's ios_base_startup-config. `configs` is what was typed; `factory` is a fresh R1; `base` the three routers once configured; `probes` ping/traceroute after that; `exec_errors`, `config_errors` (R1), `management` (R3, after base) and `help` (R2, `?` pressed after the text) are console transcripts. Scrubbed of Cisco's wording: `show version` and CDP's version block keep only the facts (no notices or copyright lines; serial replaced), and `?` listings keep only the words, not their descriptions.",
  "links": [
   [
    "R1",

@@ -12,6 +12,7 @@ from .ios_apply import UNSUPPORTED, Applied
 from .ios_cli import Match
 from .ios_config import IosConfig
 from .ios_ospf import AreaCfg, IosOspf, Network, area_key, attached, note_area
+from .ios_ospf_grammar import AREA_DOTTED_HELP, AREA_NUMBER_HELP
 
 REFERENCE_CHANGED = (
     "% OSPF: Reference bandwidth is changed. \n"
@@ -32,7 +33,7 @@ def _unsupported(line: str) -> Applied:
 
 def _area_value(m: Match) -> Optional[str]:
     for n, v in m.path:
-        if n.kind and n.word in ("<0-4294967295>", "A.B.C.D") and n.help in ("Area as a number", "Area in dotted form"):
+        if n.kind and n.word in ("<0-4294967295>", "A.B.C.D") and n.help in (AREA_NUMBER_HELP, AREA_DOTTED_HELP):
             return v
     return None
 

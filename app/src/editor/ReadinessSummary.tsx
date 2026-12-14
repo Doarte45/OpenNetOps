@@ -32,7 +32,7 @@ export function ReadinessSummary({ readiness }: { readiness: Readiness }) {
   const pill = (
     <span className={`readiness-pill ${cls}`}>
       <span className={`readiness-dot ${cls}`} />
-      {statusLabel(readiness.status)}
+      <span className="readiness-label">{statusLabel(readiness.status)}</span>
     </span>
   );
 

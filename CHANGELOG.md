@@ -55,6 +55,10 @@ section followed by `docs/ALPHA.md`.
 - The VyOS grammar the Simulator uses is derived from VyOS's source and is
   licensed GPL-2.0-or-later, unlike the rest of OpenNetOps; see
   `THIRD_PARTY_NOTICES.md`.
+- The simulated Cisco router's `show version` no longer prints Cisco's
+  notices or a real serial number, and its `?` help describes each command
+  in OpenNetOps' own words. Commands, abbreviations and output formats are
+  unchanged.
 - NAT is no longer in the Devices panel. It was GNS3's internet uplink, not
   a NAT appliance you could configure; give a lab internet access through a
   Cloud node instead. NAT nodes in saved files and imported GNS3 projects
@@ -65,6 +69,10 @@ section followed by `docs/ALPHA.md`.
 - Check state's summary is written again when the chat runs on Claude Code,
   Codex or Antigravity. It used to fail with "Couldn't write a summary"
   unless the chat used an OpenRouter model.
+- The GNS3 bar's Start all and Stop all buttons no longer break onto two
+  lines when the canvas is narrow.
+- The inspector's status (such as "Missing credential") stays on one line
+  in a narrow inspector, instead of wrapping word by word.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

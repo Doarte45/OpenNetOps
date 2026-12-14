@@ -24,6 +24,7 @@ from .ios_config import (
     route_prefix,
     type7,
 )
+from .ios_grammar import NEXT_HOP_HELP
 
 UNSUPPORTED = "% [simulated] command not supported: {}"
 
@@ -152,7 +153,7 @@ def _ip_route(cfg: IosConfig, m: Match, negate: bool) -> Applied:
     if prefix is None:
         return _err("%Inconsistent address and mask")
     iface = next((val for n, val in m.path if n.kind == "iface0"), None)
-    hop_text = next((val for n, val in m.path if n.word == "A.B.C.D" and n.help == "Next-hop address"), None)
+    hop_text = next((val for n, val in m.path if n.word == "A.B.C.D" and n.help == NEXT_HOP_HELP), None)
     hop = IPv4Address(hop_text) if hop_text else None
     dist = m.value("<1-255>")
     route = IosRoute(prefix, iface, hop, int(dist) if dist else None)

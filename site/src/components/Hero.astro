@@ -3,8 +3,8 @@ import { links } from "../links";
 import Shot from "./Shot.astro";
 import Topology from "./Topology.astro";
 
-// The web demo's page (public/demo/, built from app/demo/). index.html by
-// name: the dev server serves public/ files by exact path only.
+// The web demo's page (public/demo/, built from app/demo/). GitHub Pages
+// serves its index.html at /demo/, and so does demoFromDisk() in dev.
 const demoUrl = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}demo/`;
 ---
 

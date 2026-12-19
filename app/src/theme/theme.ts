@@ -2,7 +2,8 @@
 // and applies it through Electron's nativeTheme, which drives this window's
 // prefers-color-scheme. Here we mirror that onto <html data-theme="...">, where
 // the tokens in dark.css and light.css pick it up, and expose the choice to the
-// toolbar toggle.
+// toolbar toggle. A light or dark choice is also applied here, not only through
+// prefers-color-scheme: in a browser (the web demo) nothing else changes it.
 import { useSyncExternalStore } from "react";
 import type { Theme, ThemePreference } from "../types/theme";
 
@@ -22,8 +23,14 @@ function lightQuery(): MediaQueryList | null {
   return typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: light)") : null;
 }
 
+/** The theme on screen for a choice, given whether the system is light. */
+export function resolveTheme(pref: ThemePreference, systemLight: boolean): Theme {
+  if (pref !== "system") return pref;
+  return systemLight ? "light" : "dark";
+}
+
 function applyResolvedTheme(): void {
-  theme = lightQuery()?.matches ? "light" : "dark";
+  theme = resolveTheme(preference, lightQuery()?.matches ?? false);
   document.documentElement.dataset.theme = theme;
   notify();
 }
@@ -37,14 +44,14 @@ export function initTheme(): void {
   import.meta.hot?.dispose(() => query?.removeEventListener("change", applyResolvedTheme));
   void window.api?.theme.getPreference().then((saved) => {
     preference = saved;
-    notify();
+    applyResolvedTheme();
   });
 }
 
 /** Choose a theme; the main process saves and applies it. */
 export function setThemePreference(pref: ThemePreference): void {
   preference = pref;
-  notify();
+  applyResolvedTheme();
   void window.api?.theme.setPreference(preference);
 }
 

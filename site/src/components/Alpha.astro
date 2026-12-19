@@ -1,0 +1,29 @@
+---
+import { links } from "../links";
+import { version } from "../version";
+---
+
+<section class="section" id="alpha">
+  <div class="wrap wide alpha">
+    <div>
+      <h2>Alpha</h2>
+      <p class="label">v{version}</p>
+      <div class="actions">
+        <a class="btn btn-primary" href={links.download}>Download</a>
+        <a class="btn" href={links.alpha}>Alpha notes</a>
+      </div>
+    </div>
+    <ul class="rows">
+      <li>
+        <strong>The agent can reach real Devices.</strong> Read each Approval before you accept it, and use lab gear
+        while testing.
+      </li>
+      <li><strong>Builds are unsigned,</strong> so Windows SmartScreen warns on first run.</li>
+      <li>
+        <strong>Updates are offered, never forced.</strong> The app checks GitHub and downloads nothing until you click
+        Update; your Threads and settings stay.
+      </li>
+      <li><strong>Windows and Linux (x64) only.</strong> No macOS build yet.</li>
+    </ul>
+  </div>
+</section>

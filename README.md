@@ -1,11 +1,31 @@
-# OpenNetOps
+<p align="center">
+  <img src="app/build/icon.png" alt="" width="96" height="96">
+</p>
 
-A desktop app where you and an AI agent design a network Topology and operate
-its Devices. Every config change needs your approval, and every command is
-recorded.
+<h1 align="center">OpenNetOps</h1>
+
+<p align="center">
+  A desktop app where you and an AI agent design a network Topology and operate
+  its Devices. Every config change needs your approval, and every command is
+  recorded.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Doarte45/OpenNetOps/releases/latest"><b>Download</b></a> ·
+  <a href="docs/ALPHA.md">Alpha notes</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<!-- The site's hero shot (site/scripts/capture-screenshots.mjs), in the reader's theme. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/screenshots/hero-dark.webp">
+  <img alt="OpenNetOps: the agent fixed a missing route on Branch2, and the canvas shows the ping from PC1 now reaching PC4" src="site/src/assets/screenshots/hero-light.webp">
+</picture>
 
 - **Topology editor**: draw Nodes and Links, or let the agent build and edit
-  the diagram for you. Opens `.gns3` files and saves `.onops`.
+  the diagram for you. Routers, switches and firewalls, plus end hosts from
+  computers and laptops to IP phones, printers and IoT devices. Opens `.gns3`
+  files and saves `.onops`.
 - **Agent chat**: the agent lists Devices and runs `show` and `config`
   Batches on them. It only gets OpenNetOps' tools, and nothing changes a
   Device until you approve it.
@@ -16,8 +36,11 @@ recorded.
 - **GNS3 integration**: open a project from a GNS3 server, reach Devices over
   their consoles with no management IPs, start and stop Nodes, and keep edits
   in sync both ways.
-- **Simulator**: VyOS and VPCS Devices that answer from their stored config,
-  so the example Topology works offline with no lab.
+- **Simulator**: VyOS, Cisco IOS and VPCS Devices that answer from their
+  stored config, with static routes and OSPF, so the example Topology works
+  offline with no lab.
+- **State checks**: check the live state of your routers (interfaces,
+  neighbours, OSPF) and see it on the canvas, with a written summary.
 - **Also**: terminal sessions, an encrypted credential Vault, operation
   history, saved chats, and in-app updates.
 
@@ -63,6 +86,7 @@ scripts/check.sh   # everything CI runs; git hooks run it too
 | `app/`     | Electron + React app                                      |
 | `backend/` | Python sidecar: device executor, Vault, Simulator, LLM proxy |
 | `samples/` | The example Topology                                      |
+| `site/`    | The project site (Astro, GitHub Pages) and its web demo   |
 | `docs/`    | Alpha notes and decision records                          |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers the checks and pull requests, and

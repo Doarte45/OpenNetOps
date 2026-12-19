@@ -67,4 +67,13 @@
   --ring-failed: #f85149;
   --ring-thread: rgba(139, 149, 255, 0.75);
   --ring-thread-config: rgba(227, 178, 92, 0.85);
+
+  /* CLI harness tints (harness tags, agent chip, the site): the hue, and
+     the text drawn in it. Borders and fills mix the hue with transparent. */
+  --harness-claude: rgb(217, 119, 87);
+  --harness-claude-text: #d9a48c;
+  --harness-codex: rgb(86, 190, 163);
+  --harness-codex-text: #93d2c2;
+  --harness-antigravity: rgb(96, 140, 232);
+  --harness-antigravity-text: #9fb8f0;
 }

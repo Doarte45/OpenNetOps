@@ -25,9 +25,9 @@
   line-height: 1;
   color: var(--text-faint);
 }
-.harness-mark.claude { color: #d9a48c; border-color: rgba(217, 119, 87, 0.32); background: rgba(217, 119, 87, 0.07); }
-.harness-mark.codex { color: #93d2c2; border-color: rgba(86, 190, 163, 0.32); background: rgba(86, 190, 163, 0.07); }
-.harness-mark.antigravity { color: #9fb8f0; border-color: rgba(96, 140, 232, 0.32); background: rgba(96, 140, 232, 0.07); }
+.harness-mark.claude { color: var(--harness-claude-text); border-color: color-mix(in srgb, var(--harness-claude) 32%, transparent); background: color-mix(in srgb, var(--harness-claude) 7%, transparent); }
+.harness-mark.codex { color: var(--harness-codex-text); border-color: color-mix(in srgb, var(--harness-codex) 32%, transparent); background: color-mix(in srgb, var(--harness-codex) 7%, transparent); }
+.harness-mark.antigravity { color: var(--harness-antigravity-text); border-color: color-mix(in srgb, var(--harness-antigravity) 32%, transparent); background: color-mix(in srgb, var(--harness-antigravity) 7%, transparent); }
 .thread-row.settled .harness-mark { opacity: 0.6; }
 .thread-row:hover .harness-mark,
 .thread-row.active .harness-mark { opacity: 1; }

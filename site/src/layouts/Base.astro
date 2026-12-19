@@ -1,0 +1,57 @@
+---
+// The page shell. Colors come from the app's own theme tokens (dark by
+// default, light under <html data-theme="light">) and the fonts are the
+// app's, so the site and the app restyle together.
+import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "../../../app/src/theme/dark.css";
+import "../../../app/src/theme/light.css";
+import "../styles/base.css";
+import "../styles/sections.css";
+// The PNG, not icon.svg: that file has "--" inside an XML comment, which
+// browsers refuse to render as an image.
+import icon from "../../../app/build/icon.png";
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/png" href={icon.src} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="theme-color" content="#0f0f11" />
+    <script is:inline>
+      // Resolve the theme before first paint, like the app's theme.ts: the
+      // saved choice wins, otherwise follow the system.
+      (function () {
+        var pref = "system";
+        try {
+          pref = localStorage.getItem("theme") || "system";
+        } catch (e) {}
+        var light =
+          pref === "light" ||
+          (pref === "system" && window.matchMedia("(prefers-color-scheme: light)").matches);
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+        document.documentElement.dataset.themePref = pref;
+      })();
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

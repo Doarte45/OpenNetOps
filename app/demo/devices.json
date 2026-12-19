@@ -1,0 +1,406 @@
+[
+ {
+  "path": "/execute/stream",
+  "request": {
+   "batches": [
+    {
+     "device": "HQ",
+     "mode": "show",
+     "commands": [
+      "ip -j addr show",
+      "show interfaces",
+      "vtysh -c \"show ip ospf json\"",
+      "show ip ospf",
+      "vtysh -c \"show ip ospf interface json\"",
+      "show ip ospf interface",
+      "vtysh -c \"show ip ospf neighbor json\"",
+      "show ip ospf neighbor",
+      "show configuration commands | match ospf"
+     ],
+     "max_lines": 5000
+    },
+    {
+     "device": "Branch1",
+     "mode": "show",
+     "commands": [
+      "ip -j addr show",
+      "show interfaces",
+      "vtysh -c \"show ip ospf json\"",
+      "show ip ospf",
+      "vtysh -c \"show ip ospf interface json\"",
+      "show ip ospf interface",
+      "vtysh -c \"show ip ospf neighbor json\"",
+      "show ip ospf neighbor",
+      "show configuration commands | match ospf"
+     ],
+     "max_lines": 5000
+    },
+    {
+     "device": "Branch2",
+     "mode": "show",
+     "commands": [
+      "ip -j addr show",
+      "show interfaces",
+      "vtysh -c \"show ip ospf json\"",
+      "show ip ospf",
+      "vtysh -c \"show ip ospf interface json\"",
+      "show ip ospf interface",
+      "vtysh -c \"show ip ospf neighbor json\"",
+      "show ip ospf neighbor",
+      "show configuration commands | match ospf"
+     ],
+     "max_lines": 5000
+    }
+   ]
+  },
+  "fixed": false,
+  "response": "{\"index\": 0, \"batch\": {\"device\": \"HQ\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ip -j addr show\", \"output\": \"[{\\\"ifindex\\\":1,\\\"ifname\\\":\\\"lo\\\",\\\"flags\\\":[\\\"LOOPBACK\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":65536,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"loopback\\\",\\\"address\\\":\\\"00:00:00:00:00:00\\\",\\\"broadcast\\\":\\\"00:00:00:00:00:00\\\",\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"127.0.0.1\\\",\\\"prefixlen\\\":8,\\\"scope\\\":\\\"host\\\",\\\"label\\\":\\\"lo\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::200:ff:fe00:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"::1\\\",\\\"prefixlen\\\":128,\\\"scope\\\":\\\"host\\\",\\\"noprefixroute\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":2,\\\"ifname\\\":\\\"eth0\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:00\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s4\\\",\\\"ens4\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.12.1\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.12.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth0\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":3,\\\"ifname\\\":\\\"eth1\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:01\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s5\\\",\\\"ens5\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.13.1\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.13.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth1\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:1\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":4,\\\"ifname\\\":\\\"eth2\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:02\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s6\\\",\\\"ens6\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.1.0.1\\\",\\\"prefixlen\\\":24,\\\"broadcast\\\":\\\"10.1.0.255\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth2\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:2\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":5,\\\"ifname\\\":\\\"eth3\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:03\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s7\\\",\\\"ens7\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:3\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":6,\\\"link\\\":null,\\\"ifname\\\":\\\"pim6reg\\\",\\\"flags\\\":[\\\"NOARP\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1452,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"pimreg\\\",\\\"addr_info\\\":[]}]\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show interfaces\", \"output\": \"Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\\nInterface    IP Address    MAC                VRF        MTU  S/L    Description\\n-----------  ------------  -----------------  -------  -----  -----  -------------\\neth0         10.0.12.1/30  0c:2c:06:be:00:00  default   1500  u/u    to Branch1\\neth1         10.0.13.1/30  0c:2c:06:be:00:01  default   1500  u/u    to Branch2\\neth2         10.1.0.1/24   0c:2c:06:be:00:02  default   1500  u/u    HQ LAN\\neth3         -             0c:2c:06:be:00:03  default   1500  u/D\\nlo           127.0.0.1/8   00:00:00:00:00:00  default  65536  u/u\\n             ::1/128\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf interface json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf interface\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf neighbor json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf neighbor\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show configuration commands | match ospf\", \"output\": \"\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"index\": 1, \"batch\": {\"device\": \"Branch1\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ip -j addr show\", \"output\": \"[{\\\"ifindex\\\":1,\\\"ifname\\\":\\\"lo\\\",\\\"flags\\\":[\\\"LOOPBACK\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":65536,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"loopback\\\",\\\"address\\\":\\\"00:00:00:00:00:00\\\",\\\"broadcast\\\":\\\"00:00:00:00:00:00\\\",\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"127.0.0.1\\\",\\\"prefixlen\\\":8,\\\"scope\\\":\\\"host\\\",\\\"label\\\":\\\"lo\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::200:ff:fe00:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"::1\\\",\\\"prefixlen\\\":128,\\\"scope\\\":\\\"host\\\",\\\"noprefixroute\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":2,\\\"ifname\\\":\\\"eth0\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:00\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s4\\\",\\\"ens4\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.12.2\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.12.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth0\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":3,\\\"ifname\\\":\\\"eth1\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:01\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s5\\\",\\\"ens5\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.2.0.1\\\",\\\"prefixlen\\\":24,\\\"broadcast\\\":\\\"10.2.0.255\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth1\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:1\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":4,\\\"ifname\\\":\\\"eth2\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:02\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s6\\\",\\\"ens6\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:2\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":5,\\\"ifname\\\":\\\"eth3\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:03\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s7\\\",\\\"ens7\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:3\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":6,\\\"link\\\":null,\\\"ifname\\\":\\\"pim6reg\\\",\\\"flags\\\":[\\\"NOARP\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1452,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"pimreg\\\",\\\"addr_info\\\":[]}]\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show interfaces\", \"output\": \"Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\\nInterface    IP Address    MAC                VRF        MTU  S/L    Description\\n-----------  ------------  -----------------  -------  -----  -----  -------------\\neth0         10.0.12.2/30  0c:6e:01:69:00:00  default   1500  u/u\\neth1         10.2.0.1/24   0c:6e:01:69:00:01  default   1500  u/u\\neth2         -             0c:6e:01:69:00:02  default   1500  u/D\\neth3         -             0c:6e:01:69:00:03  default   1500  u/D\\nlo           127.0.0.1/8   00:00:00:00:00:00  default  65536  u/u\\n             ::1/128\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf interface json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf interface\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf neighbor json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf neighbor\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show configuration commands | match ospf\", \"output\": \"\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"index\": 2, \"batch\": {\"device\": \"Branch2\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ip -j addr show\", \"output\": \"[{\\\"ifindex\\\":1,\\\"ifname\\\":\\\"lo\\\",\\\"flags\\\":[\\\"LOOPBACK\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":65536,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"loopback\\\",\\\"address\\\":\\\"00:00:00:00:00:00\\\",\\\"broadcast\\\":\\\"00:00:00:00:00:00\\\",\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"127.0.0.1\\\",\\\"prefixlen\\\":8,\\\"scope\\\":\\\"host\\\",\\\"label\\\":\\\"lo\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::200:ff:fe00:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"::1\\\",\\\"prefixlen\\\":128,\\\"scope\\\":\\\"host\\\",\\\"noprefixroute\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":2,\\\"ifname\\\":\\\"eth0\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:00\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s4\\\",\\\"ens4\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.13.2\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.13.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth0\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":3,\\\"ifname\\\":\\\"eth1\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:01\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s5\\\",\\\"ens5\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.3.0.1\\\",\\\"prefixlen\\\":24,\\\"broadcast\\\":\\\"10.3.0.255\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth1\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:1\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":4,\\\"ifname\\\":\\\"eth2\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:02\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s6\\\",\\\"ens6\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:2\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":5,\\\"ifname\\\":\\\"eth3\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:03\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s7\\\",\\\"ens7\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:3\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":6,\\\"link\\\":null,\\\"ifname\\\":\\\"pim6reg\\\",\\\"flags\\\":[\\\"NOARP\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1452,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"pimreg\\\",\\\"addr_info\\\":[]}]\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show interfaces\", \"output\": \"Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\\nInterface    IP Address    MAC                VRF        MTU  S/L    Description\\n-----------  ------------  -----------------  -------  -----  -----  -------------\\neth0         10.0.13.2/30  0c:dc:2f:24:00:00  default   1500  u/u\\neth1         10.3.0.1/24   0c:dc:2f:24:00:01  default   1500  u/u\\neth2         -             0c:dc:2f:24:00:02  default   1500  u/D\\neth3         -             0c:dc:2f:24:00:03  default   1500  u/D\\nlo           127.0.0.1/8   00:00:00:00:00:00  default  65536  u/u\\n             ::1/128\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf interface json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf interface\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf neighbor json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf neighbor\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show configuration commands | match ospf\", \"output\": \"\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"done\":true}\n"
+ },
+ {
+  "path": "/execute/stream",
+  "request": {
+   "batches": [
+    {
+     "device": "HQ",
+     "mode": "show",
+     "commands": [
+      "show ip route"
+     ]
+    },
+    {
+     "device": "Branch1",
+     "mode": "show",
+     "commands": [
+      "show ip route"
+     ]
+    },
+    {
+     "device": "Branch2",
+     "mode": "show",
+     "commands": [
+      "show ip route"
+     ]
+    }
+   ]
+  },
+  "fixed": false,
+  "response": "{\"index\": 0, \"batch\": {\"device\": \"HQ\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"show ip route\", \"output\": \"Codes: K - kernel route, C - connected, L - local, S - static,\\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\\n       f - OpenFabric, t - Table-Direct,\\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\\n       t - trapped, o - offload failure\\n\\nIPv4 unicast VRF default:\\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:05:00\\nL>* 10.0.12.1/32 is directly connected, eth0, weight 1, 00:05:00\\nC>* 10.0.13.0/30 is directly connected, eth1, weight 1, 00:05:00\\nL>* 10.0.13.1/32 is directly connected, eth1, weight 1, 00:05:00\\nC>* 10.1.0.0/24 is directly connected, eth2, weight 1, 00:05:00\\nL>* 10.1.0.1/32 is directly connected, eth2, weight 1, 00:05:00\\nS>* 10.2.0.0/24 [1/0] via 10.0.12.2, eth0, weight 1, 00:05:00\\nS>* 10.3.0.0/24 [1/0] via 10.0.13.2, eth1, weight 1, 00:05:00\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"index\": 1, \"batch\": {\"device\": \"Branch1\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"show ip route\", \"output\": \"Codes: K - kernel route, C - connected, L - local, S - static,\\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\\n       f - OpenFabric, t - Table-Direct,\\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\\n       t - trapped, o - offload failure\\n\\nIPv4 unicast VRF default:\\nS>* 0.0.0.0/0 [1/0] via 10.0.12.1, eth0, weight 1, 00:05:00\\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:05:00\\nL>* 10.0.12.2/32 is directly connected, eth0, weight 1, 00:05:00\\nC>* 10.2.0.0/24 is directly connected, eth1, weight 1, 00:05:00\\nL>* 10.2.0.1/32 is directly connected, eth1, weight 1, 00:05:00\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"index\": 2, \"batch\": {\"device\": \"Branch2\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"show ip route\", \"output\": \"Codes: K - kernel route, C - connected, L - local, S - static,\\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\\n       f - OpenFabric, t - Table-Direct,\\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\\n       t - trapped, o - offload failure\\n\\nIPv4 unicast VRF default:\\nC>* 10.0.13.0/30 is directly connected, eth0, weight 1, 00:05:00\\nL>* 10.0.13.2/32 is directly connected, eth0, weight 1, 00:05:00\\nC>* 10.3.0.0/24 is directly connected, eth1, weight 1, 00:05:00\\nL>* 10.3.0.1/32 is directly connected, eth1, weight 1, 00:05:00\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"done\":true}\n"
+ },
+ {
+  "path": "/execute/stream",
+  "request": {
+   "batches": [
+    {
+     "device": "PC1",
+     "mode": "show",
+     "commands": [
+      "ping 10.2.0.10"
+     ]
+    },
+    {
+     "device": "PC1",
+     "mode": "show",
+     "commands": [
+      "ping 10.3.0.10"
+     ]
+    },
+    {
+     "device": "PC3",
+     "mode": "show",
+     "commands": [
+      "ping 10.3.0.10"
+     ]
+    }
+   ]
+  },
+  "fixed": false,
+  "response": "{\"index\": 0, \"batch\": {\"device\": \"PC1\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ping 10.2.0.10\", \"output\": \"\\n84 bytes from 10.2.0.10 icmp_seq=1 ttl=62 time=2.883 ms\\n84 bytes from 10.2.0.10 icmp_seq=2 ttl=62 time=2.896 ms\\n84 bytes from 10.2.0.10 icmp_seq=3 ttl=62 time=2.909 ms\\n84 bytes from 10.2.0.10 icmp_seq=4 ttl=62 time=2.870 ms\\n84 bytes from 10.2.0.10 icmp_seq=5 ttl=62 time=2.883 ms\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": {\"source\": \"PC1\", \"destination\": \"10.2.0.10\", \"command\": \"ping\", \"forward\": {\"hops\": [{\"from\": \"PC1\", \"from_iface\": \"eth0\", \"to\": \"HQ\", \"to_iface\": \"eth2\"}, {\"from\": \"HQ\", \"from_iface\": \"eth0\", \"to\": \"Branch1\", \"to_iface\": \"eth0\"}, {\"from\": \"Branch1\", \"from_iface\": \"eth1\", \"to\": \"PC3\", \"to_iface\": \"eth0\"}], \"outcome\": \"reached\", \"at\": \"PC3\", \"outside\": null}, \"reverse\": {\"hops\": [{\"from\": \"PC3\", \"from_iface\": \"eth0\", \"to\": \"Branch1\", \"to_iface\": \"eth1\"}, {\"from\": \"Branch1\", \"from_iface\": \"eth0\", \"to\": \"HQ\", \"to_iface\": \"eth0\"}, {\"from\": \"HQ\", \"from_iface\": \"eth2\", \"to\": \"PC1\", \"to_iface\": \"eth0\"}], \"outcome\": \"reached\", \"at\": \"PC1\", \"outside\": null}}}], \"sim_config\": null}}\n{\"index\": 1, \"batch\": {\"device\": \"PC1\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ping 10.3.0.10\", \"output\": \"\\n10.3.0.10 icmp_seq=1 timeout\\n10.3.0.10 icmp_seq=2 timeout\\n10.3.0.10 icmp_seq=3 timeout\\n10.3.0.10 icmp_seq=4 timeout\\n10.3.0.10 icmp_seq=5 timeout\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": {\"source\": \"PC1\", \"destination\": \"10.3.0.10\", \"command\": \"ping\", \"forward\": {\"hops\": [{\"from\": \"PC1\", \"from_iface\": \"eth0\", \"to\": \"HQ\", \"to_iface\": \"eth2\"}, {\"from\": \"HQ\", \"from_iface\": \"eth1\", \"to\": \"Branch2\", \"to_iface\": \"eth0\"}, {\"from\": \"Branch2\", \"from_iface\": \"eth1\", \"to\": \"PC4\", \"to_iface\": \"eth0\"}], \"outcome\": \"reached\", \"at\": \"PC4\", \"outside\": null}, \"reverse\": {\"hops\": [{\"from\": \"PC4\", \"from_iface\": \"eth0\", \"to\": \"Branch2\", \"to_iface\": \"eth1\"}], \"outcome\": \"no_route\", \"at\": \"Branch2\", \"outside\": null}}}], \"sim_config\": null}}\n{\"index\": 2, \"batch\": {\"device\": \"PC3\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ping 10.3.0.10\", \"output\": \"\\n10.3.0.10 icmp_seq=1 timeout\\n10.3.0.10 icmp_seq=2 timeout\\n10.3.0.10 icmp_seq=3 timeout\\n10.3.0.10 icmp_seq=4 timeout\\n10.3.0.10 icmp_seq=5 timeout\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": {\"source\": \"PC3\", \"destination\": \"10.3.0.10\", \"command\": \"ping\", \"forward\": {\"hops\": [{\"from\": \"PC3\", \"from_iface\": \"eth0\", \"to\": \"Branch1\", \"to_iface\": \"eth1\"}, {\"from\": \"Branch1\", \"from_iface\": \"eth0\", \"to\": \"HQ\", \"to_iface\": \"eth0\"}, {\"from\": \"HQ\", \"from_iface\": \"eth1\", \"to\": \"Branch2\", \"to_iface\": \"eth0\"}, {\"from\": \"Branch2\", \"from_iface\": \"eth1\", \"to\": \"PC4\", \"to_iface\": \"eth0\"}], \"outcome\": \"reached\", \"at\": \"PC4\", \"outside\": null}, \"reverse\": {\"hops\": [{\"from\": \"PC4\", \"from_iface\": \"eth0\", \"to\": \"Branch2\", \"to_iface\": \"eth1\"}], \"outcome\": \"no_route\", \"at\": \"Branch2\", \"outside\": null}}}], \"sim_config\": null}}\n{\"done\":true}\n"
+ },
+ {
+  "path": "/execute",
+  "request": {
+   "batches": [
+    {
+     "device": "PC1",
+     "mode": "show",
+     "commands": [
+      "ping 10.3.0.10"
+     ]
+    }
+   ]
+  },
+  "fixed": false,
+  "response": {
+   "batches": [
+    {
+     "device": "PC1",
+     "mode": "show",
+     "ok": true,
+     "error": null,
+     "results": [
+      {
+       "command": "ping 10.3.0.10",
+       "output": "\n10.3.0.10 icmp_seq=1 timeout\n10.3.0.10 icmp_seq=2 timeout\n10.3.0.10 icmp_seq=3 timeout\n10.3.0.10 icmp_seq=4 timeout\n10.3.0.10 icmp_seq=5 timeout",
+       "truncated": false,
+       "duration_ms": 0,
+       "sim_path": {
+        "source": "PC1",
+        "destination": "10.3.0.10",
+        "command": "ping",
+        "forward": {
+         "hops": [
+          {
+           "from": "PC1",
+           "from_iface": "eth0",
+           "to": "HQ",
+           "to_iface": "eth2"
+          },
+          {
+           "from": "HQ",
+           "from_iface": "eth1",
+           "to": "Branch2",
+           "to_iface": "eth0"
+          },
+          {
+           "from": "Branch2",
+           "from_iface": "eth1",
+           "to": "PC4",
+           "to_iface": "eth0"
+          }
+         ],
+         "outcome": "reached",
+         "at": "PC4",
+         "outside": null
+        },
+        "reverse": {
+         "hops": [
+          {
+           "from": "PC4",
+           "from_iface": "eth0",
+           "to": "Branch2",
+           "to_iface": "eth1"
+          }
+         ],
+         "outcome": "no_route",
+         "at": "Branch2",
+         "outside": null
+        }
+       }
+      }
+     ],
+     "sim_config": null
+    }
+   ]
+  }
+ },
+ {
+  "path": "/execute/stream",
+  "request": {
+   "batches": [
+    {
+     "device": "HQ",
+     "mode": "show",
+     "commands": [
+      "show ip route"
+     ]
+    },
+    {
+     "device": "Branch2",
+     "mode": "show",
+     "commands": [
+      "show ip route"
+     ]
+    }
+   ]
+  },
+  "fixed": false,
+  "response": "{\"index\": 0, \"batch\": {\"device\": \"HQ\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"show ip route\", \"output\": \"Codes: K - kernel route, C - connected, L - local, S - static,\\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\\n       f - OpenFabric, t - Table-Direct,\\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\\n       t - trapped, o - offload failure\\n\\nIPv4 unicast VRF default:\\nC>* 10.0.12.0/30 is directly connected, eth0, weight 1, 00:05:00\\nL>* 10.0.12.1/32 is directly connected, eth0, weight 1, 00:05:00\\nC>* 10.0.13.0/30 is directly connected, eth1, weight 1, 00:05:00\\nL>* 10.0.13.1/32 is directly connected, eth1, weight 1, 00:05:00\\nC>* 10.1.0.0/24 is directly connected, eth2, weight 1, 00:05:00\\nL>* 10.1.0.1/32 is directly connected, eth2, weight 1, 00:05:00\\nS>* 10.2.0.0/24 [1/0] via 10.0.12.2, eth0, weight 1, 00:05:00\\nS>* 10.3.0.0/24 [1/0] via 10.0.13.2, eth1, weight 1, 00:05:00\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"index\": 1, \"batch\": {\"device\": \"Branch2\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"show ip route\", \"output\": \"Codes: K - kernel route, C - connected, L - local, S - static,\\n       R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,\\n       T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,\\n       f - OpenFabric, t - Table-Direct,\\n       > - selected route, * - FIB route, q - queued, r - rejected, b - backup\\n       t - trapped, o - offload failure\\n\\nIPv4 unicast VRF default:\\nC>* 10.0.13.0/30 is directly connected, eth0, weight 1, 00:05:00\\nL>* 10.0.13.2/32 is directly connected, eth0, weight 1, 00:05:00\\nC>* 10.3.0.0/24 is directly connected, eth1, weight 1, 00:05:00\\nL>* 10.3.0.1/32 is directly connected, eth1, weight 1, 00:05:00\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"done\":true}\n"
+ },
+ {
+  "path": "/execute",
+  "request": {
+   "batches": [
+    {
+     "device": "Branch2",
+     "mode": "config",
+     "commands": [
+      "set protocols static route 0.0.0.0/0 next-hop 10.0.13.1",
+      "commit"
+     ]
+    }
+   ]
+  },
+  "fixed": false,
+  "response": {
+   "batches": [
+    {
+     "device": "Branch2",
+     "mode": "config",
+     "ok": true,
+     "error": null,
+     "results": [
+      {
+       "command": "set protocols static route 0.0.0.0/0 next-hop 10.0.13.1; commit",
+       "output": "configure\n[edit]\nvyos@Branch2# set protocols static route 0.0.0.0/0 next-hop 10.0.13.1\n[edit]\nvyos@Branch2# commit\n[edit]",
+       "truncated": false,
+       "duration_ms": 0,
+       "sim_path": null
+      }
+     ],
+     "sim_config": [
+      "set interfaces ethernet eth0 address '10.0.13.2/30'",
+      "set interfaces ethernet eth1 address '10.3.0.1/24'",
+      "set protocols static route 0.0.0.0/0 next-hop 10.0.13.1",
+      "set system host-name 'Branch2'"
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "path": "/execute",
+  "request": {
+   "batches": [
+    {
+     "device": "PC1",
+     "mode": "show",
+     "commands": [
+      "ping 10.3.0.10"
+     ]
+    }
+   ]
+  },
+  "fixed": true,
+  "response": {
+   "batches": [
+    {
+     "device": "PC1",
+     "mode": "show",
+     "ok": true,
+     "error": null,
+     "results": [
+      {
+       "command": "ping 10.3.0.10",
+       "output": "\n84 bytes from 10.3.0.10 icmp_seq=1 ttl=62 time=2.883 ms\n84 bytes from 10.3.0.10 icmp_seq=2 ttl=62 time=2.896 ms\n84 bytes from 10.3.0.10 icmp_seq=3 ttl=62 time=2.909 ms\n84 bytes from 10.3.0.10 icmp_seq=4 ttl=62 time=2.870 ms\n84 bytes from 10.3.0.10 icmp_seq=5 ttl=62 time=2.883 ms",
+       "truncated": false,
+       "duration_ms": 1,
+       "sim_path": {
+        "source": "PC1",
+        "destination": "10.3.0.10",
+        "command": "ping",
+        "forward": {
+         "hops": [
+          {
+           "from": "PC1",
+           "from_iface": "eth0",
+           "to": "HQ",
+           "to_iface": "eth2"
+          },
+          {
+           "from": "HQ",
+           "from_iface": "eth1",
+           "to": "Branch2",
+           "to_iface": "eth0"
+          },
+          {
+           "from": "Branch2",
+           "from_iface": "eth1",
+           "to": "PC4",
+           "to_iface": "eth0"
+          }
+         ],
+         "outcome": "reached",
+         "at": "PC4",
+         "outside": null
+        },
+        "reverse": {
+         "hops": [
+          {
+           "from": "PC4",
+           "from_iface": "eth0",
+           "to": "Branch2",
+           "to_iface": "eth1"
+          },
+          {
+           "from": "Branch2",
+           "from_iface": "eth0",
+           "to": "HQ",
+           "to_iface": "eth1"
+          },
+          {
+           "from": "HQ",
+           "from_iface": "eth2",
+           "to": "PC1",
+           "to_iface": "eth0"
+          }
+         ],
+         "outcome": "reached",
+         "at": "PC1",
+         "outside": null
+        }
+       }
+      }
+     ],
+     "sim_config": null
+    }
+   ]
+  }
+ },
+ {
+  "path": "/execute/stream",
+  "request": {
+   "batches": [
+    {
+     "device": "HQ",
+     "mode": "show",
+     "commands": [
+      "ip -j addr show",
+      "show interfaces",
+      "vtysh -c \"show ip ospf json\"",
+      "show ip ospf",
+      "vtysh -c \"show ip ospf interface json\"",
+      "show ip ospf interface",
+      "vtysh -c \"show ip ospf neighbor json\"",
+      "show ip ospf neighbor",
+      "show configuration commands | match ospf"
+     ],
+     "max_lines": 5000
+    },
+    {
+     "device": "Branch1",
+     "mode": "show",
+     "commands": [
+      "ip -j addr show",
+      "show interfaces",
+      "vtysh -c \"show ip ospf json\"",
+      "show ip ospf",
+      "vtysh -c \"show ip ospf interface json\"",
+      "show ip ospf interface",
+      "vtysh -c \"show ip ospf neighbor json\"",
+      "show ip ospf neighbor",
+      "show configuration commands | match ospf"
+     ],
+     "max_lines": 5000
+    },
+    {
+     "device": "Branch2",
+     "mode": "show",
+     "commands": [
+      "ip -j addr show",
+      "show interfaces",
+      "vtysh -c \"show ip ospf json\"",
+      "show ip ospf",
+      "vtysh -c \"show ip ospf interface json\"",
+      "show ip ospf interface",
+      "vtysh -c \"show ip ospf neighbor json\"",
+      "show ip ospf neighbor",
+      "show configuration commands | match ospf"
+     ],
+     "max_lines": 5000
+    }
+   ]
+  },
+  "fixed": true,
+  "response": "{\"index\": 0, \"batch\": {\"device\": \"HQ\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ip -j addr show\", \"output\": \"[{\\\"ifindex\\\":1,\\\"ifname\\\":\\\"lo\\\",\\\"flags\\\":[\\\"LOOPBACK\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":65536,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"loopback\\\",\\\"address\\\":\\\"00:00:00:00:00:00\\\",\\\"broadcast\\\":\\\"00:00:00:00:00:00\\\",\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"127.0.0.1\\\",\\\"prefixlen\\\":8,\\\"scope\\\":\\\"host\\\",\\\"label\\\":\\\"lo\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::200:ff:fe00:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"::1\\\",\\\"prefixlen\\\":128,\\\"scope\\\":\\\"host\\\",\\\"noprefixroute\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":2,\\\"ifname\\\":\\\"eth0\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:00\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s4\\\",\\\"ens4\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.12.1\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.12.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth0\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":3,\\\"ifname\\\":\\\"eth1\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:01\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s5\\\",\\\"ens5\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.13.1\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.13.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth1\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:1\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":4,\\\"ifname\\\":\\\"eth2\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:02\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s6\\\",\\\"ens6\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.1.0.1\\\",\\\"prefixlen\\\":24,\\\"broadcast\\\":\\\"10.1.0.255\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth2\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:2\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":5,\\\"ifname\\\":\\\"eth3\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:2c:06:be:00:03\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s7\\\",\\\"ens7\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e2c:6ff:febe:3\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":6,\\\"link\\\":null,\\\"ifname\\\":\\\"pim6reg\\\",\\\"flags\\\":[\\\"NOARP\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1452,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"pimreg\\\",\\\"addr_info\\\":[]}]\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show interfaces\", \"output\": \"Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\\nInterface    IP Address    MAC                VRF        MTU  S/L    Description\\n-----------  ------------  -----------------  -------  -----  -----  -------------\\neth0         10.0.12.1/30  0c:2c:06:be:00:00  default   1500  u/u    to Branch1\\neth1         10.0.13.1/30  0c:2c:06:be:00:01  default   1500  u/u    to Branch2\\neth2         10.1.0.1/24   0c:2c:06:be:00:02  default   1500  u/u    HQ LAN\\neth3         -             0c:2c:06:be:00:03  default   1500  u/D\\nlo           127.0.0.1/8   00:00:00:00:00:00  default  65536  u/u\\n             ::1/128\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf interface json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf interface\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf neighbor json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf neighbor\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show configuration commands | match ospf\", \"output\": \"\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"index\": 1, \"batch\": {\"device\": \"Branch1\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ip -j addr show\", \"output\": \"[{\\\"ifindex\\\":1,\\\"ifname\\\":\\\"lo\\\",\\\"flags\\\":[\\\"LOOPBACK\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":65536,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"loopback\\\",\\\"address\\\":\\\"00:00:00:00:00:00\\\",\\\"broadcast\\\":\\\"00:00:00:00:00:00\\\",\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"127.0.0.1\\\",\\\"prefixlen\\\":8,\\\"scope\\\":\\\"host\\\",\\\"label\\\":\\\"lo\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::200:ff:fe00:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"::1\\\",\\\"prefixlen\\\":128,\\\"scope\\\":\\\"host\\\",\\\"noprefixroute\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":2,\\\"ifname\\\":\\\"eth0\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:00\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s4\\\",\\\"ens4\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.12.2\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.12.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth0\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":3,\\\"ifname\\\":\\\"eth1\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:01\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s5\\\",\\\"ens5\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.2.0.1\\\",\\\"prefixlen\\\":24,\\\"broadcast\\\":\\\"10.2.0.255\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth1\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:1\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":4,\\\"ifname\\\":\\\"eth2\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:02\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s6\\\",\\\"ens6\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:2\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":5,\\\"ifname\\\":\\\"eth3\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:6e:01:69:00:03\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s7\\\",\\\"ens7\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::e6e:1ff:fe69:3\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":6,\\\"link\\\":null,\\\"ifname\\\":\\\"pim6reg\\\",\\\"flags\\\":[\\\"NOARP\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1452,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"pimreg\\\",\\\"addr_info\\\":[]}]\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show interfaces\", \"output\": \"Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\\nInterface    IP Address    MAC                VRF        MTU  S/L    Description\\n-----------  ------------  -----------------  -------  -----  -----  -------------\\neth0         10.0.12.2/30  0c:6e:01:69:00:00  default   1500  u/u\\neth1         10.2.0.1/24   0c:6e:01:69:00:01  default   1500  u/u\\neth2         -             0c:6e:01:69:00:02  default   1500  u/D\\neth3         -             0c:6e:01:69:00:03  default   1500  u/D\\nlo           127.0.0.1/8   00:00:00:00:00:00  default  65536  u/u\\n             ::1/128\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf interface json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf interface\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf neighbor json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf neighbor\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show configuration commands | match ospf\", \"output\": \"\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"index\": 2, \"batch\": {\"device\": \"Branch2\", \"mode\": \"show\", \"ok\": true, \"error\": null, \"results\": [{\"command\": \"ip -j addr show\", \"output\": \"[{\\\"ifindex\\\":1,\\\"ifname\\\":\\\"lo\\\",\\\"flags\\\":[\\\"LOOPBACK\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":65536,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"loopback\\\",\\\"address\\\":\\\"00:00:00:00:00:00\\\",\\\"broadcast\\\":\\\"00:00:00:00:00:00\\\",\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"127.0.0.1\\\",\\\"prefixlen\\\":8,\\\"scope\\\":\\\"host\\\",\\\"label\\\":\\\"lo\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::200:ff:fe00:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"::1\\\",\\\"prefixlen\\\":128,\\\"scope\\\":\\\"host\\\",\\\"noprefixroute\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":2,\\\"ifname\\\":\\\"eth0\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:00\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s4\\\",\\\"ens4\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.0.13.2\\\",\\\"prefixlen\\\":30,\\\"broadcast\\\":\\\"10.0.13.3\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth0\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:0\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":3,\\\"ifname\\\":\\\"eth1\\\",\\\"flags\\\":[\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"UP\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:01\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s5\\\",\\\"ens5\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet\\\",\\\"local\\\":\\\"10.3.0.1\\\",\\\"prefixlen\\\":24,\\\"broadcast\\\":\\\"10.3.0.255\\\",\\\"scope\\\":\\\"global\\\",\\\"label\\\":\\\"eth1\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295},{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:1\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":4,\\\"ifname\\\":\\\"eth2\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:02\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s6\\\",\\\"ens6\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:2\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":5,\\\"ifname\\\":\\\"eth3\\\",\\\"flags\\\":[\\\"NO-CARRIER\\\",\\\"BROADCAST\\\",\\\"MULTICAST\\\",\\\"UP\\\"],\\\"mtu\\\":1500,\\\"qdisc\\\":\\\"fq_codel\\\",\\\"operstate\\\":\\\"DOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"ether\\\",\\\"address\\\":\\\"0c:dc:2f:24:00:03\\\",\\\"broadcast\\\":\\\"ff:ff:ff:ff:ff:ff\\\",\\\"altnames\\\":[\\\"enp0s7\\\",\\\"ens7\\\"],\\\"addr_info\\\":[{\\\"family\\\":\\\"inet6\\\",\\\"local\\\":\\\"fe80::edc:2fff:fe24:3\\\",\\\"prefixlen\\\":64,\\\"scope\\\":\\\"link\\\",\\\"tentative\\\":true,\\\"valid_life_time\\\":4294967295,\\\"preferred_life_time\\\":4294967295}]},{\\\"ifindex\\\":6,\\\"link\\\":null,\\\"ifname\\\":\\\"pim6reg\\\",\\\"flags\\\":[\\\"NOARP\\\",\\\"UP\\\",\\\"LOWER_UP\\\"],\\\"mtu\\\":1452,\\\"qdisc\\\":\\\"noqueue\\\",\\\"operstate\\\":\\\"UNKNOWN\\\",\\\"group\\\":\\\"default\\\",\\\"txqlen\\\":1000,\\\"link_type\\\":\\\"pimreg\\\",\\\"addr_info\\\":[]}]\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show interfaces\", \"output\": \"Codes: S - State, L - Link, u - Up, D - Down, A - Admin Down\\nInterface    IP Address    MAC                VRF        MTU  S/L    Description\\n-----------  ------------  -----------------  -------  -----  -----  -------------\\neth0         10.0.13.2/30  0c:dc:2f:24:00:00  default   1500  u/u\\neth1         10.3.0.1/24   0c:dc:2f:24:00:01  default   1500  u/u\\neth2         -             0c:dc:2f:24:00:02  default   1500  u/D\\neth3         -             0c:dc:2f:24:00:03  default   1500  u/D\\nlo           127.0.0.1/8   00:00:00:00:00:00  default  65536  u/u\\n             ::1/128\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf interface json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf interface\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"vtysh -c \\\"show ip ospf neighbor json\\\"\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show ip ospf neighbor\", \"output\": \"% OSPF is not enabled in vrf default\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}, {\"command\": \"show configuration commands | match ospf\", \"output\": \"\", \"truncated\": false, \"duration_ms\": 0, \"sim_path\": null}], \"sim_config\": null}}\n{\"done\":true}\n"
+ }
+]

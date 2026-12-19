@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { DESKTOP_ONLY, has } from "../lib/features";
 import { useTopology, type ToolMode } from "./topologyStore";
 import {
   IconEllipse,
@@ -8,6 +9,9 @@ import {
   IconSelect,
   IconText,
 } from "../ui/icons";
+
+/** Tools that change the Topology, not just the view. */
+const drawsOn = (mode: ToolMode) => mode !== "select" && mode !== "pan";
 
 interface ToolDef {
   mode: ToolMode;
@@ -70,8 +74,9 @@ export function CanvasToolbar() {
             {i === 3 && <div className="tool-sep" />}
             <button
               className={`tool-btn${toolMode === t.mode ? " active" : ""}`}
-              title={`${t.label} (${t.key})`}
+              title={drawsOn(t.mode) && !has("editing") ? `${t.label}: ${DESKTOP_ONLY.toLowerCase()}` : `${t.label} (${t.key})`}
               aria-label={t.label}
+              disabled={drawsOn(t.mode) && !has("editing")}
               aria-pressed={toolMode === t.mode}
               onClick={() => setToolMode(t.mode)}
             >

@@ -48,7 +48,9 @@ runs it, so installing it locally just catches a leak sooner). The git hooks
 run it for you (`--fast` on commit, full on push), and CI runs it on every
 pull request. A pull request that changes only docs (`*.md`, `docs/`) or the
 project site skips the app checks in CI and gets only the forbidden-file and
-secret checks (`--repo`); the list is in `scripts/ci-changes.sh`.
+secret checks (`--repo`); the list is in `scripts/ci-changes.sh`. Changes to
+the site, or to the app files it uses, also run the `site` job (type check and
+build).
 
 ```sh
 scripts/check.sh          # full

@@ -21,6 +21,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP="$ROOT/app"
 BACKEND="$ROOT/backend"
+SITE="$ROOT/site"
 
 MODE=full
 for arg in "$@"; do
@@ -133,6 +134,28 @@ secrets() {
 
 app_deps()      { need_app_modules && cd "$APP" && node "$ROOT/tools/quality/deps.mjs"; }
 size_budget()   { node "$ROOT/scripts/size-budget.mjs"; }
+# The project site (site/) builds only in full mode, and only when it or what
+# it takes from app/ (the renderer and web demo, the icon, the example
+# Topology) differs from origin/main. Without origin/main it always builds.
+# CI sets CHECK_SKIP_SITE=1: the site has its own job there (ci.yml), and
+# scripts/ci-changes.sh's SITE_RE must match SITE_INPUTS_RE.
+SITE_INPUTS_RE='^(site/|app/src/|app/demo/|app/vite\.demo\.config\.ts|app/package(-lock)?\.json|app/build/icon\.png|samples/)'
+site_changed() {
+  local base
+  base="$(git -C "$ROOT" merge-base HEAD origin/main 2>/dev/null)" || return 0
+  # Collect first: piping into grep -q makes git die of SIGPIPE, and pipefail
+  # would read that as "no match".
+  local files
+  files="$(git -C "$ROOT" diff --name-only "$base"; git -C "$ROOT" ls-files --others --exclude-standard)"
+  grep -qE "$SITE_INPUTS_RE" <<<"$files"
+}
+site_check() {
+  if [[ ${CHECK_SKIP_SITE:-} == 1 ]]; then echo "NOTE: CHECK_SKIP_SITE=1, so the site build was skipped (CI builds it in its own site job)"; return 0; fi
+  if ! site_changed; then echo "NOTE: site/ and its app inputs are unchanged, so the site build was skipped"; return 0; fi
+  [[ -d "$SITE/node_modules" ]] || { echo "site/node_modules missing: run 'npm ci' in site/"; return 1; }
+  cd "$SITE" && npm run --silent check && npm run --silent build
+}
+
 py_lock()       { need_uv && uv lock --check --directory "$BACKEND" --quiet || { echo "backend/uv.lock is out of date with backend/pyproject.toml: run 'uv lock' in backend/ and commit it."; return 1; }; }
 py_ruff()       { uvpy ruff check --no-cache --quiet .; }
 py_test()       { uvpy python -m pytest -q -p no:cacheprovider; }
@@ -154,6 +177,7 @@ if [[ $MODE == full ]]; then
   step "app: import boundaries" app_deps
   step "app: vitest" app_test
   step "backend: pytest" py_test
+  step "site: astro check + build" site_check
 fi
 
 echo

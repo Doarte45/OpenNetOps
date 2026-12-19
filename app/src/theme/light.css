@@ -57,4 +57,12 @@
   --ring-failed: #c8333c;
   --ring-thread: rgba(90, 99, 230, 0.75);
   --ring-thread-config: rgba(168, 106, 0, 0.85);
+
+  /* Same hues; the text is deeper, since the dark theme's pastels wash out on white. */
+  --harness-claude: rgb(217, 119, 87);
+  --harness-claude-text: #b0552f;
+  --harness-codex: rgb(86, 190, 163);
+  --harness-codex-text: #1d7f67;
+  --harness-antigravity: rgb(96, 140, 232);
+  --harness-antigravity-text: #3a62c2;
 }

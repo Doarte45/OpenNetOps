@@ -10,6 +10,7 @@ import type { SidecarClient } from "../lib/sidecar";
 import { ApprovalBubble } from "./ApprovalModal";
 import { ChatSessionList } from "./ChatSessionList";
 import { ChatStats } from "./ChatStats";
+import { SUGGESTIONS } from "./suggestions";
 import { harnessOf, useChatSessions } from "./chatSessionStore";
 import { compactConversation, contextUse, needsCompaction } from "./compaction";
 import { filterCommands, LEVEL_LABEL, type SlashCommand } from "./chatCommands";
@@ -40,14 +41,6 @@ import { isStateCheckDetails, StateCheckCard } from "../stateCheck/StateCheckCar
 /** check_state cards show the findings instead of raw output. */
 const renderToolBody: ToolBodyRenderer = (name, result) =>
   name === "check_state" && isStateCheckDetails(result.details) ? <StateCheckCard details={result.details} /> : null;
-
-/** Prompts offered on an empty thread. */
-const SUGGESTIONS = [
-  "What devices do I have?",
-  "Show the routing table on every router",
-  "Check reachability between all sites",
-  "Draw a three-site WAN with two branches",
-];
 
 interface Props {
   agent: ChatAgent;

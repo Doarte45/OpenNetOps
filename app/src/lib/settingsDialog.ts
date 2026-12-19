@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import type { ChatSessionRecord as ChatSession } from "../types/api";
 import type { AgentHarness } from "../types/harness";
+import { has } from "./features";
 
 export type SettingsSection = "agents" | "gns3" | "vault" | "appearance" | "about";
 
@@ -22,6 +23,7 @@ export const useSettingsDialog = create<SettingsDialogState>((set) => ({
   section: "agents",
   harness: null,
   openSettings(to) {
+    if (!has("settings")) return;
     set({ open: true, section: to?.section ?? "agents", harness: to?.harness ?? null });
   },
   closeSettings() {

@@ -2,6 +2,7 @@
 // Vault lock, the theme toggle, Settings and the terminal, side and agent
 // panel toggles.
 import { MOD } from "./editor/shortcuts";
+import { DESKTOP_ONLY, has } from "./lib/features";
 import { openSettings } from "./lib/settingsDialog";
 import { useTerminalDock } from "./lib/terminalDock";
 import { useSettingsAttention } from "./settings/readiness";
@@ -49,8 +50,11 @@ export function ToolbarActions(p: ToolbarActionsProps) {
     <div className="toolbar-right">
       <button
         className={`toolbar-btn cred-lock${p.vaultUnlocked ? " unlocked" : " locked"}`}
+        disabled={!has("vault")}
         title={
-          p.vaultUnlocked
+          !has("vault")
+            ? `Credential vault: ${DESKTOP_ONLY.toLowerCase()}`
+            : p.vaultUnlocked
             ? `Credential vault unlocked — ${p.credentialCount} credential${p.credentialCount === 1 ? "" : "s"} available to the agent`
             : "Credential vault locked — unlock it so the agent can reach real (SSH) devices"
         }
@@ -62,7 +66,7 @@ export function ToolbarActions(p: ToolbarActionsProps) {
       </button>
       <span className="toolbar-divider" />
       <ThemeToggle />
-      <button
+      {has("settings") && <button
         className="toolbar-icon-btn"
         title={`Settings (${MOD}+,)${settingsAttention ? " — an agent needs attention" : ""}`}
         aria-label="Settings"
@@ -70,10 +74,11 @@ export function ToolbarActions(p: ToolbarActionsProps) {
       >
         <IconSettings />
         {settingsAttention && <span className="settings-gear-dot" />}
-      </button>
+      </button>}
       <button
         className={`toolbar-icon-btn${terminalOpen ? " active" : ""}`}
-        title={`${terminalOpen ? "Hide" : "Show"} terminal (${MOD}+J)`}
+        disabled={!has("terminal")}
+        title={has("terminal") ? `${terminalOpen ? "Hide" : "Show"} terminal (${MOD}+J)` : `Device terminals: ${DESKTOP_ONLY.toLowerCase()}`}
         aria-label="Toggle terminal"
         aria-pressed={terminalOpen}
         onClick={toggleTerminal}

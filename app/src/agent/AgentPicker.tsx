@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { DESKTOP_ONLY, has } from "../lib/features";
 import { openSettings } from "../lib/settingsDialog";
 import { AGENT_HARNESSES, type AgentHarness } from "../types/harness";
 import { IconChevronDown } from "../ui/icons";
@@ -40,7 +41,8 @@ export function AgentChip(props: AgentPickerProps & { open: boolean; onToggle():
     <button
       className={`composer-chip agent-chip ${props.harness}${props.open ? " open" : ""}`}
       onClick={props.onToggle}
-      title={`${HARNESSES[props.harness].label} · ${props.modelName}${reasons ? ` · ${level} reasoning` : ""} — change (/model)`}
+      disabled={!has("harnesses")}
+      title={!has("harnesses") ? `Claude Code, Codex, Antigravity and OpenRouter models: ${DESKTOP_ONLY.toLowerCase()}` : `${HARNESSES[props.harness].label} · ${props.modelName}${reasons ? ` · ${level} reasoning` : ""} — change (/model)`}
     >
       <span className="composer-chip-label">{reasons ? `${short} · ${level}` : short}</span>
       <IconChevronDown size={11} />

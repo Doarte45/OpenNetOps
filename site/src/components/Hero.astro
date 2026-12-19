@@ -1,0 +1,52 @@
+---
+import { links } from "../links";
+import Shot from "./Shot.astro";
+import Topology from "./Topology.astro";
+
+// The web demo's page (public/demo/, built from app/demo/). index.html by
+// name: the dev server serves public/ files by exact path only.
+const demoUrl = `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}demo/index.html`;
+---
+
+<section class="hero">
+  <div class="wrap wide">
+    <div class="hero-top">
+    <div class="hero-text">
+      <h1>Operate your network with an agent that asks first.</h1>
+      <p class="lede">
+        OpenNetOps is a desktop workbench where you and an AI agent design a network Topology and operate its
+        Devices: over SSH, through a GNS3 server, or on a built-in Simulator. The agent reads freely, and every
+        change waits for your Approval.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href={links.download}>Download the alpha</a>
+        <a class="btn" href={links.repo}>View on GitHub</a>
+      </div>
+      <p class="label hero-meta">Windows and Linux · open source, MIT</p>
+    </div>
+    <Topology />
+    </div>
+    <div class="hero-shot">
+      <Shot
+        name="hero"
+        eager
+        sizes="(max-width: 1232px) 100vw, 1200px"
+        alt="OpenNetOps with a three-site Topology on the canvas and the agent chat beside it"
+      />
+      <div class="demo-cta">
+        <a class="btn btn-primary" href={demoUrl}>Try it live</a>
+        <p class="label">The real app in your browser, with a scripted agent and the example Topology.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  // The demo opens in the page's current theme.
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(".demo-cta a")) {
+    link.addEventListener("click", () => {
+      const theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+      link.href = `${link.href.split("?")[0]}?theme=${theme}`;
+    });
+  }
+</script>

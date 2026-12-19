@@ -58,6 +58,9 @@ section followed by `docs/ALPHA.md`.
 - Check state's summary is written again when the chat runs on Claude Code,
   Codex or Antigravity. It used to fail with "Couldn't write a summary"
   unless the chat used an OpenRouter model.
+- In the light theme, the Claude Code, Codex and Antigravity tags and agent
+  chip are easier to read: their text was a pale tint meant for the dark
+  theme.
 - The GNS3 bar's Start all and Stop all buttons no longer break onto two
   lines when the canvas is narrow.
 - The inspector's status (such as "Missing credential") stays on one line

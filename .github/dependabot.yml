@@ -21,8 +21,8 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
 
-  # app/ and tools/quality/ get separate entries because each holds a
-  # deliberate major-version pin that must not apply to the other.
+  # app/, site/ and tools/quality/ get separate entries because each holds a
+  # deliberate major-version pin that must not apply to the others.
   - package-ecosystem: npm
     directory: /app
     schedule:
@@ -39,6 +39,23 @@ updates:
       # @types/node tracks the Node bundled with Electron (Node 24 in
       # Electron 45). Lift this when Electron moves to a newer Node.
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      site-minor:
+        update-types: [minor, patch]
+      site-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # @astrojs/check supports TypeScript up to 6.
+      - dependency-name: typescript
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm

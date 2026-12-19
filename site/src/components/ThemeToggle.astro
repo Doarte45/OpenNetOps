@@ -1,0 +1,57 @@
+---
+// Cycles system → light → dark, like the app's toolbar toggle (same icons).
+// Base.astro applies the saved choice before first paint.
+---
+
+<button class="icon-btn theme-toggle" type="button" aria-label="Theme: System theme" title="Theme">
+  <svg class="i-system" viewBox="0 0 16 16" aria-hidden="true">
+    <rect x="1.75" y="2.5" width="12.5" height="8.5" rx="1.5"></rect>
+    <path d="M5.5 13.75h5M8 11v2.75"></path>
+  </svg>
+  <svg class="i-light" viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="8" cy="8" r="2.75"></circle>
+    <path
+      d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.06 1.06M11.54 11.54l1.06 1.06M3.4 12.6l1.06-1.06M11.54 4.46l1.06-1.06"
+    ></path>
+  </svg>
+  <svg class="i-dark" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8z"></path>
+  </svg>
+</button>
+
+<script>
+  type Pref = "system" | "light" | "dark";
+  const ORDER: Pref[] = ["system", "light", "dark"];
+  const LABEL: Record<Pref, string> = { system: "System theme", light: "Light theme", dark: "Dark theme" };
+  const root = document.documentElement;
+  const query = window.matchMedia("(prefers-color-scheme: light)");
+
+  function current(): Pref {
+    const p = root.dataset.themePref;
+    return p === "light" || p === "dark" ? p : "system";
+  }
+
+  function apply(pref: Pref) {
+    root.dataset.themePref = pref;
+    root.dataset.theme = pref === "light" || (pref === "system" && query.matches) ? "light" : "dark";
+    const next = ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length];
+    for (const btn of document.querySelectorAll<HTMLButtonElement>(".theme-toggle")) {
+      btn.setAttribute("aria-label", `Theme: ${LABEL[pref]}`);
+      btn.title = `${LABEL[pref]} — click for ${LABEL[next].toLowerCase()}`;
+    }
+  }
+
+  query.addEventListener("change", () => apply(current()));
+  for (const btn of document.querySelectorAll<HTMLButtonElement>(".theme-toggle")) {
+    btn.addEventListener("click", () => {
+      const pref = ORDER[(ORDER.indexOf(current()) + 1) % ORDER.length];
+      try {
+        localStorage.setItem("theme", pref);
+      } catch {
+        // Private windows may refuse storage; the choice then lasts this page view.
+      }
+      apply(pref);
+    });
+  }
+  apply(current());
+</script>

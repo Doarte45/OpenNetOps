@@ -1,5 +1,6 @@
 // Which Devices a Terminal session can be opened on, and how it would reach
 // each one.
+import { DESKTOP_ONLY, has } from "./features";
 import { effectiveTransport, isAutomatable } from "./hosts";
 import type { NetopsConfig } from "../types/netops";
 
@@ -56,6 +57,7 @@ export function terminalDevices(
 }
 
 function unavailable(netops: NetopsConfig, transport: TerminalTransport): string | undefined {
+  if (!has("terminal")) return DESKTOP_ONLY;
   if (!isAutomatable(netops.vendor)) return "Diagram-only OS: nothing can connect to it";
   if (transport === "ssh" && !netops.mgmt_ip?.trim()) return "No management IP";
   if (transport === "console" && !netops.console_port) return "No console port";

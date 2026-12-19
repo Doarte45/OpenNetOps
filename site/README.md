@@ -1,13 +1,13 @@
 # site
 
 The OpenNetOps project site: one Astro page, served from GitHub Pages at
-`doarte45.github.io/OpenNetOps/`. Why it's built this way:
+`opennetops.com`, with the demo at `opennetops.com/demo/`. Why it's built this way:
 `docs/adr/0006-project-site.md`.
 
 ```sh
 (cd ../app && npm ci)   # the site embeds the app's web demo
 npm ci
-npm run dev      # http://localhost:4321/OpenNetOps/
+npm run dev      # http://localhost:4321/
 npm run check    # astro check
 npm run build    # to dist/
 ```

@@ -1,101 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { TSchema } from "typebox";
+import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { fakeCodexApi, fakeTools, flush, topology, user } from "./cliAgentFakes";
 import { loose } from "./looseMessage";
 import { CodexAgent, usageFrom } from "./codexAgent";
 import { emptyUsage } from "./cliAgentShared";
 import { useHarnessErrors } from "./harnessErrorStore";
-import { rejectedResult, type TopologyView } from "./tools";
-
-/** A stand-in for window.api.codex: records what the agent sends and lets the
- *  test play app-server notifications back, shaped like a real Codex 0.170
- *  session's. */
-function fakeCodexApi(resumed = false) {
-  const sent: Array<{ id: string; input: Array<{ type: string; text?: string; url?: string }> }> = [];
-  const toolResults: Array<{ callId: string; result: unknown }> = [];
-  let onEvent: (key: string, method: string, params: unknown) => void = () => {};
-  let onToolCall: (key: string, call: unknown) => void = () => {};
-  let onThreadReset: (key: string) => void = () => {};
-  const api = {
-    start: vi.fn(async () => ({ resumed })),
-    send: vi.fn(async (_key: string, id: string, input: never) => {
-      sent.push({ id, input });
-    }),
-    compact: vi.fn(async () => {}),
-    interrupt: vi.fn(async () => {}),
-    configure: vi.fn(async () => {}),
-    close: vi.fn(async () => {}),
-    toolResult: vi.fn(async (_key: string, callId: string, result: unknown) => {
-      toolResults.push({ callId, result });
-    }),
-    complete: vi.fn(),
-    onEvent: (cb: typeof onEvent) => ((onEvent = cb), () => {}),
-    onToolCall: (cb: typeof onToolCall) => ((onToolCall = cb), () => {}),
-    onClosed: () => () => {},
-    onReset: (cb: typeof onThreadReset) => ((onThreadReset = cb), () => {}),
-  };
-  const ev = (method: string, params: Record<string, unknown> = {}) =>
-    onEvent("chat-1", method, { threadId: "th-1", turnId: "turn-1", ...params });
-  return {
-    api,
-    sent,
-    toolResults,
-    ev,
-    threadReset: () => onThreadReset("chat-1"),
-    toolCall(callId: string, name: string, args: unknown) {
-      ev("item/started", { item: { type: "dynamicToolCall", id: callId, tool: name, arguments: args, status: "inProgress" } });
-      onToolCall("chat-1", { callId: `7:${callId}`, toolCallId: callId, name, args });
-    },
-    agentMessage(id: string, text: string) {
-      ev("item/started", { item: { type: "agentMessage", id, text: "" } });
-      ev("item/agentMessage/delta", { itemId: id, delta: text.slice(0, 3) });
-      ev("item/agentMessage/delta", { itemId: id, delta: text.slice(3) });
-      ev("item/completed", { item: { type: "agentMessage", id, text } });
-    },
-    usage(input: number, cached: number, output: number, window = 258_400) {
-      const b = { totalTokens: input + output, inputTokens: input, cachedInputTokens: cached, cacheWriteInputTokens: 0, outputTokens: output, reasoningOutputTokens: 0 };
-      ev("thread/tokenUsage/updated", { tokenUsage: { total: b, last: b, modelContextWindow: window } });
-    },
-    completed(status = "completed", error: unknown = null) {
-      ev("turn/completed", { turn: { id: "turn-1", status, error, items: [] } });
-    },
-  };
-}
-
-const flush = () => new Promise((r) => setTimeout(r, 0));
-
-const topology: TopologyView = {
-  devices: [{ name: "r1", vendor: "fake", mgmt_ip: "10.0.0.1", tags: [] }],
-  links: [],
-  selected_devices: [],
-};
-
-function user(text: string) {
-  return { role: "user" as const, content: [{ type: "text" as const, text }], timestamp: Date.now() };
-}
 
 describe("CodexAgent", () => {
   let fake: ReturnType<typeof fakeCodexApi>;
-  const listDevices = {
-    name: "list_devices",
-    label: "List devices",
-    description: "List devices",
-    parameters: { type: "object", properties: {} },
-    execute: vi.fn(async () => ({ content: [{ type: "text", text: "Devices: r1" }], details: null })),
-  } as unknown as AgentTool<TSchema>;
-  const removeItems = {
-    name: "remove_items",
-    label: "Remove",
-    description: "Remove",
-    parameters: { type: "object", properties: {} },
-    execute: vi.fn(async () => rejectedResult("User rejected the topology change.")),
-  } as unknown as AgentTool<TSchema>;
+  let tools: ReturnType<typeof fakeTools>;
 
   function makeAgent() {
     return new CodexAgent({
       key: "chat-1",
       systemPrompt: "sys",
-      tools: [listDevices, removeItems],
+      tools: Object.values(tools),
       getTopology: () => topology,
       model: { id: "gpt-6-luna", name: "GPT-6-Luna", reasoning: true, vision: true },
       thinkingLevel: "low",
@@ -108,6 +27,7 @@ describe("CodexAgent", () => {
   }
 
   beforeEach(() => {
+    tools = fakeTools();
     install(fakeCodexApi());
     useHarnessErrors.setState({ last: {} });
   });
@@ -182,78 +102,6 @@ describe("CodexAgent", () => {
       threadId: "chat-1",
       message: "Codex: The model is not supported.",
     });
-  });
-
-  it("ends the run on a rejected approval and refuses later tool calls", async () => {
-    const agent = makeAgent();
-    const done = agent.prompt(user("remove r1"));
-    await flush();
-    fake.toolCall("exec-1", "remove_items", { ids: ["r1"] });
-    await done;
-    expect(fake.api.interrupt).toHaveBeenCalled();
-    expect(loose(agent.state.messages.at(-1)).details).toEqual({ rejected: true });
-
-    // A straggler from the interrupted turn is refused, not run.
-    fake.toolCall("exec-2", "list_devices", {});
-    await flush();
-    expect(fake.toolResults.at(-1)).toEqual({
-      callId: "7:exec-2",
-      result: { content: [{ type: "text", text: "Stopped by the user." }], isError: true },
-    });
-  });
-
-  it("replays the conversation into a thread that couldn't be resumed", async () => {
-    install(fakeCodexApi(false));
-    const agent = makeAgent();
-    agent.state.messages = [
-      user("earlier question"),
-      { role: "assistant", content: [{ type: "text", text: "earlier answer" }], codexSynced: true } as unknown as AgentMessage,
-    ];
-    void agent.prompt(user("follow-up"));
-    await flush();
-    const text = fake.sent[0]!.input[0]!.text!;
-    expect(text).toContain("<earlier_conversation>");
-    expect(text).toContain("User: earlier question");
-    expect(text).toContain("Assistant: earlier answer");
-  });
-
-  it("only replays what Codex missed when the thread resumed", async () => {
-    install(fakeCodexApi(true));
-    const agent = makeAgent();
-    agent.state.messages = [
-      { ...user("seen"), codexSynced: true } as unknown as AgentMessage,
-      { role: "assistant", content: [{ type: "text", text: "seen too" }], codexSynced: true } as unknown as AgentMessage,
-      user("Quick action: show version on r1"),
-      { role: "assistant", content: [{ type: "toolCall", toolCallId: "q1", name: "run_commands", arguments: {} }] } as unknown as AgentMessage,
-    ];
-    void agent.prompt(user("what did that show?"));
-    await flush();
-    const text = fake.sent[0]!.input[0]!.text!;
-    expect(text).toContain("<canvas_activity>");
-    expect(text).toContain("Quick action: show version on r1");
-    expect(text).not.toContain("seen too");
-  });
-
-  it("drops events from an interrupted turn until it ends", async () => {
-    const agent = makeAgent();
-    const done = agent.prompt(user("long task"));
-    await flush();
-    fake.agentMessage("msg-1", "partial");
-    agent.abort();
-    await done;
-    const count = agent.state.messages.length;
-    fake.agentMessage("msg-2", "late");
-    expect(agent.state.messages.length).toBe(count);
-    fake.completed("interrupted");
-    // Stop isn't an error: Settings doesn't show it or light the gear.
-    expect(useHarnessErrors.getState().last).toEqual({});
-
-    const next = agent.prompt(user("again"));
-    await flush();
-    fake.agentMessage("msg-3", "fresh");
-    fake.completed();
-    await next;
-    expect(loose(agent.state.messages.at(-1)).content[0].text).toBe("fresh");
   });
 
   it("applies model changes per turn without restarting", () => {

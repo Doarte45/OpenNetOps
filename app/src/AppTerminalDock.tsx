@@ -7,7 +7,7 @@ import { saveSimConfig } from "./editor/simConfig";
 import { useTopology } from "./editor/topologyStore";
 import { useGns3 } from "./gns3/gns3Store";
 import { SidecarError, type SidecarClient } from "./lib/sidecar";
-import { useTerminalDock } from "./lib/terminalDock";
+import { useTerminalDock, type TerminalTab } from "./lib/terminalDock";
 import { terminalDevices } from "./lib/terminalDevices";
 import type { TypedLogin } from "./terminal/liveSession";
 import type { SessionEnd } from "./terminal/session";
@@ -34,9 +34,9 @@ export const AppTerminalDock = memo(function AppTerminalDock({
   const filePath = useTopology((s) => s.filePath);
 
   // Sessions belong to the open Topology. The close runs first, so the
-  // sessions are recorded under the old path before the new one is set.
+  // sessions are recorded under the old Topology before the new one is set.
   useEffect(() => () => useTerminalDock.getState().closeAll(), [loadSeq]);
-  useEffect(() => useTerminalDock.getState().setTopologyPath(filePath), [filePath]);
+  useEffect(() => useTerminalDock.getState().setTopology(filePath, loadSeq), [filePath, loadSeq]);
 
   // Mod+J shows or hides the dock, as in VS Code.
   useEffect(() => {
@@ -72,8 +72,8 @@ function MountedTerminalDock({ sidecar, requestUnlock, onCredentialsChanged }: P
     return terminalDevices(useTopology.getState().nodes, { live: gns3Live, status: gns3Status, busy: gns3Busy });
   }, [structureVersion, gns3Live, gns3Status, gns3Busy]);
 
-  const onSessionEnd = useCallback((end: SessionEnd) => {
-    recordTerminalSession({ ...end, topologyPath: end.topologyPath ?? null });
+  const onSessionEnd = useCallback((end: SessionEnd, tab: TerminalTab) => {
+    recordTerminalSession({ ...end, topologyPath: tab.topologyPath, loadSeq: tab.loadSeq });
   }, []);
 
   // A login typed in the dock worked and the user asked to keep it: store it

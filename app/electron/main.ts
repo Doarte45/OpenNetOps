@@ -1,8 +1,6 @@
 import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, shell } from "electron";
 import { spawn, ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
-import { readFile, rm, writeFile } from "node:fs/promises";
-import { randomBytes } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { registerAppInfoIpc } from "./appInfoIpc";
@@ -10,12 +8,13 @@ import { createCatalogGetter } from "./catalogService";
 import { registerHistoryStores } from "./historyStores";
 import { appendLog, initLogFile } from "./logFile";
 import { registerHarnessIpc, stopAllHarnessSessions } from "./harnessRegistry";
-import type { SidecarInfo } from "../src/types/api";
+import type { OpenedFile, SidecarInfo } from "../src/types/api";
+import { ensureOnopsExt, OpenTopology } from "./openTopology";
 import { ApprovedTopologyPaths, isNetworkPath, isOnopsPath } from "./topologyPaths";
 import { normalizeGns3Url, sameGns3Server } from "./gns3Url";
 import { gns3PasswordAfterConnect } from "./gns3Profile";
 import { EncryptedSecretFile, SecretUnavailableError } from "./secretFile";
-import { JsonStore, renameWithRetry } from "./jsonStore";
+import { JsonStore } from "./jsonStore";
 import { parseSidecarAnnounce } from "./sidecarAnnounce";
 import { ApprovedVaultPaths, registerVaultIpc, vaultPathStore } from "./vaultPaths";
 import { createMainWindow, initWindowTheme, lockDownNavigation } from "./window";
@@ -43,45 +42,16 @@ function backendDir(): string {
 let sidecarControlToken = "";
 
 let mainWindow: BrowserWindow | null = null;
-let currentTopologyPath: string | null = null;
 // .onops paths main itself handed to the renderer (open/save dialogs) or that
 // were already persisted in chats.json / operations.json. The renderer may
 // only name one of these back (topology:openPath, chats/operations bindings).
 const approvedTopologyPaths = new ApprovedTopologyPaths();
-
-function approveTopologyPath(p: string | null): void {
-  approvedTopologyPaths.add(p);
-}
+const openTopology = new OpenTopology(approvedTopologyPaths);
 
 async function assertApprovedBinding(channel: string, p: string | null): Promise<void> {
   await seedPathsReady;
   if (!approvedTopologyPaths.allowsBinding(p)) {
     throw new Error(`${channel}: topologyPath is not an opened or saved topology`);
-  }
-}
-
-function isTopologyDoc(doc: unknown): doc is { name?: unknown; topology?: unknown } {
-  return (
-    typeof doc === "object" &&
-    doc !== null &&
-    typeof (doc as { topology?: unknown }).topology === "object" &&
-    (doc as { topology?: unknown }).topology !== null
-  );
-}
-
-function ensureOnopsExt(p: string): string {
-  return p.toLowerCase().endsWith(".onops") ? p : `${p}.onops`;
-}
-
-async function writeDoc(filePath: string, doc: unknown): Promise<void> {
-  if (!isTopologyDoc(doc)) throw new Error("Invalid topology document");
-  const tmp = `${filePath}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
-  try {
-    await writeFile(tmp, JSON.stringify(doc, null, 2), "utf-8");
-    await renameWithRetry(tmp, filePath);
-  } catch (e) {
-    await rm(tmp, { force: true }).catch(() => undefined);
-    throw e;
   }
 }
 
@@ -366,7 +336,7 @@ ipcMain.handle("sidecar:info", async (): Promise<SidecarInfo> => {
   return await startSidecar();
 });
 
-ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents: string } | null> => {
+ipcMain.handle("dialog:openTopology", async (): Promise<OpenedFile | null> => {
   if (!mainWindow) return null;
   const result = await dialog.showOpenDialog(mainWindow, {
     title: "Open topology file",
@@ -378,90 +348,52 @@ ipcMain.handle("dialog:openTopology", async (): Promise<{ path: string; contents
     properties: ["openFile"],
   });
   if (result.canceled || result.filePaths.length === 0) return null;
-  const path = result.filePaths[0];
-  const contents = await readFile(path, "utf-8");
-  // Only adopt the opened path for native .onops files. Anything else (e.g. an
-  // imported .gns3 project) is import-only: leaving currentTopologyPath null
-  // forces the next Save through the Save-As dialog so we never overwrite the
-  // source file with OpenNetOps JSON.
-  currentTopologyPath = path.toLowerCase().endsWith(".onops") ? path : null;
-  approveTopologyPath(currentTopologyPath);
-  // Broadcast so the renderer can switch chat sessions (and any future
-  // listeners) without depending on the call-site invoking this handler.
-  mainWindow.webContents.send("topology:opened", path);
-  return { path, contents };
+  return openTopology.read(result.filePaths[0]);
 });
 
-ipcMain.handle(
-  "topology:save",
-  async (_e, doc: unknown, defaultName?: string): Promise<string | null> => {
-    if (!currentTopologyPath) {
-      if (!mainWindow) return null;
-      const result = await dialog.showSaveDialog(mainWindow, {
-        title: "Save topology",
-        defaultPath: ensureOnopsExt(defaultName ?? "Untitled.onops"),
-        filters: [
-          { name: "OpenNetOps topology", extensions: ["onops"] },
-          { name: "All files", extensions: ["*"] },
-        ],
-      });
-      if (result.canceled || !result.filePath) return null;
-      currentTopologyPath = ensureOnopsExt(result.filePath);
-    }
-    await writeDoc(currentTopologyPath, doc);
-    approveTopologyPath(currentTopologyPath);
-    return currentTopologyPath;
-  },
+async function pickSavePath(title: string, defaultName: string | undefined): Promise<string | null> {
+  if (!mainWindow) return null;
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title,
+    defaultPath: ensureOnopsExt(defaultName ?? "Untitled.onops"),
+    filters: [
+      { name: "OpenNetOps topology", extensions: ["onops"] },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
+  return result.canceled || !result.filePath ? null : ensureOnopsExt(result.filePath);
+}
+
+ipcMain.handle("topology:save", (_e, doc: unknown, defaultName?: string) =>
+  openTopology.save(doc, () => pickSavePath("Save topology", defaultName)),
 );
 
-ipcMain.handle(
-  "topology:saveAs",
-  async (_e, doc: unknown, defaultName?: string): Promise<string | null> => {
-    if (!mainWindow) return null;
-    const result = await dialog.showSaveDialog(mainWindow, {
-      title: "Save topology as",
-      defaultPath: ensureOnopsExt(defaultName ?? "Untitled.onops"),
-      filters: [
-        { name: "OpenNetOps topology", extensions: ["onops"] },
-        { name: "All files", extensions: ["*"] },
-      ],
-    });
-    if (result.canceled || !result.filePath) return null;
-    currentTopologyPath = ensureOnopsExt(result.filePath);
-    await writeDoc(currentTopologyPath, doc);
-    approveTopologyPath(currentTopologyPath);
-    return currentTopologyPath;
-  },
+ipcMain.handle("topology:saveAs", (_e, doc: unknown, defaultName?: string) =>
+  openTopology.save(doc, () => pickSavePath("Save topology as", defaultName), true),
 );
 
-ipcMain.on("topology:reset", () => {
-  currentTopologyPath = null;
-});
+ipcMain.on("topology:loaded", (_e, openId: unknown) => openTopology.loaded(openId));
+ipcMain.on("topology:reset", () => openTopology.reset());
 
 // The bundled example is opened as an unsaved project: its packaged location is
 // read-only, so Save must go through Save As.
-ipcMain.handle("topology:openExample", async (): Promise<{ path: string; contents: string }> => {
-  const path = join(resourceDir("samples"), "Setup.onops");
-  const contents = await readFile(path, "utf-8");
-  currentTopologyPath = null;
-  return { path, contents };
-});
+ipcMain.handle("topology:openExample", () =>
+  openTopology.read(join(resourceDir("samples"), "Setup.onops"), { asUnsaved: true }),
+);
 
 // Opening a thread from the inbox that belongs to another topology loads that
 // file directly. Only .onops files are accepted: chats are only ever bound to
 // native files, and this must not become a generic file-read channel.
 ipcMain.handle(
   "topology:openPath",
-  async (_e, path: unknown): Promise<{ path: string; contents: string }> => {
+  async (_e, path: unknown): Promise<OpenedFile> => {
     if (!isOnopsPath(path)) throw new Error("topology:openPath requires an .onops path");
     if (isNetworkPath(path)) throw new Error("topology:openPath does not open network paths");
     await seedPathsReady;
     if (!approvedTopologyPaths.has(path)) {
       throw new Error("topology:openPath: not a thread's topology");
     }
-    const contents = await readFile(path, "utf-8");
-    currentTopologyPath = path;
-    return { path, contents };
+    return openTopology.read(path);
   },
 );
 
@@ -707,7 +639,7 @@ registerVaultIpc({
 let seedPathsReady: Promise<void> = Promise.resolve();
 async function seedApprovedTopologyPaths(): Promise<void> {
   try {
-    for (const p of await historyStores.persistedTopologyPaths()) approveTopologyPath(p);
+    for (const p of await historyStores.persistedTopologyPaths()) approvedTopologyPaths.add(p);
   } catch (e) {
     console.error("[main] failed to seed approved topology paths:", e);
   }

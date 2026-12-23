@@ -18,14 +18,8 @@ import {
   type LayoutDirection,
   type PositionHint,
 } from "../editor/autoLayout";
-import {
-  isGns3Managed,
-  planLinks,
-  plannedLinks,
-  type LinkOutcome,
-  type LinkRefusal,
-  type LinkRequest,
-} from "../lib/linkPlan";
+import { isGns3Managed, planLinks } from "../lib/linkPlan";
+import { bulletList, linkReport, linkRequests } from "./linkReport";
 import { findNodeByName, firstDuplicateName, type RenameOutcome } from "../lib/nodeNames";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import type { OperationRunner } from "./operationRunner";
@@ -171,7 +165,6 @@ const addNodesParams = Type.Object({
 });
 
 type NodeSpec = Static<typeof nodeSpecSchema>;
-type LinkSpec = Static<typeof linkSpecSchema>;
 
 function buildNode(spec: NodeSpec): OnopsNode {
   const sym = kindInfo(spec.kind);
@@ -215,37 +208,6 @@ function renameRefusalText(name: string, r: Extract<RenameOutcome, { ok: false }
   }
 }
 
-/** `specs` with their node names resolved to ids ("" when unknown). */
-function linkRequests(specs: LinkSpec[], nodes: OnopsNode[]): LinkRequest[] {
-  const id = (name: string) => findNodeByName(nodes, name)?.id ?? "";
-  return specs.map((spec) => ({ ...spec, source: id(spec.source), target: id(spec.target) }));
-}
-
-/** Why a link was refused, worded so the model can correct its call. */
-function linkRefusalText(spec: LinkSpec, r: LinkRefusal): string {
-  const pair = `${spec.source}<->${spec.target}`;
-  switch (r.reason) {
-    case "missing":
-      return `unknown ${r.end} node: ${spec[r.end]}`;
-    case "self":
-      return `self-loop not allowed on ${spec.source}`;
-    case "annotation":
-      return `${pair}: ${r.node.name} is a drawing on the canvas, not a node that can be linked`;
-    case "no_free_port":
-      return `${pair}: ${r.node.name} has no free ports (all ${r.count} in use)`;
-    case "no_such_port":
-      return `${pair}: ${r.node.name} has no port ${r.port} (it has ${r.ports.join(", ")})`;
-    case "port_in_use":
-      return `${pair}: ${r.node.name} ${r.port} is already in use`;
-  }
-}
-
-/** The links made for `specs`, plus why any were skipped. */
-function linkReport(specs: LinkSpec[], outcomes: LinkOutcome[]): { links: OnopsLink[]; errors: string[] } {
-  const errors = outcomes.flatMap((o, i) => (o.ok ? [] : [linkRefusalText(specs[i], o)]));
-  return { links: plannedLinks(outcomes), errors };
-}
-
 /** Whether edits go to a GNS3 project, and whether it can be reached now. */
 function gns3Target(store: TopologyState): { linked: boolean; live: boolean } {
   return { linked: !!store.gns3Link, live: !!store.gns3Link && useGns3.getState().live };
@@ -285,11 +247,6 @@ function pickTemplate(
           `no GNS3 template for ${spec.vendor ?? spec.kind}; pass gns3_template ` +
           `(available: ${templates.map((x) => x.name).join(", ")})`,
       };
-}
-
-/** "\n<title>:\n- a\n- b", or "" for no items. */
-function bulletList(title: string, items: string[]): string {
-  return items.length ? `\n${title}:\n- ${items.join("\n- ")}` : "";
 }
 
 /** A plain-text tool result. */
@@ -502,7 +459,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       }
       refuseDuplicateNames(params.nodes);
       const newNodes = params.nodes.map(buildNode);
-      const { links: newLinks, errors } = linkReport(
+      const { links: newLinks, notes } = linkReport(
         params.links,
         planLinks(linkRequests(params.links, newNodes), newNodes, []),
       );
@@ -529,7 +486,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       if (!approved) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       store.replaceTopology(laidOut, newLinks, params.name);
       return textResult(
-        `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` + bulletList("Skipped links", errors),
+        `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` + notes,
       );
     },
   };
@@ -587,7 +544,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const allNodes = [...existing, ...newNodes];
 
       const linkSpecs = params.links ?? [];
-      const { links: newLinks, errors } = linkReport(
+      const { links: newLinks, notes } = linkReport(
         linkSpecs,
         planLinks(linkRequests(linkSpecs, allNodes), allNodes, store.links),
       );
@@ -622,7 +579,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       return textResult(
         `Added ${laidOutNew.length} node(s) and ${newLinks.length} link(s).` +
           bulletList("Skipped nodes", skipped) +
-          bulletList("Skipped links", errors) +
+          notes +
           (await gns3Outcome(opts.getStore())),
       );
     },
@@ -636,9 +593,9 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     execute: async (_id, params: Static<typeof addLinksParams>) => {
       const store = opts.getStore();
       const outcomes = store.connect(linkRequests(params.links, store.nodes));
-      const { links: newLinks, errors } = linkReport(params.links, outcomes);
+      const { links: newLinks, notes } = linkReport(params.links, outcomes);
       const outcome = newLinks.length ? await gns3Outcome(opts.getStore()) : "";
-      return textResult(`Added ${newLinks.length} link(s).` + bulletList("Skipped", errors) + outcome);
+      return textResult(`Added ${newLinks.length} link(s).` + notes + outcome);
     },
   };
 

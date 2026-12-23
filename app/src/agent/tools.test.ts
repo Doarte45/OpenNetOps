@@ -258,6 +258,15 @@ describe("names and links the agent asks for", () => {
     expect(text).toContain("self-loop not allowed on R1");
     expect(text).toContain("R1<->Text: Text is a drawing");
   });
+
+  it("says when a requested port was in use and another was taken", async () => {
+    const call = await setup();
+    const link = { source: "R1", target: "R2", source_interface: "eth1" };
+    expect(await call("add_links", { links: [link] })).toBe("Added 1 link(s).");
+    expect(await call("add_links", { links: [link] })).toBe(
+      "Added 1 link(s).\nChanged ports:\n- R1 eth1 is already in use: used eth0 instead",
+    );
+  });
 });
 
 describe("arrange_nodes", () => {

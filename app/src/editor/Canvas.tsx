@@ -522,7 +522,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     [removeLink, setSelection],
   );
 
-  /** Link two devices (never annotation shapes), naming both interfaces. */
+  /** Link two devices. No port is requested, so the one refusal worth a notice is a full GNS3 node. */
   const connectNodes = useCallback(
     (sourceId: string, targetId: string, sourceHandle?: string, targetHandle?: string) => {
       const request = { source: sourceId, target: targetId, source_handle: sourceHandle, target_handle: targetHandle };

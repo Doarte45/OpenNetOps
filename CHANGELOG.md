@@ -65,6 +65,9 @@ section followed by `docs/ALPHA.md`.
   lines when the canvas is narrow.
 - The inspector's status (such as "Missing credential") stays on one line
   in a narrow inspector, instead of wrapping word by word.
+- Undo and redo no longer bring back a Simulated device's old configuration.
+  Undoing any edit made before a commit, even moving another device, used to
+  revert the committed configuration without a word.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

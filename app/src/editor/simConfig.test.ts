@@ -118,6 +118,16 @@ describe("a commit on a Simulated device is not an undo step", () => {
     expect(netops()?.sim_config).toEqual(NEW);
   });
 
+  it("is kept when undo goes back to before the Device was simulated", () => {
+    s().updateNetops("r1", { simulated: undefined });
+    s().updateNetops("r1", { simulated: true });
+    saveSimConfig("R1", NEW);
+    s().undo();
+    expect(netops()?.simulated).toBeUndefined();
+    s().updateNetops("r1", { simulated: true });
+    expect(netops()?.sim_config).toEqual(NEW);
+  });
+
   it("is not written to a GNS3 node the Device was, before undo", () => {
     s().beginHistoryEntry();
     s().updateNode("r1", {

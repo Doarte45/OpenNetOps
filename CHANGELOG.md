@@ -55,6 +55,11 @@ section followed by `docs/ALPHA.md`.
 
 ### Fixed
 
+- Two devices can no longer end up with names that differ only in case (`R1`
+  and `r1`), which made commands to them ambiguous. Pasting now picks a free
+  name, and the agent is told to choose another. The agent also can't add
+  two devices with the same name at once, blank out a name, or link a device
+  to a drawing.
 - Check state's summary is written again when the chat runs on Claude Code,
   Codex or Antigravity. It used to fail with "Couldn't write a summary"
   unless the chat used an OpenRouter model.

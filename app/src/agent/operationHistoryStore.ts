@@ -5,27 +5,50 @@ import { newId } from "../lib/id";
 
 export type { OperationRecord };
 
+/** A record as the renderer holds it. */
+export interface HistoryRecord extends OperationRecord {
+  /** The unsaved Topology the record belongs to (its `loadSeq`), while
+   *  `topologyPath` is null. Never written to disk. */
+  unsavedDoc?: number;
+}
+
 interface OperationHistoryState {
   /** All known operation records, hydrated from main on mount. */
-  records: OperationRecord[];
+  records: HistoryRecord[];
+  /** Files that Topologies opened unsaved were first saved to, by `loadSeq`:
+   *  an Operation can finish after its Topology was saved and left. */
+  savedDocs: Record<number, string>;
   /** True once hydrate() has finished. */
   hydrated: boolean;
 
   hydrate(): Promise<void>;
   /** Prepend a record (newest-first) and persist it if it has a topology path.
    *  Ephemeral records (path === null) stay in memory until the project is
-   *  saved, at which point rebindEphemeralToPath() persists them. */
-  add(record: OperationRecord): void;
+   *  saved, at which point bindUnsaved() persists them. */
+  add(record: HistoryRecord): void;
   remove(id: string): Promise<void>;
   /** Drop every record for a given path (locally + on disk). */
   clearForPath(path: string | null): Promise<void>;
-  /** When an unsaved project is saved, attach its in-memory records to the new
-   *  path and persist them. */
-  rebindEphemeralToPath(newPath: string): Promise<void>;
+  /** When the unsaved Topology loaded as `loadSeq` is saved, attach its
+   *  in-memory records to the new path and persist them. Records of other
+   *  unsaved Topologies are left alone. */
+  bindUnsaved(loadSeq: number, newPath: string): Promise<void>;
+}
+
+function boundTo({ unsavedDoc: _, ...record }: HistoryRecord, topologyPath: string): OperationRecord {
+  return { ...record, topologyPath };
+}
+
+/** Which Topology a record belongs to: its file or, while unsaved, its load. */
+function owner(doc: { topologyPath: string | null; loadSeq: number }) {
+  return doc.topologyPath === null
+    ? { topologyPath: null, unsavedDoc: doc.loadSeq }
+    : { topologyPath: doc.topologyPath };
 }
 
 export const useOperationHistory = create<OperationHistoryState>((set, get) => ({
   records: [],
+  savedDocs: {},
   hydrated: false,
 
   async hydrate() {
@@ -38,7 +61,9 @@ export const useOperationHistory = create<OperationHistoryState>((set, get) => (
     }
   },
 
-  add(record) {
+  add(added) {
+    const savedTo = added.unsavedDoc === undefined ? undefined : get().savedDocs[added.unsavedDoc];
+    const record = savedTo === undefined ? added : boundTo(added, savedTo);
     set((s) => ({ records: [record, ...s.records] }));
     if (record.topologyPath !== null) {
       void window.api.operations.save(record).catch((e) =>
@@ -80,12 +105,13 @@ export const useOperationHistory = create<OperationHistoryState>((set, get) => (
     }
   },
 
-  async rebindEphemeralToPath(newPath) {
+  async bindUnsaved(loadSeq, newPath) {
     const rebound: OperationRecord[] = [];
     set((s) => ({
+      savedDocs: { ...s.savedDocs, [loadSeq]: newPath },
       records: s.records.map((r) => {
-        if (r.topologyPath !== null) return r;
-        const next = { ...r, topologyPath: newPath };
+        if (r.unsavedDoc !== loadSeq) return r;
+        const next = boundTo(r, newPath);
         rebound.push(next);
         return next;
       }),
@@ -95,7 +121,7 @@ export const useOperationHistory = create<OperationHistoryState>((set, get) => (
       try {
         await window.api.operations.saveMany(rebound);
       } catch (e) {
-        console.warn("[operations] rebindEphemeralToPath saveMany failed:", e);
+        console.warn("[operations] bindUnsaved saveMany failed:", e);
       }
       return;
     }
@@ -103,19 +129,21 @@ export const useOperationHistory = create<OperationHistoryState>((set, get) => (
       try {
         await window.api.operations.save(r);
       } catch (e) {
-        console.warn("[operations] rebindEphemeralToPath save failed:", e);
+        console.warn("[operations] bindUnsaved save failed:", e);
       }
     }
   },
 }));
 
-/** Records for a topology path, newest-first. */
-export function recordsForPath(
-  records: OperationRecord[],
+/** Records of the open Topology, newest-first. `loadSeq` tells one unsaved
+ *  Topology from another. */
+export function recordsForTopology(
+  records: HistoryRecord[],
   path: string | null,
-): OperationRecord[] {
+  loadSeq: number,
+): HistoryRecord[] {
   return records
-    .filter((r) => r.topologyPath === path)
+    .filter((r) => r.topologyPath === path && (path !== null || r.unsavedDoc === loadSeq))
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
@@ -133,6 +161,8 @@ export interface RecordOperationInput {
   source: OperationRecord["source"];
   request: string;
   topologyPath: string | null;
+  /** The Topology's `loadSeq` in the topology store. */
+  loadSeq: number;
   startedAt: number;
   durationMs: number;
   approval: OperationRecord["approval"];
@@ -157,9 +187,9 @@ export function deriveStatus(input: RecordOperationInput): OperationRecord["stat
  *  runner (operationRunner.ts) is its only caller, so every Source — agent,
  *  Quick action, State check — is audited the same way. */
 export function recordOperation(input: RecordOperationInput): OperationRecord {
-  const record: OperationRecord = {
+  const record: HistoryRecord = {
     id: newId(),
-    topologyPath: input.topologyPath,
+    ...owner(input),
     startedAt: input.startedAt,
     durationMs: input.durationMs,
     source: input.source,
@@ -177,6 +207,8 @@ export function recordOperation(input: RecordOperationInput): OperationRecord {
 export interface TerminalSessionInput {
   device: string;
   topologyPath: string | null;
+  /** The Topology's `loadSeq` in the topology store. */
+  loadSeq: number;
   startedAt: number;
   endedAt: number;
   transcript: string;
@@ -190,9 +222,9 @@ export interface TerminalSessionInput {
 export function recordTerminalSession(input: TerminalSessionInput): OperationRecord {
   const durationMs = Math.max(0, input.endedAt - input.startedAt);
   const ok = !input.error;
-  const record: OperationRecord = {
+  const record: HistoryRecord = {
     id: newId(),
-    topologyPath: input.topologyPath,
+    ...owner(input),
     startedAt: input.startedAt,
     durationMs,
     source: "terminal",

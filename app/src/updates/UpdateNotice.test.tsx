@@ -95,7 +95,7 @@ describe("UpdateNotice", () => {
   });
 
   it("asks before disconnecting terminal sessions, and stays if declined", async () => {
-    useTerminalDock.setState({ tabs: [{ id: "a", device: "R1", topologyPath: null }, { id: "b", device: "R2", topologyPath: null }] });
+    useTerminalDock.setState({ tabs: [{ id: "a", device: "R1", topologyPath: null, loadSeq: 0 }, { id: "b", device: "R2", topologyPath: null, loadSeq: 0 }] });
     confirmDialog.mockResolvedValueOnce(false);
     await show({ state: "ready", version: "0.3.0" });
     expect(confirmDialog).toHaveBeenCalledWith(expect.objectContaining({ message: "2 terminal sessions will be disconnected." }));

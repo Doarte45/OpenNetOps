@@ -206,6 +206,7 @@ describe("document changes during a run", () => {
         return ok(b);
       },
     });
+    const { loadSeq } = f.doc;
     const run = f.runner.run(op([show("sim1")]));
     await expect.poll(() => f.calls.executed.length).toBe(1);
     f.doc.loadSeq = 2;
@@ -214,7 +215,7 @@ describe("document changes during a run", () => {
     await run;
     expect(f.calls.status).toEqual([["sim1", "running"]]);
     // Still audited, against the document it ran on.
-    expect(f.calls.records[0].topologyPath).toBe("/labs/a.onops");
+    expect(f.calls.records[0]).toMatchObject({ topologyPath: "/labs/a.onops", loadSeq });
   });
 
   it("records against the path the document was saved to during the run", async () => {

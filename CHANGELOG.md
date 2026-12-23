@@ -65,6 +65,13 @@ section followed by `docs/ALPHA.md`.
   lines when the canvas is narrow.
 - The inspector's status (such as "Missing credential") stays on one line
   in a narrow inspector, instead of wrapping word by word.
+- Opening a file that is damaged or isn't a Topology no longer puts it at
+  risk. Before, the next Save wrote the Topology still on the canvas (or an
+  empty one) over that file. Now the open Topology, its file and its Threads
+  stay as they were. A failed Save As no longer changes the file either.
+- Operations run in an unsaved Topology stay with it. They used to appear in
+  the next unsaved Topology's history too, and were saved with whichever
+  Topology was saved next.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

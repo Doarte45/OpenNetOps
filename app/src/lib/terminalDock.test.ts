@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useTerminalDock } from "./terminalDock";
 
 describe("terminal dock store", () => {
-  beforeEach(() => useTerminalDock.setState({ open: false, tabs: [], activeId: null, topologyPath: "/a.onops" }));
+  beforeEach(() => useTerminalDock.setState({ open: false, tabs: [], activeId: null, topologyPath: "/a.onops", loadSeq: 1 }));
 
   it("opens one tab per Device and switches to an existing one", () => {
     const s = useTerminalDock.getState();
@@ -30,7 +30,7 @@ describe("terminal dock store", () => {
   it("restamps open tabs when the Topology gets a new path", () => {
     const s = useTerminalDock.getState();
     s.openDevice("R1");
-    s.setTopologyPath("/b.onops");
+    s.setTopology("/b.onops", 1);
     expect(useTerminalDock.getState().tabs[0].topologyPath).toBe("/b.onops");
   });
 });

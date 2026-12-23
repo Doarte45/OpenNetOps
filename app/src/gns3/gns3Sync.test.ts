@@ -7,7 +7,6 @@ import {
   adoptCanvasAsGns3State,
   closeGns3Project,
   flushGns3,
-  gns3InterfaceFor,
   installGns3Sync,
   mergeGns3Refresh,
   nodeFromTemplate,
@@ -187,23 +186,12 @@ describe("pushing canvas edits to GNS3", () => {
     const b = addPending("R2", 200);
     await flushGns3();
     const s = useTopology.getState();
-    expect(gns3InterfaceFor(node(a), s.links)).toEqual({ name: "eth0" });
-    s.addLink({ id: "l1", source: a, target: b });
+    s.addNodesAndLinks([], [{ id: "l1", source: a, target: b }]);
     expect(await flushGns3()).toEqual([]);
     const l = useTopology.getState().links[0];
     expect(l.source_interface).toBe("eth0");
     expect(l.target_interface).toBe("eth0");
     expect(l.gns3_link_id).toBeTruthy();
-  });
-
-  it("refuses a link when a node is out of ports", async () => {
-    const a = addPending("R1");
-    await flushGns3();
-    const links = [
-      { id: "x", source: a, target: "z", source_interface: "eth0" },
-      { id: "y", source: a, target: "z", source_interface: "eth1" },
-    ];
-    expect(gns3InterfaceFor(node(a), links)?.error).toMatch(/no free interfaces — all 2/);
   });
 
   it("keeps what worked when something fails, and reports it once", async () => {
@@ -212,7 +200,10 @@ describe("pushing canvas edits to GNS3", () => {
     await flushGns3();
     // eth0 is taken in GNS3 by something the canvas doesn't know about.
     await gns3.client.gns3CreateLink("P", { node_id: "g1", adapter_number: 0 }, { node_id: "zz", adapter_number: 0 });
-    useTopology.getState().addLink({ id: "l1", source: a, target: b, source_interface: "eth0", target_interface: "eth0" });
+    useTopology.getState().addNodesAndLinks(
+      [],
+      [{ id: "l1", source: a, target: b, source_interface: "eth0", target_interface: "eth0" }],
+    );
     const problems = await flushGns3();
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/R1 ↔ R2 not created in GNS3: .*Port is already used/);

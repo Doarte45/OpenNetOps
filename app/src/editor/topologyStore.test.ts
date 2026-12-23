@@ -88,3 +88,79 @@ describe("simulated Cisco ports", () => {
     expect(ports()).toEqual(["GigabitEthernet0/0", "GigabitEthernet0/1"]);
   });
 });
+
+describe("renameNode", () => {
+  const s = useTopology.getState;
+  beforeEach(() => {
+    s().newProject();
+    addDevice("R1");
+    addDevice("R2");
+  });
+
+  it("trims the name and is one undo step", () => {
+    const before = s().past.length;
+    expect(s().renameNode("R1", " core ")).toEqual({ ok: true, name: "core", changed: true });
+    expect(s().nodes[0].name).toBe("core");
+    expect(s().past.length).toBe(before + 1);
+    s().undo();
+    expect(s().nodes[0].name).toBe("R1");
+  });
+
+  it("refuses a taken or empty name, ignoring case, and records nothing", () => {
+    const { nodes, past } = s();
+    expect(s().renameNode("R1", "r2")).toEqual({ ok: false, reason: "taken", by: "R2" });
+    expect(s().renameNode("R1", "  ")).toEqual({ ok: false, reason: "empty" });
+    expect(s().renameNode("nope", "x")).toEqual({ ok: false, reason: "missing" });
+    expect(s().renameNode("R1", "R1")).toEqual({ ok: true, name: "R1", changed: false });
+    expect(s().nodes).toBe(nodes);
+    expect(s().past).toBe(past);
+  });
+
+  it("lets a node change the case of its own name", () => {
+    expect(s().renameNode("R1", "r1")).toMatchObject({ ok: true, changed: true });
+  });
+});
+
+describe("connect", () => {
+  const s = useTopology.getState;
+  beforeEach(() => {
+    s().newProject();
+    addDevice("R1");
+    addDevice("R2");
+  });
+
+  it("adds the links that fit as one undo step and says why others don't", () => {
+    const before = s().past.length;
+    const outcomes = s().connect([
+      { source: "R1", target: "R2", source_handle: "r" },
+      { source: "R1", target: "R1" },
+      { source: "R1", target: "R2" },
+    ]);
+    expect(outcomes.map((o) => o.ok)).toEqual([true, false, true]);
+    expect(s().links).toMatchObject([
+      { source_interface: "eth0", target_interface: "eth0", source_handle: "r" },
+      { source_interface: "eth1", target_interface: "eth1" },
+    ]);
+    expect(s().past.length).toBe(before + 1);
+    s().undo();
+    expect(s().links).toEqual([]);
+  });
+
+  it("records nothing when every link is refused", () => {
+    const { past } = s();
+    s().connect([{ source: "R1", target: "R1" }]);
+    expect(s().past).toBe(past);
+  });
+});
+
+describe("paste", () => {
+  it("gives copies names that are free, ignoring case", () => {
+    const s = useTopology.getState;
+    s().newProject();
+    addDevice("Router3");
+    s().copySelection();
+    addDevice("router4");
+    s().pasteClipboard(null);
+    expect(s().nodes.map((n) => n.name)).toEqual(["Router3", "router4", "Router5"]);
+  });
+});

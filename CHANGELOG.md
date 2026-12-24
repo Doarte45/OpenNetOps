@@ -65,6 +65,16 @@ section followed by `docs/ALPHA.md`.
   lines when the canvas is narrow.
 - The inspector's status (such as "Missing credential") stays on one line
   in a narrow inspector, instead of wrapping word by word.
+- Stop now works right after you send a message on Claude Code, Codex or
+  Antigravity. While the CLI was still starting, or finishing a turn you had
+  just stopped, Stop was ignored and the message was sent anyway. The same
+  goes for `/compact`. The message stays in the Thread, and the agent sees it
+  with your next one.
+- A Claude Code Thread whose saved Claude Code conversation is gone (cleaned
+  up by Claude Code, for instance) no longer forgets what was said before.
+  The Thread is replayed to Claude with your next message.
+- Stopping `/compact` on Claude Code, Codex or Antigravity no longer says the
+  context was compacted.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

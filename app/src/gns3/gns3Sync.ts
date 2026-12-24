@@ -35,6 +35,7 @@ import {
   type OnopsNode,
 } from "../editor/topologyStore";
 import { DEVICE_BOX } from "../lib/kinds";
+import { isGns3Managed, usedInterfaces } from "../lib/linkPlan";
 import { SidecarError, type Gns3Template } from "../lib/sidecar";
 import { useGns3 } from "./gns3Store";
 import {
@@ -67,11 +68,6 @@ const UNMANAGED_TYPES = new Set([
   "nat",
 ]);
 
-/** A canvas node that lives (or should live) in the GNS3 project. */
-export function isGns3Managed(n: OnopsNode): boolean {
-  return !n.shape && !!n.gns3 && (!!n.gns3.node_id || !!n.gns3.template_id);
-}
-
 /** GNS3 scene position for a canvas node: GNS3 places the top-left of the
  *  node's symbol; the canvas centres a 64px box on it (see backend). */
 export function gns3Position(n: OnopsNode): { x: number; y: number } {
@@ -81,38 +77,6 @@ export function gns3Position(n: OnopsNode): { x: number; y: number } {
     x: Math.round(n.x + DEVICE_BOX / 2 - w / 2),
     y: Math.round(n.y + DEVICE_BOX / 2 - h / 2),
   };
-}
-
-function usedInterfaces(nodeId: string, links: OnopsLink[], exceptLinkId?: string): string[] {
-  const out: string[] = [];
-  for (const l of links) {
-    if (l.id === exceptLinkId) continue;
-    if (l.source === nodeId && l.source_interface) out.push(l.source_interface);
-    if (l.target === nodeId && l.target_interface) out.push(l.target_interface);
-  }
-  return out;
-}
-
-/** How a new link end on `node` should be named on a GNS3-linked canvas.
- *  - `null`: not a GNS3 node with a known port list; use the usual naming.
- *  - `{ name }`: the first free GNS3 port (name undefined while the node is
- *    still being created; the sync picks a port then).
- *  - `{ error }`: the node is out of ports. */
-export function gns3InterfaceFor(
-  node: OnopsNode,
-  links: OnopsLink[],
-): { name?: string; error?: string } | null {
-  if (!isGns3Managed(node)) return null;
-  const ports = node.gns3?.ports;
-  if (!ports || ports.length === 0) {
-    // Not created yet (or an old import without port data): let the sync
-    // choose once it knows the ports.
-    return node.gns3?.node_id ? null : {};
-  }
-  const used = new Set(usedInterfaces(node.id, links));
-  const free = ports.find((p) => !used.has(p.name));
-  if (!free) return { error: portsFullMessage(node, ports.length) };
-  return { name: free.name };
 }
 
 /** The ports of a GNS3 node that no other canvas link uses. */

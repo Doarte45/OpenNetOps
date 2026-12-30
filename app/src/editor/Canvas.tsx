@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { uniqueNodeName as uniqueNodeNameIn } from "./nodeNames";
+import { uniqueNodeName as uniqueNodeNameIn } from "../lib/nodeNames";
 import {
   Background,
   BackgroundVariant,
@@ -21,8 +21,8 @@ import { AutoMiniMap } from "./AutoMiniMap";
 import { runGns3Power, selectionPowerTargets, useGns3 } from "../gns3/gns3Store";
 import {
   confirmGns3Removal,
-  gns3InterfaceFor,
   nodeFromTemplate,
+  portsFullMessage,
   reportGns3Issue,
 } from "../gns3/gns3Sync";
 import { Gns3TemplatePicker } from "../gns3/Gns3TemplatePicker";
@@ -133,8 +133,7 @@ import { reuseStable } from "./stableFlowItems";
 import { PALETTE_DRAG_MIME } from "./NodePalette";
 import { defaultNetops, symbolByKind } from "./symbols";
 import { SimPathOverlay } from "./simPathLens";
-import { nextPort } from "./interfaces";
-import { genId, useTopology, type OnopsLink, type OnopsNode, type SelectionItem } from "./topologyStore";
+import { genId, useTopology, type SelectionItem } from "./topologyStore";
 import { CanvasContextMenu, type ContextMenuAction, type ContextMenuTarget } from "./CanvasContextMenu";
 import { deriveReadiness } from "./readiness";
 import { currentWarnings, useBackendWarnings } from "./backendWarnings";
@@ -146,33 +145,6 @@ import { FOCUS_MARGIN, planFocus, unionBox } from "./focusPlan";
 import { prefersReducedMotion } from "../motion";
 import { IconPortLabels } from "../ui/icons";
 import { useTerminalDock } from "../lib/terminalDock";
-
-/** Interface names for a new link. GNS3 nodes get their first free real
- *  port, and a node with none left refuses the link (returns null). */
-function pickLinkInterfaces(
-  src: OnopsNode,
-  tgt: OnopsNode,
-  links: OnopsLink[],
-): { source?: string; target?: string } | null {
-  const one = (n: OnopsNode): { name?: string; error?: string } => {
-    const g = gns3InterfaceFor(n, links);
-    if (g) return g;
-    const used = links.flatMap((l) => {
-      const out: string[] = [];
-      if (l.source === n.id && l.source_interface) out.push(l.source_interface);
-      if (l.target === n.id && l.target_interface) out.push(l.target_interface);
-      return out;
-    });
-    return { name: nextPort(n.netops, used) };
-  };
-  const a = one(src);
-  const b = one(tgt);
-  if (a.error || b.error) {
-    reportGns3Issue(a.error ?? b.error!);
-    return null;
-  }
-  return { source: a.name, target: b.name };
-}
 
 function uniqueNodeName(base: string, start: number): string {
   return uniqueNodeNameIn(base, start, useTopology.getState().nodes);
@@ -232,7 +204,7 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
   const addNode = useTopology((s) => s.addNode);
   const updateNodePositions = useTopology((s) => s.updateNodePositions);
   const removeNode = useTopology((s) => s.removeNode);
-  const addLink = useTopology((s) => s.addLink);
+  const connect = useTopology((s) => s.connect);
   const removeLink = useTopology((s) => s.removeLink);
   const setSelection = useTopology((s) => s.setSelection);
   const clearSelection = useTopology((s) => s.clearSelection);
@@ -550,26 +522,15 @@ function CanvasInner({ showInterfaceLabels, onQuickAction, onOpenExample, onOpen
     [removeLink, setSelection],
   );
 
-  /** Link two devices (never annotation shapes), naming both interfaces. */
+  /** Link two devices. No port is requested, so the one refusal worth a notice is a full GNS3 node. */
   const connectNodes = useCallback(
     (sourceId: string, targetId: string, sourceHandle?: string, targetHandle?: string) => {
-      const state = useTopology.getState();
-      const src = state.nodes.find((n) => n.id === sourceId);
-      const tgt = state.nodes.find((n) => n.id === targetId);
-      if (!src || !tgt || src.shape || tgt.shape || src === tgt) return;
-      const ifaces = pickLinkInterfaces(src, tgt, state.links);
-      if (!ifaces) return;
-      addLink({
-        id: genId(),
-        source: sourceId,
-        target: targetId,
-        source_handle: sourceHandle,
-        target_handle: targetHandle,
-        source_interface: ifaces.source,
-        target_interface: ifaces.target,
-      });
+      const request = { source: sourceId, target: targetId, source_handle: sourceHandle, target_handle: targetHandle };
+      for (const r of connect([request])) {
+        if (!r.ok && r.reason === "no_free_port") reportGns3Issue(portsFullMessage(r.node, r.count));
+      }
     },
-    [addLink],
+    [connect],
   );
 
   const onConnect = useCallback(

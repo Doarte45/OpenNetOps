@@ -442,7 +442,7 @@ class TopologyStore:
             if name in self._devices:
                 return self._devices[name]
             # Case-insensitive fallback so LLM casing slips resolve the same
-            # way here as in the diagram tools (findNodeIdByName in tools.ts).
+            # way here as in the diagram tools (findNodeByName in lib/nodeNames.ts).
             # Unambiguous matches only: the loader's duplicate check is
             # exact-case, so e.g. "R1" and "r1" can legitimately coexist.
             matches = [

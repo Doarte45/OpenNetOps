@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTopology, type NetopsConfig, type OnopsLink, type OnopsNode, type OnopsShape } from "./topologyStore";
-import { parseInterfaceName } from "./interfaces";
+import { parseInterfaceName } from "../lib/interfaces";
 import { deriveReadiness } from "./readiness";
 import { ReadinessRow } from "./ReadinessSummary";
 import { currentWarnings, useBackendWarnings } from "./backendWarnings";
@@ -16,7 +16,8 @@ import { confirmDialog, notifyError } from "../ui/notify";
 import { rememberTemplateDefault } from "../gns3/templateDefaults";
 import { useGns3 } from "../gns3/gns3Store";
 import { useCredentialRefs } from "./credentialRefsStore";
-import { confirmGns3Removal, freeGns3Ports, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
+import { confirmGns3Removal, freeGns3Ports, getGns3Templates, nodeFromTemplate } from "../gns3/gns3Sync";
+import { isGns3Managed } from "../lib/linkPlan";
 import { templatesForKind } from "../lib/kinds";
 import type { Gns3Template } from "../lib/sidecar";
 import { VendorSelect } from "./VendorSelect";
@@ -125,7 +126,7 @@ function NodeInspector({
   vendors: string[];
   credentialRefs: string[];
 }) {
-  const updateNode = useTopology((s) => s.updateNode);
+  const renameNode = useTopology((s) => s.renameNode);
   const updateNetops = useTopology((s) => s.updateNetops);
   const removeNode = useTopology((s) => s.removeNode);
   const backendWarnings = useBackendWarnings();
@@ -235,21 +236,10 @@ function NodeInspector({
         value={name}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => {
-          const next = name.trim();
-          if (next === node.name) return;
-          const lower = next.toLowerCase();
-          const clash = useTopology
-            .getState()
-            .nodes.some((n) => n.id !== node.id && n.name.toLowerCase() === lower);
-          if (!next || clash) {
-            // Device names are how the agent and the sidecar address nodes;
-            // a duplicate would make commands ambiguous.
-            if (clash) notifyError(`A node named "${next}" already exists.`);
-            setName(node.name);
-            return;
-          }
-          useTopology.getState().beginHistoryEntry();
-          updateNode(node.id, { name: next });
+          const renamed = renameNode(node.id, name);
+          if (renamed.ok) return;
+          if (renamed.reason === "taken") notifyError(`A node named "${renamed.by}" already exists.`);
+          setName(node.name);
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") (e.target as HTMLInputElement).blur();

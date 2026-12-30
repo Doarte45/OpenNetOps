@@ -1,4 +1,4 @@
-import { nextPort } from "./interfaces";
+import { nextPort } from "../lib/interfaces";
 
 export interface StructuralNodeLike {
   id: string;

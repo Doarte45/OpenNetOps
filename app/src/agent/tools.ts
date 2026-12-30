@@ -18,12 +18,14 @@ import {
   type LayoutDirection,
   type PositionHint,
 } from "../editor/autoLayout";
-import { nextPort } from "../editor/interfaces";
+import { isGns3Managed, planLinks } from "../lib/linkPlan";
+import { bulletList, linkReport, linkRequests } from "./linkReport";
+import { findNodeByName, firstDuplicateName, type RenameOutcome } from "../lib/nodeNames";
 import { useRuntimeStatus } from "./runtimeStatusStore";
 import type { OperationRunner } from "./operationRunner";
 import { formatTopology, type TopologyView } from "./topologyView";
 import { useGns3 } from "../gns3/gns3Store";
-import { flushGns3, getGns3Templates, isGns3Managed, nodeFromTemplate } from "../gns3/gns3Sync";
+import { flushGns3, getGns3Templates, nodeFromTemplate } from "../gns3/gns3Sync";
 import type { Gns3Template } from "../lib/sidecar";
 import { runStateCheck, useStateCheck } from "../stateCheck/stateCheckStore";
 import { snapshotDigest } from "../stateCheck/digest";
@@ -163,7 +165,6 @@ const addNodesParams = Type.Object({
 });
 
 type NodeSpec = Static<typeof nodeSpecSchema>;
-type LinkSpec = Static<typeof linkSpecSchema>;
 
 function buildNode(spec: NodeSpec): OnopsNode {
   const sym = kindInfo(spec.kind);
@@ -189,76 +190,22 @@ function buildNode(spec: NodeSpec): OnopsNode {
   };
 }
 
-function findNodeIdByName(nodes: OnopsNode[], name: string): string | null {
-  // Case-insensitive fallback so the LLM's casing doesn't matter.
-  const exact = nodes.find((n) => n.name === name);
-  if (exact) return exact.id;
-  const ci = nodes.find((n) => n.name.toLowerCase() === name.toLowerCase());
-  return ci?.id ?? null;
+function refuseDuplicateNames(specs: NodeSpec[]): void {
+  const duplicate = firstDuplicateName(specs.map((s) => s.name));
+  if (duplicate !== undefined) {
+    throw new Error(`duplicate node name in request: ${duplicate} (names are compared ignoring case)`);
+  }
 }
 
-/** Build OnopsLink for a spec against a known set of nodes. Auto-assigns
- *  interface names per vendor convention when the caller didn't supply them. */
-function buildLink(
-  spec: LinkSpec,
-  nodes: OnopsNode[],
-  takenIfacesByNode: Map<string, string[]>,
-): { link: OnopsLink | null; error: string | null } {
-  const sId = findNodeIdByName(nodes, spec.source);
-  const tId = findNodeIdByName(nodes, spec.target);
-  if (!sId) return { link: null, error: `unknown source node: ${spec.source}` };
-  if (!tId) return { link: null, error: `unknown target node: ${spec.target}` };
-  if (sId === tId) return { link: null, error: `self-loop not allowed on ${spec.source}` };
-
-  const sNode = nodes.find((n) => n.id === sId)!;
-  const tNode = nodes.find((n) => n.id === tId)!;
-
-  const sTaken = takenIfacesByNode.get(sId) ?? [];
-  const tTaken = takenIfacesByNode.get(tId) ?? [];
-  const sPick = gns3Port(sNode, spec.source_interface, sTaken);
-  const tPick = gns3Port(tNode, spec.target_interface, tTaken);
-  if (sPick?.error || tPick?.error) {
-    return { link: null, error: `${spec.source}<->${spec.target}: ${sPick?.error ?? tPick?.error}` };
+function renameRefusalText(name: string, r: Extract<RenameOutcome, { ok: false }>): string {
+  switch (r.reason) {
+    case "missing":
+      return `unknown node: ${name}`;
+    case "empty":
+      return "new_name can't be empty";
+    case "taken":
+      return `a node named ${r.by} already exists`;
   }
-  const sIface = sPick ? sPick.name : spec.source_interface ?? nextPort(sNode.netops, sTaken);
-  const tIface = tPick ? tPick.name : spec.target_interface ?? nextPort(tNode.netops, tTaken);
-  if (sIface) takenIfacesByNode.set(sId, [...sTaken, sIface]);
-  if (tIface) takenIfacesByNode.set(tId, [...tTaken, tIface]);
-
-  return {
-    link: {
-      id: genId(),
-      source: sId,
-      target: tId,
-      source_interface: sIface,
-      target_interface: tIface,
-    },
-    error: null,
-  };
-}
-
-/** Port choice for a link end on a GNS3 node: a real, free port. Null when
- *  the node isn't a GNS3 node (use the vendor naming). A node still being
- *  created has no known ports yet: name stays undefined and the GNS3 sync
- *  picks a free port. */
-function gns3Port(
-  node: OnopsNode,
-  requested: string | undefined,
-  taken: string[],
-): { name?: string; error?: string } | null {
-  if (!isGns3Managed(node)) return null;
-  const ports = node.gns3?.ports ?? [];
-  if (ports.length === 0) return node.gns3?.node_id ? null : { name: requested };
-  if (requested) {
-    if (!ports.some((p) => p.name === requested)) {
-      return { error: `${node.name} has no port ${requested} (it has ${ports.map((p) => p.name).join(", ")})` };
-    }
-    if (taken.includes(requested)) return { error: `${node.name} ${requested} is already in use` };
-    return { name: requested };
-  }
-  const free = ports.find((p) => !taken.includes(p.name));
-  if (!free) return { error: `${node.name} has no free ports (all ${ports.length} in use)` };
-  return { name: free.name };
 }
 
 /** Whether edits go to a GNS3 project, and whether it can be reached now. */
@@ -300,34 +247,6 @@ function pickTemplate(
           `no GNS3 template for ${spec.vendor ?? spec.kind}; pass gns3_template ` +
           `(available: ${templates.map((x) => x.name).join(", ")})`,
       };
-}
-
-function takenIfacesFor(nodes: OnopsNode[], links: OnopsLink[]): Map<string, string[]> {
-  // Every node gets an entry (even empty) so callers can read freely.
-  const m = new Map<string, string[]>(nodes.map((n) => [n.id, []]));
-  const take = (id: string, iface?: string) => iface && m.set(id, [...(m.get(id) ?? []), iface]);
-  for (const l of links) {
-    take(l.source, l.source_interface);
-    take(l.target, l.target_interface);
-  }
-  return m;
-}
-
-/** Links for `specs`, plus why any were skipped. */
-function buildLinks(specs: LinkSpec[], nodes: OnopsNode[], taken: Map<string, string[]>) {
-  const links: OnopsLink[] = [];
-  const errors: string[] = [];
-  for (const spec of specs) {
-    const { link, error } = buildLink(spec, nodes, taken);
-    if (link) links.push(link);
-    else if (error) errors.push(error);
-  }
-  return { links, errors };
-}
-
-/** "\n<title>:\n- a\n- b", or "" for no items. */
-function bulletList(title: string, items: string[]): string {
-  return items.length ? `\n${title}:\n- ${items.join("\n- ")}` : "";
 }
 
 /** A plain-text tool result. */
@@ -387,7 +306,7 @@ export function arrangeNodePositions(
   const hints = new Map<string, PositionHint>();
   const missing: string[] = [];
   for (const p of positions) {
-    const id = findNodeIdByName(nodes, p.name);
+    const id = findNodeByName(nodes, p.name)?.id;
     if (id) hints.set(id, { x: p.x, y: p.y });
     else missing.push(p.name);
   }
@@ -538,16 +457,12 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
             "delete) all of it. Use add_nodes, add_links and remove_items instead.",
         );
       }
-      const names = new Set<string>();
-      for (const ns of params.nodes) {
-        if (names.has(ns.name)) {
-          throw new Error(`duplicate node name in request: ${ns.name}`);
-        }
-        names.add(ns.name);
-      }
+      refuseDuplicateNames(params.nodes);
       const newNodes = params.nodes.map(buildNode);
-      const taken = takenIfacesFor(newNodes, []);
-      const { links: newLinks, errors } = buildLinks(params.links, newNodes, taken);
+      const { links: newLinks, notes } = linkReport(
+        params.links,
+        planLinks(linkRequests(params.links, newNodes), newNodes, []),
+      );
       const hints = new Map<string, PositionHint>();
       params.nodes.forEach((ns, i) => {
         if (ns.position) hints.set(newNodes[i].id, ns.position);
@@ -571,7 +486,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       if (!approved) return rejectedResult(REJECTED_TOPOLOGY_CHANGE);
       store.replaceTopology(laidOut, newLinks, params.name);
       return textResult(
-        `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` + bulletList("Skipped links", errors),
+        `Generated ${laidOut.length} node(s) and ${newLinks.length} link(s).` + notes,
       );
     },
   };
@@ -590,10 +505,11 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const store = opts.getStore();
       const existing = store.nodes;
       for (const ns of params.nodes) {
-        if (findNodeIdByName(existing, ns.name)) {
+        if (findNodeByName(existing, ns.name)) {
           throw new Error(`node name already exists: ${ns.name}`);
         }
       }
+      refuseDuplicateNames(params.nodes);
       const gns3 = gns3Target(store);
       const skipped: string[] = [];
       let newNodes: OnopsNode[];
@@ -627,8 +543,11 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       }
       const allNodes = [...existing, ...newNodes];
 
-      const taken = takenIfacesFor(allNodes, store.links);
-      const { links: newLinks, errors } = buildLinks(params.links ?? [], allNodes, taken);
+      const linkSpecs = params.links ?? [];
+      const { links: newLinks, notes } = linkReport(
+        linkSpecs,
+        planLinks(linkRequests(linkSpecs, allNodes), allNodes, store.links),
+      );
 
       // Lay out: keep existing fixed, place new nodes near existing centroid.
       const anchor = centroidOf(existing) ?? { x: 0, y: 0 };
@@ -660,7 +579,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       return textResult(
         `Added ${laidOutNew.length} node(s) and ${newLinks.length} link(s).` +
           bulletList("Skipped nodes", skipped) +
-          bulletList("Skipped links", errors) +
+          notes +
           (await gns3Outcome(opts.getStore())),
       );
     },
@@ -673,10 +592,10 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: addLinksParams,
     execute: async (_id, params: Static<typeof addLinksParams>) => {
       const store = opts.getStore();
-      const { links: newLinks, errors } = buildLinks(params.links, store.nodes, takenIfacesFor(store.nodes, store.links));
-      store.addNodesAndLinks([], newLinks);
+      const outcomes = store.connect(linkRequests(params.links, store.nodes));
+      const { links: newLinks, notes } = linkReport(params.links, outcomes);
       const outcome = newLinks.length ? await gns3Outcome(opts.getStore()) : "";
-      return textResult(`Added ${newLinks.length} link(s).` + bulletList("Skipped", errors) + outcome);
+      return textResult(`Added ${newLinks.length} link(s).` + notes + outcome);
     },
   };
 
@@ -697,7 +616,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const nodeIdsToRemove = new Set<string>();
       const missing: string[] = [];
       for (const name of nodeNames) {
-        const id = findNodeIdByName(store.nodes, name);
+        const id = findNodeByName(store.nodes, name)?.id;
         if (id) nodeIdsToRemove.add(id);
         else missing.push(name);
       }
@@ -705,8 +624,8 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       const linkIdsToRemove = new Set<string>();
       const unmatchedLinks: string[] = [];
       for (const lp of linkPairs) {
-        const a = findNodeIdByName(store.nodes, lp.source);
-        const b = findNodeIdByName(store.nodes, lp.target);
+        const a = findNodeByName(store.nodes, lp.source)?.id;
+        const b = findNodeByName(store.nodes, lp.target)?.id;
         if (!a || !b) {
           unmatchedLinks.push(`${lp.source}<->${lp.target}`);
           continue;
@@ -763,7 +682,7 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
     parameters: updateNodeParams,
     execute: async (_id, params: Static<typeof updateNodeParams>) => {
       const store = opts.getStore();
-      const id = findNodeIdByName(store.nodes, params.name);
+      const id = findNodeByName(store.nodes, params.name)?.id;
       if (!id) throw new Error(`unknown node: ${params.name}`);
       const p = params.patch;
       const changed: string[] = [];
@@ -777,33 +696,20 @@ export function buildTools(opts: BuildToolsOptions): AgentTool<TSchema>[] {
       }
       if (p.mgmt_ip !== undefined) netopsPatch.mgmt_ip = p.mgmt_ip;
       if (p.tags !== undefined) netopsPatch.tags = p.tags;
-      const willRename = p.new_name !== undefined;
-      const willPatchNetops = Object.keys(netopsPatch).length > 0;
-      if (!willRename && !willPatchNetops) {
-        return textResult("No changes.");
+      // Rename first: a refused name must leave the node untouched. The whole
+      // call is one undo step, so netops records only when the rename didn't.
+      const rename = p.new_name === undefined ? null : store.renameNode(id, p.new_name);
+      if (rename && !rename.ok) throw new Error(renameRefusalText(params.name, rename));
+      const renamed = !!rename?.changed;
+      if (renamed) changed.push(`name → ${rename.name}`);
+      if (Object.keys(netopsPatch).length > 0) {
+        store.updateNetops(id, netopsPatch, { recordHistory: !renamed });
+        changed.push(...Object.keys(netopsPatch));
       }
-
-      // One history entry for the whole tool call: rename via the
-      // history-free updateNode, netops with recording suppressed.
-      if (willRename) {
-        const clash = findNodeIdByName(store.nodes, p.new_name!);
-        if (clash && clash !== id) {
-          throw new Error(`a node named ${p.new_name} already exists`);
-        }
-      }
-      store.beginHistoryEntry();
-      if (willRename) {
-        store.updateNode(id, { name: p.new_name });
-        changed.push(`name → ${p.new_name}`);
-      }
-      if (willPatchNetops) {
-        store.updateNetops(id, netopsPatch, { recordHistory: false });
-        for (const k of Object.keys(netopsPatch)) changed.push(k);
-      }
-      const outcome = willRename ? await gns3Outcome(opts.getStore()) : "";
+      if (changed.length === 0) return textResult("No changes.");
+      const outcome = renamed ? await gns3Outcome(opts.getStore()) : "";
       const finalName = opts.getStore().nodes.find((n) => n.id === id)?.name;
-      const renamedNote =
-        willRename && finalName && finalName !== p.new_name ? ` (GNS3 named it ${finalName})` : "";
+      const renamedNote = renamed && finalName && finalName !== rename.name ? ` (GNS3 named it ${finalName})` : "";
       return textResult(`Updated ${params.name}: ${changed.join(", ")}${renamedNote}${outcome}`);
     },
   };

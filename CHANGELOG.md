@@ -55,6 +55,11 @@ section followed by `docs/ALPHA.md`.
 
 ### Fixed
 
+- Two devices can no longer end up with names that differ only in case (`R1`
+  and `r1`), which made commands to them ambiguous. Pasting now picks a free
+  name, and the agent is told to choose another. The agent also can't add
+  two devices with the same name at once, blank out a name, or link a device
+  to a drawing.
 - Check state's summary is written again when the chat runs on Claude Code,
   Codex or Antigravity. It used to fail with "Couldn't write a summary"
   unless the chat used an OpenRouter model.
@@ -72,6 +77,19 @@ section followed by `docs/ALPHA.md`.
 - Operations run in an unsaved Topology stay with it. They used to appear in
   the next unsaved Topology's history too, and were saved with whichever
   Topology was saved next.
+- Undo and redo no longer bring back a Simulated device's old configuration.
+  Undoing any edit made before a commit, even moving another device, used to
+  revert the committed configuration without a word.
+- Stop now works right after you send a message on Claude Code, Codex or
+  Antigravity. While the CLI was still starting, or finishing a turn you had
+  just stopped, Stop was ignored and the message was sent anyway. The same
+  goes for `/compact`. The message stays in the Thread, and the agent sees it
+  with your next one.
+- A Claude Code Thread whose saved Claude Code conversation is gone (cleaned
+  up by Claude Code, for instance) no longer forgets what was said before.
+  The Thread is replayed to Claude with your next message.
+- Stopping `/compact` on Claude Code, Codex or Antigravity no longer says the
+  context was compacted.
 
 ## [0.2.0-alpha.2] - 2026-12-10
 

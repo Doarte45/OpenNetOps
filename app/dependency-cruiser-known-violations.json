@@ -232,20 +232,6 @@
   {
     "type": "dependency",
     "from": "src/agent/tools.ts",
-    "to": "src/editor/interfaces.ts",
-    "unresolvedTo": "../editor/interfaces",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "error",
-      "name": "no-cross-feature"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "src/agent/tools.ts",
     "to": "src/editor/topologyStore.ts",
     "unresolvedTo": "../editor/topologyStore",
     "dependencyTypes": [

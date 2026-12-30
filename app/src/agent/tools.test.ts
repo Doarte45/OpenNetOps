@@ -200,6 +200,75 @@ describe("Simulated devices from the agent's diagram tools", () => {
   });
 });
 
+describe("names and links the agent asks for", () => {
+  const s = useTopology.getState;
+  async function setup() {
+    s().newProject();
+    const { tools } = toolsWith(async () => "approve");
+    const call = async (name: string, args: object) => {
+      const result = await tools.find((t) => t.name === name)!.execute("t", args as never);
+      return (result.content[0] as { text: string }).text;
+    };
+    await call("add_nodes", { nodes: [{ name: "R1", kind: "router" }, { name: "R2", kind: "router" }] });
+    return call;
+  }
+
+  it("refuses names that differ only in case, in one request or against the canvas", async () => {
+    const call = await setup();
+    const nodes = [{ name: "sw1", kind: "switch" }, { name: "SW1", kind: "switch" }];
+    await expect(call("add_nodes", { nodes })).rejects.toThrow(/duplicate node name in request: SW1/);
+    await expect(call("generate_topology", { nodes, links: [] })).rejects.toThrow(/duplicate node name/);
+    await expect(call("add_nodes", { nodes: [{ name: "r1", kind: "router" }] })).rejects.toThrow(/already exists: r1/);
+    expect(s().nodes).toHaveLength(2);
+  });
+
+  it("renames and changes the OS as one undo step", async () => {
+    const call = await setup();
+    const before = s().past.length;
+    const text = await call("update_node", { name: "R1", patch: { new_name: "core", vendor: "cisco_ios" } });
+    expect(text).toBe("Updated R1: name → core, vendor");
+    expect(s().past.length).toBe(before + 1);
+    s().undo();
+    expect(s().nodes[0]).toMatchObject({ name: "R1", netops: { vendor: "vyos" } });
+  });
+
+  it("changes nothing when the new name is refused", async () => {
+    const call = await setup();
+    const { nodes, past } = s();
+    const patch = { new_name: "r2", vendor: "cisco_ios" };
+    await expect(call("update_node", { name: "R1", patch })).rejects.toThrow("a node named R2 already exists");
+    await expect(call("update_node", { name: "R1", patch: { new_name: " " } })).rejects.toThrow(/can't be empty/);
+    expect(s().nodes).toBe(nodes);
+    expect(s().past).toBe(past);
+    expect(await call("update_node", { name: "R1", patch: { new_name: "R1" } })).toBe("No changes.");
+  });
+
+  it("adds the links it can and explains the rest", async () => {
+    const call = await setup();
+    s().addShape("text", 0, 0);
+    const links = [
+      { source: "r1", target: "R2" },
+      { source: "R1", target: "R9" },
+      { source: "R1", target: "R1" },
+      { source: "R1", target: "Text" },
+    ];
+    const text = await call("add_links", { links });
+    expect(text).toContain("Added 1 link(s).");
+    expect(text).toContain("unknown target node: R9");
+    expect(text).toContain("self-loop not allowed on R1");
+    expect(text).toContain("R1<->Text: Text is a drawing");
+  });
+
+  it("says when a requested port was in use and another was taken", async () => {
+    const call = await setup();
+    const link = { source: "R1", target: "R2", source_interface: "eth1" };
+    expect(await call("add_links", { links: [link] })).toBe("Added 1 link(s).");
+    expect(await call("add_links", { links: [link] })).toBe(
+      "Added 1 link(s).\nChanged ports:\n- R1 eth1 is already in use: used eth0 instead",
+    );
+  });
+});
+
 describe("arrange_nodes", () => {
   it("reshapes listed nodes and leaves the rest alone", async () => {
     useTopology.getState().newProject();

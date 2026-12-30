@@ -1,9 +1,11 @@
 import { create } from "zustand";
-import { rederiveInterfaceName } from "./interfaces";
+import { rederiveInterfaceName } from "../lib/interfaces";
 import type { LayoutDirection } from "./autoLayout";
 import { dedupeLinkInterfaces, nodesStructurallyEqual } from "./topologyLinks";
 import { CONSOLE_ONLY_VENDORS } from "../lib/hosts";
 import { newId } from "../lib/id";
+import { planLinks, plannedLinks, type LinkOutcome, type LinkRequest } from "../lib/linkPlan";
+import { copyNodeName, planRename, type RenameOutcome } from "../lib/nodeNames";
 import { canSimulate } from "../lib/simulation";
 import { inferKindFromNodeType, migrateSavedKind } from "./savedKinds";
 
@@ -11,91 +13,14 @@ import { inferKindFromNodeType, migrateSavedKind } from "./savedKinds";
  *  console (a GNS3 node's console, or a terminal server). */
 export type { NetopsConfig, Transport } from "../types/netops";
 import type { NetopsConfig } from "../types/netops";
-
-/** One of a GNS3 node's ports: its name and where GNS3 addresses it. */
-export interface Gns3Port {
-  name: string;
-  adapter_number: number;
-  port_number: number;
-}
-
-/** Where a node lives on a GNS3 server. Set by the import, or by the GNS3
- *  sync once a node added on the canvas has been created there. */
-export interface Gns3NodeMeta {
-  project_id: string;
-  /** Empty until the node exists in GNS3 (added on the canvas, not yet
-   *  created). */
-  node_id: string;
-  template_id?: string | null;
-  template_name?: string | null;
-  /** Run state at import time; live state comes from polling. */
-  status?: string | null;
-  /** Why the importer picked this node's vendor (shown in the inspector). */
-  vendor_reason?: string;
-  /** Size of the node's GNS3 symbol, to convert positions. */
-  width?: number;
-  height?: number;
-  /** Every port the node has. Its length is the most links it can take. */
-  ports?: Gns3Port[];
-}
+export type { Gns3NodeMeta, Gns3Port, OnopsLink, OnopsNode, OnopsShape, ShapeKind } from "../types/topology";
+import type { Gns3NodeMeta, OnopsLink, OnopsNode, OnopsShape, ShapeKind } from "../types/topology";
 
 /** The GNS3 project an imported document is linked to. */
 export interface Gns3Link {
   server_url: string;
   project_id: string;
   project_name?: string;
-}
-
-export type ShapeKind = "rect" | "circle" | "text";
-
-export interface OnopsShape {
-  kind: ShapeKind;
-  width: number;
-  height: number;
-  fill?: string;
-  /** 0..1 alpha for the fill. Defaults to 0.12 when unset. */
-  fillOpacity?: number;
-  stroke?: string;
-  /** 0..1 alpha for the stroke. Defaults to 1 when unset. */
-  strokeOpacity?: number;
-  strokeWidth?: number;
-  /** Text content for text nodes; optional label for rect/circle. */
-  text?: string;
-  fontSize?: number;
-  /** Text color. */
-  color?: string;
-}
-
-export interface OnopsNode {
-  id: string;
-  name: string;
-  kind: string; // SymbolKind.kind, or "shape-rect" | "shape-circle" | "text" for annotations
-  node_type: string;
-  x: number;
-  y: number;
-  netops?: NetopsConfig;
-  /** Present only for annotation nodes (rect, circle, text). */
-  shape?: OnopsShape;
-  /** Present on nodes imported from a GNS3 project. */
-  gns3?: Gns3NodeMeta;
-}
-
-export interface OnopsLink {
-  id: string;
-  source: string; // node id
-  target: string; // node id
-  /** React Flow handle id on the source node ("t"/"b"/"l"/"r"). */
-  source_handle?: string;
-  /** React Flow handle id on the target node. */
-  target_handle?: string;
-  /** Interface name on the source device (e.g. "GigabitEthernet0/0", "eth0"). */
-  source_interface?: string;
-  /** Interface name on the target device. */
-  target_interface?: string;
-  source_port?: number;
-  target_port?: number;
-  /** The GNS3 link this is, on a GNS3-linked topology. */
-  gns3_link_id?: string;
 }
 
 export type SelectionItem =
@@ -191,6 +116,9 @@ export interface TopologyState {
   // mutations
   addNode(node: OnopsNode): void;
   updateNode(id: string, patch: Partial<OnopsNode>): void;
+  /** Rename a node as one history entry, or say why it can't have that name.
+   *  Records nothing when refused or already called that. */
+  renameNode(id: string, name: string): RenameOutcome;
   /** History-free batched position commit for multi-node drags. */
   updateNodePositions(updates: ReadonlyArray<{ id: string; x: number; y: number }>): void;
   /** Coalesced single-step update for shape resize (position + size). */
@@ -213,7 +141,10 @@ export interface TopologyState {
     opts?: { width?: number; height?: number; centered?: boolean },
   ): string;
 
-  addLink(link: OnopsLink): void;
+  /** Link nodes, choosing the ports not asked for, as one history entry.
+   *  Returns one outcome per request, in order; a refused one says why and
+   *  adds nothing. */
+  connect(requests: readonly LinkRequest[]): LinkOutcome[];
   updateLink(id: string, patch: Partial<OnopsLink>, opts?: EditOpts): void;
   removeLink(id: string): void;
 
@@ -614,10 +545,18 @@ export const useTopology = create<TopologyState>((rawSet, get) => {
     }));
   },
   /** History-free fast path — used by node drags (called every frame) and
-   *  by drag-end position commits. Discrete callers (Inspector rename)
-   *  should call `beginHistoryEntry()` first. */
+   *  by drag-end position commits. Discrete callers should call
+   *  `beginHistoryEntry()` first; to rename, use `renameNode`. */
   updateNode(id, patch) {
     set((s) => ({ nodes: s.nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)), dirty: true }));
+  },
+  renameNode(id, name) {
+    const outcome = planRename(get().nodes, id, name);
+    if (outcome.ok && outcome.changed) {
+      recordHistory();
+      get().updateNode(id, { name: outcome.name });
+    }
+    return outcome;
   },
   updateNodePositions(updates) {
     if (updates.length === 0) return;
@@ -712,12 +651,15 @@ export const useTopology = create<TopologyState>((rawSet, get) => {
     return id;
   },
 
-  addLink(link) {
-    recordHistory();
-    set((s) => ({
-      links: dedupeLinkInterfaces(s.nodes, [...s.links, link]),
-      dirty: true,
-    }));
+  connect(requests) {
+    const s = get();
+    const outcomes = planLinks(requests, s.nodes, s.links);
+    const links = plannedLinks(outcomes);
+    if (links.length > 0) {
+      recordHistory();
+      set({ links: [...s.links, ...links], dirty: true });
+    }
+    return outcomes;
   },
   updateLink(id, patch, opts) {
     recordHistory(opts?.coalesceKey);
@@ -924,13 +866,13 @@ function instantiateClipboard(
   offset: { dx: number; dy: number },
   existing: OnopsNode[],
 ): { nodes: OnopsNode[]; links: OnopsLink[] } {
-  const usedNames = new Set(existing.map((n) => n.name));
+  const named: { name: string }[] = [...existing];
   const idMap = new Map<string, string>();
   const nodes: OnopsNode[] = clip.nodes.map((src) => {
     const id = newId();
     idMap.set(src.id, id);
-    const name = uniqueName(src.name, usedNames);
-    usedNames.add(name);
+    const name = copyNodeName(src.name, named);
+    named.push({ name });
     // A pasted copy is a new node, not the GNS3 node it was copied from: it
     // keeps only the template, so on a GNS3-linked canvas it's created
     // there as a fresh node of the same kind.
@@ -964,16 +906,6 @@ function instantiateClipboard(
     })
     .filter((l): l is OnopsLink => l !== null);
   return { nodes, links };
-}
-
-function uniqueName(base: string, used: Set<string>): string {
-  if (!used.has(base)) return base;
-  // Split trailing digits so "Router3" -> stem "Router", num 3, then try 4, 5...
-  const m = base.match(/^(.*?)(\d+)$/);
-  const stem = m ? m[1] : base;
-  let n = m ? parseInt(m[2], 10) + 1 : 2;
-  while (used.has(`${stem}${n}`)) n += 1;
-  return `${stem}${n}`;
 }
 
 export { newId as genId };

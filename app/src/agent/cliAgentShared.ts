@@ -1,6 +1,7 @@
 // What the CLI harness agents (ClaudeAgent, CodexAgent, AntigravityAgent)
-// have in common: replaying display messages their model hasn't seen, empty
-// usage, and running one of the renderer's AgentTools for a CLI tool call.
+// have in common besides the run lifecycle (cliAgentBase.ts): replaying
+// display messages their model hasn't seen, empty usage, and running one of
+// the renderer's AgentTools for a CLI tool call.
 
 import type { TSchema } from "typebox";
 import type { AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
@@ -12,7 +13,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@earendil-works/pi-ai";
-import type { CliToolResult } from "../types/api";
+import type { CliToolResult, CliToolSpec } from "../types/api";
 import type { SyncedFlag } from "../types/harness";
 import { isRejected } from "./tools";
 
@@ -36,7 +37,7 @@ function clip(s: string, max: number): string {
 }
 
 /** Plain-text replay of display messages the harness's model hasn't seen. */
-export function describeMessages(messages: AgentMessage[]): string {
+function describeMessages(messages: AgentMessage[]): string {
   const lines: string[] = [];
   for (const m of messages as Array<UserMessage | AssistantMessage | ToolResultMessage>) {
     if (m.role === "user") {
@@ -58,9 +59,37 @@ export function describeMessages(messages: AgentMessage[]): string {
 
 /** Quick actions (quickActions.ts) inject a "Quick action: …" user message
  *  and a run_commands call; those count as canvas activity, not conversation. */
-export function isQuickAction(m: AgentMessage): boolean {
+function isQuickAction(m: AgentMessage): boolean {
   const a = m as AssistantMessage;
   return a.role === "assistant" && a.content.every((c) => c.type === "toolCall" && c.name === "run_commands");
+}
+
+/** A display message, stamped with its harness's flag once the CLI has seen it. */
+export type MaybeSynced = Partial<Record<SyncedFlag, true>>;
+
+/** Display messages after the last one the CLI has seen. */
+export function unsyncedMessages(messages: AgentMessage[], flag: SyncedFlag): AgentMessage[] {
+  let i = messages.length - 1;
+  while (i >= 0 && !(messages[i] as MaybeSynced)[flag]) i--;
+  return messages.slice(i + 1);
+}
+
+/** Messages the CLI missed, as a context block to send along. */
+export function replayBlock(missed: AgentMessage[]): string {
+  const tag = missed.some((m) => (m as AssistantMessage).role === "assistant" && !isQuickAction(m))
+    ? "earlier_conversation"
+    : "canvas_activity";
+  return `<${tag}>\n${describeMessages(missed)}\n</${tag}>`;
+}
+
+/** The tools as main hands them to the CLI. */
+export function toolSpecs(tools: AgentTool<TSchema>[]): CliToolSpec[] {
+  return tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    // TypeBox schemas are JSON Schema; strip the non-enumerable bits.
+    parameters: JSON.parse(JSON.stringify(t.parameters)),
+  }));
 }
 
 export function emptyUsage(): AssistantMessage["usage"] {
@@ -77,6 +106,18 @@ export function emptyUsage(): AssistantMessage["usage"] {
 /** The strings in a JSON array (an empty list for anything else). */
 export function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** A wait that finishes when `end` is called, or after `timeoutMs`. */
+export function drain(timeoutMs: number): { drained: Promise<void>; end(): void } {
+  let done!: () => void;
+  const drained = new Promise<void>((r) => (done = r));
+  const timer = setTimeout(done, timeoutMs);
+  const end = () => {
+    clearTimeout(timer);
+    done();
+  };
+  return { drained, end };
 }
 
 /** What a tool call gets back when the user stopped the agent first. */

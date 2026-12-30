@@ -64,6 +64,7 @@ import { updateCommands } from "./updates/updateCommands";
 import { helpMenuItems } from "./helpMenu";
 import { cycleThemePreference } from "./theme/theme";
 import { useStoredState } from "./ui/useStoredState";
+import { loadOpenedFile } from "./loadOpenedFile";
 
 interface PendingApproval {
   request: ApprovalRequest;
@@ -342,7 +343,7 @@ export function App() {
 
   // ---- operation history: hydrate the durable audit log on mount ----
   const hydrateOperations = useOperationHistory((s) => s.hydrate);
-  const rebindOperationsToPath = useOperationHistory((s) => s.rebindEphemeralToPath);
+  const bindUnsavedOperations = useOperationHistory((s) => s.bindUnsaved);
   useEffect(() => {
     void hydrateOperations();
   }, [hydrateOperations]);
@@ -372,17 +373,6 @@ export function App() {
   );
   const thinkingLevelRef = useRef(effectiveLevel);
   thinkingLevelRef.current = effectiveLevel;
-
-  // ---- chat sessions: when this file is opened from main (or anywhere
-  // else), start a fresh empty chat for it. Always-new-on-open per design. ----
-  useEffect(() => {
-    const off = window.api.onTopologyOpened((path) => {
-      // Imported (non-.onops) files are unsaved until promoted, so bind the new
-      // chat to null rather than the source path.
-      newSessionForPath(path.toLowerCase().endsWith(".onops") ? path : null);
-    });
-    return off;
-  }, [newSessionForPath]);
 
   // ---- chat sessions: ensure there is always an active session once we are
   // hydrated. If a topology is already open with no chats, start one. ----
@@ -657,10 +647,9 @@ export function App() {
     // not outlive a switch to another file.
     if (!(await confirmStopRun())) return;
     if (!(await confirmCloseTerminals()) || !(await confirmDiscard(tDirty, "Discard unsaved changes to this topology?"))) return;
-    stopRun();
     try {
-      const file = await window.api.openTopologyPath(session.topologyPath);
-      loadFromJSON(JSON.parse(file.contents), file.path);
+      loadOpenedFile(await window.api.openTopologyPath(session.topologyPath));
+      stopRun();
       switchTo(session.id);
     } catch (e) {
       notifyError(`Couldn't open ${session.topologyPath}: ${e}`);
@@ -741,20 +730,14 @@ export function App() {
   // ---- file menu actions ----
   async function onOpen() {
     if (!(await canLeaveDocument())) return;
-    const file = await window.api.openTopologyFile();
-    if (!file) return;
-    stopRun();
     try {
-      const doc = JSON.parse(file.contents);
-      // Non-.onops files (e.g. an imported .gns3) are import-only: treat them as
-      // unsaved so the title reflects that and a Save promotes them to a fresh
-      // .onops file (matching main's import-only path handling).
-      const isOnops = file.path.toLowerCase().endsWith(".onops");
-      loadFromJSON(doc, isOnops ? file.path : null);
-      // The onTopologyOpened broadcast from main also fires here; that handler
-      // is what spawns the fresh chat for this file.
+      const file = await window.api.openTopologyFile();
+      if (!file) return;
+      loadOpenedFile(file);
+      stopRun();
+      newSessionForPath(file.path);
     } catch (e) {
-      notifyError(`Failed to parse topology JSON: ${e}`);
+      notifyError(`Couldn't open the topology: ${e}`);
     }
   }
   const onOpenGns3 = () => setGns3ModalOpen(true);
@@ -779,11 +762,9 @@ export function App() {
   }
   async function onOpenExample() {
     if (!(await canLeaveDocument())) return;
-    stopRun();
     try {
-      const file = await window.api.openExampleTopology();
-      // Unsaved, like an import: main cleared its path so Save goes to Save As.
-      loadFromJSON(JSON.parse(file.contents), null);
+      loadOpenedFile(await window.api.openExampleTopology());
+      stopRun();
       newSessionForPath(null);
     } catch (e) {
       notifyError(`Failed to open the example topology: ${e}`);
@@ -793,16 +774,19 @@ export function App() {
   async function save(asNew = false): Promise<boolean> {
     try {
       const write = asNew ? window.api.saveTopologyAs : window.api.saveTopology;
-      const saved = await write(toJSON(), `${useTopology.getState().name}.onops`);
+      const { name, filePath, loadSeq } = useTopology.getState();
+      const saved = await write(toJSON(), `${name}.onops`);
       if (!saved) return false; // the user cancelled the dialog
-      const wasEphemeral = tFilePath === null;
-      setFilePath(saved);
-      markClean();
+      // Another Topology may have been opened while this one was written.
+      const stillOpen = useTopology.getState().loadSeq === loadSeq;
+      if (stillOpen) {
+        setFilePath(saved);
+        markClean();
+      }
       // An unsaved project just became a file: attach the active (ephemeral)
-      // chat and in-memory operation records to it so they survive a restart.
-      if (wasEphemeral) {
-        await rebindEphemeralToPath(saved);
-        await rebindOperationsToPath(saved);
+      // chat and its operation records to it so they survive a restart.
+      if (filePath === null) {
+        await Promise.all([bindUnsavedOperations(loadSeq, saved), stillOpen && rebindEphemeralToPath(saved)]);
       }
       return true;
     } catch (e) {

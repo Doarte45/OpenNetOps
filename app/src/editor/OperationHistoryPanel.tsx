@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useTopology } from "./topologyStore";
 import {
   useOperationHistory,
-  recordsForPath,
+  recordsForTopology,
   recordMode,
   type OperationRecord,
 } from "../agent/operationHistoryStore";
@@ -43,6 +43,7 @@ function formatDuration(ms: number): string {
  *  side-panel view. */
 export function OperationHistoryPanel({ header }: { header: ReactNode }) {
   const topologyPath = useTopology((s) => s.filePath);
+  const loadSeq = useTopology((s) => s.loadSeq);
   const allRecords = useOperationHistory((s) => s.records);
   const removeRecord = useOperationHistory((s) => s.remove);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -53,8 +54,8 @@ export function OperationHistoryPanel({ header }: { header: ReactNode }) {
   );
 
   const records = useMemo(
-    () => recordsForPath(allRecords, topologyPath),
-    [allRecords, topologyPath],
+    () => recordsForTopology(allRecords, topologyPath, loadSeq),
+    [allRecords, topologyPath, loadSeq],
   );
 
   const deviceOptions = useMemo(() => {

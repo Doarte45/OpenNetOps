@@ -4,8 +4,6 @@
 
 export interface SessionEnd {
   device: string;
-  /** Filled in by the dock from the session's tab. */
-  topologyPath?: string | null;
   startedAt: number;
   endedAt: number;
   /** What the session showed on screen, never the keystrokes behind it. */

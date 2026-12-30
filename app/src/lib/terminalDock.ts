@@ -10,12 +10,15 @@ export interface TerminalTab {
   device: string;
   /** The Topology file the session runs on, for its audit record. */
   topologyPath: string | null;
+  /** That Topology's `loadSeq`, which tells unsaved ones apart. */
+  loadSeq: number;
 }
 
 interface TerminalDockState {
   open: boolean;
-  /** The open Topology's file; new tabs are stamped with it. */
+  /** The open Topology's file and `loadSeq`; new tabs are stamped with them. */
   topologyPath: string | null;
+  loadSeq: number;
   tabs: TerminalTab[];
   activeId: string | null;
   toggle(): void;
@@ -26,13 +29,15 @@ interface TerminalDockState {
   closeTab(id: string): void;
   /** End every session (another Topology opened). */
   closeAll(): void;
-  /** The open Topology got a (new) file path: Save As, or first save. */
-  setTopologyPath(path: string | null): void;
+  /** Another Topology opened, or the open one got a (new) file path: Save As,
+   *  or first save. */
+  setTopology(path: string | null, loadSeq: number): void;
 }
 
 export const useTerminalDock = create<TerminalDockState>((set, get) => ({
   open: false,
   topologyPath: null,
+  loadSeq: 0,
   tabs: [],
   activeId: null,
   toggle: () => set((s) => ({ open: !s.open && has("terminal") })),
@@ -44,7 +49,7 @@ export const useTerminalDock = create<TerminalDockState>((set, get) => ({
       set({ open: true, activeId: existing.id });
       return;
     }
-    const tab = { id: newId(), device, topologyPath: get().topologyPath };
+    const tab = { id: newId(), device, topologyPath: get().topologyPath, loadSeq: get().loadSeq };
     set((s) => ({ open: true, tabs: [...s.tabs, tab], activeId: tab.id }));
   },
   activate: (id) => set({ activeId: id }),
@@ -58,7 +63,7 @@ export const useTerminalDock = create<TerminalDockState>((set, get) => ({
     });
   },
   closeAll: () => set({ tabs: [], activeId: null }),
-  setTopologyPath(path) {
-    set((s) => ({ topologyPath: path, tabs: s.tabs.map((t) => ({ ...t, topologyPath: path })) }));
+  setTopology(topologyPath, loadSeq) {
+    set((s) => ({ topologyPath, loadSeq, tabs: s.tabs.map((t) => ({ ...t, topologyPath, loadSeq })) }));
   },
 }));

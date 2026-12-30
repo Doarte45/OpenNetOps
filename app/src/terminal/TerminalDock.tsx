@@ -19,8 +19,8 @@ interface Props {
   devices: TerminalDevice[];
   /** Store a Simulated device's configuration on its Node after a commit. */
   saveSimConfig(device: string, config: string[]): void;
-  /** A session closed: record it in the audit history. */
-  onSessionEnd(end: SessionEnd): void;
+  /** The session in `tab` closed: record it in the audit history. */
+  onSessionEnd(end: SessionEnd, tab: TerminalTab): void;
   /** Unlock the Vault; resolves true once it is open. */
   requestUnlock(context: string): Promise<boolean>;
   /** Save a login typed in the dock to the Vault and assign it to `device`. */
@@ -78,7 +78,7 @@ export function TerminalDock({ sidecar, devices, requestUnlock, startGns3Node, .
     for (const [id, entry] of map) {
       if (tabs.some((t) => t.id === id)) continue;
       map.delete(id);
-      ports.current.onSessionEnd({ ...entry.session.dispose(), topologyPath: entry.tab.topologyPath });
+      ports.current.onSessionEnd(entry.session.dispose(), entry.tab);
     }
     if (added) rerender((n) => n + 1);
   }, [tabs, devices, sidecar]);
@@ -89,7 +89,7 @@ export function TerminalDock({ sidecar, devices, requestUnlock, startGns3Node, .
     const map = sessions.current;
     const endAll = () => {
       for (const { session, tab } of map.values()) {
-        ports.current.onSessionEnd({ ...session.dispose(), topologyPath: tab.topologyPath });
+        ports.current.onSessionEnd(session.dispose(), tab);
       }
       map.clear();
     };

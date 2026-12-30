@@ -9,8 +9,11 @@ export interface SidecarInfo {
 }
 
 export interface OpenedFile {
-  path: string;
+  /** Where Save will write it; null when it opens as an unsaved Topology. */
+  path: string | null;
   contents: string;
+  /** Handed back through topologyLoaded once the file is on the canvas. */
+  openId: number;
 }
 
 import type { ModelOptionRecord, ThinkingLevel } from "../lib/modelRecord";
@@ -344,12 +347,14 @@ export interface Api {
   openTopologyFile(): Promise<OpenedFile | null>;
   saveTopology(doc: unknown, defaultName?: string): Promise<string | null>;
   saveTopologyAs(doc: unknown, defaultName?: string): Promise<string | null>;
+  /** The file opened as `openId` is on the canvas: Save writes to it from now
+   *  on. Until this is called, Save keeps writing to the previous file. */
+  topologyLoaded(openId: number): void;
   resetTopologyPath(): void;
   /** Open the bundled example topology as an unsaved project. */
   openExampleTopology(): Promise<OpenedFile>;
   /** Open a known .onops file without a dialog (e.g. jumping to a thread that
-   *  belongs to another topology). Does not broadcast topology:opened, so no
-   *  fresh chat is started. */
+   *  belongs to another topology). */
   openTopologyPath(path: string): Promise<OpenedFile>;
   /** `dataDir` holds settings, threads and the Operation history. */
   appInfo(): Promise<{ version: string; logsDir: string; dataDir: string }>;
@@ -431,7 +436,6 @@ export interface Api {
     }): Promise<Gns3ConnectResult>;
     forget(): Promise<void>;
   };
-  onTopologyOpened(cb: (path: string) => void): () => void;
   /** The sidecar crashed and main is respawning it. */
   onSidecarDown(cb: () => void): () => void;
   /** A respawned sidecar announced; rebuild the client with the new info. */
